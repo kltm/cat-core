@@ -19,6 +19,9 @@ the live lines has been run yet.
 
 ## What the live lines need
 
+Items 2 and 6 are done (2026-12-07): the repository is public, and the image
+built from `main` is `sha256:61d302a9b866ddff771189c37e70c1c62616918cb914fcae23de626bb0e2f18f`.
+
 1. A test organization on GitHub, with nothing else in it.
 2. This repository public: a private repository in another organization can
    call a reusable workflow only from a public one, and pull an image with no
@@ -27,12 +30,16 @@ the live lines has been run yet.
 4. The blackboard's App, registered with `cat-install app register` and
    installed on all repositories of the test organization.
 5. A release tag, so that the image exists and has a digest.
-6. The image's package made public, by hand: a package does not take its
-   repository's visibility, and one owned by a personal account starts
-   private (GitHub's documentation, "Configuring a package's access control
-   and visibility", read 2026-12-07). On the package's page: Package
-   settings, then "Change visibility" under Danger Zone. GitHub does not let
-   a public package be made private again.
+6. The image readable with no credential. GitHub's documentation says a
+   package owned by a personal account starts private and does not take its
+   repository's visibility ("Configuring a package's access control and
+   visibility", read 2026-12-07). What was observed that day differs: the
+   image first pushed by this repository's workflow, after the repository was
+   made public, could be read with no credential at once
+   (`ghcr.io/kltm/cat-core-runner`, by tag and by digest). Check it again
+   after the move to another owner; if it is private there, it is changed on
+   the package's page (Package settings, "Change visibility"), and a public
+   package cannot be made private again.
 
 ## How the live lines are run
 
