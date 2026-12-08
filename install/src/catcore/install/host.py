@@ -34,6 +34,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+PrivateDevices=true
 ReadWritePaths={LOG}
 ReadOnlyPaths={CONFIG}
 ProtectKernelTunables=true
@@ -72,19 +73,29 @@ def install_script(settings: model.Settings) -> str:
 #!/usr/bin/env bash
 # Installs the blackboard service at {core.tag}. Creates the user {USER},
 # writes under /opt/cat-core, {CONFIG}, and {LOG}, installs a systemd unit,
-# and (re)starts the service. It changes nothing else on the host.
+# and (re)starts the service. It removes the App's key and webhook secret
+# from this directory once they are installed. It changes nothing else.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-for f in settings.yaml app-id app-key.pem webhook-secret cat-blackboard.service; do
+for f in settings.yaml app-id cat-blackboard.service; do
   [ -s "$here/$f" ] || {{ echo "missing: $f" >&2; exit 1; }}
+done
+# On a second run the two secrets are already installed and no longer here.
+for f in app-key.pem webhook-secret; do
+  [ -s "$here/$f" ] || [ -s {CONFIG}/$f ] || {{ echo "missing: $f" >&2; exit 1; }}
 done
 id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
 for f in settings.yaml app-id app-key.pem webhook-secret; do
-  install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f
+  if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done
-release=/opt/cat-core/{core.tag}
+# The copies brought here to be installed are removed once the installed
+# ones are confirmed the same. The operator's own machine keeps the originals.
+for f in app-key.pem webhook-secret; do
+  if [ -e "$here/$f" ] && cmp -s "$here/$f" {CONFIG}/$f; then rm -f "$here/$f"; fi
+done
+release="/opt/cat-core/{core.tag}"
 # uv's own Python is kept where the service's user can read it.
 export UV_PYTHON_INSTALL_DIR=/opt/cat-core/python
 if [ ! -x "$release/bin/cat-blackboard" ]; then

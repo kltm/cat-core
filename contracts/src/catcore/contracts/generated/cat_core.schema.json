@@ -358,12 +358,15 @@
                 },
                 "owner": {
                     "description": "The account that holds cat-core. It changes once.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\\n)$",
                     "type": "string"
                 },
                 "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]{1,100}(?!\\n)$",
                     "type": "string"
                 },
                 "tag": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?!\\n)$",
                     "type": "string"
                 }
             },
@@ -606,9 +609,12 @@
             "properties": {
                 "address": {
                     "description": "The name webhooks are sent to.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?!\\n)$",
                     "type": "string"
                 },
                 "webhook_path": {
+                    "description": "Two steps, so that the service has a prefix of its own on a host it shares: /blackboard/webhook.",
+                    "pattern": "^/[a-z0-9-]{1,40}/[a-z0-9-]{1,40}(?!\\n)$",
                     "type": "string"
                 }
             },
@@ -1681,6 +1687,7 @@
                     ]
                 },
                 "organization": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\\n)$",
                     "type": "string"
                 },
                 "results_policy": {

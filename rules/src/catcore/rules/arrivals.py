@@ -1,8 +1,14 @@
 """An arrival: one thing that happened on GitHub, as the service first sees it."""
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
+
+#: The form of GitHub's id for a delivery. Anything else is not kept.
+_DELIVERY = re.compile(r"[0-9A-Fa-f-]{1,64}")
+#: The form of GitHub's names for events.
+_EVENT = re.compile(r"[a-z_]{1,40}")
 
 
 @dataclass(frozen=True)
@@ -77,12 +83,12 @@ def from_webhook(event: str, delivery: str, payload: dict[str, Any], own_login: 
     subject, at = _subject_and_time(event, payload)
     sender = _login(payload)
     return Arrival(
-        event=event,
+        event=event if _EVENT.fullmatch(event) else "",
         action=str(payload.get("action") or ""),
         repository=_repository(payload),
         subject=subject,
         sender=sender,
         own=bool(own_login) and sender == own_login,
         at=at,
-        delivery=delivery,
+        delivery=delivery if _DELIVERY.fullmatch(delivery) else "",
     )

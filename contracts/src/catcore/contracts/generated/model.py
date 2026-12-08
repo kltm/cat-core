@@ -651,6 +651,45 @@ class CoreRelease(ConfiguredBaseModel):
     tag: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
 
+    @field_validator('owner')
+    def pattern_owner(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid owner format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid owner format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('repository')
+    def pattern_repository(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_.-]{1,100}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid repository format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid repository format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('tag')
+    def pattern_tag(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid tag format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid tag format: {v}"
+            raise ValueError(err_msg)
+        return v
+
     @field_validator('image_digest')
     def pattern_image_digest(cls, v):
         pattern=re.compile(r"^sha256:[0-9a-f]{64}(?!\n)$")
@@ -682,7 +721,33 @@ class Host(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     address: str = Field(default=..., description="""The name webhooks are sent to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Host']} })
-    webhook_path: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Host']} })
+    webhook_path: str = Field(default=..., description="""Two steps, so that the service has a prefix of its own on a host it shares: /blackboard/webhook.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Host']} })
+
+    @field_validator('address')
+    def pattern_address(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid address format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid address format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('webhook_path')
+    def pattern_webhook_path(cls, v):
+        pattern=re.compile(r"^/[a-z0-9-]{1,40}/[a-z0-9-]{1,40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid webhook_path format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid webhook_path format: {v}"
+            raise ValueError(err_msg)
+        return v
 
 
 class Request(Record):
@@ -1210,6 +1275,19 @@ class Settings(Record):
     look_back_s: Optional[int] = Field(default=None, description="""How far back the blackboard reads on start when it has no reply of its own to start from.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     kind: Literal["Settings"] = Field(default="Settings", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('organization')
+    def pattern_organization(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid organization format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid organization format: {v}"
+            raise ValueError(err_msg)
+        return v
 
     @field_validator('ledger')
     def pattern_ledger(cls, v):

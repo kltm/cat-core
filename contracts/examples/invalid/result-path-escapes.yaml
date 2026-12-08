@@ -1,4 +1,4 @@
-# fails: result.path-not-inside-run
+# fails: path.not-inside-repository
 kind: Result
 contract_version: "0.1"
 run_id: r-0012-01

@@ -1,0 +1,14 @@
+# fails: path.not-inside-repository
+# Every path a Result carries is checked, the record of what was read included.
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: /etc/hostname, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+statements:
+  - {id: s1, label: idea, text: An idea.}
+read:
+  - {reference: "https://example.org/a", path: "%2e%2e/elsewhere.txt", read_at: "2026-12-07T18:00:00Z"}
+kits:
+  - {name: a-kit, path: "~/kit.yaml"}

@@ -21,12 +21,17 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          IMAGE="${IMAGE,,}"  # a registry's names are lower case
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker build -f runner/Dockerfile -t "$IMAGE:$TAG" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" .
           docker push "$IMAGE:$TAG"
-          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")"
-          echo "### Runner image" >> "$GITHUB_STEP_SUMMARY"
-          echo "\`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          pushed="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")"
+          digest="${pushed##*@}"  # sha256:..., the form the settings take
+          {
+            echo "### Runner image"
+            echo "\`$pushed\`"
+            echo "For \`core.image_digest\` in an installation's settings: \`$digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
           echo "$digest"

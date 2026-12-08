@@ -45,7 +45,13 @@ def register(
     """Register the App. Opens the browser for one confirmation; writes the
     App's id and secrets to files and prints none of them."""
     typer.echo("Opening the browser. Confirm with 'Create GitHub App' there.")
-    done = manifest.register(_settings(settings), credentials, name=name, port=port, open_page=webbrowser.open)
+    try:
+        done = manifest.register(
+            _settings(settings), credentials, name=name, port=port, open_page=webbrowser.open
+        )
+    except FileExistsError as err:
+        typer.echo(f"Nothing was registered: {err}", err=True)
+        raise typer.Exit(1) from None
     typer.echo(f"Registered {done['slug']}. Its id and secrets are in {credentials}.")
     typer.echo(f"Install it on all repositories of the organization at:\n  {done['install_at']}")
 

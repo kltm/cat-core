@@ -116,13 +116,9 @@ def test_a_manifest_against_the_files() -> None:
     ctx = Context(read_file=files.get)
     assert validate(manifest, context=ctx).ok
     files["runs/r-1/notes/a.md"] = b"changed"
-    assert validate(manifest, context=ctx).failed == [
-        Failed("manifest.checksum-differs", "runs/r-1/notes/a.md")
-    ]
+    assert validate(manifest, context=ctx).failed == [Failed("manifest.checksum-differs", "files[1]")]
     del files["runs/r-1/result.yaml"]
-    assert Failed("manifest.file-missing", "runs/r-1/result.yaml") in validate(
-        manifest, context=ctx
-    ).failed
+    assert Failed("manifest.file-missing", "files[0]") in validate(manifest, context=ctx).failed
 
 
 # ----- the tables beside the schema agree with it ---------------------------
@@ -219,8 +215,67 @@ def test_a_structure_nested_too_deeply_is_refused() -> None:
     assert validate("[" * 5000 + "]" * 5000).names() == ["form.not-readable"]
 
 
-@pytest.mark.parametrize("path", ["/etc/passwd", "../x", "a/../../x", "", "a\\b", "a\nb", "a\x00b"])
+@pytest.mark.parametrize(
+    "path",
+    ["/etc/passwd", "../x", "a/../../x", "", "a\\b", "a\nb", "a\x00b", "%2e%2e/x", "~/x", "a//b",
+     "./a", "a/", "a?b", "a#b"],
+)
 def test_paths_that_are_not_plainly_inside_the_repository(path: str) -> None:
     manifest = load("manifest.yaml")
     manifest["files"][0]["path"] = path
-    assert "manifest.path-not-inside-run" in validate(manifest).names()
+    assert Failed("path.not-inside-repository", "files[0].path") in validate(manifest).failed
+
+
+def test_a_plain_path_with_spaces_or_other_scripts_is_accepted() -> None:
+    manifest = load("manifest.yaml")
+    manifest["files"][0]["path"] = "runs/r-0012-01/notes/r\u00e9sum\u00e9 (final) v2.md"
+    assert validate(manifest).ok
+
+
+def test_every_path_a_structure_carries_is_checked() -> None:
+    acceptance = load("acceptance.yaml")
+    acceptance["result"]["path"] = "/etc/hostname"
+    assert validate(acceptance).failed == [Failed("path.not-inside-repository", "result.path")]
+    envelope = load("launch-envelope.yaml")
+    envelope["paths"]["verdict"] = "../blackboard/acceptance.yaml"
+    assert validate(envelope).failed == [Failed("path.not-inside-repository", "paths.verdict")]
+    result = load("result.yaml")
+    result["statements"][0]["receipts"][0]["source"]["path"] = "a/../../b"
+    assert Failed("path.not-inside-repository", "statements[0].receipts[0].source.path") in (
+        validate(result).failed
+    )
+
+
+def test_parse_refuses_whatever_validate_fails() -> None:
+    request = load("request.yaml") | {"ask": "The number is 000-12-3456."}
+    with pytest.raises(ValueError, match="identity.social-security-number at ask") as caught:
+        parse(request, "Request")
+    assert "000-12-3456" not in str(caught.value)
+    settings = load("settings.yaml")
+    settings["results_policy"] = {"audience": "org", "delivery": "pages"}
+    with pytest.raises(ValueError, match="results-policy.pair-not-accepted"):
+        parse(settings, "Settings")
+
+
+def test_a_key_the_writer_chose_is_never_repeated() -> None:
+    request = load("request.yaml")
+    request["000-12-3456"] = "x"
+    report = validate(request)
+    assert report.failed == [Failed("form.unknown-field", "")]
+    request = load("request.yaml")
+    request["asker"]["a key with words"] = "date of birth: 1901-01-01"
+    assert Failed("identity.date-of-birth", "asker.?") in validate(request).failed
+    assert "a key with words" not in json.dumps(validate(request).as_dict())
+
+
+def test_a_repeated_id_is_named_by_its_position() -> None:
+    result = load("result.yaml")
+    result["statements"][1]["id"] = "s1"
+    assert validate(result).failed == [Failed("result.statement-id-repeated", "statements[1]")]
+
+
+def test_a_time_with_no_zone_is_read_as_utc_and_nothing_is_raised() -> None:
+    status = load("status-record.yaml") | {"updated_at": "2026-12-07T17:52:00"}
+    assert validate(status).ok
+    status["updated_at"] = "2026-12-07T17:00:00"
+    assert validate(status).names() == ["status.updated-before-started"]

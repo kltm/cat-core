@@ -79,7 +79,8 @@ def _try_dispatch(args: argparse.Namespace) -> int:
         owner=core.owner,
         repository=core.repository,
         ref=args.ref or core.tag,
-        image=f"ghcr.io/{core.owner}/{core.repository}-runner@{core.image_digest}",
+        # A registry's names are lower case, whatever the account's is.
+        image=f"ghcr.io/{core.owner}/{core.repository}-runner".lower() + f"@{core.image_digest}",
     )
     commit = ledger.write_file(
         repository, f".github/workflows/{WORKFLOW_FILE}", workflow, "The run's workflow"

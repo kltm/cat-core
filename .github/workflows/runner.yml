@@ -24,4 +24,4 @@ jobs:
         env:
           RUN_ID: ${{ inputs.run_id }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: cat-runner start --run-id "$RUN_ID"
+        run: cat-runner start --run-id="$RUN_ID"

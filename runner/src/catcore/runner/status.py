@@ -46,6 +46,9 @@ def github_api(token: str) -> Api:
                 return err.code, json.loads(err.read() or b"{}")
             except ValueError:
                 return err.code, {}
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            # GitHub could not be reached, or did not answer with JSON.
+            return 0, {}
 
     return call
 
@@ -77,9 +80,10 @@ def ensure_branch(api: Api, repository: str) -> bool:
     if code == 200:
         return True
     code, info = api("GET", f"/repos/{repository}", None)
-    default = info.get("default_branch", "main") if code == 200 else "main"
+    default = info.get("default_branch", "main") if code == 200 and isinstance(info, dict) else "main"
     code, ref = api("GET", f"/repos/{repository}/git/ref/heads/{default}", None)
-    if code != 200:
+    # A list comes back when several branches begin with that name.
+    if code != 200 or not isinstance(ref, dict) or not isinstance(ref.get("object"), dict):
         return False
     code, _ = api(
         "POST",
@@ -106,7 +110,7 @@ def publish(api: Api, repository: str, record: dict[str, Any]) -> bool:
         ).decode(),
         "branch": BRANCH,
     }
-    if code == 200 and current.get("sha"):
+    if code == 200 and isinstance(current, dict) and current.get("sha"):
         body["sha"] = current["sha"]
     code, _ = api("PUT", path, body)
     return code in (200, 201)

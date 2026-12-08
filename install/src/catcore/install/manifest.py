@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import secrets
+import tempfile
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -85,8 +87,15 @@ def exchange(code: str) -> dict[str, Any]:
         return json.loads(reply.read())
 
 
+def existing(directory: Path) -> list[Path]:
+    """The App's files already in `directory`. Nothing is written over one."""
+    return [directory / name for name in FILES if (directory / name).exists() or (directory / name).is_symlink()]
+
+
 def save(directory: Path, conversion: dict[str, Any]) -> list[Path]:
-    """Write the App's id and secrets, each to its own file, for its owner only."""
+    """Write the App's id and secrets, each to a new file of its own that
+    only its owner can read. A file that is already there is never written
+    over or followed: FileExistsError names it."""
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory.chmod(0o700)
     values = {
@@ -95,12 +104,15 @@ def save(directory: Path, conversion: dict[str, Any]) -> list[Path]:
         "app-key.pem": str(conversion["pem"]),
         "webhook-secret": str(conversion["webhook_secret"]),
     }
+    there = existing(directory)
+    if there:
+        raise FileExistsError(f"already there, and not written over: {there[0]}")
     written = []
     for name, value in values.items():
         path = directory / name
-        path.touch(mode=0o600, exist_ok=True)
-        path.chmod(0o600)
-        path.write_text(value if value.endswith("\n") else value + "\n")
+        handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(handle, "w") as fh:
+            fh.write(value if value.endswith("\n") else value + "\n")
         written.append(path)
     return written
 
@@ -112,10 +124,20 @@ def register(
     name: str,
     port: int = 8792,
     open_page: Any = None,
+    convert: Any = None,
 ) -> dict[str, str]:
     """Run the whole flow. Returns the App's slug and where to install it;
-    never a secret."""
-    state = secrets.token_urlsafe(16)
+    never a secret.
+
+    The page that starts the flow is a file only the operator can read, and
+    is not served: it holds the `state` that the answer must carry, so no
+    other user of the machine can give an answer in the operator's place.
+    """
+    there = existing(directory)
+    if there:
+        # Before anything is registered: the secrets are shown only once.
+        raise FileExistsError(f"already there, and not written over: {there[0]}")
+    state = secrets.token_urlsafe(24)
     redirect_url = f"http://127.0.0.1:{port}/registered"
     start = page(settings.organization, manifest(settings, name=name, redirect_url=redirect_url), state)
     got: dict[str, str] = {}
@@ -127,28 +149,31 @@ def register(
         def do_GET(self) -> None:
             url = urlparse(self.path)
             query = parse_qs(url.query)
-            if url.path == "/":
-                body = start
-            elif url.path == "/registered" and query.get("state") == [state] and query.get("code"):
-                got["code"] = query["code"][0]
-                body = "<!doctype html><p>Registered. You can close this page.</p>"
-            else:
+            given = (query.get("state") or [""])[0]
+            code = (query.get("code") or [""])[0]
+            if url.path != "/registered" or not code or not secrets.compare_digest(given, state):
                 self.send_error(404)
                 return
+            got["code"] = code
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(body.encode())
+            self.wfile.write(b"<!doctype html><p>Registered. You can close this page.</p>")
 
     server = HTTPServer(("127.0.0.1", port), Handler)
     try:
-        if open_page is not None:
-            open_page(f"http://127.0.0.1:{port}/")
-        while "code" not in got:
-            server.handle_request()
+        with tempfile.TemporaryDirectory(prefix="cat-install-") as private:  # mode 0700
+            start_file = Path(private) / "register.html"
+            handle = os.open(start_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(handle, "w") as fh:
+                fh.write(start)
+            if open_page is not None:
+                open_page(start_file.as_uri())
+            while "code" not in got:
+                server.handle_request()
     finally:
         server.server_close()
-    conversion = exchange(got["code"])
+    conversion = (convert or exchange)(got["code"])
     save(directory, conversion)
     slug = str(conversion["slug"])
     return {

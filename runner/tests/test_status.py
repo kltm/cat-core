@@ -77,3 +77,25 @@ def test_the_command_needs_a_repository_and_a_token(monkeypatch) -> None:
     monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     assert main(["start", "--run-id", "r-0012-01"]) == 15
+
+
+def test_answers_of_another_shape_do_not_raise() -> None:
+    record = status.started("r-0012-01", "actions-job")
+
+    def lists(method: str, path: str, body):
+        return 200, []  # what GitHub sends when a path is a directory
+
+    def unreachable(method: str, path: str, body):
+        return 0, {}
+
+    status.publish(lists, "example-org/r-0012", record)  # nothing is raised
+    assert status.ensure_branch(lambda m, p, b: (404, []) if p.endswith("run-status") else (200, []),
+                                "example-org/r-0012") is False
+    assert status.publish(unreachable, "example-org/r-0012", record) is False
+
+
+def test_a_run_id_that_is_not_one_is_not_written() -> None:
+    github = FakeGitHub()
+    for run_id in ("../x", "r-0012-01\n", "--help", "a/b"):
+        assert not status.publish(github, "example-org/r-0012", status.started(run_id, "actions-job"))
+    assert github.calls == []

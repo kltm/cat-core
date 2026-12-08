@@ -1,4 +1,4 @@
-# fails: manifest.path-repeated, manifest.path-not-inside-run
+# fails: manifest.path-repeated, path.not-inside-repository
 kind: Manifest
 contract_version: "0.1"
 run_id: r-0012-01

@@ -15,6 +15,8 @@ def expected(secret: bytes, body: bytes) -> str:
 
 def is_valid(secret: bytes, body: bytes, header: str | None) -> bool:
     """True when `header` is the signature of `body` under `secret`."""
-    if not secret or not header:
+    # A header with a character outside ASCII cannot be a signature, and
+    # the comparison below refuses to compare one.
+    if not secret or not header or not header.isascii():
         return False
     return hmac.compare_digest(expected(secret, body), header)

@@ -48,7 +48,7 @@ def journal_path(tmp_path: Path) -> Path:
 
 def app_with(ledger: FakeLedger, journal_path: Path):
     return create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=lambda: ledger,
-                      journal=Journal(journal_path), look_back_s=3600)
+                      journal=Journal(journal_path), look_back_s=3600, retry_s=0.05)
 
 
 ISSUE = {
@@ -90,11 +90,14 @@ def test_a_wrong_signature_is_refused_and_its_body_is_not_kept(journal_path: Pat
     with TestClient(app_with(FakeLedger(), journal_path)) as client:
         assert post(client, "issues", ISSUE, secret=b"not the secret").status_code == 401
         assert client.post(PATH, content=b"{}").status_code == 401
+            # A header no signature can be is refused too, and nothing is raised.
+        bad = client.post(PATH, content=b"{}", headers={"X-Hub-Signature-256": "sha256=\xe9".encode("latin-1")})
+        assert bad.status_code == 401
         health = client.get(HEALTH).json()
-    assert health["refused"] == 2 and health["received"] == 0
-    log = journal_path.read_text()
-    assert "a-researcher" not in log
-    assert [e["step"] for e in entries(journal_path) if e["step"] == "refused"] == ["refused"] * 2
+    assert health["refused"] == 3 and health["received"] == 0
+    # A refusal is counted and not written down: the sender chooses how many there are.
+    assert "a-researcher" not in journal_path.read_text()
+    assert {e["step"] for e in entries(journal_path)} == {"started", "recovered"}
 
 
 def test_a_signed_body_that_is_not_a_structure_is_refused(journal_path: Path) -> None:
@@ -138,11 +141,51 @@ def test_what_arrived_while_it_was_stopped_is_listed_on_start(journal_path: Path
 
 
 def test_a_ledger_that_cannot_be_reached_does_not_stop_receiving(journal_path: Path) -> None:
-    with TestClient(app_with(FakeLedger(fail=True), journal_path)) as client:
-        assert post(client, "issues", ISSUE).status_code == 202
-        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+    ledger = FakeLedger(fail=True)
+    own = ISSUE | {"sender": {"login": OWN}}
+    with TestClient(app_with(ledger, journal_path)) as client:
+        assert post(client, "issues", own).status_code == 202
+        wait_for(lambda: client.get(HEALTH).json()["recovery_error"] == "ConnectionError")
         health = client.get(HEALTH).json()
-    assert health["recovered"] is False and health["recovery_error"] == "ConnectionError"
+        # Received, and held: its own account is not known until GitHub answers.
+        assert (health["recovered"], health["handled"], health["waiting"]) == (False, 0, 1)
+        ledger.fail = False
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+        assert client.get(HEALTH).json()["recovered"] is True
+    received = [e["arrival"] for e in entries(journal_path) if e["step"] == "received"]
+    assert [a["own"] for a in received] == [True]
+    # The failure is written once, not once for each attempt.
+    assert [e["step"] for e in entries(journal_path)].count("recovery-failed") == 1
+
+
+def test_when_too_many_wait_the_next_is_refused_so_that_github_records_it(
+        journal_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from catcore.rules import service
+
+    monkeypatch.setattr(service, "MAX_WAITING", 1)
+    with TestClient(app_with(FakeLedger(fail=True), journal_path)) as client:
+        assert post(client, "issues", ISSUE, delivery="d-1").status_code == 202
+        assert post(client, "issues", ISSUE, delivery="d-2").status_code == 503
+
+
+def test_json_nested_past_what_python_reads_is_refused(journal_path: Path) -> None:
+    body = b"[" * 200_000 + b"]" * 200_000
+    with TestClient(app_with(FakeLedger(), journal_path)) as client:
+        response = client.post(PATH, content=body, headers={
+            "X-Hub-Signature-256": signature.expected(SECRET, body)})
+        assert response.status_code == 400
+
+
+def test_headers_that_are_not_githubs_are_not_kept(journal_path: Path) -> None:
+    with TestClient(app_with(FakeLedger(), journal_path)) as client:
+        body = json.dumps(ISSUE).encode()
+        client.post(PATH, content=body, headers={
+            "X-GitHub-Event": "Not An Event; 000-12-3456", "X-GitHub-Delivery": "000-12-3456 x",
+            "X-Hub-Signature-256": signature.expected(SECRET, body)})
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+        assert client.get("/openapi.json").status_code == 404
+    arrival = next(e["arrival"] for e in entries(journal_path) if e["step"] == "received")
+    assert (arrival["event"], arrival["delivery"]) == ("", "")
 
 
 def test_health_names_no_one(journal_path: Path) -> None:

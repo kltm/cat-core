@@ -199,3 +199,94 @@ def test_the_hosts_files() -> None:
 def test_the_issue_form_is_a_form() -> None:
     form = yaml.safe_load(setup.ledger_files()[".github/ISSUE_TEMPLATE/request.yml"])
     assert form["name"] == "Request" and form["body"][0]["type"] == "textarea"
+
+
+# ----- found by review ------------------------------------------------------------
+
+CONVERSION = {"id": 12345, "slug": "example-blackboard", "pem": "-----BEGIN KEY-----\nx\n-----END KEY-----",
+              "webhook_secret": "not-a-real-secret"}
+
+
+def test_the_apps_files_are_never_written_over_or_followed(tmp_path: Path) -> None:
+    import pytest
+
+    directory = tmp_path / "app"
+    directory.mkdir(mode=0o755)
+    elsewhere = tmp_path / "elsewhere"
+    (directory / "app-key.pem").symlink_to(elsewhere)
+    with pytest.raises(FileExistsError, match="app-key.pem"):
+        manifest.save(directory, CONVERSION)
+    assert not elsewhere.exists() and not (directory / "app-id").exists()
+    (directory / "app-key.pem").unlink()
+    manifest.save(directory, CONVERSION)
+    assert directory.stat().st_mode & 0o777 == 0o700
+    with pytest.raises(FileExistsError):
+        manifest.save(directory, CONVERSION)
+
+
+def _browser(answers: list[int], *, wrong_first: bool = False):
+    """Stands in for the operator's browser: reads the page it is given, as
+    GitHub would be sent it, and comes back with a code."""
+    import threading
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def open_page(uri: str) -> None:
+        path = Path(urllib.parse.urlparse(uri).path)
+        assert path.stat().st_mode & 0o777 == 0o600 and path.parent.stat().st_mode & 0o777 == 0o700
+        text = path.read_text()
+        state = re.search(r"apps/new\?state=([A-Za-z0-9_-]+)", text).group(1)
+        made = json.loads(html.unescape(re.search(r'name="manifest" value="([^"]*)"', text).group(1)))
+
+        def come_back() -> None:
+            for given in (["wrong"] if wrong_first else []) + [state]:
+                url = f"{made['redirect_url']}?code=abc123&state={given}"
+                try:
+                    with urllib.request.urlopen(url, timeout=5) as reply:
+                        answers.append(reply.status)
+                except urllib.error.HTTPError as err:
+                    answers.append(err.code)
+
+        threading.Thread(target=come_back, daemon=True).start()
+
+    return open_page
+
+
+def test_registration_from_the_page_to_the_files(tmp_path: Path) -> None:
+    answers: list[int] = []
+    exchanged: list[str] = []
+
+    def convert(code: str) -> dict:
+        exchanged.append(code)
+        return CONVERSION
+
+    done = manifest.register(SETTINGS, tmp_path / "app", name="example-blackboard", port=8793,
+                             open_page=_browser(answers, wrong_first=True), convert=convert)
+    # An answer with another state is not taken; the right one is.
+    assert answers == [404, 200] and exchanged == ["abc123"]
+    assert done == {
+        "slug": "example-blackboard",
+        "install_at": "https://github.com/organizations/example-org/settings/apps/example-blackboard/installations",
+    }
+    assert (tmp_path / "app" / "webhook-secret").read_text() == "not-a-real-secret\n"
+
+
+def test_nothing_is_registered_when_the_apps_files_are_already_there(tmp_path: Path) -> None:
+    import pytest
+
+    directory = tmp_path / "app"
+    manifest.save(directory, CONVERSION)
+    opened: list[str] = []
+    with pytest.raises(FileExistsError):
+        manifest.register(SETTINGS, directory, name="x", port=8794, open_page=opened.append)
+    assert opened == []
+
+
+def test_the_script_removes_the_copies_it_was_given_and_quotes_what_it_is_given() -> None:
+    script = host.render(SETTINGS)["install-blackboard.sh"]
+    assert 'release="/opt/cat-core/v0.1.0"' in script
+    assert 'cmp -s "$here/$f" /etc/cat-blackboard/$f; then rm -f "$here/$f"' in script
+    assert "useradd --system --user-group" in script
+    assert "PrivateDevices=true" in host.render(SETTINGS)["cat-blackboard.service"]
+    assert "max_size 26MB" in host.render(SETTINGS)["Caddyfile.lines"]

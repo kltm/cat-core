@@ -1,0 +1,10 @@
+# fails: form.pattern
+# The settings reach a script that root runs: a tag is a tag and nothing else.
+kind: Settings
+contract_version: "0.1"
+organization: example-org
+ledger: ledger
+core: {owner: example-owner, repository: cat-core, tag: "v0.1.0; id"}
+host: {address: cat.example.org, webhook_path: /webhook}
+results_policy: {audience: org, delivery: files}
+limits: {runs_at_once: 3, run_time_s: 3600, result_max_bytes: 5000000}

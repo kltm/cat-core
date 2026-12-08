@@ -380,8 +380,9 @@ classes:
       owner:
         description: The account that holds cat-core. It changes once.
         required: true
-      repository: {required: true}
-      tag: {required: true}
+        pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\\n)$"
+      repository: {required: true, pattern: "^[A-Za-z0-9_.-]{1,100}(?!\\n)$"}
+      tag: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?!\\n)$"}
       image_digest: {pattern: "^sha256:[0-9a-f]{64}(?!\\n)$"}
 
   PlainLimits:
@@ -405,7 +406,13 @@ classes:
       address:
         description: The name webhooks are sent to.
         required: true
-      webhook_path: {required: true}
+        pattern: "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(?!\\n)$"
+      webhook_path:
+        description: >-
+          Two steps, so that the service has a prefix of its own on a host
+          it shares: /blackboard/webhook.
+        required: true
+        pattern: "^/[a-z0-9-]{1,40}/[a-z0-9-]{1,40}(?!\\n)$"
 
   # ----- the structures of slice 2's path ---------------------------------
 
@@ -666,7 +673,7 @@ classes:
     description: >-
       An installation's settings, kept in its cat-operations.
     attributes:
-      organization: {required: true}
+      organization: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(?!\\n)$"}
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+(?!\\n)$"}
       core: {range: CoreRelease, required: true}
       host: {range: Host}
