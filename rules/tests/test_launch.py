@@ -28,12 +28,12 @@ def test_it_gives_up_after_the_last_wait() -> None:
 
 def test_the_calling_workflow_names_the_owner_once_and_pins_both() -> None:
     digest = "sha256:" + "d" * 64
-    text = calling_workflow(owner="kltm", repository="cat-core", ref="c" * 40,
-                            image=f"ghcr.io/kltm/cat-core-runner@{digest}")
+    text = calling_workflow(owner="example-owner", repository="cat-core", ref="c" * 40,
+                            image=f"ghcr.io/example-owner/cat-core-runner@{digest}")
     doc = yaml.safe_load(text)
     job = doc["jobs"]["run"]
-    assert job["uses"] == f"kltm/cat-core/.github/workflows/runner.yml@{'c' * 40}"
+    assert job["uses"] == f"example-owner/cat-core/.github/workflows/runner.yml@{'c' * 40}"
     assert job["with"] == {"run_id": "${{ inputs.run_id }}",
-                           "image": f"ghcr.io/kltm/cat-core-runner@{digest}"}
+                           "image": f"ghcr.io/example-owner/cat-core-runner@{digest}"}
     # PyYAML reads the key `on` as the boolean True.
     assert "workflow_dispatch" in doc[True]

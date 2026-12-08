@@ -133,11 +133,36 @@ def _where(loc: tuple[Any, ...]) -> str:
     return out
 
 
+#: A structure nested deeper than this is refused.
+MAX_DEPTH = 32
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML with no aliases. A few lines of aliases can stand for a structure
+    of any size, and the text may be a runner's."""
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.events.AliasEvent):
+            raise yaml.YAMLError("an alias")
+        return super().compose_node(parent, index)
+
+
+def _depth(value: Any, limit: int = MAX_DEPTH) -> bool:
+    """True when `value` nests no deeper than `limit`."""
+    if limit < 0:
+        return False
+    if isinstance(value, Mapping):
+        return all(_depth(item, limit - 1) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return all(_depth(item, limit - 1) for item in value)
+    return True
+
+
 def _load(data: Any) -> Any:
     if isinstance(data, (bytes, bytearray)):
         data = data.decode("utf-8", errors="strict")
     if isinstance(data, str):
-        return yaml.safe_load(data)
+        return yaml.load(data, Loader=_Loader)
     return data
 
 
@@ -177,8 +202,12 @@ def _check(kind: str) -> Callable[[Check], Check]:
 
 
 def _unsafe_path(path: str) -> bool:
+    """True for a path that is not plainly inside the repository it is
+    relative to."""
     p = PurePosixPath(path)
-    return p.is_absolute() or ".." in p.parts or not p.parts or "\\" in path
+    if p.is_absolute() or ".." in p.parts or not p.parts or "\\" in path:
+        return True
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in path)
 
 
 def _repeated(values: list[str]) -> set[str]:
@@ -346,11 +375,14 @@ def validate(data: Any, *, kind: str | None = None, context: Context | None = No
     report = Report()
     try:
         data = _load(data)
-    except (yaml.YAMLError, UnicodeDecodeError):
+    except (yaml.YAMLError, UnicodeDecodeError, RecursionError):
         report.failed.append(Failed("form.not-readable"))
         return report
     if not isinstance(data, Mapping):
         report.failed.append(Failed("form.not-a-structure"))
+        return report
+    if not _depth(data):
+        report.failed.append(Failed("form.nested-too-deeply"))
         return report
 
     report.failed.extend(identity_failures(data))

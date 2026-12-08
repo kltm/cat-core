@@ -153,3 +153,48 @@ def test_health_names_no_one(journal_path: Path) -> None:
         assert client.get("/blackboard/arrivals").status_code == 404
         assert client.get("/health").status_code == 404
     assert "a-researcher" not in text and "example-org" not in text
+
+
+def test_a_signed_payload_of_an_odd_shape_is_still_recorded(journal_path: Path) -> None:
+    odd = [
+        {"sender": "a string", "repository": ["a", "list"], "issue": None},
+        {"action": None, "issue": "12", "comment": 7, "label": []},
+        {"head_commit": "x", "ref": {"not": "a string"}, "after": None},
+        {},
+    ]
+    with TestClient(app_with(FakeLedger(), journal_path)) as client:
+        for event, payload in zip(("issues", "issue_comment", "push", ""), odd, strict=True):
+            assert post(client, event, payload).status_code == 202
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 4)
+        assert client.get(HEALTH).json()["ok"] is True
+
+
+def test_a_body_larger_than_github_sends_is_refused_unread(journal_path: Path) -> None:
+    with TestClient(app_with(FakeLedger(), journal_path)) as client:
+        response = client.post(PATH, content=b"{}", headers={"Content-Length": str(27 * 1024 * 1024)})
+        assert response.status_code == 413
+        assert client.get(HEALTH).json()["refused"] == 1
+
+
+def test_a_journal_that_cannot_be_written_does_not_stop_the_worker(journal_path: Path) -> None:
+    class Failing(Journal):
+        fail = False
+
+        def write(self, step: str, **fields):
+            if self.fail and step == "received":
+                raise OSError("disk full")
+            return super().write(step, **fields)
+
+    journal = Failing(journal_path)
+    app = create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=FakeLedger,
+                     journal=journal, look_back_s=3600)
+    with TestClient(app) as client:
+        wait_for(lambda: client.get(HEALTH).json()["recovered"])
+        journal.fail = True
+        post(client, "issues", ISSUE, delivery="d-1")
+        wait_for(lambda: client.get(HEALTH).json()["lost"] == 1)
+        assert client.get(HEALTH).json()["ok"] is False
+        journal.fail = False
+        post(client, "issues", ISSUE, delivery="d-2")
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+        assert client.get(HEALTH).json()["worker_alive"] is True

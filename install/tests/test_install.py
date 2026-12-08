@@ -72,7 +72,7 @@ def test_setup_adds_the_reusable_workflows_to_a_selected_list() -> None:
     org = FakeOrganization(policy={"enabled_repositories": "all", "allowed_actions": "selected",
                                    "patterns_allowed": []})
     did = setup.setup(SETTINGS, org)
-    assert "allowed the reusable workflows kltm/cat-core/.github/workflows/*@*" in did
+    assert "allowed the reusable workflows example-owner/cat-core/.github/workflows/*@*" in did
     assert check.organization(SETTINGS, org) == []
 
 
@@ -190,7 +190,7 @@ def test_the_hosts_files() -> None:
     assert "User=cat-blackboard" in unit and "--host 127.0.0.1 --port 8791" in unit
     assert "handle /blackboard/*" in files["Caddyfile.lines"]
     script = files["install-blackboard.sh"]
-    assert "git+https://github.com/kltm/cat-core@v0.1.0#subdirectory=rules" in script
+    assert "git+https://github.com/example-owner/cat-core@v0.1.0#subdirectory=rules" in script
     assert "install -m 0640 -o root -g cat-blackboard" in script
     # The script names what it changes, in its first lines.
     assert script.splitlines()[1].startswith("# Installs the blackboard service at v0.1.0")

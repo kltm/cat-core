@@ -27,3 +27,40 @@ the live lines has been run yet.
 4. The blackboard's App, registered with `cat-install app register` and
    installed on all repositories of the test organization.
 5. A release tag, so that the image exists and has a digest.
+6. The image's package made public, by hand: a package does not take its
+   repository's visibility, and one owned by a personal account starts
+   private (GitHub's documentation, "Configuring a package's access control
+   and visibility", read 2026-12-07). On the package's page: Package
+   settings, then "Change visibility" under Danger Zone. GitHub does not let
+   a public package be made private again.
+
+## How the live lines are run
+
+`ORG` is the test organization, `HOST` the host's name, `CRED` a directory
+outside every checkout that only the operator can read, and `settings.yaml`
+a `Settings` file for the test installation (see
+`contracts/examples/valid/settings.yaml`).
+
+    # Once: the App, the repositories, the host's files.
+    cat-install app register --settings settings.yaml --credentials CRED --name ORG-blackboard
+    #   ... then install the App on all repositories, at the address it prints
+    cat-install setup --settings settings.yaml
+    cat-install host --settings settings.yaml --out host-files/
+    #   ... copy host-files/, settings.yaml, and the App's three files to the host;
+    #       run install-blackboard.sh there as root; add Caddyfile.lines to the site
+    cat-install check --settings settings.yaml --credentials CRED
+
+    # Lines 2 and 5, on the host:
+    sudo journalctl -u cat-blackboard -n 20
+    sudo -u cat-blackboard env CAT_BLACKBOARD_CONFIG=/etc/cat-blackboard \
+        /opt/cat-core/current/bin/cat-blackboard listed
+
+    # Lines 3, 4, 6, 7, 8, on the host, as the service's user:
+    cat-blackboard try dispatch r-try-0001 --run-id r-try-0001-01 --ref COMMIT
+
+    # Line 9:
+    cat-blackboard try revisions NODE_ID
+
+What each showed, with the numbers (attempts and seconds for line 6, whether
+`own` entries appear for line 7), is written into the table above when it is
+run.

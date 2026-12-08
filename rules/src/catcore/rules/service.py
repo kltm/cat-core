@@ -28,6 +28,9 @@ from .ledger import Ledger
 
 KEPT = 200
 
+#: GitHub sends no webhook larger than 25 MB.
+MAX_BODY = 26 * 1024 * 1024
+
 
 def health_path(webhook_path: str) -> str:
     """The health route sits beside the webhook's, so that the service can
@@ -43,6 +46,9 @@ class State:
     received: int = 0
     refused: int = 0
     handled: int = 0
+    #: Arrivals the worker could not record (the journal could not be written).
+    lost: int = 0
+    worker_alive: bool = False
     found_on_start: list[Arrival] = field(default_factory=list)
     recent: deque[Arrival] = field(default_factory=lambda: deque(maxlen=KEPT))
 
@@ -62,8 +68,15 @@ def create_app(
     own_login: list[str] = [""]
 
     def work() -> None:
-        journal.write("started")
+        state.worker_alive = True
         try:
+            _work()
+        finally:
+            state.worker_alive = False
+
+    def _work() -> None:
+        try:
+            journal.write("started")
             ledger = ledger_factory()
             own_login[0] = ledger.own_login()
             for arrival in recover.missed(ledger, look_back_s=look_back_s):
@@ -80,7 +93,11 @@ def create_app(
             # the service's own account known.
             if own_login[0] and arrival.sender == own_login[0] and not arrival.own:
                 arrival = Arrival(**{**arrival.as_dict(), "own": True})
-            journal.write("received", arrival=arrival.as_dict(), input=payload)
+            try:
+                journal.write("received", arrival=arrival.as_dict(), input=payload)
+            except Exception:  # noqa: BLE001 -- one arrival never stops the worker
+                state.lost += 1
+                continue
             state.recent.append(arrival)
             state.handled += 1
 
@@ -98,6 +115,10 @@ def create_app(
 
     @app.post(webhook_path)
     async def webhook(request: Request) -> Response:
+        declared = request.headers.get("Content-Length", "")
+        if not declared.isdigit() or int(declared) > MAX_BODY:
+            state.refused += 1
+            return Response(status_code=413 if declared.isdigit() else 411)
         body = await request.body()
         if not signature.is_valid(webhook_secret, body, request.headers.get("X-Hub-Signature-256")):
             state.refused += 1
@@ -124,7 +145,7 @@ def create_app(
     @app.get(health_path(webhook_path))
     async def health() -> dict[str, Any]:
         return {
-            "ok": True,
+            "ok": state.worker_alive and state.lost == 0,
             "enacts": "nothing",
             "started_at": state.started_at,
             "recovered": state.recovered,
@@ -132,6 +153,8 @@ def create_app(
             "received": state.received,
             "refused": state.refused,
             "handled": state.handled,
+            "lost": state.lost,
+            "worker_alive": state.worker_alive,
             "found_on_start": len(state.found_on_start),
         }
 

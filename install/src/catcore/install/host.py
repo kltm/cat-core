@@ -53,6 +53,9 @@ def caddy(settings: model.Settings) -> str:
     prefix = settings.host.webhook_path.rsplit("/", 1)[0]  # type: ignore[union-attr]
     return f"""\
     handle {prefix}/* {{
+        request_body {{
+            max_size 26MB
+        }}
         reverse_proxy 127.0.0.1:{PORT}
     }}
 """
@@ -75,7 +78,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 for f in settings.yaml app-id app-key.pem webhook-secret cat-blackboard.service; do
   [ -s "$here/$f" ] || {{ echo "missing: $f" >&2; exit 1; }}
 done
-id -u {USER} >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
+id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
 for f in settings.yaml app-id app-key.pem webhook-secret; do

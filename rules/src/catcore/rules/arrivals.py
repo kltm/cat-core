@@ -29,34 +29,40 @@ class Arrival:
         return asdict(self)
 
 
+def _part(payload: dict[str, Any], key: str) -> dict[str, Any]:
+    """A part of a payload, or nothing when it is absent or not a structure."""
+    value = payload.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _login(payload: dict[str, Any]) -> str:
-    return str((payload.get("sender") or {}).get("login") or "")
+    return str(_part(payload, "sender").get("login") or "")
 
 
 def _repository(payload: dict[str, Any]) -> str:
-    return str((payload.get("repository") or {}).get("full_name") or "")
+    return str(_part(payload, "repository").get("full_name") or "")
 
 
 def _subject_and_time(event: str, payload: dict[str, Any]) -> tuple[str, str]:
-    issue = payload.get("issue") or {}
+    issue = _part(payload, "issue")
     if event == "issue_comment":
-        comment = payload.get("comment") or {}
+        comment = _part(payload, "comment")
         return (
             f"comment {issue.get('number')}/{comment.get('node_id')}",
             str(comment.get("updated_at") or ""),
         )
     if event == "issues":
-        label = (payload.get("label") or {}).get("name")
+        label = _part(payload, "label").get("name")
         subject = f"issue {issue.get('number')}" + (f" label {label}" if label else "")
         return subject, str(issue.get("updated_at") or "")
     if event == "push":
-        head = payload.get("head_commit") or {}
+        head = _part(payload, "head_commit")
         return (
             f"push {payload.get('ref')} {str(payload.get('after') or '')[:12]}",
             str(head.get("timestamp") or ""),
         )
     if event == "workflow_run":
-        run = payload.get("workflow_run") or {}
+        run = _part(payload, "workflow_run")
         return (
             f"workflow run {run.get('id')} {run.get('status')}/{run.get('conclusion')}",
             str(run.get("updated_at") or ""),

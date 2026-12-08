@@ -191,3 +191,36 @@ def test_the_generated_files_match_the_schema(tmp_path: Path) -> None:
             [str(bin_dir / tool), schema], capture_output=True, text=True, check=True, cwd=ROOT
         ).stdout
         assert fresh == (generated / name).read_text(), f"{name} is stale: run `make gen`"
+
+
+# ----- inputs made to get past a check ---------------------------------------
+
+
+def test_an_id_with_a_trailing_newline_does_not_pass_its_pattern() -> None:
+    status = load("status-record.yaml") | {"run_id": "r-0012-01\n"}
+    assert validate(status).failed == [Failed("form.pattern", "run_id")]
+    result = load("result.yaml")
+    result["brief"]["sha256"] = "a" * 64 + "\n"
+    assert Failed("form.pattern", "brief.sha256") in validate(result).failed
+
+
+def test_yaml_aliases_are_not_read() -> None:
+    text = "kind: Request\ncontract_version: '0.1'\na: &a [x, x]\nb: [*a, *a]\n"
+    assert validate(text).names() == ["form.not-readable"]
+
+
+def test_a_structure_nested_too_deeply_is_refused() -> None:
+    deep: dict = {"kind": "Request", "contract_version": "0.1"}
+    inner = deep
+    for _ in range(40):
+        inner["x"] = {}
+        inner = inner["x"]
+    assert validate(deep).names() == ["form.nested-too-deeply"]
+    assert validate("[" * 5000 + "]" * 5000).names() == ["form.not-readable"]
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "../x", "a/../../x", "", "a\\b", "a\nb", "a\x00b"])
+def test_paths_that_are_not_plainly_inside_the_repository(path: str) -> None:
+    manifest = load("manifest.yaml")
+    manifest["files"][0]["path"] = path
+    assert "manifest.path-not-inside-run" in validate(manifest).names()

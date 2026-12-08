@@ -88,6 +88,7 @@ def exchange(code: str) -> dict[str, Any]:
 def save(directory: Path, conversion: dict[str, Any]) -> list[Path]:
     """Write the App's id and secrets, each to its own file, for its owner only."""
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory.chmod(0o700)
     values = {
         "app-id": str(conversion["id"]),
         "app-slug": str(conversion["slug"]),

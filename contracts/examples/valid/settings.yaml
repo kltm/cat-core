@@ -3,7 +3,7 @@ contract_version: "0.1"
 organization: example-org
 ledger: ledger
 core:
-  owner: kltm
+  owner: example-owner
   repository: cat-core
   tag: v0.1.0
   image_digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd

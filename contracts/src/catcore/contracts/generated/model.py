@@ -83,6 +83,10 @@ linkml_meta = LinkMLMeta({'default_prefix': 'cat',
                     '`src/catcore/contracts/generated/`. Run `make gen` after a '
                     'change.\n'
                     '\n'
+                    'Every pattern ends `(?!\\n)$`: in Python `$` alone also '
+                    'matches before a\n'
+                    'trailing newline, and an id with one would pass.\n'
+                    '\n'
                     'A slot annotated `written_by: runner` holds text a runner '
                     'wrote. Nothing\n'
                     'shows such text as its own words: it is quoted and marked.\n',
@@ -371,7 +375,7 @@ class IssueRef(ConfiguredBaseModel):
 
     @field_validator('repository')
     def pattern_repository(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -406,7 +410,7 @@ class FileRef(ConfiguredBaseModel):
 
     @field_validator('sha256')
     def pattern_sha256(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{64}$")
+        pattern=re.compile(r"^[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -428,7 +432,7 @@ class ManifestEntry(ConfiguredBaseModel):
 
     @field_validator('sha256')
     def pattern_sha256(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{64}$")
+        pattern=re.compile(r"^[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -455,7 +459,7 @@ class KitRef(ConfiguredBaseModel):
 
     @field_validator('repository')
     def pattern_repository(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -468,7 +472,7 @@ class KitRef(ConfiguredBaseModel):
 
     @field_validator('commit')
     def pattern_commit(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{40}$")
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -563,7 +567,7 @@ class SourceRead(ConfiguredBaseModel):
 
     @field_validator('sha256')
     def pattern_sha256(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{64}$")
+        pattern=re.compile(r"^[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -616,7 +620,7 @@ class CheckResult(ConfiguredBaseModel):
 
     @field_validator('name')
     def pattern_name(cls, v):
-        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*$")
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -649,7 +653,7 @@ class CoreRelease(ConfiguredBaseModel):
 
     @field_validator('image_digest')
     def pattern_image_digest(cls, v):
-        pattern=re.compile(r"^sha256:[0-9a-f]{64}$")
+        pattern=re.compile(r"^sha256:[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -761,7 +765,7 @@ class FailureReport(ConfiguredBaseModel):
 
     @field_validator('error_class')
     def pattern_error_class(cls, v):
-        pattern=re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+        pattern=re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -805,7 +809,7 @@ class Result(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -818,7 +822,7 @@ class Result(Record):
 
     @field_validator('image_digest')
     def pattern_image_digest(cls, v):
-        pattern=re.compile(r"^sha256:[0-9a-f]{64}$")
+        pattern=re.compile(r"^sha256:[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -849,7 +853,7 @@ class Manifest(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -902,7 +906,7 @@ class Acceptance(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -915,7 +919,7 @@ class Acceptance(Record):
 
     @field_validator('result_commit')
     def pattern_result_commit(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{40}$")
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -950,7 +954,7 @@ class Pin(Record):
 
     @field_validator('repository')
     def pattern_repository(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -963,7 +967,7 @@ class Pin(Record):
 
     @field_validator('commit')
     def pattern_commit(cls, v):
-        pattern=re.compile(r"^[0-9a-f]{40}$")
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -976,7 +980,7 @@ class Pin(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1016,7 +1020,7 @@ class StatusRecord(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1029,7 +1033,7 @@ class StatusRecord(Record):
 
     @field_validator('phase')
     def pattern_phase(cls, v):
-        pattern=re.compile(r"^[a-z][a-z0-9-]{0,39}$")
+        pattern=re.compile(r"^[a-z][a-z0-9-]{0,39}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1086,7 +1090,7 @@ class Reply(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1125,7 +1129,7 @@ class LaunchEnvelope(Record):
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
-        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}$")
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1138,7 +1142,7 @@ class LaunchEnvelope(Record):
 
     @field_validator('image_digest')
     def pattern_image_digest(cls, v):
-        pattern=re.compile(r"^sha256:[0-9a-f]{64}$")
+        pattern=re.compile(r"^sha256:[0-9a-f]{64}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1177,7 +1181,7 @@ class RunnerClassDefinition(Record):
 
     @field_validator('name')
     def pattern_name(cls, v):
-        pattern=re.compile(r"^[A-Z][A-Za-z]+$")
+        pattern=re.compile(r"^[A-Z][A-Za-z]+(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -1209,7 +1213,7 @@ class Settings(Record):
 
     @field_validator('ledger')
     def pattern_ledger(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9_.-]+$")
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
