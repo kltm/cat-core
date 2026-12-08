@@ -62,7 +62,7 @@ runner uses on its draft before it pushes:
 | `cat-validate FILE...` | Checks structures against the contracts |
 | `cat-blackboard serve` | Runs the service: receives webhooks, checks signatures, lists on start what arrived while stopped |
 | `cat-blackboard listed` | Prints what the last start found |
-| `cat-install app register` | Registers the blackboard's GitHub App, with one confirmation in the browser |
+| `cat-install app register` | Registers the blackboard's GitHub App, with one confirmation in the browser; writes its id and secrets to new files and prints none |
 | `cat-install setup` | Creates an installation's repositories, labels, and forms; safe to run twice |
 | `cat-install host` | Writes the files a host needs to run the service |
 | `cat-install check` | Lists where the organization, the App, and the host differ from the settings |

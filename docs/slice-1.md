@@ -7,7 +7,7 @@ the live lines has been run yet.
 
 | # | What | Where it is shown | State |
 |---|---|---|---|
-| 1 | The validator passes and fails the right examples | Local: `contracts/tests` | Shown |
+| 1 | The validator passes and fails the right examples | Local: `contracts/tests` (15 examples that pass, 25 that fail as each says) | Shown |
 | 2 | An issue event reaches the service | Live: open an issue on the ledger; `cat-blackboard listed` or the journal | Not run |
 | 3 | A push to a request repository reaches the service | Live: `cat-blackboard try dispatch`, whose run writes a status record | Not run |
 | 4 | A push to a repository created after the App was installed reaches it too | Live: the same; the repository is new | Not run |
@@ -47,7 +47,9 @@ a `Settings` file for the test installation (see
     cat-install setup --settings settings.yaml
     cat-install host --settings settings.yaml --out host-files/
     #   ... copy host-files/, settings.yaml, and the App's three files to the host;
-    #       run install-blackboard.sh there as root; add Caddyfile.lines to the site
+    #       run install-blackboard.sh there as root (it removes the key and the
+    #       webhook secret from that directory once they are installed);
+    #       add Caddyfile.lines to the site
     cat-install check --settings settings.yaml --credentials CRED
 
     # Lines 2 and 5, on the host:
