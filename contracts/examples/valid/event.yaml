@@ -1,0 +1,8 @@
+kind: Event
+contract_version: "0.1"
+id: ev-000041
+seq: 41
+event_kind: result-accepted
+record: {repository: example-org/ledger, number: 12}
+asked_by: {actor_class: runner}
+time: "2026-12-07T18:10:01Z"

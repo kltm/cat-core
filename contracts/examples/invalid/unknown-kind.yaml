@@ -1,0 +1,4 @@
+# fails: form.kind
+kind: Question
+contract_version: "0.1"
+title: An old structure.

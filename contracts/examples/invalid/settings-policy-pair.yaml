@@ -1,0 +1,9 @@
+# fails: results-policy.pair-not-accepted
+# A Pages site is readable by anyone who has its address.
+kind: Settings
+contract_version: "0.1"
+organization: example-org
+ledger: ledger
+core: {owner: kltm, repository: cat-core, tag: v0.1.0}
+results_policy: {audience: org, delivery: pages}
+limits: {runs_at_once: 3, run_time_s: 3600, result_max_bytes: 5000000}

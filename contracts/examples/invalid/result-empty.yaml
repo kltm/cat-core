@@ -1,0 +1,7 @@
+# fails: result.empty
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents

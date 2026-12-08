@@ -1,0 +1,19 @@
+kind: Settings
+contract_version: "0.1"
+organization: example-org
+ledger: ledger
+core:
+  owner: kltm
+  repository: cat-core
+  tag: v0.1.0
+  image_digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+host: {address: cat.example.org, webhook_path: /blackboard/webhook}
+results_policy: {audience: org, delivery: files}
+limits:
+  runs_at_once: 3
+  run_time_s: 3600
+  result_max_bytes: 5000000
+  answer_within_s: 300
+  silent_after_s: 600
+kit_repositories: [example-org/kits]
+look_back_s: 604800

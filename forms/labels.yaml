@@ -1,0 +1,12 @@
+# The labels a ledger repository carries. `setup` creates them and `check`
+# verifies them. A status label is an output of the blackboard: one set by
+# hand is not state, and is repaired.
+- {name: "status:filed", color: "ededed", description: "A request with no valid Brief"}
+- {name: "status:briefed", color: "c5def5", description: "A valid Brief, not launched"}
+- {name: "status:launching", color: "bfdadc", description: "The launch is recorded; the runner has not reported"}
+- {name: "status:running", color: "1d76db", description: "The runner has reported"}
+- {name: "status:done", color: "0e8a16", description: "The run returned a Result that passed the basic checks"}
+- {name: "status:failed", color: "d93f0b", description: "The run ended without an accepted Result; the reply states the cause"}
+- {name: "status:cancelled", color: "5319e7", description: "Stopped by a person or by cat, or withdrawn"}
+- {name: "status:timed-out", color: "fbca04", description: "The run reached its time limit"}
+- {name: "contained", color: "b60205", description: "Holds an item under containment; it is not relayed, published, or quoted"}

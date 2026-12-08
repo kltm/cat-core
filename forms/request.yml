@@ -1,0 +1,10 @@
+name: Request
+description: Ask for a piece of work.
+body:
+  - type: textarea
+    id: ask
+    attributes:
+      label: What do you want to know, or to have made?
+      description: Plain words are enough. The blackboard replies here with what it understood.
+    validations:
+      required: true

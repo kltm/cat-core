@@ -1,0 +1,7 @@
+kind: Manifest
+contract_version: "0.1"
+run_id: r-0012-01
+files:
+  - {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bytes: 1422, role: result}
+  - {path: runs/r-0012-01/sources/crotamine-kv.txt, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, bytes: 20311, role: source}
+  - {path: runs/r-0012-01/logs/run.jsonl, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bytes: 8800, role: log}

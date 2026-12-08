@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Credentials never belong in this repository. An installation's are kept
+# on its host and on the operator's machine.
+*.pem
+app-id
+app-slug
+webhook-secret
+.env
+.env.*
+env

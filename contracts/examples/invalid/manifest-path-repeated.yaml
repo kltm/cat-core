@@ -1,0 +1,8 @@
+# fails: manifest.path-repeated, manifest.path-not-inside-run
+kind: Manifest
+contract_version: "0.1"
+run_id: r-0012-01
+files:
+  - {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bytes: 10, role: result}
+  - {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bytes: 10, role: result}
+  - {path: /etc/hostname, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bytes: 10, role: other}

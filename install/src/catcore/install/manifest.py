@@ -1,0 +1,157 @@
+"""Registering the blackboard's GitHub App from a manifest.
+
+GitHub's manifest flow: a page in the operator's browser posts the App's
+description to GitHub; the operator confirms once; GitHub sends the browser
+back with a code; the code is exchanged for the App's id, private key, and
+webhook secret. (GitHub's documentation, "Registering a GitHub App from a
+manifest".) The values are written to files and never printed.
+"""
+from __future__ import annotations
+
+import html
+import json
+import secrets
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from catcore.contracts import model
+
+#: What the blackboard's App may do, on the installation's repositories.
+#: Workflows, because it writes a request repository's first commit, which
+#: holds the run's workflow; actions, to dispatch one and read its result;
+#: administration, to create a request's repository.
+PERMISSIONS: dict[str, str] = {
+    "issues": "write",
+    "contents": "write",
+    "workflows": "write",
+    "actions": "write",
+    "administration": "write",
+    "metadata": "read",
+}
+
+#: What GitHub tells the blackboard about.
+EVENTS: tuple[str, ...] = ("issues", "issue_comment", "push", "workflow_run")
+
+FILES = ("app-id", "app-slug", "app-key.pem", "webhook-secret")
+
+
+def webhook_url(settings: model.Settings) -> str:
+    if settings.host is None:
+        raise ValueError("the settings name no host")
+    return f"https://{settings.host.address}{settings.host.webhook_path}"
+
+
+def manifest(settings: model.Settings, *, name: str, redirect_url: str) -> dict[str, Any]:
+    core = settings.core
+    return {
+        "name": name,
+        "url": f"https://github.com/{core.owner}/{core.repository}",
+        "description": "The blackboard of this organization's CAT System installation.",
+        "hook_attributes": {"url": webhook_url(settings), "active": True},
+        "redirect_url": redirect_url,
+        "public": False,
+        "default_permissions": dict(PERMISSIONS),
+        "default_events": list(EVENTS),
+    }
+
+
+def page(organization: str, manifest_: dict[str, Any], state: str) -> str:
+    """A page that posts the manifest to GitHub as soon as it is opened."""
+    action = f"https://github.com/organizations/{organization}/settings/apps/new?state={state}"
+    value = html.escape(json.dumps(manifest_), quote=True)
+    return (
+        "<!doctype html><meta charset=utf-8><title>Register the blackboard's App</title>"
+        f'<form id="f" action="{html.escape(action, quote=True)}" method="post">'
+        f'<input type="hidden" name="manifest" value="{value}">'
+        "<p>Sending the App's description to GitHub. "
+        '<button type="submit">Continue</button></p></form>'
+        '<script>document.getElementById("f").submit()</script>'
+    )
+
+
+def exchange(code: str) -> dict[str, Any]:
+    """Exchange the code GitHub sent back for the App's id and secrets."""
+    if not code.isalnum():
+        raise ValueError("the code is not in the form GitHub sends")
+    request = urllib.request.Request(
+        f"https://api.github.com/app-manifests/{code}/conversions",
+        method="POST",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "cat-core-install"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        return json.loads(reply.read())
+
+
+def save(directory: Path, conversion: dict[str, Any]) -> list[Path]:
+    """Write the App's id and secrets, each to its own file, for its owner only."""
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    values = {
+        "app-id": str(conversion["id"]),
+        "app-slug": str(conversion["slug"]),
+        "app-key.pem": str(conversion["pem"]),
+        "webhook-secret": str(conversion["webhook_secret"]),
+    }
+    written = []
+    for name, value in values.items():
+        path = directory / name
+        path.touch(mode=0o600, exist_ok=True)
+        path.chmod(0o600)
+        path.write_text(value if value.endswith("\n") else value + "\n")
+        written.append(path)
+    return written
+
+
+def register(
+    settings: model.Settings,
+    directory: Path,
+    *,
+    name: str,
+    port: int = 8792,
+    open_page: Any = None,
+) -> dict[str, str]:
+    """Run the whole flow. Returns the App's slug and where to install it;
+    never a secret."""
+    state = secrets.token_urlsafe(16)
+    redirect_url = f"http://127.0.0.1:{port}/registered"
+    start = page(settings.organization, manifest(settings, name=name, redirect_url=redirect_url), state)
+    got: dict[str, str] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_: Any) -> None:  # the code is in the request line
+            pass
+
+        def do_GET(self) -> None:
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if url.path == "/":
+                body = start
+            elif url.path == "/registered" and query.get("state") == [state] and query.get("code"):
+                got["code"] = query["code"][0]
+                body = "<!doctype html><p>Registered. You can close this page.</p>"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+    server = HTTPServer(("127.0.0.1", port), Handler)
+    try:
+        if open_page is not None:
+            open_page(f"http://127.0.0.1:{port}/")
+        while "code" not in got:
+            server.handle_request()
+    finally:
+        server.server_close()
+    conversion = exchange(got["code"])
+    save(directory, conversion)
+    slug = str(conversion["slug"])
+    return {
+        "slug": slug,
+        "install_at": f"https://github.com/organizations/{settings.organization}"
+        f"/settings/apps/{slug}/installations",
+    }

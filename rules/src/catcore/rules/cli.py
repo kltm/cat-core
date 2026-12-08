@@ -1,0 +1,142 @@
+"""`cat-blackboard`: run the service, and try the few things it will rely on.
+
+    cat-blackboard serve                      # receive webhooks; enacts nothing
+    cat-blackboard listed                     # what the last start found had arrived while stopped
+    cat-blackboard try dispatch NAME          # a new private repository, a dispatch after the wait
+    cat-blackboard try revisions NODE_ID      # the earlier texts of an edited comment
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+
+from . import config as config_module
+from .journal import Journal
+from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
+from .ledger import GitHubLedger
+
+
+def _ledger(cfg: config_module.Config) -> GitHubLedger:
+    return GitHubLedger(
+        app_id=cfg.app_id,
+        private_key=cfg.private_key,
+        organization=cfg.settings.organization,
+        ledger=cfg.settings.ledger,
+    )
+
+
+def _serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from .service import create_app
+
+    cfg = config_module.load(args.config)
+    app = create_app(
+        webhook_secret=cfg.webhook_secret,
+        webhook_path=cfg.webhook_path,
+        ledger_factory=lambda: _ledger(cfg),
+        journal=Journal(cfg.journal),
+        look_back_s=cfg.settings.look_back_s,
+    )
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+def _listed(args: argparse.Namespace) -> int:
+    cfg = config_module.load(args.config)
+    last: list[dict] = []
+    try:
+        lines = cfg.journal.read_text().splitlines()
+    except OSError:
+        print(f"{cfg.journal}: cannot be read", file=sys.stderr)
+        return 1
+    for line in lines:
+        entry = json.loads(line)
+        if entry["step"] == "started":
+            last = []
+        elif entry["step"] == "found-on-start":
+            last.append(entry["arrival"])
+    for arrival in last:
+        own = "  (own)" if arrival["own"] else ""
+        print(f"{arrival['at']}  {arrival['repository']}  {arrival['event']}"
+              f" {arrival['action']}  {arrival['subject']}  by {arrival['sender']}{own}")
+    print(f"{len(last)} found on the last start")
+    return 0
+
+
+def _try_dispatch(args: argparse.Namespace) -> int:
+    cfg = config_module.load(args.config)
+    core = cfg.settings.core
+    if not core.image_digest:
+        print("settings.yaml names no image digest (core.image_digest)", file=sys.stderr)
+        return 1
+    ledger = _ledger(cfg)
+    began = time.monotonic()
+    repository = ledger.create_repository(args.name)
+    workflow = calling_workflow(
+        owner=core.owner,
+        repository=core.repository,
+        ref=args.ref or core.tag,
+        image=f"ghcr.io/{core.owner}/{core.repository}-runner@{core.image_digest}",
+    )
+    commit = ledger.write_file(
+        repository, f".github/workflows/{WORKFLOW_FILE}", workflow, "The run's workflow"
+    )
+    committed = time.monotonic()
+    attempts = dispatch_when_known(ledger, repository, WORKFLOW_FILE, "main", {"run_id": args.run_id})
+    print(json.dumps({
+        "repository": repository,
+        "first_commit": commit,
+        "dispatch_attempts": attempts,
+        "seconds_from_commit_to_accepted": round(time.monotonic() - committed, 1),
+        "seconds_in_all": round(time.monotonic() - began, 1),
+    }, indent=2))
+    return 0
+
+
+def _try_revisions(args: argparse.Namespace) -> int:
+    cfg = config_module.load(args.config)
+    revisions = _ledger(cfg).revisions(args.node_id)
+    for revision in revisions:
+        print(f"--- edited {revision.edited_at} by {revision.editor}; the text before:")
+        print(revision.text)
+    print(f"{len(revisions)} earlier text(s)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cat-blackboard")
+    parser.add_argument("--config", help="the directory of settings and credentials")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    serve = sub.add_parser("serve", help="receive webhooks; enacts nothing")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8791)
+    serve.set_defaults(fn=_serve)
+
+    listed = sub.add_parser("listed", help="what the last start found had arrived while stopped")
+    listed.set_defaults(fn=_listed)
+
+    attempt = sub.add_parser("try", help="try one thing the service will rely on")
+    tries = attempt.add_subparsers(dest="what", required=True)
+    dispatch = tries.add_parser("dispatch", help="a new private repository, a dispatch after the wait")
+    dispatch.add_argument("name")
+    dispatch.add_argument("--run-id", default="r-try-01")
+    dispatch.add_argument("--ref", help="the commit or tag of cat-core to call (default: the release tag)")
+    dispatch.set_defaults(fn=_try_dispatch)
+    revisions = tries.add_parser("revisions", help="the earlier texts of an edited comment")
+    revisions.add_argument("node_id")
+    revisions.set_defaults(fn=_try_revisions)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.fn(args)
+    except config_module.ConfigError as err:
+        print(f"cat-blackboard: {err}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

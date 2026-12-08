@@ -1,0 +1,8 @@
+# fails: form.required
+kind: Brief
+contract_version: "0.1"
+id: brief-0001
+request: {repository: example-org/ledger, number: 12}
+runner_class: Researcher
+latitude: narrow
+written_by: {actor_class: cat}

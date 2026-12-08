@@ -1,0 +1,62 @@
+"""Starting a workflow in a repository made seconds ago.
+
+GitHub may not know a workflow file for some seconds after the commit that
+added it, so a dispatch is repeated, with a wait, until GitHub accepts it.
+"""
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Sequence
+
+from .ledger import Ledger, NotKnownYet
+
+#: Seconds to wait before each further attempt.
+WAITS: tuple[float, ...] = (2, 3, 5, 8, 13, 21, 34)
+
+WORKFLOW_FILE = "run.yml"
+
+
+def calling_workflow(*, owner: str, repository: str, ref: str, image: str) -> str:
+    """The few lines a request's repository holds: they call cat-core's
+    reusable workflow at a pinned commit, which runs the image."""
+    return f"""\
+name: run
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  run:
+    uses: {owner}/{repository}/.github/workflows/runner.yml@{ref}
+    with:
+      run_id: ${{{{ inputs.run_id }}}}
+      image: {image}
+"""
+
+
+def dispatch_when_known(
+    ledger: Ledger,
+    repository: str,
+    workflow: str,
+    ref: str,
+    inputs: dict[str, str],
+    *,
+    waits: Sequence[float] = WAITS,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Dispatch, repeating while GitHub does not know the workflow. Returns
+    the number of attempts it took; raises NotKnownYet after the last wait."""
+    attempt = 1
+    while True:
+        try:
+            ledger.dispatch(repository, workflow, ref, inputs)
+            return attempt
+        except NotKnownYet:
+            if attempt > len(waits):
+                raise
+            sleep(waits[attempt - 1])
+            attempt += 1

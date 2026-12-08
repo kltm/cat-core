@@ -1,0 +1,20 @@
+# fails: receipt.source-not-in-read-record
+# The receipt cites a page the fetch record does not hold.
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+statements:
+  - id: s1
+    label: finding
+    text: Crotamine acts on potassium channels.
+    receipts:
+      - claim: Crotamine acts on potassium channels.
+        reference: https://example.org/articles/never-fetched
+        quote: crotamine selectively inhibits Kv1.3 channels
+        read_at: "2026-12-07T18:00:00Z"
+        standing: open-web
+read:
+  - {reference: https://example.org/articles/another-page, read_at: "2026-12-07T18:00:00Z"}

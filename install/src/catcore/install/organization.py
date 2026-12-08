@@ -1,0 +1,118 @@
+"""The organization as `setup` and `check` see it, through one small interface.
+
+`GitHubOrganization` acts with the operator's own token. Tests use a fake.
+"""
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+
+@dataclass
+class Repository:
+    name: str
+    private: bool
+    has_issues: bool
+    labels: dict[str, str] = field(default_factory=dict)  # name -> color
+
+
+class Organization(Protocol):
+    def repository(self, name: str) -> Repository | None: ...
+    def create_repository(self, name: str, description: str) -> None: ...
+    def set_label(self, repository: str, name: str, color: str, description: str) -> None: ...
+    def read_file(self, repository: str, path: str) -> str | None: ...
+    def write_file(self, repository: str, path: str, content: str, message: str) -> None: ...
+    def actions_policy(self) -> dict[str, Any]: ...
+    def allow_reusable_workflows(self, pattern: str) -> None: ...
+
+
+def operator_token() -> str:
+    """The operator's token, from the GitHub command line they are signed in to."""
+    done = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=False)
+    if done.returncode != 0 or not done.stdout.strip():
+        raise RuntimeError("no operator token: sign in with `gh auth login`")
+    return done.stdout.strip()
+
+
+class GitHubOrganization:
+    def __init__(self, organization: str, token: str | None = None) -> None:
+        from github import Auth, Github
+
+        self._github = Github(auth=Auth.Token(token or operator_token()))
+        self._name = organization
+        self._org = self._github.get_organization(organization)
+
+    def _repo(self, name: str) -> Any:
+        return self._github.get_repo(f"{self._name}/{name}")
+
+    def repository(self, name: str) -> Repository | None:
+        from github import UnknownObjectException
+
+        try:
+            repo = self._repo(name)
+        except UnknownObjectException:
+            return None
+        labels = {label.name: label.color for label in repo.get_labels()}
+        return Repository(name=name, private=repo.private, has_issues=repo.has_issues, labels=labels)
+
+    def create_repository(self, name: str, description: str) -> None:
+        self._org.create_repo(
+            name, description=description, private=True, has_issues=True, has_wiki=False,
+            has_projects=False, auto_init=True,
+        )
+
+    def set_label(self, repository: str, name: str, color: str, description: str) -> None:
+        from github import UnknownObjectException
+
+        repo = self._repo(repository)
+        try:
+            repo.get_label(name).edit(name, color, description)
+        except UnknownObjectException:
+            repo.create_label(name, color, description)
+
+    def read_file(self, repository: str, path: str) -> str | None:
+        from github import UnknownObjectException
+
+        try:
+            found = self._repo(repository).get_contents(path)
+        except UnknownObjectException:
+            return None
+        return found.decoded_content.decode()  # type: ignore[union-attr]
+
+    def write_file(self, repository: str, path: str, content: str, message: str) -> None:
+        from github import UnknownObjectException
+
+        repo = self._repo(repository)
+        try:
+            found = repo.get_contents(path)
+        except UnknownObjectException:
+            repo.create_file(path, message, content)
+        else:
+            repo.update_file(path, message, content, found.sha)  # type: ignore[union-attr]
+
+    def actions_policy(self) -> dict[str, Any]:
+        _, data = self._org.requester.requestJsonAndCheck("GET", f"{self._org.url}/actions/permissions")
+        policy = dict(data)
+        if policy.get("allowed_actions") == "selected":
+            _, selected = self._org.requester.requestJsonAndCheck(
+                "GET", f"{self._org.url}/actions/permissions/selected-actions"
+            )
+            policy["patterns_allowed"] = list(selected.get("patterns_allowed") or [])
+        return policy
+
+    def allow_reusable_workflows(self, pattern: str) -> None:
+        requester = self._org.requester
+        _, current = requester.requestJsonAndCheck(
+            "GET", f"{self._org.url}/actions/permissions/selected-actions"
+        )
+        patterns = sorted({*(current.get("patterns_allowed") or []), pattern})
+        requester.requestJsonAndCheck(
+            "PUT",
+            f"{self._org.url}/actions/permissions/selected-actions",
+            input={
+                "github_owned_allowed": bool(current.get("github_owned_allowed", True)),
+                "verified_allowed": bool(current.get("verified_allowed", False)),
+                "patterns_allowed": patterns,
+            },
+        )

@@ -1,0 +1,14 @@
+kind: Request
+contract_version: "0.1"
+title: Which pathways does crotamine act on?
+ask: >-
+  Which cellular pathways is crotamine known to act on, and how strong is the
+  evidence for each?
+asker:
+  actor_class: cat
+  account: example-cat[bot]
+  person: A. Researcher
+  message: https://example.slack.com/archives/C000/p1700000000000100
+intent:
+  name: venom-pathways
+  version: cccccccccccccccccccccccccccccccccccccccc

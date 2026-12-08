@@ -1,0 +1,69 @@
+# cat-core
+
+The shared code of the CAT System: a group of people, an agent they talk to
+in Slack (cat), a service that keeps the group's ledger of requests and
+results coherent (the blackboard), and runners that each do one piece of
+work.
+
+A group runs the system from a `cat-operations` repository in its own
+organization, which names one release of this repository. Nothing here is
+specific to a group.
+
+**State: early.** The first slice of the build is in progress. The contracts
+and their validator exist; the blackboard service receives webhooks and
+enacts nothing; cat is not here yet.
+
+## Layout
+
+| Directory | Holds | Ships as |
+|---|---|---|
+| `contracts/` | Every structure that crosses a surface, and one validator | `cat-core-contracts` |
+| `rules/` | The blackboard service | `cat-core-rules` |
+| `runner/` | The harness a piece of work runs in | `cat-core-runner`, and the runner image |
+| `install/` | `setup` and `check` for an installation | `cat-core-install` |
+| `forms/` | The labels and issue forms generated into a ledger repository | |
+| `skeleton/` | The starting content of a `cat-operations` | |
+| `.github/workflows/runner.yml` | The reusable workflow a request's repository calls | |
+
+One version number covers all packages (`VERSION`). The Python packages
+share the namespace `catcore`.
+
+## The contracts
+
+The source is one LinkML file, `contracts/schema/cat_core.yaml`. The
+Pydantic classes and the JSON Schema are generated from it (`make -C
+contracts gen`) and committed.
+
+    from catcore.contracts import validate
+
+    report = validate(text)     # a mapping, or YAML or JSON text
+    report.failed               # [Failed(check="result.finding-without-receipt", where="statements[0]")]
+    report.not_run              # checks that needed more than the structure
+
+A failed check has a name and a place, and never the value that failed.
+`contracts/examples/valid/` holds one structure of each class;
+`contracts/examples/invalid/` holds structures that fail, each naming in its
+first line the checks it fails. The same validator is a command, which a
+runner uses on its draft before it pushes:
+
+    cat-validate result.yaml
+
+## Working on it
+
+    uv sync                     # Python 3.12, all packages, editable
+    uv run pytest               # no network
+    uv run ruff check .
+    make -C contracts gen       # after changing the schema
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `cat-validate FILE...` | Checks structures against the contracts |
+| `cat-blackboard serve` | Runs the service: receives webhooks, checks signatures, lists on start what arrived while stopped |
+| `cat-blackboard listed` | Prints what the last start found |
+| `cat-install app register` | Registers the blackboard's GitHub App, with one confirmation in the browser |
+| `cat-install setup` | Creates an installation's repositories, labels, and forms; safe to run twice |
+| `cat-install host` | Writes the files a host needs to run the service |
+| `cat-install check` | Lists where the organization, the App, and the host differ from the settings |
+| `cat-runner start` | Inside a run: reports that it started |

@@ -1,0 +1,9 @@
+# fails: form.value, form.pattern, form.range
+kind: Brief
+contract_version: "0.1"
+id: brief-0001
+request: {repository: not-a-repository, number: 0}
+task: List the pathways.
+runner_class: Researcher
+latitude: loose
+written_by: {actor_class: cat}

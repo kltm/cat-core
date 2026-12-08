@@ -1,0 +1,12 @@
+# A run that could not finish and says so. This is a valid Result.
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-02
+brief: {path: brief/r-0012-02/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+failure:
+  cause: model-timeout
+  exit_code: 11
+  error_class: APITimeoutError
+  failed_after_s: 1860

@@ -1,0 +1,13 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Researcher
+version: "1"
+description: An answer from sources, as claims with receipts.
+engine: deep-agents
+runtimes: [cloud-vm, actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 3600, spend_usd: 5.0}
+returns:
+  - {name: claims with receipts, check: result.finding-without-receipt}

@@ -1,0 +1,11 @@
+# fails: form.range
+kind: StatusRecord
+contract_version: "0.1"
+run_id: r-0012-01
+runtime: actions-job
+state: running
+phase: starting
+started_at: "2026-12-07T17:50:00Z"
+updated_at: "2026-12-07T17:52:00Z"
+heartbeat_interval_s: 86400
+seq: 4

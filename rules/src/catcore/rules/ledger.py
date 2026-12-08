@@ -1,0 +1,185 @@
+"""The one adapter through which the service reaches the ledger.
+
+Everything the service reads from GitHub or writes to it goes through the
+`Ledger` protocol, so that a store other than GitHub can replace it later
+and so that the rules can be tested with no network.
+
+`GitHubLedger` acts as the blackboard's GitHub App.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Protocol
+
+from .arrivals import Arrival
+
+
+class NotKnownYet(Exception):
+    """GitHub does not know the thing yet (a workflow committed seconds ago)."""
+
+
+@dataclass(frozen=True)
+class Revision:
+    """One earlier text of a comment."""
+
+    edited_at: str
+    editor: str
+    #: The whole text of the comment before this edit.
+    text: str
+
+
+class Ledger(Protocol):
+    def own_login(self) -> str:
+        """The account the blackboard writes as."""
+
+    def changed_since(self, since: datetime) -> list[Arrival]:
+        """What happened on the ledger since `since`: issues opened, closed,
+        reopened, or labelled, and comments written, open issues and closed."""
+
+    def pushed_since(self, since: datetime) -> list[Arrival]:
+        """Pushes to the installation's other repositories since `since`."""
+
+    def create_repository(self, name: str) -> str:
+        """Create a private repository in the organization; its full name."""
+
+    def write_file(self, repository: str, path: str, content: str, message: str) -> str:
+        """Commit one file; the commit's id."""
+
+    def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
+        """Start a workflow. Raises NotKnownYet when GitHub does not know it yet."""
+
+    def revisions(self, comment_node_id: str) -> list[Revision]:
+        """The earlier texts of an edited comment, newest first."""
+
+
+_REVISIONS = """
+query($id: ID!) {
+  node(id: $id) {
+    ... on IssueComment {
+      userContentEdits(first: 100) { nodes { editedAt diff editor { login } } }
+    }
+  }
+}
+"""
+
+_ISSUE_EVENTS = {"closed", "reopened", "labeled", "unlabeled"}
+
+
+def _iso(value: datetime | None) -> str:
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else ""
+
+
+class GitHubLedger:
+    """The ledger on GitHub, reached as the blackboard's App."""
+
+    def __init__(self, *, app_id: str, private_key: str, organization: str, ledger: str) -> None:
+        from github import Auth, GithubIntegration
+
+        self._organization = organization
+        self._ledger = f"{organization}/{ledger}"
+        self._integration = GithubIntegration(auth=Auth.AppAuth(app_id, private_key))
+        self._installation = self._integration.get_org_installation(organization)
+        self._github = self._installation.get_github_for_installation()
+        self._own_login = f"{self._integration.get_app().slug}[bot]"
+
+    def own_login(self) -> str:
+        return self._own_login
+
+    def _arrival(self, **fields: Any) -> Arrival:
+        return Arrival(own=fields["sender"] == self._own_login, found_on_start=True, **fields)
+
+    def changed_since(self, since: datetime) -> list[Arrival]:
+        repo = self._github.get_repo(self._ledger)
+        out: list[Arrival] = []
+        for issue in repo.get_issues(state="all", since=since, sort="updated", direction="asc"):
+            if issue.pull_request is not None:
+                continue
+            if issue.created_at >= since:
+                out.append(
+                    self._arrival(
+                        event="issues",
+                        action="opened",
+                        repository=self._ledger,
+                        subject=f"issue {issue.number}",
+                        sender=issue.user.login,
+                        at=_iso(issue.created_at),
+                    )
+                )
+            for event in issue.get_events():
+                if event.event in _ISSUE_EVENTS and event.created_at >= since:
+                    label = f" label {event.label.name}" if event.label else ""
+                    out.append(
+                        self._arrival(
+                            event="issues",
+                            action=event.event,
+                            repository=self._ledger,
+                            subject=f"issue {issue.number}{label}",
+                            sender=event.actor.login if event.actor else "",
+                            at=_iso(event.created_at),
+                        )
+                    )
+            for comment in issue.get_comments(since=since):
+                edited = comment.updated_at > comment.created_at
+                out.append(
+                    self._arrival(
+                        event="issue_comment",
+                        action="edited" if edited else "created",
+                        repository=self._ledger,
+                        subject=f"comment {issue.number}/{comment.node_id}",
+                        sender=comment.user.login,
+                        at=_iso(comment.updated_at),
+                    )
+                )
+        return sorted(out, key=lambda a: a.at)
+
+    def pushed_since(self, since: datetime) -> list[Arrival]:
+        out: list[Arrival] = []
+        for repo in self._installation.get_repos():
+            if repo.full_name == self._ledger or not repo.pushed_at or repo.pushed_at < since:
+                continue
+            for branch in repo.get_branches():
+                for commit in repo.get_commits(sha=branch.name, since=since):
+                    out.append(
+                        self._arrival(
+                            event="push",
+                            action="",
+                            repository=repo.full_name,
+                            subject=f"push refs/heads/{branch.name} {commit.sha[:12]}",
+                            sender=commit.author.login if commit.author else "",
+                            at=_iso(commit.commit.committer.date),
+                        )
+                    )
+        return sorted(out, key=lambda a: a.at)
+
+    def create_repository(self, name: str) -> str:
+        org = self._github.get_organization(self._organization)
+        return org.create_repo(name, private=True, has_wiki=False, has_projects=False).full_name
+
+    def write_file(self, repository: str, path: str, content: str, message: str) -> str:
+        made = self._github.get_repo(repository).create_file(path, message, content)
+        return made["commit"].sha
+
+    def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
+        repo = self._github.get_repo(repository)
+        status, _, _ = repo.requester.requestJson(
+            "POST",
+            f"{repo.url}/actions/workflows/{workflow}/dispatches",
+            input={"ref": ref, "inputs": inputs},
+        )
+        if status in (404, 422):
+            raise NotKnownYet(f"dispatch of {workflow} in {repository}: HTTP {status}")
+        if status >= 300:
+            raise RuntimeError(f"dispatch of {workflow} in {repository}: HTTP {status}")
+
+    def revisions(self, comment_node_id: str) -> list[Revision]:
+        _, data = self._github.requester.graphql_query(_REVISIONS, {"id": comment_node_id})
+        edits = ((data.get("data") or {}).get("node") or {}).get("userContentEdits") or {}
+        return [
+            Revision(
+                edited_at=str(node.get("editedAt") or ""),
+                editor=str((node.get("editor") or {}).get("login") or ""),
+                text=str(node.get("diff") or ""),
+            )
+            for node in edits.get("nodes") or []
+        ]

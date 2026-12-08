@@ -1,0 +1,11 @@
+# fails: identity.social-security-number, identity.date-of-birth
+# Planted test strings for the identity guard. Neither is a real person's.
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+summary: The participant's number is 000-12-3456.
+statements:
+  - {id: s1, label: idea, text: "The record says date of birth: 1901-01-01."}

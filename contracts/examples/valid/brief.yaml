@@ -1,0 +1,23 @@
+kind: Brief
+contract_version: "0.1"
+id: brief-0001
+request: {repository: example-org/ledger, number: 12}
+task: >-
+  List the cellular pathways crotamine is reported to act on. For each, give
+  the claim and the passage that supports it.
+context: The group studies venom pathways with a view to treatments.
+intent: {name: venom-pathways, version: cccccccccccccccccccccccccccccccccccccccc}
+runner_class: Researcher
+latitude: narrow
+kits:
+  - name: literature-search
+    repository: example-org/kits
+    path: kits/literature-search.yaml
+    commit: cccccccccccccccccccccccccccccccccccccccc
+kits_left_off:
+  - name: structure-prediction
+    reason: The question is about reported effects, not structure.
+limits: {time_s: 1800, spend_usd: 2.0}
+required_returns:
+  - {name: claims with receipts, check: result.finding-without-receipt}
+written_by: {actor_class: cat, account: "example-cat[bot]"}

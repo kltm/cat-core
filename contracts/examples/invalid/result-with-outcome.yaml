@@ -1,0 +1,11 @@
+# fails: form.unknown-field
+# A runner does not set its own outcome; the field does not exist.
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+outcome: done
+statements:
+  - {id: s1, label: idea, text: An idea.}

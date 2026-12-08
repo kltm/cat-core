@@ -1,0 +1,67 @@
+"""The fixed list of causes for a run that is `failed`, and what follows from each.
+
+The list itself is the `FailureCause` enum of the schema. This module adds
+what code needs beside it: the sentence shown for a cause, the exit code a
+runner ends with, which causes a runner can report about itself, and which
+ones starting the run again can fix.
+"""
+from __future__ import annotations
+
+import re
+
+SENTENCES: dict[str, str] = {
+    "no-output": "The agent ended without writing a result.",
+    "model-timeout": "The model service did not answer a request in time.",
+    "rate-limit": "The model service refused requests as over its rate limit.",
+    "service-error": "The model service returned an error or could not be reached.",
+    "quota": "The model service refused requests because its quota is used up.",
+    "setup": "The agent could not be started (a missing package or setting).",
+    "step-limit": "The agent used all the steps it is allowed without finishing.",
+    "unknown": "The run recorded an error that is not on the list of known causes.",
+    "did-not-start": "The launch was recorded and the runner never reported.",
+    "killed": "The runner was ended from outside before it finished.",
+    "result-rejected": "The result failed a basic check, and failed again after it was sent back.",
+    "contained": "The result matched at the hazard checkpoint and was contained.",
+    "not-recorded": "The run ended and nothing records why.",
+}
+
+# The code a runner's process ends with. 0 is success; 1 and 2 stay what
+# Python and its argument parser make them.
+EXIT_CODES: dict[str, int] = {
+    "no-output": 10,
+    "model-timeout": 11,
+    "rate-limit": 12,
+    "service-error": 13,
+    "quota": 14,
+    "setup": 15,
+    "step-limit": 16,
+    "unknown": 19,
+}
+EXIT_MIN, EXIT_MAX = 10, 19
+
+# What a runner can say about itself. The rest only the blackboard can find.
+RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
+
+# Causes for which the blackboard starts the run again, once.
+RETRYABLE: frozenset[str] = frozenset(
+    {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start"}
+)
+
+# The only error sentences a status record may carry: the ones the harness
+# itself writes. Anything else is free text and is not accepted.
+KNOWN_ERRORS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"the run's workflow job ended with: [a-z_-]{1,20}"),
+    re.compile(r"the VM run script exited before finishing \(exit code [0-9]{1,3}\)"),
+)
+
+
+def cause_for_exit_code(code: int) -> str | None:
+    """The cause a runner's exit code states, or None when it states none."""
+    for cause, value in EXIT_CODES.items():
+        if value == code:
+            return cause
+    return None
+
+
+def is_known_error(text: str) -> bool:
+    return any(pattern.fullmatch(text) for pattern in KNOWN_ERRORS)

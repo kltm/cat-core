@@ -1,0 +1,27 @@
+# The reusable workflow a request's repository calls to run one piece of
+# work. The few lines in the request's repository name this file at a pinned
+# commit, and the image by its digest.
+name: runner
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      image:
+        description: The runner image, named by digest.
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.image }}
+    steps:
+      - name: Report that the run started
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cat-runner start --run-id "$RUN_ID"

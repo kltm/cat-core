@@ -1,0 +1,38 @@
+[project]
+name = "cat-core-workspace"
+version = "0.1.0"
+description = "The shared code of the CAT System: workspace root (not published)."
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["contracts", "rules", "runner", "install"]
+
+[tool.uv.sources]
+cat-core-contracts = { workspace = true }
+cat-core-rules = { workspace = true }
+cat-core-runner = { workspace = true }
+cat-core-install = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "cat-core-contracts",
+    "cat-core-rules",
+    "cat-core-runner",
+    "cat-core-install",
+    "pytest>=8",
+    "httpx2",
+    "ruff>=0.8",
+    "linkml>=1.9",
+]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q"
+testpaths = ["contracts/tests", "rules/tests", "runner/tests", "install/tests", "tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["contracts/src/catcore/contracts/generated"]

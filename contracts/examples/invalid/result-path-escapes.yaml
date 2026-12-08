@@ -1,0 +1,9 @@
+# fails: result.path-not-inside-run
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: deep-agents
+artifacts:
+  - {path: ../../other-repository/file.txt}

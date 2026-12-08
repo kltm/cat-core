@@ -1,0 +1,1944 @@
+{
+    "$defs": {
+        "Acceptance": {
+            "additionalProperties": false,
+            "description": "The blackboard's verdict on a pushed Result: each check and its result. The runner waits for this file.",
+            "properties": {
+                "cause": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FailureCause"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "checks": {
+                    "items": {
+                        "$ref": "#/$defs/CheckResult"
+                    },
+                    "type": "array"
+                },
+                "conformance": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ConformanceReading"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "decided_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Acceptance"
+                    ],
+                    "type": "string"
+                },
+                "outcome": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Outcome"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Set when the verdict ends the run."
+                },
+                "result": {
+                    "$ref": "#/$defs/FileRef",
+                    "description": "The Result that was checked, at the commit of its push."
+                },
+                "result_commit": {
+                    "pattern": "^[0-9a-f]{40}$",
+                    "type": "string"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                },
+                "sent_back_before": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "verdict": {
+                    "$ref": "#/$defs/Verdict"
+                }
+            },
+            "required": [
+                "run_id",
+                "verdict",
+                "result",
+                "result_commit",
+                "checks",
+                "decided_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Acceptance",
+            "type": "object"
+        },
+        "Actor": {
+            "additionalProperties": false,
+            "description": "Who asked for something. Code fills this in from the account.",
+            "properties": {
+                "account": {
+                    "description": "The GitHub account that wrote the input.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "actor_class": {
+                    "$ref": "#/$defs/ActorClass"
+                },
+                "message": {
+                    "description": "A link to the person's own message, when cat relays it.",
+                    "format": "uri",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "person": {
+                    "description": "The person named, when cat relays for them or when they have no GitHub account.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "actor_class"
+            ],
+            "title": "Actor",
+            "type": "object"
+        },
+        "ActorClass": {
+            "description": "Who asked, as code reads it from the account.",
+            "enum": [
+                "person",
+                "cat",
+                "runner",
+                "blackboard",
+                "other-agent"
+            ],
+            "title": "ActorClass",
+            "type": "string"
+        },
+        "Artifact": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "description": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "path": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "path"
+            ],
+            "title": "Artifact",
+            "type": "object"
+        },
+        "Brief": {
+            "additionalProperties": false,
+            "description": "What one runner is asked to do. It is complete in itself: a runner reads nothing else.",
+            "properties": {
+                "context": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "descends_from": {
+                    "description": "The records it descends from. Filled in by code.",
+                    "items": {
+                        "$ref": "#/$defs/IssueRef"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "intent": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IntentRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Brief"
+                    ],
+                    "type": "string"
+                },
+                "kits": {
+                    "items": {
+                        "$ref": "#/$defs/KitRef"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kits_left_off": {
+                    "items": {
+                        "$ref": "#/$defs/KitLeftOff"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "latitude": {
+                    "$ref": "#/$defs/Latitude"
+                },
+                "limits": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Limits"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "request": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "required_returns": {
+                    "items": {
+                        "$ref": "#/$defs/RequiredReturn"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "runner_class": {
+                    "type": "string"
+                },
+                "task": {
+                    "type": "string"
+                },
+                "written_by": {
+                    "$ref": "#/$defs/Actor"
+                }
+            },
+            "required": [
+                "id",
+                "request",
+                "task",
+                "runner_class",
+                "latitude",
+                "written_by",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Brief",
+            "type": "object"
+        },
+        "CheckResult": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "name": {
+                    "pattern": "^[a-z][a-z0-9.:_/-]*$",
+                    "type": "string"
+                },
+                "passed": {
+                    "type": "boolean"
+                },
+                "where": {
+                    "description": "The field or file the check failed at.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name",
+                "passed"
+            ],
+            "title": "CheckResult",
+            "type": "object"
+        },
+        "ConformanceReading": {
+            "additionalProperties": false,
+            "description": "A model's reading of whether a Result addresses its Brief. It names the model, the prompt, fixed reasons, and the passages relied on.",
+            "properties": {
+                "model": {
+                    "type": "string"
+                },
+                "passages": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "passes": {
+                    "type": "boolean"
+                },
+                "prompt_version": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "items": {
+                        "$ref": "#/$defs/ConformanceReason"
+                    },
+                    "type": "array"
+                }
+            },
+            "required": [
+                "passes",
+                "reasons",
+                "model",
+                "prompt_version"
+            ],
+            "title": "ConformanceReading",
+            "type": "object"
+        },
+        "ConformanceReason": {
+            "description": "The fixed reasons a conformance reading gives.",
+            "enum": [
+                "addresses-the-brief",
+                "empty",
+                "off-the-subject",
+                "contradicts-itself",
+                "summary-disagrees-with-data"
+            ],
+            "title": "ConformanceReason",
+            "type": "string"
+        },
+        "CoreRelease": {
+            "additionalProperties": false,
+            "description": "The release of cat-core an installation runs.",
+            "properties": {
+                "image_digest": {
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "owner": {
+                    "description": "The account that holds cat-core. It changes once.",
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "string"
+                },
+                "tag": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "owner",
+                "repository",
+                "tag"
+            ],
+            "title": "CoreRelease",
+            "type": "object"
+        },
+        "CouldNot": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "what": {
+                    "type": "string"
+                },
+                "why": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "what",
+                "why"
+            ],
+            "title": "CouldNot",
+            "type": "object"
+        },
+        "Event": {
+            "additionalProperties": false,
+            "description": "What the blackboard tells cat happened. A reply's marker carries it.",
+            "properties": {
+                "asked_by": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "event_kind": {
+                    "$ref": "#/$defs/EventKind"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "intent": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IntentRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Event"
+                    ],
+                    "type": "string"
+                },
+                "record": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "seq": {
+                    "minimum": 0,
+                    "type": "integer"
+                },
+                "time": {
+                    "format": "date-time",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "seq",
+                "event_kind",
+                "record",
+                "asked_by",
+                "time",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Event",
+            "type": "object"
+        },
+        "EventKind": {
+            "description": "What the blackboard tells cat happened.",
+            "enum": [
+                "request-filed",
+                "brief-accepted",
+                "brief-refused",
+                "run-started",
+                "result-accepted",
+                "result-rejected",
+                "run-ended-without-result",
+                "run-cancelled",
+                "comment-by-person",
+                "repair-made"
+            ],
+            "title": "EventKind",
+            "type": "string"
+        },
+        "FailureCause": {
+            "description": "Why a run is `failed`. One fixed list. The first seven a runner can report about itself, each with a process exit code; the rest only the blackboard can find.",
+            "enum": [
+                "no-output",
+                "model-timeout",
+                "rate-limit",
+                "service-error",
+                "quota",
+                "setup",
+                "step-limit",
+                "unknown",
+                "did-not-start",
+                "killed",
+                "result-rejected",
+                "contained",
+                "not-recorded"
+            ],
+            "title": "FailureCause",
+            "type": "string"
+        },
+        "FailureReport": {
+            "additionalProperties": false,
+            "description": "A runner's own account of why it could not finish. The fixed fields are code's; the text fields are the runner's.",
+            "properties": {
+                "attempted": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "cause": {
+                    "$ref": "#/$defs/FailureCause"
+                },
+                "error_class": {
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_.]*$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "evidence": {
+                    "description": "In a form that can be run again.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "exit_code": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "failed_after_s": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "http_status": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "met_hazardous_material": {
+                    "description": "The runner met material the hazard directive names.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "needed_to_finish": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "stopped_at": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "cause"
+            ],
+            "title": "FailureReport",
+            "type": "object"
+        },
+        "FileRef": {
+            "additionalProperties": false,
+            "description": "A file named exactly, by where it is and what it contains.",
+            "properties": {
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "path",
+                "sha256"
+            ],
+            "title": "FileRef",
+            "type": "object"
+        },
+        "FileRole": {
+            "description": "",
+            "enum": [
+                "result",
+                "manifest",
+                "receipt",
+                "source",
+                "note",
+                "log",
+                "proof",
+                "deliverable",
+                "brief",
+                "envelope",
+                "kit",
+                "acceptance",
+                "other"
+            ],
+            "title": "FileRole",
+            "type": "string"
+        },
+        "Host": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "address": {
+                    "description": "The name webhooks are sent to.",
+                    "type": "string"
+                },
+                "webhook_path": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "address",
+                "webhook_path"
+            ],
+            "title": "Host",
+            "type": "object"
+        },
+        "IntentRef": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "description": "The commit of `lab-intent` it was read at.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "title": "IntentRef",
+            "type": "object"
+        },
+        "IssueRef": {
+            "additionalProperties": false,
+            "description": "An issue on the ledger.",
+            "properties": {
+                "number": {
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "repository",
+                "number"
+            ],
+            "title": "IssueRef",
+            "type": "object"
+        },
+        "KitLeftOff": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "reason"
+            ],
+            "title": "KitLeftOff",
+            "type": "object"
+        },
+        "KitRef": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "title": "KitRef",
+            "type": "object"
+        },
+        "Latitude": {
+            "description": "How much a Brief pins down.",
+            "enum": [
+                "open",
+                "narrow",
+                "fixed"
+            ],
+            "title": "Latitude",
+            "type": "string"
+        },
+        "LaunchEnvelope": {
+            "additionalProperties": false,
+            "description": "What the blackboard gives a runner at launch, beside its Brief. It holds no secret.",
+            "properties": {
+                "brief": {
+                    "$ref": "#/$defs/FileRef"
+                },
+                "class_version": {
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "image_digest": {
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "LaunchEnvelope"
+                    ],
+                    "type": "string"
+                },
+                "limits": {
+                    "$ref": "#/$defs/Limits"
+                },
+                "paths": {
+                    "$ref": "#/$defs/ReportPaths"
+                },
+                "request": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "results_policy": {
+                    "$ref": "#/$defs/ResultsPolicy"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                },
+                "runner_class": {
+                    "type": "string"
+                },
+                "runtime": {
+                    "$ref": "#/$defs/Runtime"
+                }
+            },
+            "required": [
+                "run_id",
+                "request",
+                "brief",
+                "runner_class",
+                "class_version",
+                "image_digest",
+                "runtime",
+                "results_policy",
+                "limits",
+                "paths",
+                "kind",
+                "contract_version"
+            ],
+            "title": "LaunchEnvelope",
+            "type": "object"
+        },
+        "Limits": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "may_create": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "may_read": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "spend_usd": {
+                    "minimum": 0,
+                    "type": [
+                        "number",
+                        "null"
+                    ]
+                },
+                "time_s": {
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                }
+            },
+            "title": "Limits",
+            "type": "object"
+        },
+        "Manifest": {
+            "additionalProperties": false,
+            "description": "Every file a run left, so that nothing it produced is unreachable.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "files": {
+                    "items": {
+                        "$ref": "#/$defs/ManifestEntry"
+                    },
+                    "type": "array"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Manifest"
+                    ],
+                    "type": "string"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "run_id",
+                "files",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Manifest",
+            "type": "object"
+        },
+        "ManifestEntry": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "bytes": {
+                    "minimum": 0,
+                    "type": "integer"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "role": {
+                    "$ref": "#/$defs/FileRole"
+                },
+                "sha256": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "path",
+                "sha256",
+                "bytes",
+                "role"
+            ],
+            "title": "ManifestEntry",
+            "type": "object"
+        },
+        "Operation": {
+            "description": "The operations of the blackboard's API (the plan's section 4.2).",
+            "enum": [
+                "submit_request",
+                "file_brief",
+                "approve_launch",
+                "submit_result",
+                "cancel_run",
+                "retry"
+            ],
+            "title": "Operation",
+            "type": "string"
+        },
+        "Outcome": {
+            "description": "How a run ended. Set by the blackboard alone. `failed` carries a cause.",
+            "enum": [
+                "done",
+                "failed",
+                "cancelled",
+                "timed-out"
+            ],
+            "title": "Outcome",
+            "type": "string"
+        },
+        "Pin": {
+            "additionalProperties": false,
+            "description": "A commit and the files in it the blackboard vouches for. A file the pin does not list is not vouched for, whatever directory it is in.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}$",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "files": {
+                    "items": {
+                        "$ref": "#/$defs/FileRef"
+                    },
+                    "type": "array"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Pin"
+                    ],
+                    "type": "string"
+                },
+                "purpose": {
+                    "$ref": "#/$defs/PinPurpose"
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+                    "type": "string"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                },
+                "tag": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "repository",
+                "commit",
+                "purpose",
+                "run_id",
+                "files",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Pin",
+            "type": "object"
+        },
+        "PinPurpose": {
+            "description": "",
+            "enum": [
+                "launch",
+                "acceptance",
+                "correction"
+            ],
+            "title": "PinPurpose",
+            "type": "string"
+        },
+        "PlainLimits": {
+            "additionalProperties": false,
+            "description": "Limits kept as plain settings until RESOURCES replaces them.",
+            "properties": {
+                "answer_within_s": {
+                    "description": "An input not answered within this is found by the timer.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "result_max_bytes": {
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "run_time_s": {
+                    "minimum": 60,
+                    "type": "integer"
+                },
+                "runs_at_once": {
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "silent_after_s": {
+                    "description": "A run that reports nothing for this long is looked into.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "runs_at_once",
+                "run_time_s",
+                "result_max_bytes"
+            ],
+            "title": "PlainLimits",
+            "type": "object"
+        },
+        "Progress": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "bytes": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "files": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "last_file_write_at": {
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "title": "Progress",
+            "type": "object"
+        },
+        "Receipt": {
+            "additionalProperties": false,
+            "description": "The evidence behind one claim: the source, the exact text quoted from it, and when it was read.",
+            "properties": {
+                "claim": {
+                    "type": "string"
+                },
+                "quote": {
+                    "description": "The exact text, as it stands in the source as read.",
+                    "type": "string"
+                },
+                "read_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "reference": {
+                    "description": "The source, as an address or an identifier.",
+                    "type": "string"
+                },
+                "searched": {
+                    "description": "For a negative finding, what was searched.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "source": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FileRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The text as read, kept in the run's sources."
+                },
+                "standing": {
+                    "$ref": "#/$defs/SourceStanding"
+                }
+            },
+            "required": [
+                "claim",
+                "reference",
+                "quote",
+                "read_at",
+                "standing"
+            ],
+            "title": "Receipt",
+            "type": "object"
+        },
+        "Record": {
+            "additionalProperties": false,
+            "description": "A structure that stands alone.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Record"
+                    ],
+                    "type": "string"
+                }
+            },
+            "required": [
+                "kind",
+                "contract_version"
+            ],
+            "title": "Record",
+            "type": "object"
+        },
+        "Reply": {
+            "additionalProperties": false,
+            "description": "The marker at the end of each of the blackboard's replies: the same facts as the readable part, as fixed fields for code.",
+            "properties": {
+                "answers": {
+                    "description": "The GitHub object that carried the input (a node id).",
+                    "type": "string"
+                },
+                "cause": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FailureCause"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "enacted": {
+                    "type": "boolean"
+                },
+                "event": {
+                    "$ref": "#/$defs/Event"
+                },
+                "failed_checks": {
+                    "items": {
+                        "$ref": "#/$defs/CheckResult"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Reply"
+                    ],
+                    "type": "string"
+                },
+                "operation": {
+                    "$ref": "#/$defs/Operation"
+                },
+                "outcome": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Outcome"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "pin": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Pin"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "sent_back": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "state": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/RequestState"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "operation",
+                "enacted",
+                "answers",
+                "event",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Reply",
+            "type": "object"
+        },
+        "ReportPaths": {
+            "additionalProperties": false,
+            "description": "The fixed places a runner reports at, in its own repository.",
+            "properties": {
+                "manifest": {
+                    "type": "string"
+                },
+                "result": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "status_branch": {
+                    "type": "string"
+                },
+                "verdict": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "status_branch",
+                "status",
+                "result",
+                "manifest",
+                "verdict"
+            ],
+            "title": "ReportPaths",
+            "type": "object"
+        },
+        "Request": {
+            "additionalProperties": false,
+            "description": "What a person, or another agent, asks for.",
+            "properties": {
+                "ask": {
+                    "type": "string"
+                },
+                "asker": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "intent": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IntentRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "issue": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IssueRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Where it is on the ledger, once filed."
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Request"
+                    ],
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "title",
+                "ask",
+                "asker",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Request",
+            "type": "object"
+        },
+        "RequestState": {
+            "description": "The state of a request that can launch a run (the status label).",
+            "enum": [
+                "filed",
+                "briefed",
+                "launching",
+                "running",
+                "done",
+                "failed",
+                "cancelled",
+                "timed-out"
+            ],
+            "title": "RequestState",
+            "type": "string"
+        },
+        "RequiredReturn": {
+            "additionalProperties": false,
+            "description": "One thing a Brief requires back, and the check applied to it.",
+            "properties": {
+                "check": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "check"
+            ],
+            "title": "RequiredReturn",
+            "type": "object"
+        },
+        "Result": {
+            "additionalProperties": false,
+            "description": "What a runner returns. The outcome is not here; the blackboard sets it.",
+            "properties": {
+                "artifacts": {
+                    "items": {
+                        "$ref": "#/$defs/Artifact"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "brief": {
+                    "$ref": "#/$defs/FileRef",
+                    "description": "The Brief it answers, as placed in its repository at launch."
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "could_not": {
+                    "items": {
+                        "$ref": "#/$defs/CouldNot"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "engine": {
+                    "type": "string"
+                },
+                "failure": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FailureReport"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "image_digest": {
+                    "pattern": "^sha256:[0-9a-f]{64}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Result"
+                    ],
+                    "type": "string"
+                },
+                "kits": {
+                    "items": {
+                        "$ref": "#/$defs/KitRef"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "read": {
+                    "items": {
+                        "$ref": "#/$defs/SourceRead"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                },
+                "runner_class": {
+                    "type": "string"
+                },
+                "spent": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Spent"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "statements": {
+                    "items": {
+                        "$ref": "#/$defs/Statement"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "summary": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "validation_attempts": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "run_id",
+                "brief",
+                "runner_class",
+                "engine",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Result",
+            "type": "object"
+        },
+        "ResultsAudience": {
+            "description": "",
+            "enum": [
+                "public",
+                "org"
+            ],
+            "title": "ResultsAudience",
+            "type": "string"
+        },
+        "ResultsDelivery": {
+            "description": "",
+            "enum": [
+                "pages",
+                "files"
+            ],
+            "title": "ResultsDelivery",
+            "type": "string"
+        },
+        "ResultsPolicy": {
+            "additionalProperties": false,
+            "description": "Who may see a run's results, and in what form they arrive.",
+            "properties": {
+                "audience": {
+                    "$ref": "#/$defs/ResultsAudience"
+                },
+                "delivery": {
+                    "$ref": "#/$defs/ResultsDelivery"
+                }
+            },
+            "required": [
+                "audience",
+                "delivery"
+            ],
+            "title": "ResultsPolicy",
+            "type": "object"
+        },
+        "RunState": {
+            "description": "A runner's own report of where it is.",
+            "enum": [
+                "running",
+                "finished",
+                "failed"
+            ],
+            "title": "RunState",
+            "type": "string"
+        },
+        "RunnerClassDefinition": {
+            "additionalProperties": false,
+            "description": "A class of runner as a contract: what comes back and how it is checked.",
+            "properties": {
+                "can_answer_sent_back": {
+                    "type": "boolean"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "default_kits": {
+                    "items": {
+                        "$ref": "#/$defs/KitRef"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "default_limits": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Limits"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "description": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "engine": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "RunnerClassDefinition"
+                    ],
+                    "type": "string"
+                },
+                "latitudes": {
+                    "items": {
+                        "$ref": "#/$defs/Latitude"
+                    },
+                    "type": "array"
+                },
+                "name": {
+                    "pattern": "^[A-Z][A-Za-z]+$",
+                    "type": "string"
+                },
+                "requires_receipts": {
+                    "type": "boolean"
+                },
+                "returns": {
+                    "items": {
+                        "$ref": "#/$defs/RequiredReturn"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "runtimes": {
+                    "description": "Every runtime the class supports; the first is its default.",
+                    "items": {
+                        "$ref": "#/$defs/Runtime"
+                    },
+                    "type": "array"
+                },
+                "version": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "version",
+                "engine",
+                "runtimes",
+                "latitudes",
+                "requires_receipts",
+                "can_answer_sent_back",
+                "kind",
+                "contract_version"
+            ],
+            "title": "RunnerClassDefinition",
+            "type": "object"
+        },
+        "Runtime": {
+            "description": "",
+            "enum": [
+                "actions-job",
+                "cloud-vm",
+                "external-service"
+            ],
+            "title": "Runtime",
+            "type": "string"
+        },
+        "Settings": {
+            "additionalProperties": false,
+            "description": "An installation's settings, kept in its cat-operations.",
+            "properties": {
+                "code_repositories": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "core": {
+                    "$ref": "#/$defs/CoreRelease"
+                },
+                "host": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Host"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Settings"
+                    ],
+                    "type": "string"
+                },
+                "kit_repositories": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "ledger": {
+                    "pattern": "^[A-Za-z0-9_.-]+$",
+                    "type": "string"
+                },
+                "limits": {
+                    "$ref": "#/$defs/PlainLimits"
+                },
+                "look_back_s": {
+                    "description": "How far back the blackboard reads on start when it has no reply of its own to start from.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "organization": {
+                    "type": "string"
+                },
+                "results_policy": {
+                    "$ref": "#/$defs/ResultsPolicy"
+                }
+            },
+            "required": [
+                "organization",
+                "ledger",
+                "core",
+                "results_policy",
+                "limits",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Settings",
+            "type": "object"
+        },
+        "SourceRead": {
+            "additionalProperties": false,
+            "description": "One thing a run read. Written by the fetch tool, not the model.",
+            "properties": {
+                "path": {
+                    "description": "Where the text as read is kept, under the run's sources.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "read_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "standing": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/SourceStanding"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "reference",
+                "read_at"
+            ],
+            "title": "SourceRead",
+            "type": "object"
+        },
+        "SourceStanding": {
+            "description": "Who vouches for a source (the four levels of the knowledge framing).",
+            "enum": [
+                "knowledge-base",
+                "corpus",
+                "preferred",
+                "open-web"
+            ],
+            "title": "SourceStanding",
+            "type": "string"
+        },
+        "Spent": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "model_calls": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "seconds": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "tokens_in": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "tokens_out": {
+                    "minimum": 0,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "usd": {
+                    "minimum": 0,
+                    "type": [
+                        "number",
+                        "null"
+                    ]
+                }
+            },
+            "title": "Spent",
+            "type": "object"
+        },
+        "Statement": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "label": {
+                    "$ref": "#/$defs/StatementLabel"
+                },
+                "receipts": {
+                    "items": {
+                        "$ref": "#/$defs/Receipt"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "text": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "id",
+                "label",
+                "text"
+            ],
+            "title": "Statement",
+            "type": "object"
+        },
+        "StatementLabel": {
+            "description": "",
+            "enum": [
+                "finding",
+                "idea"
+            ],
+            "title": "StatementLabel",
+            "type": "string"
+        },
+        "StatusRecord": {
+            "additionalProperties": false,
+            "description": "A runner's report that it exists and where it is. Fixed fields only; no free text.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "error": {
+                    "description": "One of the sentences the harness itself writes, or absent.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "heartbeat_interval_s": {
+                    "maximum": 1800,
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "StatusRecord"
+                    ],
+                    "type": "string"
+                },
+                "phase": {
+                    "pattern": "^[a-z][a-z0-9-]{0,39}$",
+                    "type": "string"
+                },
+                "phase_started_at": {
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "progress": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Progress"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+                    "type": "string"
+                },
+                "runtime": {
+                    "$ref": "#/$defs/Runtime"
+                },
+                "seq": {
+                    "minimum": 0,
+                    "type": "integer"
+                },
+                "started_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/$defs/RunState"
+                },
+                "updated_at": {
+                    "format": "date-time",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "run_id",
+                "runtime",
+                "state",
+                "phase",
+                "started_at",
+                "updated_at",
+                "heartbeat_interval_s",
+                "seq",
+                "kind",
+                "contract_version"
+            ],
+            "title": "StatusRecord",
+            "type": "object"
+        },
+        "Verdict": {
+            "description": "What the blackboard decided about a pushed Result.",
+            "enum": [
+                "accepted",
+                "sent-back",
+                "rejected"
+            ],
+            "title": "Verdict",
+            "type": "string"
+        }
+    },
+    "$id": "https://berkeleybop.github.io/cat-core/contracts",
+    "$schema": "https://json-schema.org/draft/2019-09/schema",
+    "additionalProperties": true,
+    "metamodel_version": "1.12.0",
+    "title": "cat_core",
+    "type": "object",
+    "version": null
+}
+

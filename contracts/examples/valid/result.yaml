@@ -1,0 +1,30 @@
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Researcher
+engine: deep-agents
+image_digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+summary: Two pathways are reported, one with direct evidence.
+statements:
+  - id: s1
+    label: finding
+    text: Crotamine is reported to act on voltage-gated potassium channels.
+    receipts:
+      - claim: Crotamine acts on voltage-gated potassium channels.
+        reference: https://example.org/articles/crotamine-kv
+        quote: crotamine selectively inhibits Kv1.3 channels
+        read_at: "2026-12-07T18:00:00Z"
+        source: {path: runs/r-0012-01/sources/crotamine-kv.txt, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+        standing: open-web
+  - id: s2
+    label: idea
+    text: It may also affect mitochondrial calcium handling; not checked.
+read:
+  - reference: https://example.org/articles/crotamine-kv
+    path: runs/r-0012-01/sources/crotamine-kv.txt
+    sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    read_at: "2026-12-07T18:00:00Z"
+    standing: open-web
+spent: {seconds: 412, model_calls: 9, tokens_in: 41000, tokens_out: 3900, usd: 0.31}
+validation_attempts: 1

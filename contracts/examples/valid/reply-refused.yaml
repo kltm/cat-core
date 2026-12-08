@@ -1,0 +1,17 @@
+kind: Reply
+contract_version: "0.1"
+operation: approve_launch
+enacted: false
+failed_checks:
+  - {name: launch.run-in-progress, passed: false}
+answers: IC_kwDOexample
+state: running
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-000042
+  seq: 42
+  event_kind: comment-by-person
+  record: {repository: example-org/ledger, number: 12}
+  asked_by: {actor_class: person, account: a-researcher}
+  time: "2026-12-07T18:11:00Z"

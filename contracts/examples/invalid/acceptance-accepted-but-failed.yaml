@@ -1,0 +1,11 @@
+# fails: acceptance.accepted-with-a-failed-check
+kind: Acceptance
+contract_version: "0.1"
+run_id: r-0012-01
+verdict: accepted
+result: {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+result_commit: cccccccccccccccccccccccccccccccccccccccc
+checks:
+  - {name: form, passed: false}
+outcome: done
+decided_at: "2026-12-07T18:10:00Z"

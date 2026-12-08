@@ -1,0 +1,10 @@
+kind: Acceptance
+contract_version: "0.1"
+run_id: r-0012-01
+verdict: sent-back
+result: {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+result_commit: cccccccccccccccccccccccccccccccccccccccc
+checks:
+  - {name: form, passed: true}
+  - {name: result.finding-without-receipt, passed: false, where: "statements[2]"}
+decided_at: "2026-12-07T18:09:00Z"

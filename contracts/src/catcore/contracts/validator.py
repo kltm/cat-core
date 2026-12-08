@@ -1,0 +1,402 @@
+"""One validator: a structure in, the failed checks out, each by name.
+
+The blackboard runs it on every input and every Result. A runner runs the
+same code on its draft before it pushes. cat runs it on what it is about to
+ask for.
+
+A failed check has a name and the place it failed at, and nothing else: the
+value that failed is never returned, because it may be the thing a check
+exists to keep out.
+
+Some checks need more than the structure itself (the class definitions, the
+Brief a run was launched with, the files beside a manifest). They run when a
+`Context` supplies it, and are listed as not run when it does not, so that a
+pass never hides a check that was skipped.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ValidationError
+
+from . import causes, identity
+from .generated import model
+
+#: The version of the contracts this package writes.
+CONTRACT_VERSION = "0.1"
+
+#: Versions this package can validate.
+KNOWN_VERSIONS: frozenset[str] = frozenset({CONTRACT_VERSION})
+
+#: The classes that stand alone, by the name their `kind` carries.
+KINDS: dict[str, type[BaseModel]] = {
+    cls.__name__: cls
+    for cls in (
+        model.Request,
+        model.Brief,
+        model.Result,
+        model.Manifest,
+        model.Acceptance,
+        model.Pin,
+        model.StatusRecord,
+        model.Event,
+        model.Reply,
+        model.LaunchEnvelope,
+        model.RunnerClassDefinition,
+        model.Settings,
+    )
+}
+
+#: The pairs of the results policy that are accepted. A Pages site is
+#: readable by anyone with its address, and a run's repository is private.
+RESULTS_POLICIES: frozenset[tuple[str, str]] = frozenset({("public", "pages"), ("org", "files")})
+
+
+@dataclass(frozen=True, order=True)
+class Failed:
+    """One failed check: its name, and the field or file it failed at."""
+
+    check: str
+    where: str = ""
+
+
+@dataclass
+class Report:
+    kind: str | None = None
+    failed: list[Failed] = field(default_factory=list)
+    not_run: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.failed
+
+    def names(self) -> list[str]:
+        return sorted({f.check for f in self.failed})
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "ok": self.ok,
+            "failed": [{"check": f.check, "where": f.where} for f in sorted(self.failed)],
+            "not_run": sorted(self.not_run),
+        }
+
+
+@dataclass
+class Context:
+    """What a check may need beside the structure itself."""
+
+    #: The runner classes that can be launched, by name.
+    classes: Mapping[str, model.RunnerClassDefinition] | None = None
+    #: The Brief a run was launched with, as pinned.
+    brief: model.FileRef | None = None
+    #: Reads a file beside the structure (a path in the run's repository),
+    #: or returns None when it is not there.
+    read_file: Callable[[str], bytes | None] | None = None
+
+
+# ---------------------------------------------------------------------------
+# Form
+# ---------------------------------------------------------------------------
+
+_FORM_CHECKS = {
+    "missing": "form.required",
+    "extra_forbidden": "form.unknown-field",
+    "value_error": "form.pattern",
+    "enum": "form.value",
+    "literal_error": "form.value",
+    "greater_than_equal": "form.range",
+    "less_than_equal": "form.range",
+    "greater_than": "form.range",
+    "less_than": "form.range",
+}
+
+
+def _form_check(error_type: str) -> str:
+    if error_type in _FORM_CHECKS:
+        return _FORM_CHECKS[error_type]
+    if error_type.endswith(("_type", "_parsing", "_from_date_parsing")):
+        return "form.type"
+    return "form.invalid"
+
+
+def _where(loc: tuple[Any, ...]) -> str:
+    out = ""
+    for part in loc:
+        out += f"[{part}]" if isinstance(part, int) else (f".{part}" if out else str(part))
+    return out
+
+
+def _load(data: Any) -> Any:
+    if isinstance(data, (bytes, bytearray)):
+        data = data.decode("utf-8", errors="strict")
+    if isinstance(data, str):
+        return yaml.safe_load(data)
+    return data
+
+
+def _strings(value: Any, where: str = "") -> Iterator[tuple[str, str]]:
+    if isinstance(value, str):
+        yield where, value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _strings(item, f"{where}.{key}" if where else str(key))
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _strings(item, f"{where}[{index}]")
+
+
+def identity_failures(data: Any) -> list[Failed]:
+    """The identity guard, on every string of a structure."""
+    out: list[Failed] = []
+    for where, text in _strings(data):
+        out.extend(Failed(f"identity.{label}", where) for label in identity.find_identity_data(text))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Checks of one class
+# ---------------------------------------------------------------------------
+
+Check = Callable[[Any, Context, Report], None]
+_CHECKS: dict[str, list[Check]] = {}
+
+
+def _check(kind: str) -> Callable[[Check], Check]:
+    def register(fn: Check) -> Check:
+        _CHECKS.setdefault(kind, []).append(fn)
+        return fn
+
+    return register
+
+
+def _unsafe_path(path: str) -> bool:
+    p = PurePosixPath(path)
+    return p.is_absolute() or ".." in p.parts or not p.parts or "\\" in path
+
+
+def _repeated(values: list[str]) -> set[str]:
+    seen: set[str] = set()
+    return {v for v in values if v in seen or seen.add(v)}  # type: ignore[func-returns-value]
+
+
+def _policy(policy: model.ResultsPolicy, where: str, report: Report) -> None:
+    if (policy.audience, policy.delivery) not in RESULTS_POLICIES:
+        report.failed.append(Failed("results-policy.pair-not-accepted", where))
+
+
+def _outcome_and_cause(obj: Any, name: str, report: Report) -> None:
+    if obj.outcome == "failed" and obj.cause is None:
+        report.failed.append(Failed(f"{name}.failed-without-cause", "cause"))
+    if obj.cause is not None and obj.outcome != "failed":
+        report.failed.append(Failed(f"{name}.cause-without-failed", "cause"))
+
+
+@_check("Brief")
+def _brief(brief: model.Brief, ctx: Context, report: Report) -> None:
+    added = {kit.name for kit in brief.kits or []}
+    for index, left in enumerate(brief.kits_left_off or []):
+        if left.name in added:
+            report.failed.append(Failed("brief.kit-added-and-left-off", f"kits_left_off[{index}]"))
+    if ctx.classes is None:
+        report.not_run += ["brief.class-not-known", "brief.latitude-not-allowed"]
+        return
+    definition = ctx.classes.get(brief.runner_class)
+    if definition is None:
+        report.failed.append(Failed("brief.class-not-known", "runner_class"))
+    elif brief.latitude not in definition.latitudes:
+        report.failed.append(Failed("brief.latitude-not-allowed", "latitude"))
+
+
+@_check("Result")
+def _result(result: model.Result, ctx: Context, report: Report) -> None:
+    statements = result.statements or []
+    if not statements and not result.artifacts and result.failure is None:
+        report.failed.append(Failed("result.empty"))
+    for dup in sorted(_repeated([s.id for s in statements])):
+        report.failed.append(Failed("result.statement-id-repeated", dup))
+    read = {entry.reference for entry in result.read or []}
+    for i, statement in enumerate(statements):
+        if statement.label == "finding" and not statement.receipts:
+            report.failed.append(Failed("result.finding-without-receipt", f"statements[{i}]"))
+        for j, receipt in enumerate(statement.receipts or []):
+            if receipt.reference not in read:
+                report.failed.append(
+                    Failed("receipt.source-not-in-read-record", f"statements[{i}].receipts[{j}]")
+                )
+            if receipt.source is not None and _unsafe_path(receipt.source.path):
+                report.failed.append(
+                    Failed("receipt.path-not-inside-run", f"statements[{i}].receipts[{j}].source")
+                )
+    for i, artifact in enumerate(result.artifacts or []):
+        if _unsafe_path(artifact.path):
+            report.failed.append(Failed("result.path-not-inside-run", f"artifacts[{i}]"))
+    failure = result.failure
+    if failure is not None:
+        if failure.cause not in causes.RUNNER_REPORTABLE:
+            report.failed.append(Failed("failure.cause-not-a-runner's", "failure.cause"))
+        elif failure.exit_code is not None and failure.exit_code != causes.EXIT_CODES[failure.cause]:
+            report.failed.append(Failed("failure.exit-code-disagrees", "failure.exit_code"))
+    if ctx.brief is None:
+        report.not_run.append("result.answers-another-brief")
+    elif (result.brief.path, result.brief.sha256) != (ctx.brief.path, ctx.brief.sha256):
+        report.failed.append(Failed("result.answers-another-brief", "brief"))
+    if ctx.classes is None:
+        report.not_run.append("result.class-not-known")
+    elif result.runner_class not in ctx.classes:
+        report.failed.append(Failed("result.class-not-known", "runner_class"))
+
+
+@_check("Manifest")
+def _manifest(manifest: model.Manifest, ctx: Context, report: Report) -> None:
+    paths = [entry.path for entry in manifest.files]
+    for dup in sorted(_repeated(paths)):
+        report.failed.append(Failed("manifest.path-repeated", dup))
+    for i, entry in enumerate(manifest.files):
+        if _unsafe_path(entry.path):
+            report.failed.append(Failed("manifest.path-not-inside-run", f"files[{i}]"))
+    if ctx.read_file is None:
+        report.not_run += ["manifest.file-missing", "manifest.checksum-differs"]
+        return
+    for entry in manifest.files:
+        if _unsafe_path(entry.path):
+            continue
+        content = ctx.read_file(entry.path)
+        if content is None:
+            report.failed.append(Failed("manifest.file-missing", entry.path))
+        elif hashlib.sha256(content).hexdigest() != entry.sha256:
+            report.failed.append(Failed("manifest.checksum-differs", entry.path))
+
+
+@_check("Pin")
+def _pin(pin: model.Pin, ctx: Context, report: Report) -> None:
+    for dup in sorted(_repeated([f.path for f in pin.files])):
+        report.failed.append(Failed("pin.path-repeated", dup))
+    for i, entry in enumerate(pin.files):
+        if _unsafe_path(entry.path):
+            report.failed.append(Failed("pin.path-not-inside-repository", f"files[{i}]"))
+
+
+@_check("Acceptance")
+def _acceptance(acc: model.Acceptance, ctx: Context, report: Report) -> None:
+    _outcome_and_cause(acc, "acceptance", report)
+    expected = {"accepted": "done", "rejected": "failed", "sent-back": None}[acc.verdict]
+    if acc.outcome != expected:
+        report.failed.append(Failed("acceptance.verdict-and-outcome-disagree", "outcome"))
+    any_failed = any(not c.passed for c in acc.checks)
+    if acc.verdict == "accepted" and any_failed:
+        report.failed.append(Failed("acceptance.accepted-with-a-failed-check", "checks"))
+    if acc.verdict != "accepted" and not any_failed:
+        report.failed.append(Failed("acceptance.refused-without-a-failed-check", "checks"))
+
+
+@_check("Reply")
+def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
+    _outcome_and_cause(reply, "reply", report)
+    if not reply.enacted and not reply.failed_checks:
+        report.failed.append(Failed("reply.refused-without-a-failed-check", "failed_checks"))
+
+
+@_check("StatusRecord")
+def _status(status: model.StatusRecord, ctx: Context, report: Report) -> None:
+    if status.error is not None and not causes.is_known_error(status.error):
+        report.failed.append(Failed("status.error-not-a-known-sentence", "error"))
+    if status.updated_at < status.started_at:
+        report.failed.append(Failed("status.updated-before-started", "updated_at"))
+
+
+@_check("LaunchEnvelope")
+def _envelope(envelope: model.LaunchEnvelope, ctx: Context, report: Report) -> None:
+    _policy(envelope.results_policy, "results_policy", report)
+    for name in ("status", "result", "manifest", "verdict"):
+        if _unsafe_path(getattr(envelope.paths, name)):
+            report.failed.append(Failed("envelope.path-not-inside-repository", f"paths.{name}"))
+    if _unsafe_path(envelope.brief.path):
+        report.failed.append(Failed("envelope.path-not-inside-repository", "brief"))
+
+
+@_check("RunnerClassDefinition")
+def _class_definition(definition: model.RunnerClassDefinition, ctx: Context, report: Report) -> None:
+    if _repeated(list(definition.runtimes)):
+        report.failed.append(Failed("class.runtime-repeated", "runtimes"))
+
+
+@_check("Settings")
+def _settings(settings: model.Settings, ctx: Context, report: Report) -> None:
+    _policy(settings.results_policy, "results_policy", report)
+
+
+# ---------------------------------------------------------------------------
+# The validator
+# ---------------------------------------------------------------------------
+
+
+def validate(data: Any, *, kind: str | None = None, context: Context | None = None) -> Report:
+    """Check one structure. `data` is a mapping, or YAML or JSON text.
+
+    `kind` is the class the caller expects; a structure of another class
+    fails `form.kind`.
+    """
+    report = Report()
+    try:
+        data = _load(data)
+    except (yaml.YAMLError, UnicodeDecodeError):
+        report.failed.append(Failed("form.not-readable"))
+        return report
+    if not isinstance(data, Mapping):
+        report.failed.append(Failed("form.not-a-structure"))
+        return report
+
+    report.failed.extend(identity_failures(data))
+
+    stated = data.get("kind")
+    report.kind = stated if isinstance(stated, str) and stated in KINDS else None
+    if report.kind is None or (kind is not None and stated != kind):
+        report.failed.append(Failed("form.kind", "kind"))
+        return report
+    if data.get("contract_version") not in KNOWN_VERSIONS:
+        report.failed.append(Failed("form.version", "contract_version"))
+        return report
+
+    try:
+        obj = KINDS[report.kind].model_validate(data)
+    except ValidationError as err:
+        report.failed.extend(
+            Failed(_form_check(e["type"]), _where(e["loc"])) for e in err.errors(include_input=False)
+        )
+        return report
+
+    for fn in _CHECKS.get(report.kind, []):
+        fn(obj, context or Context(), report)
+    report.failed = sorted(set(report.failed))
+    return report
+
+
+def parse(data: Any, kind: str) -> BaseModel:
+    """The structure as its class. Raises ValueError naming the failed checks."""
+    report = validate(data, kind=kind)
+    form = [f for f in report.failed if f.check.startswith("form.")]
+    if form:
+        raise ValueError(f"not a valid {kind}: " + ", ".join(f"{f.check} at {f.where}" for f in form))
+    return KINDS[kind].model_validate(_load(data))
+
+
+def runner_text_fields(cls: type[BaseModel]) -> list[str]:
+    """The fields of a class that hold text a runner wrote."""
+    out = []
+    for name, info in cls.model_fields.items():
+        meta = (info.json_schema_extra or {}).get("linkml_meta", {})  # type: ignore[union-attr]
+        if meta.get("annotations", {}).get("written_by", {}).get("value") == "runner":
+            out.append(name)
+    return out
+
+
+def dump(obj: BaseModel) -> str:
+    """A structure as YAML, in the form the validator reads."""
+    return yaml.safe_dump(json.loads(obj.model_dump_json(exclude_none=True)), sort_keys=False)

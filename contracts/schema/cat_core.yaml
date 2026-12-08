@@ -1,0 +1,679 @@
+id: https://berkeleybop.github.io/cat-core/contracts
+name: cat_core
+title: CAT System contracts
+description: |
+  Every structure that crosses a surface of the CAT System. People, cat, the
+  blackboard, and runners exchange these and nothing else.
+
+  A structure that stands alone (a file in a request's repository, or the
+  marker of a comment on the ledger) names its class in `kind` and the
+  version of these contracts in `contract_version`.
+
+  Generated from this file: the Pydantic classes and the JSON Schema in
+  `src/catcore/contracts/generated/`. Run `make gen` after a change.
+
+  A slot annotated `written_by: runner` holds text a runner wrote. Nothing
+  shows such text as its own words: it is quoted and marked.
+
+prefixes:
+  cat: https://berkeleybop.github.io/cat-core/contracts/
+  linkml: https://w3id.org/linkml/
+  dcterms: http://purl.org/dc/terms/
+  oa: http://www.w3.org/ns/oa#
+
+default_prefix: cat
+default_range: string
+
+imports:
+  - linkml:types
+
+# ---------------------------------------------------------------------------
+# Enums
+# ---------------------------------------------------------------------------
+
+enums:
+
+  ActorClass:
+    description: Who asked, as code reads it from the account.
+    permissible_values:
+      person:
+      cat:
+      runner:
+      blackboard:
+      other-agent:
+
+  Outcome:
+    description: >-
+      How a run ended. Set by the blackboard alone. `failed` carries a cause.
+    permissible_values:
+      done:
+        description: The run returned a Result that passed the basic checks.
+      failed:
+        description: The run ended without an accepted Result; see FailureCause.
+      cancelled:
+        description: A person, or cat, stopped it, or the request was withdrawn.
+      timed-out:
+        description: The run reached its time limit.
+
+  FailureCause:
+    description: >-
+      Why a run is `failed`. One fixed list. The first seven a runner can
+      report about itself, each with a process exit code; the rest only the
+      blackboard can find.
+    permissible_values:
+      no-output:
+        description: The agent ended without writing a result.
+      model-timeout:
+        description: The model service did not answer a request in time.
+      rate-limit:
+        description: The model service refused requests as over its rate limit.
+      service-error:
+        description: The model service returned an error or could not be reached.
+      quota:
+        description: The model service refused requests because its quota is used up.
+      setup:
+        description: The agent could not be started (a missing package or setting).
+      step-limit:
+        description: The agent used all the steps it is allowed without finishing.
+      unknown:
+        description: The run recorded an error that is not on this list.
+      did-not-start:
+        description: The launch was recorded and the runner never reported.
+      killed:
+        description: The runner was ended from outside before it finished.
+      result-rejected:
+        description: The Result failed a basic check, and again after it was sent back.
+      contained:
+        description: The Result matched at the hazard checkpoint.
+      not-recorded:
+        description: The run ended and nothing records why.
+
+  Verdict:
+    description: What the blackboard decided about a pushed Result.
+    permissible_values:
+      accepted:
+      sent-back:
+        description: Failed checks are named; the runner may answer once.
+      rejected:
+
+  RequestState:
+    description: The state of a request that can launch a run (the status label).
+    permissible_values:
+      filed:
+      briefed:
+      launching:
+      running:
+      done:
+      failed:
+      cancelled:
+      timed-out:
+
+  RunState:
+    description: A runner's own report of where it is.
+    permissible_values:
+      running:
+      finished:
+      failed:
+
+  Runtime:
+    permissible_values:
+      actions-job:
+        description: A GitHub Actions job in the request's repository.
+      cloud-vm:
+      external-service:
+
+  Latitude:
+    description: How much a Brief pins down.
+    permissible_values:
+      open:
+      narrow:
+      fixed:
+
+  StatementLabel:
+    permissible_values:
+      finding:
+        description: A claim. It carries a receipt.
+      idea:
+        description: Unverified. It becomes a finding only with later support.
+
+  SourceStanding:
+    description: Who vouches for a source (the four levels of the knowledge framing).
+    permissible_values:
+      knowledge-base:
+      corpus:
+      preferred:
+      open-web:
+
+  FileRole:
+    permissible_values:
+      result:
+      manifest:
+      receipt:
+      source:
+      note:
+      log:
+      proof:
+      deliverable:
+      brief:
+      envelope:
+      kit:
+      acceptance:
+      other:
+
+  ConformanceReason:
+    description: The fixed reasons a conformance reading gives.
+    permissible_values:
+      addresses-the-brief:
+      empty:
+      off-the-subject:
+      contradicts-itself:
+      summary-disagrees-with-data:
+
+  ResultsAudience:
+    permissible_values:
+      public:
+      org:
+
+  ResultsDelivery:
+    permissible_values:
+      pages:
+      files:
+
+  PinPurpose:
+    permissible_values:
+      launch:
+      acceptance:
+      correction:
+
+  Operation:
+    description: The operations of the blackboard's API (the plan's section 4.2).
+    permissible_values:
+      submit_request:
+      file_brief:
+      approve_launch:
+      submit_result:
+      cancel_run:
+      retry:
+
+  EventKind:
+    description: What the blackboard tells cat happened.
+    permissible_values:
+      request-filed:
+      brief-accepted:
+      brief-refused:
+      run-started:
+      result-accepted:
+      result-rejected:
+      run-ended-without-result:
+      run-cancelled:
+      comment-by-person:
+      repair-made:
+
+# ---------------------------------------------------------------------------
+# Slots shared by every structure that stands alone
+# ---------------------------------------------------------------------------
+
+slots:
+  kind:
+    description: The class of this structure.
+    designates_type: true
+    range: string
+    required: true
+  contract_version:
+    description: The version of these contracts the structure was written to.
+    range: string
+    required: true
+
+# ---------------------------------------------------------------------------
+# Classes
+# ---------------------------------------------------------------------------
+
+classes:
+
+  Record:
+    abstract: true
+    description: A structure that stands alone.
+    slots: [kind, contract_version]
+
+  # ----- small parts ------------------------------------------------------
+
+  Actor:
+    description: Who asked for something. Code fills this in from the account.
+    attributes:
+      actor_class: {range: ActorClass, required: true}
+      account:
+        description: The GitHub account that wrote the input.
+      person:
+        description: >-
+          The person named, when cat relays for them or when they have no
+          GitHub account.
+      message:
+        description: A link to the person's own message, when cat relays it.
+        range: uri
+
+  IssueRef:
+    description: An issue on the ledger.
+    attributes:
+      repository: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"}
+      number: {range: integer, required: true, minimum_value: 1}
+
+  IntentRef:
+    attributes:
+      name: {required: true}
+      version:
+        description: The commit of `lab-intent` it was read at.
+
+  FileRef:
+    description: A file named exactly, by where it is and what it contains.
+    attributes:
+      path: {required: true}
+      sha256: {required: true, pattern: "^[0-9a-f]{64}$"}
+
+  ManifestEntry:
+    attributes:
+      path: {required: true}
+      sha256: {required: true, pattern: "^[0-9a-f]{64}$"}
+      bytes: {range: integer, required: true, minimum_value: 0}
+      role: {range: FileRole, required: true}
+
+  KitRef:
+    attributes:
+      name: {required: true}
+      repository: {pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"}
+      path:
+      commit: {pattern: "^[0-9a-f]{40}$"}
+
+  KitLeftOff:
+    attributes:
+      name: {required: true}
+      reason: {required: true}
+
+  Limits:
+    attributes:
+      time_s: {range: integer, minimum_value: 1}
+      spend_usd: {range: float, minimum_value: 0}
+      may_read: {multivalued: true}
+      may_create: {multivalued: true}
+
+  RequiredReturn:
+    description: One thing a Brief requires back, and the check applied to it.
+    attributes:
+      name: {required: true}
+      check: {required: true}
+
+  ResultsPolicy:
+    description: Who may see a run's results, and in what form they arrive.
+    attributes:
+      audience: {range: ResultsAudience, required: true}
+      delivery: {range: ResultsDelivery, required: true}
+
+  ReportPaths:
+    description: The fixed places a runner reports at, in its own repository.
+    attributes:
+      status_branch: {required: true}
+      status: {required: true}
+      result: {required: true}
+      manifest: {required: true}
+      verdict: {required: true}
+
+  Statement:
+    attributes:
+      id: {required: true}
+      label: {range: StatementLabel, required: true}
+      text:
+        required: true
+        annotations: {written_by: runner}
+      receipts: {range: Receipt, multivalued: true, inlined_as_list: true}
+
+  SourceRead:
+    description: One thing a run read. Written by the fetch tool, not the model.
+    attributes:
+      reference: {required: true}
+      path:
+        description: Where the text as read is kept, under the run's sources.
+      sha256: {pattern: "^[0-9a-f]{64}$"}
+      read_at: {range: datetime, required: true}
+      standing: {range: SourceStanding}
+
+  Spent:
+    attributes:
+      seconds: {range: integer, minimum_value: 0}
+      model_calls: {range: integer, minimum_value: 0}
+      tokens_in: {range: integer, minimum_value: 0}
+      tokens_out: {range: integer, minimum_value: 0}
+      usd: {range: float, minimum_value: 0}
+
+  Artifact:
+    attributes:
+      path: {required: true}
+      description:
+        annotations: {written_by: runner}
+
+  CouldNot:
+    attributes:
+      what:
+        required: true
+        annotations: {written_by: runner}
+      why:
+        required: true
+        annotations: {written_by: runner}
+
+  CheckResult:
+    attributes:
+      name: {required: true, pattern: "^[a-z][a-z0-9.:_/-]*$"}
+      passed: {range: boolean, required: true}
+      where:
+        description: The field or file the check failed at.
+
+  Progress:
+    attributes:
+      files: {range: integer, minimum_value: 0}
+      bytes: {range: integer, minimum_value: 0}
+      last_file_write_at: {range: datetime}
+
+  CoreRelease:
+    description: The release of cat-core an installation runs.
+    attributes:
+      owner:
+        description: The account that holds cat-core. It changes once.
+        required: true
+      repository: {required: true}
+      tag: {required: true}
+      image_digest: {pattern: "^sha256:[0-9a-f]{64}$"}
+
+  PlainLimits:
+    description: >-
+      Limits kept as plain settings until RESOURCES replaces them.
+    attributes:
+      runs_at_once: {range: integer, required: true, minimum_value: 1}
+      run_time_s: {range: integer, required: true, minimum_value: 60}
+      result_max_bytes: {range: integer, required: true, minimum_value: 1}
+      answer_within_s:
+        description: An input not answered within this is found by the timer.
+        range: integer
+        minimum_value: 1
+      silent_after_s:
+        description: A run that reports nothing for this long is looked into.
+        range: integer
+        minimum_value: 1
+
+  Host:
+    attributes:
+      address:
+        description: The name webhooks are sent to.
+        required: true
+      webhook_path: {required: true}
+
+  # ----- the structures of slice 2's path ---------------------------------
+
+  Request:
+    is_a: Record
+    description: What a person, or another agent, asks for.
+    attributes:
+      title: {required: true}
+      ask: {required: true}
+      asker: {range: Actor, required: true}
+      intent: {range: IntentRef}
+      issue:
+        description: Where it is on the ledger, once filed.
+        range: IssueRef
+
+  Brief:
+    is_a: Record
+    description: >-
+      What one runner is asked to do. It is complete in itself: a runner
+      reads nothing else.
+    attributes:
+      id: {required: true}
+      request: {range: IssueRef, required: true}
+      task: {required: true}
+      context:
+      intent: {range: IntentRef}
+      runner_class: {required: true}
+      latitude: {range: Latitude, required: true}
+      kits: {range: KitRef, multivalued: true, inlined_as_list: true}
+      kits_left_off: {range: KitLeftOff, multivalued: true, inlined_as_list: true}
+      descends_from:
+        description: The records it descends from. Filled in by code.
+        range: IssueRef
+        multivalued: true
+        inlined_as_list: true
+      limits: {range: Limits}
+      required_returns: {range: RequiredReturn, multivalued: true, inlined_as_list: true}
+      written_by: {range: Actor, required: true}
+
+  Receipt:
+    description: >-
+      The evidence behind one claim: the source, the exact text quoted from
+      it, and when it was read.
+    attributes:
+      claim:
+        required: true
+        annotations: {written_by: runner}
+      reference:
+        description: The source, as an address or an identifier.
+        slot_uri: dcterms:references
+        required: true
+      quote:
+        description: The exact text, as it stands in the source as read.
+        slot_uri: oa:exact
+        required: true
+        annotations: {written_by: runner}
+      read_at: {range: datetime, required: true}
+      source:
+        description: The text as read, kept in the run's sources.
+        range: FileRef
+      standing: {range: SourceStanding, required: true}
+      searched:
+        description: For a negative finding, what was searched.
+        annotations: {written_by: runner}
+
+  FailureReport:
+    description: >-
+      A runner's own account of why it could not finish. The fixed fields
+      are code's; the text fields are the runner's.
+    attributes:
+      cause: {range: FailureCause, required: true}
+      exit_code: {range: integer}
+      error_class: {pattern: "^[A-Za-z_][A-Za-z0-9_.]*$"}
+      http_status: {range: integer}
+      failed_after_s: {range: integer, minimum_value: 0}
+      attempted:
+        annotations: {written_by: runner}
+      stopped_at:
+        annotations: {written_by: runner}
+      evidence:
+        description: In a form that can be run again.
+        annotations: {written_by: runner}
+      needed_to_finish:
+        annotations: {written_by: runner}
+      met_hazardous_material:
+        description: The runner met material the hazard directive names.
+        range: boolean
+
+  Result:
+    is_a: Record
+    description: What a runner returns. The outcome is not here; the blackboard sets it.
+    attributes:
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      brief:
+        description: The Brief it answers, as placed in its repository at launch.
+        range: FileRef
+        required: true
+      runner_class: {required: true}
+      engine: {required: true}
+      image_digest: {pattern: "^sha256:[0-9a-f]{64}$"}
+      kits: {range: KitRef, multivalued: true, inlined_as_list: true}
+      summary:
+        annotations: {written_by: runner}
+      statements: {range: Statement, multivalued: true, inlined_as_list: true}
+      artifacts: {range: Artifact, multivalued: true, inlined_as_list: true}
+      could_not: {range: CouldNot, multivalued: true, inlined_as_list: true}
+      read: {range: SourceRead, multivalued: true, inlined_as_list: true}
+      spent: {range: Spent}
+      validation_attempts: {range: integer, minimum_value: 0}
+      failure: {range: FailureReport}
+
+  Manifest:
+    is_a: Record
+    description: Every file a run left, so that nothing it produced is unreachable.
+    attributes:
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      files: {range: ManifestEntry, multivalued: true, inlined_as_list: true, required: true}
+
+  ConformanceReading:
+    description: >-
+      A model's reading of whether a Result addresses its Brief. It names
+      the model, the prompt, fixed reasons, and the passages relied on.
+    attributes:
+      passes: {range: boolean, required: true}
+      reasons: {range: ConformanceReason, multivalued: true, required: true}
+      passages:
+        multivalued: true
+        annotations: {written_by: runner}
+      model: {required: true}
+      prompt_version: {required: true}
+
+  Acceptance:
+    is_a: Record
+    description: >-
+      The blackboard's verdict on a pushed Result: each check and its
+      result. The runner waits for this file.
+    attributes:
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      verdict: {range: Verdict, required: true}
+      result:
+        description: The Result that was checked, at the commit of its push.
+        range: FileRef
+        required: true
+      result_commit: {required: true, pattern: "^[0-9a-f]{40}$"}
+      checks: {range: CheckResult, multivalued: true, inlined_as_list: true, required: true}
+      conformance: {range: ConformanceReading}
+      sent_back_before: {range: boolean}
+      outcome:
+        description: Set when the verdict ends the run.
+        range: Outcome
+      cause: {range: FailureCause}
+      decided_at: {range: datetime, required: true}
+
+  Pin:
+    is_a: Record
+    description: >-
+      A commit and the files in it the blackboard vouches for. A file the
+      pin does not list is not vouched for, whatever directory it is in.
+    attributes:
+      repository: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"}
+      commit: {required: true, pattern: "^[0-9a-f]{40}$"}
+      tag:
+      purpose: {range: PinPurpose, required: true}
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      files: {range: FileRef, multivalued: true, inlined_as_list: true, required: true}
+
+  StatusRecord:
+    is_a: Record
+    description: >-
+      A runner's report that it exists and where it is. Fixed fields only;
+      no free text.
+    attributes:
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      runtime: {range: Runtime, required: true}
+      state: {range: RunState, required: true}
+      phase: {required: true, pattern: "^[a-z][a-z0-9-]{0,39}$"}
+      started_at: {range: datetime, required: true}
+      phase_started_at: {range: datetime}
+      updated_at: {range: datetime, required: true}
+      heartbeat_interval_s: {range: integer, required: true, minimum_value: 1, maximum_value: 1800}
+      seq: {range: integer, required: true, minimum_value: 0}
+      progress: {range: Progress}
+      error:
+        description: One of the sentences the harness itself writes, or absent.
+
+  Event:
+    is_a: Record
+    description: What the blackboard tells cat happened. A reply's marker carries it.
+    attributes:
+      id: {required: true}
+      seq: {range: integer, required: true, minimum_value: 0}
+      event_kind: {range: EventKind, required: true}
+      record: {range: IssueRef, required: true}
+      asked_by: {range: Actor, required: true}
+      intent: {range: IntentRef}
+      time: {range: datetime, required: true}
+
+  Reply:
+    is_a: Record
+    description: >-
+      The marker at the end of each of the blackboard's replies: the same
+      facts as the readable part, as fixed fields for code.
+    attributes:
+      operation: {range: Operation, required: true}
+      enacted: {range: boolean, required: true}
+      failed_checks: {range: CheckResult, multivalued: true, inlined_as_list: true}
+      answers:
+        description: The GitHub object that carried the input (a node id).
+        required: true
+      state: {range: RequestState}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      outcome: {range: Outcome}
+      cause: {range: FailureCause}
+      pin: {range: Pin}
+      sent_back: {range: boolean}
+      event: {range: Event, required: true}
+
+  LaunchEnvelope:
+    is_a: Record
+    description: >-
+      What the blackboard gives a runner at launch, beside its Brief. It
+      holds no secret.
+    attributes:
+      run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}$"}
+      request: {range: IssueRef, required: true}
+      brief: {range: FileRef, required: true}
+      runner_class: {required: true}
+      class_version: {required: true}
+      image_digest: {required: true, pattern: "^sha256:[0-9a-f]{64}$"}
+      runtime: {range: Runtime, required: true}
+      results_policy: {range: ResultsPolicy, required: true}
+      limits: {range: Limits, required: true}
+      paths: {range: ReportPaths, required: true}
+
+  RunnerClassDefinition:
+    is_a: Record
+    description: >-
+      A class of runner as a contract: what comes back and how it is checked.
+    attributes:
+      name: {required: true, pattern: "^[A-Z][A-Za-z]+$"}
+      version: {required: true}
+      description:
+      engine: {required: true}
+      runtimes:
+        description: Every runtime the class supports; the first is its default.
+        range: Runtime
+        multivalued: true
+        required: true
+      latitudes: {range: Latitude, multivalued: true, required: true}
+      requires_receipts: {range: boolean, required: true}
+      can_answer_sent_back: {range: boolean, required: true}
+      default_limits: {range: Limits}
+      default_kits: {range: KitRef, multivalued: true, inlined_as_list: true}
+      returns: {range: RequiredReturn, multivalued: true, inlined_as_list: true}
+
+  Settings:
+    is_a: Record
+    description: >-
+      An installation's settings, kept in its cat-operations.
+    attributes:
+      organization: {required: true}
+      ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+$"}
+      core: {range: CoreRelease, required: true}
+      host: {range: Host}
+      results_policy: {range: ResultsPolicy, required: true}
+      limits: {range: PlainLimits, required: true}
+      kit_repositories: {multivalued: true}
+      code_repositories: {multivalued: true}
+      look_back_s:
+        description: >-
+          How far back the blackboard reads on start when it has no reply
+          of its own to start from.
+        range: integer
+        minimum_value: 1

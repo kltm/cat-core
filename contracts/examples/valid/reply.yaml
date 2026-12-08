@@ -1,0 +1,26 @@
+kind: Reply
+contract_version: "0.1"
+operation: submit_result
+enacted: true
+answers: C_kwDOexample
+state: done
+run_id: r-0012-01
+outcome: done
+pin:
+  kind: Pin
+  contract_version: "0.1"
+  repository: example-org/r-0012
+  commit: cccccccccccccccccccccccccccccccccccccccc
+  purpose: acceptance
+  run_id: r-0012-01
+  files:
+    - {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-000041
+  seq: 41
+  event_kind: result-accepted
+  record: {repository: example-org/ledger, number: 12}
+  asked_by: {actor_class: runner}
+  time: "2026-12-07T18:10:01Z"

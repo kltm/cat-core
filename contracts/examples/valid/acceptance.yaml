@@ -1,0 +1,18 @@
+kind: Acceptance
+contract_version: "0.1"
+run_id: r-0012-01
+verdict: accepted
+result: {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+result_commit: cccccccccccccccccccccccccccccccccccccccc
+checks:
+  - {name: form, passed: true}
+  - {name: result.finding-without-receipt, passed: true}
+  - {name: hazard.identity, passed: true}
+  - {name: conformance, passed: true}
+conformance:
+  passes: true
+  reasons: [addresses-the-brief]
+  model: example-model
+  prompt_version: "1"
+outcome: done
+decided_at: "2026-12-07T18:10:00Z"

@@ -1,0 +1,11 @@
+# fails: brief.kit-added-and-left-off
+kind: Brief
+contract_version: "0.1"
+id: brief-0001
+request: {repository: example-org/ledger, number: 12}
+task: List the pathways.
+runner_class: Researcher
+latitude: narrow
+kits: [{name: literature-search}]
+kits_left_off: [{name: literature-search, reason: Not needed.}]
+written_by: {actor_class: cat}

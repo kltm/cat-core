@@ -1,0 +1,11 @@
+kind: Pin
+contract_version: "0.1"
+repository: example-org/r-0012
+commit: cccccccccccccccccccccccccccccccccccccccc
+tag: accepted/r-0012-01
+purpose: acceptance
+run_id: r-0012-01
+files:
+  - {path: runs/r-0012-01/result.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+  - {path: runs/r-0012-01/manifest.yaml, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+  - {path: blackboard/r-0012-01/acceptance.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
