@@ -3,6 +3,7 @@ name = "cat-core-rules"
 version = "0.1.0"
 description = "The CAT System's blackboard service: it receives what happens on the ledger and keeps it coherent."
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
     "fastapi>=0.115",

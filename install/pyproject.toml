@@ -3,6 +3,7 @@ name = "cat-core-install"
 version = "0.1.0"
 description = "The CAT System's installation tooling: setup, check, and update."
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
     "typer>=0.12",

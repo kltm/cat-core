@@ -3,6 +3,7 @@ name = "cat-core-runner"
 version = "0.1.0"
 description = "The CAT System's runner harness: one piece of work, under one class, reported in fixed ways."
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
 ]

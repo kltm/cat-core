@@ -67,3 +67,7 @@ runner uses on its draft before it pushes:
 | `cat-install host` | Writes the files a host needs to run the service |
 | `cat-install check` | Lists where the organization, the App, and the host differ from the settings |
 | `cat-runner start` | Inside a run: reports that it started |
+
+## Licence
+
+BSD 3-Clause; see `LICENSE`.
