@@ -32,6 +32,7 @@ from catcore.contracts import (
 )
 
 from . import replies
+from .arrivals import Arrival
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
 from .view import View, read
@@ -65,7 +66,10 @@ class Blackboard:
         now: Callable[[], datetime] | None = None,
         conformance: Conformance | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        reload: Callable[[], Mapping[str, model.RunnerClassDefinition]] | None = None,
     ) -> None:
+        #: Reads the runner classes again, at each round of the timer.
+        self.reload = reload
         self.ledger = ledger
         self.settings = settings
         self.classes = classes
@@ -74,6 +78,73 @@ class Blackboard:
         self.sleep = sleep
         self.own = ledger.own_login()
         self.ledger_name = f"{settings.organization}/{settings.ledger}"
+
+    # ------------------------------------------------------------------
+    # What arrives, and what happened while the service was not looking
+    # ------------------------------------------------------------------
+
+    def handle(self, arrival: Arrival, payload: Mapping[str, Any]) -> None:
+        """One webhook. An event the blackboard's own account caused is not
+        acted on, with one exception: the end of a workflow run names as its
+        sender whoever started the run, and the blackboard starts them all."""
+        if arrival.event == "workflow_run":
+            if arrival.action == "completed":
+                self.run_ended(arrival.repository)
+            return
+        if arrival.own:
+            return
+        if arrival.repository == self.ledger_name:
+            number = (payload.get("issue") or {}).get("number")
+            if not isinstance(number, int):
+                return
+            if arrival.event == "issues" and arrival.action in ("opened", "edited", "reopened"):
+                self.input(number)
+            elif arrival.event == "issues" and arrival.action == "closed":
+                self.closed(number, arrival.sender)
+            elif arrival.event == "issue_comment" and arrival.action in ("created", "edited"):
+                node = (payload.get("comment") or {}).get("node_id")
+                if isinstance(node, str):
+                    self.input(number, node)
+        elif arrival.event == "push":
+            paths: list[str] = []
+            for commit in payload.get("commits") or []:
+                paths += list(commit.get("added") or []) + list(commit.get("modified") or [])
+            self.pushed(arrival.repository, str(payload.get("ref") or ""), str(payload.get("after") or ""), paths)
+
+    def sweep(self, since: datetime) -> None:
+        """Handle what happened since a time and has no answer yet: on start,
+        for what arrived while the service was stopped, and on the timer, for
+        an input whose webhook was lost. Each input is handled once, so going
+        over the same ground again changes nothing."""
+        if self.reload is not None:
+            self.classes = self.reload()
+        for number in self.ledger.changed(since):
+            try:
+                self._sweep(number)
+            except Exception:  # noqa: BLE001, S112 -- one issue never stops the rest
+                continue
+        self.tick()
+
+    def _sweep(self, number: int) -> None:
+        view = self._view(number)
+        issue = view.issue
+        if issue.author != self.own and issue.node_id not in view.answered:
+            self.input(number)
+        for comment in issue.comments:
+            if comment.author != self.own and comment.node_id not in view.answered:
+                self.input(number, comment.node_id)
+        view = self._view(number)
+        if not issue.open and view.state is not None and view.state not in states.FINAL:
+            # Closed while the service was not looking: a stop like any other.
+            self._stop(view, f"closed:{number}", model.Actor(actor_class="person"), asked=False)
+        elif view.state in states.IN_PROGRESS and view.launch_pin is not None:
+            # A status or a Result pushed while the service was not looking.
+            repository = view.launch_pin.repository
+            self._status(view, repository)
+            view = self._view(number)
+            path = f"runs/{view.run_id}/result.yaml"
+            if self.ledger.size(repository, path) is not None:
+                self._result(view, repository, self.ledger.head(repository), view.run_id or "")
 
     # ------------------------------------------------------------------
     # Small things
@@ -452,11 +523,15 @@ class Blackboard:
     def _check(self, view: View, repository: str, commit: str, answers: str, who: model.Actor) -> None:
         run_id = view.run_id or ""
         path, manifest_path = f"runs/{run_id}/result.yaml", f"runs/{run_id}/manifest.yaml"
+        size = self.ledger.size(repository, path, commit)
+        if size is None:
+            return
+        if size > self.settings.limits.result_max_bytes:
+            # Refused unread.
+            self._refuse(view, answers, who, "submit_result", "result.too-large")
+            return
         raw = self.ledger.read(repository, path, commit)
         if raw is None:
-            return
-        if len(raw) > self.settings.limits.result_max_bytes:
-            self._refuse(view, answers, who, "submit_result", "result.too-large")
             return
 
         def at_commit(name: str) -> bytes | None:

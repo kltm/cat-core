@@ -219,3 +219,99 @@ def test_a_result_that_names_another_brief_is_not_accepted() -> None:
     last = view(ledger, number).replies[-1][1]
     assert last.event.event_kind == "result-sent-back"
     assert "result.answers-another-brief" in [c.name for c in last.failed_checks]
+
+
+# ----- what arrives as a webhook, and what happened while stopped ---------------
+
+
+def arrival(event: str, action: str, repository: str, sender: str = "a-researcher"):
+    from catcore.rules.arrivals import Arrival
+
+    return Arrival(event=event, action=action, repository=repository, subject="", sender=sender,
+                   own=sender == OWN, at="")
+
+
+def test_webhooks_lead_to_the_same_handling() -> None:
+    from .board import LEDGER, result_files, status_file
+
+    ledger, board = make()
+    number = ledger.opens("A question")
+    board.handle(arrival("issues", "opened", LEDGER), {"issue": {"number": number}})
+    comment = ledger.says(number, ask("file_brief", brief=brief(number)))
+    board.handle(arrival("issue_comment", "created", LEDGER),
+                 {"issue": {"number": number}, "comment": {"node_id": comment.node_id}})
+    go = ledger.says(number, "/go")
+    board.handle(arrival("issue_comment", "created", LEDGER),
+                 {"issue": {"number": number}, "comment": {"node_id": go.node_id}})
+    repository = board.repository(number)
+    commit = ledger.runner_writes(repository, status_file("r-0001-01"), branch="run-status")
+    board.handle(arrival("push", "", repository, "github-actions[bot]"),
+                 {"ref": "refs/heads/run-status", "after": commit, "commits": [{"added": ["status/r-0001-01.json"]}]})
+    files = result_files(ledger, repository, "r-0001-01")
+    commit = ledger.runner_writes(repository, files)
+    board.handle(arrival("push", "", repository, "github-actions[bot]"),
+                 {"ref": "refs/heads/main", "after": commit, "commits": [{"added": list(files)}]})
+    assert view(ledger, number).state == "done"
+
+
+def test_the_blackboards_own_events_are_not_acted_on_but_the_end_of_a_run_is() -> None:
+    from .board import LEDGER
+
+    ledger, board, number = to("running")
+    before = len(ledger.issue(number).comments)
+    # Its own reply comes back as a comment event, and its own commit as a push.
+    own_reply = ledger.issue(number).comments[-1]
+    board.handle(arrival("issue_comment", "created", LEDGER, OWN),
+                 {"issue": {"number": number}, "comment": {"node_id": own_reply.node_id}})
+    assert len(ledger.issue(number).comments) == before
+    # The run it dispatched ends: the event names the blackboard as its sender.
+    repository = board.repository(number)
+    ledger.job(repository, "r-0001-01", "completed", "cancelled")
+    board.handle(arrival("workflow_run", "completed", repository, OWN), {})
+    assert view(ledger, number).replies[-1][1].cause == "killed"
+
+
+def test_what_happened_while_the_service_was_stopped_is_handled_on_start() -> None:
+    from datetime import timedelta
+
+    from .board import result_files, status_file
+
+    ledger, board = make()
+    # Nothing below is told to the blackboard as it happens.
+    number = ledger.opens("A question")
+    ledger.says(number, ask("file_brief", brief=brief(number)))
+    ledger.says(number, "/go")
+    board.sweep(ledger.now() - timedelta(days=1))
+    assert view(ledger, number).state == "launching"
+    repository = board.repository(number)
+    ledger.runner_writes(repository, status_file("r-0001-01"), branch="run-status")
+    ledger.runner_writes(repository, result_files(ledger, repository, "r-0001-01"))
+    board.sweep(ledger.now() - timedelta(days=1))
+    assert view(ledger, number).state == "done"
+    # Going over the same ground again changes nothing.
+    count = len(ledger.issue(number).comments)
+    board.sweep(ledger.now() - timedelta(days=1))
+    assert len(ledger.issue(number).comments) == count
+
+    other = ledger.opens("Another question")
+    ledger.closes(other)
+    board.sweep(ledger.now() - timedelta(days=1))
+    assert view(ledger, other).state == "cancelled"
+
+
+def test_the_classes_are_read_from_the_organizations_runner_templates() -> None:
+    from catcore.contracts import dump
+    from catcore.rules import classes
+
+    from .board import ORG, MemoryLedger
+    from .drive import RESEARCHER
+
+    ledger = MemoryLedger()
+    assert classes.load(ledger, ORG) == {}
+    ledger.create_repository("runner-templates")
+    ledger.runner_writes(f"{ORG}/runner-templates", {
+        "classes/Researcher.yaml": dump(RESEARCHER),
+        "classes/Broken.yaml": "kind: RunnerClassDefinition\n",
+        "classes/README.md": "Not a class.",
+    })
+    assert list(classes.load(ledger, ORG)) == ["Researcher"]

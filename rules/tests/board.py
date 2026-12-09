@@ -157,8 +157,20 @@ class MemoryLedger:
             return repo.files[ref].get(path)
         return repo.commits.get(ref, {}).get(path)
 
+    def size(self, repository: str, path: str, ref: str | None = None) -> int | None:
+        found = self.read(repository, path, ref)
+        return None if found is None else len(found)
+
+    def changed(self, since: datetime) -> list[int]:
+        return sorted(self.issues)
+
     def head(self, repository: str) -> str:
         return self.repos[repository].order[-1]
+
+    def names(self, repository: str, directory: str) -> list[str]:
+        repo = self.repos.get(repository)
+        prefix = directory.rstrip("/") + "/"
+        return sorted(p.removeprefix(prefix) for p in (repo.files["main"] if repo else {}) if p.startswith(prefix))
 
     def default_branch(self, repository: str) -> str:
         return "main"

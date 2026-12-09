@@ -241,3 +241,58 @@ def test_a_journal_that_cannot_be_written_does_not_stop_the_worker(journal_path:
         post(client, "issues", ISSUE, delivery="d-2")
         wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
         assert client.get(HEALTH).json()["worker_alive"] is True
+
+
+# ----- with a blackboard that acts ------------------------------------------------
+
+
+def test_the_worker_hands_arrivals_to_the_blackboard_and_wakes_it_on_a_timer(journal_path: Path) -> None:
+    from catcore.rules.blackboard import Blackboard
+
+    from .board import LEDGER, MemoryLedger
+    from .drive import RESEARCHER, SETTINGS, view
+
+    ledger = MemoryLedger()
+    before = ledger.opens("Asked while the service was stopped")
+
+    def board(given):
+        return Blackboard(given, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+
+    app = create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=lambda: ledger,
+                     journal=Journal(journal_path), look_back_s=3600, retry_s=0.05,
+                     board_factory=board, tick_s=0.05)
+    with TestClient(app) as client:
+        wait_for(lambda: client.get(HEALTH).json()["recovered"])
+        # What arrived while it was stopped was handled on start.
+        assert view(ledger, before).state == "filed"
+        number = ledger.opens("Asked while it runs")
+        payload = {"action": "opened", "issue": {"number": number},
+                   "repository": {"full_name": LEDGER}, "sender": {"login": "a-researcher"}}
+        assert post(client, "issues", payload).status_code == 202
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+        assert view(ledger, number).state == "filed"
+        # An input whose webhook never came is found by the timer.
+        lost = ledger.opens("Its webhook was lost")
+        wait_for(lambda: view(ledger, lost).state == "filed")
+        health = client.get(HEALTH).json()
+    assert health["enacts"] == "the state table" and health["rounds"] >= 1 and health["failed"] == 0
+
+
+def test_a_handling_that_raises_is_counted_and_the_worker_goes_on(journal_path: Path) -> None:
+    class Raises:
+        def handle(self, arrival, payload):
+            raise RuntimeError("GitHub answered 502")
+
+        def sweep(self, since):
+            return None
+
+    app = create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=FakeLedger,
+                     journal=Journal(journal_path), look_back_s=3600, retry_s=0.05,
+                     board_factory=lambda _: Raises(), tick_s=30)
+    with TestClient(app) as client:
+        post(client, "issues", ISSUE, delivery="d-1")
+        post(client, "issues", ISSUE, delivery="d-2")
+        wait_for(lambda: client.get(HEALTH).json()["failed"] == 2)
+        assert client.get(HEALTH).json()["worker_alive"] is True
+    failed = [e for e in entries(journal_path) if e["step"] == "handling-failed"]
+    assert [e["error"] for e in failed] == ["RuntimeError", "RuntimeError"]

@@ -1,6 +1,7 @@
 """`cat-blackboard`: run the service, and try the few things it will rely on.
 
-    cat-blackboard serve                      # receive webhooks; enacts nothing
+    cat-blackboard serve                      # receive webhooks and act on them
+    cat-blackboard serve --observe            # record what arrives and enact nothing
     cat-blackboard listed                     # what the last start found had arrived while stopped
     cat-blackboard try dispatch NAME          # a new private repository, a dispatch after the wait
     cat-blackboard try revisions NODE_ID      # every text an edited comment has had
@@ -12,7 +13,9 @@ import json
 import sys
 import time
 
+from . import classes
 from . import config as config_module
+from .blackboard import Blackboard
 from .journal import Journal
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import GitHubLedger
@@ -33,12 +36,21 @@ def _serve(args: argparse.Namespace) -> int:
     from .service import create_app
 
     cfg = config_module.load(args.config)
+    organization = cfg.settings.organization
+
+    def board(ledger: GitHubLedger) -> Blackboard:
+        def reload() -> dict:
+            return classes.load(ledger, organization)
+
+        return Blackboard(ledger, cfg.settings, reload(), reload=reload)
+
     app = create_app(
         webhook_secret=cfg.webhook_secret,
         webhook_path=cfg.webhook_path,
         ledger_factory=lambda: _ledger(cfg),
         journal=Journal(cfg.journal),
         look_back_s=cfg.settings.look_back_s,
+        board_factory=None if args.observe else board,  # type: ignore[arg-type]
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
@@ -114,7 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", help="the directory of settings and credentials")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    serve = sub.add_parser("serve", help="receive webhooks; enacts nothing")
+    serve = sub.add_parser("serve", help="receive webhooks and act on them")
+    serve.add_argument("--observe", action="store_true", help="record what arrives and enact nothing")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8791)
     serve.set_defaults(fn=_serve)

@@ -10,7 +10,10 @@ because until it has reached GitHub it does not know which account is its
 own. What was received and not yet taken when the service stops is not
 lost: it is on GitHub, and the next start lists it.
 
-In this form the worker records each arrival and enacts nothing.
+Given a blackboard, the worker hands it each arrival, and wakes it on a
+timer for what no arrival announces: a run that went silent, a launch to
+complete, an input whose webhook was lost. Given none, it records each
+arrival and enacts nothing.
 """
 from __future__ import annotations
 
@@ -21,8 +24,8 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
 
 from fastapi import FastAPI, Request, Response
 
@@ -43,6 +46,20 @@ MAX_WAITING = 5000
 #: Seconds between attempts to list what happened while stopped.
 RETRY_S = 30.0
 
+#: Seconds between the timer's rounds.
+TICK_S = 60.0
+
+#: How far back a round of the timer looks for an input with no answer.
+LOOK_BACK_ON_TICK_S = 3600
+
+
+class Board(Protocol):
+    """What the worker asks of a blackboard."""
+
+    def handle(self, arrival: Arrival, payload: dict[str, Any]) -> None: ...
+
+    def sweep(self, since: datetime) -> None: ...
+
 
 def health_path(webhook_path: str) -> str:
     """The health route sits beside the webhook's, so that the service can
@@ -58,6 +75,9 @@ class State:
     received: int = 0
     refused: int = 0
     handled: int = 0
+    #: Arrivals whose handling raised; the timer's round goes over them again.
+    failed: int = 0
+    rounds: int = 0
     #: Entries the journal could not be given (it could not be written).
     lost: int = 0
     worker_alive: bool = False
@@ -73,10 +93,15 @@ def create_app(
     journal: Journal,
     look_back_s: int | None = None,
     retry_s: float = RETRY_S,
+    board_factory: Callable[[Ledger], Board] | None = None,
+    tick_s: float = TICK_S,
 ) -> FastAPI:
     """`ledger_factory` is called by the worker, so that a ledger that cannot
-    be reached at start does not stop the service from receiving."""
+    be reached at start does not stop the service from receiving.
+    `board_factory` makes the blackboard that acts; without one the service
+    records and enacts nothing."""
     state = State()
+    board: list[Board | None] = [None]
     inbox: queue.Queue[tuple[Arrival, dict[str, Any]] | None] = queue.Queue(maxsize=MAX_WAITING)
     stop = threading.Event()
     own_login: list[str] = [""]
@@ -96,6 +121,11 @@ def create_app(
             ledger = ledger_factory()
             own = ledger.own_login()
             found = recover.missed(ledger, look_back_s=look_back_s)
+            acting = board_factory(ledger) if board_factory is not None else None
+            if acting is not None:
+                # What arrived while stopped is handled, in the order it happened.
+                back = timedelta(seconds=look_back_s or recover.DEFAULT_LOOK_BACK_S)
+                acting.sweep(datetime.now(UTC) - back)
         except Exception as err:  # noqa: BLE001 -- tried again after a wait
             name = type(err).__name__
             if name != state.recovery_error:
@@ -103,6 +133,7 @@ def create_app(
             state.recovery_error = name
             return False
         own_login[0] = own
+        board[0] = acting
         for arrival in found:
             state.found_on_start.append(arrival)
             record("found-on-start", arrival=arrival.as_dict())
@@ -111,6 +142,13 @@ def create_app(
         record("recovered", found=len(found))
         return True
 
+    def round_of_the_timer() -> None:
+        try:
+            board[0].sweep(datetime.now(UTC) - timedelta(seconds=LOOK_BACK_ON_TICK_S))  # type: ignore[union-attr]
+            state.rounds += 1
+        except Exception as err:  # noqa: BLE001 -- the next round tries again
+            record("round-failed", error=type(err).__name__)
+
     def work() -> None:
         state.worker_alive = True
         try:
@@ -118,13 +156,28 @@ def create_app(
             while not list_what_was_missed():
                 if stop.wait(retry_s):
                     return
-            while (item := inbox.get()) is not None:
+            while True:
+                try:
+                    item = inbox.get(timeout=tick_s if board[0] is not None else None)
+                except queue.Empty:
+                    round_of_the_timer()
+                    continue
+                if item is None:
+                    return
                 arrival, payload = item
                 if arrival.sender == own_login[0] and not arrival.own:
                     arrival = Arrival(**{**arrival.as_dict(), "own": True})
-                if record("received", arrival=arrival.as_dict(), input=payload):
-                    state.recent.append(arrival)
-                    state.handled += 1
+                if not record("received", arrival=arrival.as_dict(), input=payload):
+                    continue
+                state.recent.append(arrival)
+                if board[0] is not None:
+                    try:
+                        board[0].handle(arrival, payload)
+                    except Exception as err:  # noqa: BLE001 -- the timer goes over it again
+                        state.failed += 1
+                        record("handling-failed", delivery=arrival.delivery, error=type(err).__name__)
+                        continue
+                state.handled += 1
         finally:
             state.worker_alive = False
 
@@ -188,13 +241,15 @@ def create_app(
     async def health() -> dict[str, Any]:
         return {
             "ok": state.worker_alive and state.lost == 0,
-            "enacts": "nothing",
+            "enacts": "nothing" if board_factory is None else "the state table",
             "started_at": state.started_at,
             "recovered": state.recovered,
             "recovery_error": state.recovery_error,
             "received": state.received,
             "refused": state.refused,
             "handled": state.handled,
+            "failed": state.failed,
+            "rounds": state.rounds,
             "waiting": inbox.qsize(),
             "lost": state.lost,
             "worker_alive": state.worker_alive,
