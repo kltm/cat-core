@@ -64,8 +64,9 @@ runner uses on its draft before it pushes:
 | `cat-blackboard listed` | Prints what the last start found |
 | `cat-blackboard measure` | Prints how long each step took on the ledger's issues, and the Actions time each run used |
 | `cat-blackboard try ...` | Makes one call the service relies on, against GitHub: a dispatch, a comment's earlier texts, collapsing a comment, a history rewrite, the quiet mark; or asks the model what a comment in plain words asks for |
-| `cat-install app register` | Registers the blackboard's GitHub App, with one confirmation in the browser; writes its id and secrets to new files and prints none |
+| `cat-install app register` | Registers the blackboard's GitHub App, or with `--role cat` cat's, with one confirmation in the browser; writes its id and secrets to new files and prints none |
 | `cat-install app redeliver` | Asks GitHub to send again each recent delivery the service did not accept |
+| `cat-install update` | Brings an installation to the release its settings name: the organization, and the files and commands for the host. Waits for runs that are out unless told `--no-wait` |
 | `cat-install setup` | Creates an installation's repositories, labels, and forms; safe to run twice |
 | `cat-install host` | Writes the files a host needs to run the service |
 | `cat-install check` | Lists where the organization, the App, and the host differ from the settings |

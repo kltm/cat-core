@@ -802,6 +802,88 @@
             "title": "CouldNot",
             "type": "object"
         },
+        "Credential": {
+            "additionalProperties": false,
+            "description": "One credential of an installation, by name and never by value.",
+            "properties": {
+                "expires": {
+                    "description": "The day it stops working, when it has one.",
+                    "format": "date",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "$ref": "#/$defs/CredentialKind"
+                },
+                "name": {
+                    "description": "The file's name on the host, or the secret's name on GitHub.",
+                    "pattern": "^[A-Za-z0-9_.-]{1,80}(?!\\n)$",
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "scope": {
+                    "description": "What it lets its holder do.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "used_by": {
+                    "$ref": "#/$defs/Service"
+                }
+            },
+            "required": [
+                "name",
+                "kind",
+                "used_by",
+                "purpose"
+            ],
+            "title": "Credential",
+            "type": "object"
+        },
+        "CredentialInventory": {
+            "additionalProperties": false,
+            "description": "Every credential an installation depends on: what it is for, who holds it, where it is kept, and when it expires. It holds no value.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "credentials": {
+                    "items": {
+                        "$ref": "#/$defs/Credential"
+                    },
+                    "type": "array"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "CredentialInventory"
+                    ],
+                    "type": "string"
+                }
+            },
+            "required": [
+                "credentials",
+                "kind",
+                "contract_version"
+            ],
+            "title": "CredentialInventory",
+            "type": "object"
+        },
+        "CredentialKind": {
+            "description": "Where a credential is kept.",
+            "enum": [
+                "host-file",
+                "organization-secret"
+            ],
+            "title": "CredentialKind",
+            "type": "string"
+        },
         "EarlierRun": {
             "additionalProperties": false,
             "description": "",

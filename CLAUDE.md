@@ -22,7 +22,8 @@ section for a part before changing that part.
 - **A new check gets an example that fails it**, in
   `contracts/examples/invalid/`, whose first line names exactly the checks
   the file fails.
-- **The service reaches GitHub through `rules/.../ledger.py` only**, and its
+- **The service reaches GitHub through the ledger adapter only**
+  (`blackboard/.../ledger.py`, which cat's client uses too), and its
   tests use the ledger held in memory in `rules/tests/board.py`. No test
   uses the network. A call added to the adapter is added to that ledger too,
   and is tried once against GitHub (`cat-blackboard try ...`) before it is

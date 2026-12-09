@@ -26,6 +26,8 @@ class Organization(Protocol):
     def write_file(self, repository: str, path: str, content: str, message: str) -> None: ...
     def actions_policy(self) -> dict[str, Any]: ...
     def allow_reusable_workflows(self, pattern: str) -> None: ...
+    def in_progress(self, repository: str) -> list[int]: ...
+    def secret_names(self) -> list[str]: ...
 
 
 def operator_token() -> str:
@@ -71,6 +73,19 @@ class GitHubOrganization:
                 return
             except GithubException:
                 time.sleep(3)
+
+    def secret_names(self) -> list[str]:
+        """The names of the organization's Actions secrets. Never a value:
+        GitHub does not give one back."""
+        return sorted(secret.name for secret in self._github.get_organization(self._organization).get_secrets())
+
+    def in_progress(self, repository: str) -> list[int]:
+        """The ledger's open requests whose status says a run is in progress."""
+        repo = self._repo(repository)
+        found: set[int] = set()
+        for label in ("status:launching", "status:running"):
+            found |= {i.number for i in repo.get_issues(state="open", labels=[label]) if "/pull/" not in i.html_url}
+        return sorted(found)
 
     def set_label(self, repository: str, name: str, color: str, description: str) -> None:
         from github import UnknownObjectException

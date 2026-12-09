@@ -47,6 +47,16 @@ class FakeOrganization:
     def allow_reusable_workflows(self, pattern: str) -> None:
         self.policy.setdefault("patterns_allowed", []).append(pattern)
 
+    running: list[int] = field(default_factory=list)
+
+    def in_progress(self, repository: str) -> list[int]:
+        return list(self.running)
+
+    secrets: list[str] = field(default_factory=list)
+
+    def secret_names(self) -> list[str]:
+        return list(self.secrets)
+
 
 # ----- setup ------------------------------------------------------------------
 
@@ -349,3 +359,66 @@ def test_the_host_script_brings_the_hazard_directive_when_the_settings_name_one(
     script = host.render(named)["install-blackboard.sh"]
     assert "for f in settings.yaml app-id cat-blackboard.service hazard-directive.yaml; do" in script
     assert "for f in settings.yaml app-id app-key.pem webhook-secret model-key hazard-directive.yaml; do" in script
+
+
+# ----- update, and cat's App -------------------------------------------------------
+
+
+def test_an_update_waits_for_runs_unless_told_not_to() -> None:
+    from catcore.install import update
+
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    org.running = [7]
+
+    def health(url: str) -> tuple[int, Any]:
+        return 200, {"ok": True, "release": "v0.0.9", "recovered": True}
+
+    plan, did = update.update(SETTINGS, org, get=health)
+    assert (plan.host_release, plan.release, plan.running, plan.host_differs) == ("v0.0.9", SETTINGS.core.tag, [7], True)
+    assert did is None  # nothing was changed
+    plan, did = update.update(SETTINGS, org, wait=False, get=health)
+    assert did == []  # the organization was already as this release sets it up
+    org.repositories[SETTINGS.ledger].labels.pop("kind:incident")
+    org.running = []
+    assert update.update(SETTINGS, org, get=health)[1] == ["set the label kind:incident"]
+
+
+def test_check_says_when_the_host_runs_another_release() -> None:
+    def health(url: str) -> tuple[int, Any]:
+        return 200, {"ok": True, "release": "v0.0.9", "recovered": True}
+
+    assert check.host(SETTINGS, health) == [f"the host runs v0.0.9; the settings name {SETTINGS.core.tag}"]
+
+
+def test_cats_app_reads_everything_and_writes_only_issues() -> None:
+    made = manifest.manifest(SETTINGS, name="example-cat", redirect_url="http://127.0.0.1:1/registered", role="cat")
+    assert made["default_permissions"] == {"issues": "write", "contents": "read", "metadata": "read"}
+    assert made["default_events"] == ["issues", "issue_comment"]
+    assert made["hook_attributes"]["url"] == "https://cat.example.org/cat/webhook"
+    blackboard = manifest.manifest(SETTINGS, name="example-blackboard", redirect_url="http://127.0.0.1:1/registered")
+    assert blackboard["default_permissions"]["contents"] == "write"
+
+
+def test_the_inventory_of_credentials_is_written_once_and_checked() -> None:
+    from datetime import date
+
+    org = FakeOrganization()
+    assert "wrote cat-operations/credentials.yaml" in setup.setup(SETTINGS, org)
+    kept = org.files[("cat-operations", "credentials.yaml")]
+    assert validate(kept, kind="CredentialInventory").ok and "MODEL_API_KEY" in kept
+    # The group adds to it, and a second setup leaves it as they made it.
+    edited = kept + ("- name: slack-token\n  kind: host-file\n  used_by: cat\n"
+                     "  purpose: The token cat reaches Slack with.\n  expires: 2026-12-20\n")
+    org.files[("cat-operations", "credentials.yaml")] = edited
+    assert setup.setup(SETTINGS, org) == [] and org.files[("cat-operations", "credentials.yaml")] == edited
+
+    health = {"credentials": ["app-key.pem", "webhook-secret"]}
+    found = check.credentials(SETTINGS, org, health, today=date(2026, 12, 9))
+    assert found == ["the blackboard's host has no model-key", "the organization has no secret MODEL_API_KEY",
+                     "slack-token expires on 2026-12-20, in 11 day(s)"]
+    org.secrets = ["MODEL_API_KEY"]
+    health["credentials"].append("model-key")
+    assert check.credentials(SETTINGS, org, health, today=date(2027, 1, 5)) == ["slack-token expired on 2026-12-20"]
+    # Without the service's answer the host's files are not judged.
+    assert check.credentials(SETTINGS, org, None, today=date(2026, 11, 1)) == []

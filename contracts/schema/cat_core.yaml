@@ -272,6 +272,14 @@ enums:
       request-edited:
         description: A request's text was edited after its Brief was accepted.
 
+  CredentialKind:
+    description: Where a credential is kept.
+    permissible_values:
+      host-file:
+        description: A file on the installation's host, readable by one service's user.
+      organization-secret:
+        description: A secret of the organization on GitHub, given to a run's job by name.
+
   MissingPart:
     description: What a reading could not tell, named for the question the blackboard asks.
     permissible_values:
@@ -1206,6 +1214,30 @@ classes:
           reply as the blackboard's only when this account wrote it.
         required: true
         pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$"
+
+  Credential:
+    description: One credential of an installation, by name and never by value.
+    attributes:
+      name:
+        description: The file's name on the host, or the secret's name on GitHub.
+        required: true
+        pattern: "^[A-Za-z0-9_.-]{1,80}(?!\\n)$"
+      kind: {range: CredentialKind, required: true}
+      used_by: {range: Service, required: true}
+      purpose: {required: true}
+      scope:
+        description: What it lets its holder do.
+      expires:
+        description: The day it stops working, when it has one.
+        range: date
+
+  CredentialInventory:
+    is_a: Record
+    description: >-
+      Every credential an installation depends on: what it is for, who
+      holds it, where it is kept, and when it expires. It holds no value.
+    attributes:
+      credentials: {range: Credential, multivalued: true, inlined_as_list: true, required: true}
 
   CatSettings:
     description: What the blackboard needs to know of the installation's cat.

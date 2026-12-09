@@ -18,6 +18,7 @@ from . import check as check_module
 from . import host as host_module
 from . import manifest
 from . import setup as setup_module
+from . import update as update_module
 from .organization import GitHubOrganization
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
@@ -40,6 +41,7 @@ def register(
     settings: SettingsFile,
     credentials: Annotated[Path, typer.Option(help="The directory the App's id and secrets are written to.")],
     name: Annotated[str, typer.Option(help="The App's name on GitHub; it must be unused there.")],
+    role: Annotated[str, typer.Option(help="Whose App it is: blackboard, or cat.")] = "blackboard",
     port: int = 8792,
 ) -> None:
     """Register the App. Opens the browser for one confirmation; writes the
@@ -47,7 +49,7 @@ def register(
     typer.echo("Opening the browser. Confirm with 'Create GitHub App' there.")
     try:
         done = manifest.register(
-            _settings(settings), credentials, name=name, port=port, open_page=webbrowser.open
+            _settings(settings), credentials, name=name, port=port, open_page=webbrowser.open, role=role
         )
     except FileExistsError as err:
         typer.echo(f"Nothing was registered: {err}", err=True)
@@ -100,6 +102,52 @@ def host(settings: SettingsFile, out: Annotated[Path, typer.Option(help="Where t
 
 
 @app.command()
+def update(
+    settings: SettingsFile,
+    out: Annotated[Path, typer.Option(help="Where to write the files for the host.")],
+    no_wait: Annotated[bool, typer.Option(
+        "--no-wait", help="Update while runs are out. Their Results are checked by the new release.")] = False,
+    refresh_classes: Annotated[bool, typer.Option(
+        "--refresh-classes", help="Write the classes as this release ships them over what is there.")] = False,
+    ssh: Annotated[str, typer.Option(help="How the host is reached, as user@host: the commands are then printed whole.")] = "",
+    key: Annotated[Path | None, typer.Option(help="The key the host is reached with.")] = None,
+) -> None:
+    """Bring an installation to the release its settings name: the
+    organization now, and the files and commands for the host."""
+    conf = _settings(settings)
+    plan, did = update_module.update(conf, GitHubOrganization(conf.organization), wait=not no_wait,
+                                     refresh_classes=refresh_classes)
+    typer.echo(f"the settings name {plan.release}; the host runs {plan.host_release or 'a release it does not state'}")
+    if plan.running:
+        listed = ", ".join(f"#{number}" for number in plan.running)
+        typer.echo(f"{len(plan.running)} run(s) in progress: {listed}")
+    if did is None:
+        typer.echo("nothing was changed. A run that is out is not harmed by an update: its Result is checked by "
+                   "the new release when it arrives. Run this again when the runs have ended, or with --no-wait.")
+        raise typer.Exit(3)
+    for line in did:
+        typer.echo(line)
+    typer.echo(f"{len(did)} change(s) in the organization")
+    out.mkdir(parents=True, exist_ok=True)
+    written = [out / name for name in host_module.render(conf)]
+    for name, content in host_module.render(conf).items():
+        (out / name).write_text(content)
+        if name.endswith(".sh"):
+            (out / name).chmod(0o755)
+    typer.echo(f"wrote the host's files to {out}")
+    if not plan.host_differs:
+        typer.echo("the host already runs this release")
+        return
+    files = " ".join(str(path) for path in written if path.name != "Caddyfile.lines")
+    reach = f"-i {key} " if key else ""
+    where = ssh or "USER@HOST"
+    typer.echo("on the host, as a person (this restarts the blackboard's service and nothing else):")
+    typer.echo(f"  scp {reach}-q {files} {settings.resolve()} {where}:cat-blackboard-stage/")
+    typer.echo(f"  ssh {reach}{where} 'sudo bash ~/cat-blackboard-stage/install-blackboard.sh'")
+    typer.echo(f"then: cat-install check --settings {settings}")
+
+
+@app.command()
 def check(
     settings: SettingsFile,
     credentials: Annotated[Path | None, typer.Option(help="The App's directory; without it the App is not checked.")] = None,
@@ -107,7 +155,9 @@ def check(
 ) -> None:
     """List where the organization, the App, and the host differ from the settings."""
     conf = _settings(settings)
-    differences = check_module.organization(conf, GitHubOrganization(conf.organization))
+    org = GitHubOrganization(conf.organization)
+    differences = check_module.organization(conf, org)
+    differences += check_module.credentials(conf, org, None if skip_host else check_module.health(conf))
     if credentials is not None:
         facts = check_module.app_facts(
             (credentials / "app-id").read_text().strip(),

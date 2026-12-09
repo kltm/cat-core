@@ -69,6 +69,8 @@ def _serve(args: argparse.Namespace) -> int:
         journal=journal,
         look_back_s=cfg.settings.look_back_s,
         board_factory=None if args.observe else board,  # type: ignore[arg-type]
+        release=cfg.settings.core.tag,
+        credentials=cfg.credentials,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

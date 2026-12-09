@@ -9,7 +9,7 @@ from importlib import resources
 from pathlib import Path
 
 import yaml
-from catcore.contracts import dump, model
+from catcore.contracts import CONTRACT_VERSION, dump, model
 
 from .organization import Organization
 
@@ -40,6 +40,32 @@ def operations_files(settings: model.Settings) -> dict[str, str]:
     files = {p.name: p.read_text() for p in sorted(skeleton.glob("*.md"))}
     files["settings.yaml"] = dump(settings)
     return files
+
+
+#: The file in an installation's cat-operations that lists its credentials.
+INVENTORY = "credentials.yaml"
+
+
+def inventory(settings: model.Settings) -> str:
+    """The inventory an installation starts with: what the blackboard holds
+    on its host, and the secret a run's job is given. The group adds to it
+    (cat's credentials, expiry dates); it is never written over."""
+    listed = [
+        {"name": "app-key.pem", "kind": "host-file", "used_by": "blackboard",
+         "purpose": "The key of the blackboard's GitHub App.",
+         "scope": "What the App may do on the organization's repositories."},
+        {"name": "webhook-secret", "kind": "host-file", "used_by": "blackboard",
+         "purpose": "What GitHub signs each webhook to the blackboard with."},
+    ]
+    if settings.model is not None:
+        listed.append({"name": "model-key", "kind": "host-file", "used_by": "blackboard",
+                       "purpose": "The key the blackboard asks the model with."})
+        listed.append({"name": settings.model.key_secret, "kind": "organization-secret", "used_by": "runner",
+                       "purpose": "The key a run's job asks the model with."})
+    made = {"kind": "CredentialInventory", "contract_version": CONTRACT_VERSION, "credentials": listed}
+    return ("# Every credential this installation depends on, by name: never a value.\n"
+            "# Add what cat holds, and each expiry date; `cat-install check` reads this file.\n"
+            + yaml.safe_dump(made, sort_keys=False))
 
 
 def templates_files(extra_classes: dict[str, str] | None = None) -> dict[str, str]:
@@ -89,6 +115,9 @@ def setup(
     note = f" ({note})" if note else ""
     _ensure_repository(org, OPERATIONS, "This group's installation of the CAT System" + note, did)
     _ensure_files(org, OPERATIONS, operations_files(settings), did)
+    if org.read_file(OPERATIONS, INVENTORY) is None:
+        org.write_file(OPERATIONS, INVENTORY, inventory(settings), f"setup: {INVENTORY}")
+        did.append(f"wrote {OPERATIONS}/{INVENTORY}")
 
     _ensure_repository(
         org, settings.ledger, "The ledger: requests, and the blackboard's replies" + note, did

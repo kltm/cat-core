@@ -27,6 +27,10 @@ class ConfigError(Exception):
     """Names the file that is missing or wrong, never its content."""
 
 
+#: The files of the directory that are credentials.
+CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "model-key")
+
+
 @dataclass(frozen=True)
 class Config:
     settings: model.Settings
@@ -38,6 +42,8 @@ class Config:
     model_key: str = ""
     #: The installation's hazard directive, when its settings name one.
     directive: model.HazardDirective | None = None
+    #: The credential files the directory holds, by name.
+    credentials: tuple[str, ...] = ()
 
     @property
     def ledger(self) -> str:
@@ -74,6 +80,7 @@ def load(directory: str | Path | None = None) -> Config:
         except ValueError as err:
             raise ConfigError(f"{directory / named}: {err}") from None
     return Config(
+        credentials=tuple(name for name in CREDENTIAL_FILES if (directory / name).exists()),
         directive=directive,  # type: ignore[arg-type]
         settings=settings,  # type: ignore[arg-type]
         app_id=_read(directory, "app-id"),

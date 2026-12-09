@@ -100,6 +100,8 @@ def create_app(
     retry_s: float = RETRY_S,
     board_factory: Callable[[Ledger], Board] | None = None,
     tick_s: float = TICK_S,
+    release: str = "",
+    credentials: tuple[str, ...] = (),
 ) -> FastAPI:
     """`ledger_factory` is called by the worker, so that a ledger that cannot
     be reached at start does not stop the service from receiving.
@@ -258,6 +260,9 @@ def create_app(
     async def health() -> dict[str, Any]:
         return {
             "ok": state.worker_alive and state.lost == 0,
+            "release": release,
+            # By name, for the installation's check against its inventory.
+            "credentials": list(credentials),
             "enacts": "nothing" if board_factory is None else "the state table",
             "started_at": state.started_at,
             "recovered": state.recovered,

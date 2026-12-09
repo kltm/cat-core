@@ -64,6 +64,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.EarlierRuns,
         model.Interpretation,
         model.HazardDirective,
+        model.CredentialInventory,
     )
 }
 
@@ -405,6 +406,12 @@ def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
 
 #: The event kinds whose reply carries the note of an incident.
 _ABOUT_AN_INCIDENT = frozenset({"incident-opened", "incident-dismissed", "content-removed", "incident-closed"})
+
+
+@_check("CredentialInventory")
+def _inventory(inventory: model.CredentialInventory, ctx: Context, report: Report) -> None:
+    for index in _repeats([f"{c.kind}:{c.name}" for c in inventory.credentials]):
+        report.failed.append(Failed("inventory.credential-repeated", f"credentials[{index}]"))
 
 
 @_check("Interpretation")

@@ -37,6 +37,19 @@ PERMISSIONS: dict[str, str] = {
 #: What GitHub tells the blackboard about.
 EVENTS: tuple[str, ...] = ("issues", "issue_comment", "push", "workflow_run")
 
+#: What cat's App may do: read every repository of the installation, and
+#: write issues and comments, which on the ledger are requests the
+#: blackboard checks like anyone's. It writes no repository's contents: its
+#: notebook is written with a key for that one repository.
+CAT_PERMISSIONS: dict[str, str] = {"issues": "write", "contents": "read", "metadata": "read"}
+
+#: What GitHub tells cat about: the ledger's issues and comments, among
+#: them the blackboard's replies, which carry its events.
+CAT_EVENTS: tuple[str, ...] = ("issues", "issue_comment")
+
+#: Where cat receives webhooks, on the installation's host.
+CAT_WEBHOOK_PATH = "/cat/webhook"
+
 FILES = ("app-id", "app-slug", "app-key.pem", "webhook-secret")
 
 
@@ -46,17 +59,24 @@ def webhook_url(settings: model.Settings) -> str:
     return f"https://{settings.host.address}{settings.host.webhook_path}"
 
 
-def manifest(settings: model.Settings, *, name: str, redirect_url: str) -> dict[str, Any]:
+def manifest(settings: model.Settings, *, name: str, redirect_url: str, role: str = "blackboard") -> dict[str, Any]:
+    """The App's description for GitHub: the blackboard's, or cat's."""
     core = settings.core
+    cat = role == "cat"
+    if settings.host is None:
+        raise ValueError("the settings name no host")
     return {
         "name": name,
         "url": f"https://github.com/{core.owner}/{core.repository}",
-        "description": "The blackboard of this organization's CAT System installation.",
-        "hook_attributes": {"url": webhook_url(settings), "active": True},
+        "description": ("cat" if cat else "The blackboard") + " of this organization's CAT System installation.",
+        "hook_attributes": {
+            "url": f"https://{settings.host.address}{CAT_WEBHOOK_PATH}" if cat else webhook_url(settings),
+            "active": True,
+        },
         "redirect_url": redirect_url,
         "public": False,
-        "default_permissions": dict(PERMISSIONS),
-        "default_events": list(EVENTS),
+        "default_permissions": dict(CAT_PERMISSIONS if cat else PERMISSIONS),
+        "default_events": list(CAT_EVENTS if cat else EVENTS),
     }
 
 
@@ -125,6 +145,7 @@ def register(
     port: int = 8792,
     open_page: Any = None,
     convert: Any = None,
+    role: str = "blackboard",
 ) -> dict[str, str]:
     """Run the whole flow. Returns the App's slug and where to install it;
     never a secret.
@@ -139,7 +160,7 @@ def register(
         raise FileExistsError(f"already there, and not written over: {there[0]}")
     state = secrets.token_urlsafe(24)
     redirect_url = f"http://127.0.0.1:{port}/registered"
-    start = page(settings.organization, manifest(settings, name=name, redirect_url=redirect_url), state)
+    start = page(settings.organization, manifest(settings, name=name, redirect_url=redirect_url, role=role), state)
     got: dict[str, str] = {}
 
     class Handler(BaseHTTPRequestHandler):

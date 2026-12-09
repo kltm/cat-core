@@ -11,8 +11,10 @@ import json
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
+import yaml
 from catcore.contracts import model, validate
 
 from . import manifest, setup
@@ -20,6 +22,9 @@ from .organization import Organization
 
 #: (url) -> (HTTP status, parsed JSON or None)
 Fetch = Callable[[str], tuple[int, Any]]
+
+#: A credential that expires within this many days is listed.
+EXPIRES_SOON_DAYS = 30
 
 
 def fetch(url: str) -> tuple[int, Any]:
@@ -77,6 +82,36 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
     return out
 
 
+def credentials(settings: model.Settings, org: Organization, health: dict[str, Any] | None,
+                today: date | None = None) -> list[str]:
+    """Where the installation's credentials differ from its inventory: one
+    that is listed and not there, and one that has expired or is about to.
+    `health` is the blackboard's own answer, which names the files it
+    holds; without it the host's files are not checked."""
+    kept = org.read_file(setup.OPERATIONS, setup.INVENTORY)
+    if kept is None:
+        return [f"{setup.OPERATIONS} holds no {setup.INVENTORY}"]
+    if not validate(kept, kind="CredentialInventory").ok:
+        return [f"{setup.OPERATIONS}/{setup.INVENTORY} is not a valid inventory"]
+    inventory = model.CredentialInventory.model_validate(yaml.safe_load(kept))
+    today = today or date.today()
+    secrets = set(org.secret_names())
+    on_host = set(health.get("credentials") or []) if health else None
+    out: list[str] = []
+    for item in inventory.credentials:
+        if item.kind == "organization-secret" and item.name not in secrets:
+            out.append(f"the organization has no secret {item.name}")
+        if item.kind == "host-file" and item.used_by == "blackboard" and on_host is not None and item.name not in on_host:
+            out.append(f"the blackboard's host has no {item.name}")
+        if item.expires is not None:
+            days = (item.expires - today).days
+            if days < 0:
+                out.append(f"{item.name} expired on {item.expires}")
+            elif days <= EXPIRES_SOON_DAYS:
+                out.append(f"{item.name} expires on {item.expires}, in {days} day(s)")
+    return out
+
+
 def app(settings: model.Settings, facts: dict[str, Any]) -> list[str]:
     """`facts` is what GitHub says of the App: its installation on the
     organization, its webhook's address, and its last deliveries."""
@@ -117,6 +152,15 @@ def unaccepted(deliveries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [attempt for guid, attempt in latest.items() if guid not in accepted]
 
 
+def health(settings: model.Settings, get: Fetch = fetch) -> dict[str, Any] | None:
+    """The blackboard's own answer about itself, or None when it gave none."""
+    if settings.host is None:
+        return None
+    prefix = settings.host.webhook_path.rsplit("/", 1)[0]
+    status, body = get(f"https://{settings.host.address}{prefix}/health")
+    return body if status == 200 and isinstance(body, dict) else None
+
+
 def host(settings: model.Settings, get: Fetch = fetch) -> list[str]:
     if settings.host is None:
         return ["the settings name no host"]
@@ -125,6 +169,8 @@ def host(settings: model.Settings, get: Fetch = fetch) -> list[str]:
     if status != 200 or not isinstance(body, dict) or not body.get("ok"):
         return [f"the service's health address did not answer (HTTP {status})"]
     out = []
+    if body.get("release") and body["release"] != settings.core.tag:
+        out.append(f"the host runs {body['release']}; the settings name {settings.core.tag}")
     if not body.get("recovered"):
         out.append("the service has not listed what arrived while it was stopped"
                    + (f" ({body.get('recovery_error')})" if body.get("recovery_error") else ""))

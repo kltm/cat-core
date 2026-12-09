@@ -8,7 +8,7 @@ it builds from.
 |---|---|---|---|
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
-| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Not started |
+| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Built, and shown with no network (below). cat's own account waits for a person |
 | D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
 
@@ -164,6 +164,45 @@ Choices beyond the plan:
 Not built: the repairs that need a reading (what a person meant by a label
 or by rewriting a request). The first build says what it is and how to make
 it, by rule 4 and by the reply to an edited request.
+
+## Stage C, as built (2026-12-09)
+
+- **The adapter to the ledger, the reading of a request from its issue, and
+  the record of an arrival now live with the API's caller side**
+  (`catcore.blackboard`), because cat uses them as the service does. The
+  service reaches them by their old names. The host's script installs that
+  package too.
+- **The client** (`catcore.blackboard.client.Client`) is what cat, or a
+  script, asks the blackboard through. It writes each typed input as the
+  caller's own account, checked before it is written, so a caller learns of
+  a failed check of form at once and writes nothing. It reads a request as
+  the blackboard's replies give it; the blackboard's answer to one input,
+  by the input's id; what was said on an issue past a point; what was said
+  on the whole ledger since a time, for a caller that was not running; and
+  the event a webhook brings, which counts only when the blackboard's own
+  account wrote the comment. The settings name that account.
+- **Text from a model reaches the ledger without `@` and without Slack
+  ids.** The client takes them out of every text it writes.
+- **One writer for the log.** cat, the blackboard, and a runner write the
+  same form with the same code (`catcore.contracts.log.Log`); the
+  blackboard's journal is that writer under its old name.
+- **`update`** brings an installation to the release its settings name. It
+  says which release the host runs (the service now states it) and which
+  runs are out; it changes nothing while runs are out unless told
+  `--no-wait`; it then does what `setup` does in the organization, writes
+  the host's files, and prints the two commands a person runs on the host.
+  `check` lists a host that runs another release than the settings name.
+- **The inventory of credentials** is a file in the installation's
+  `cat-operations` (`credentials.yaml`): each credential by name, what it is
+  for, which service holds it, where it is kept, and when it expires. Never
+  a value. `setup` writes the first one and never writes over it. `check`
+  lists a secret the organization lacks, a file the blackboard's host lacks
+  (the service names the files it holds), and a credential that has expired
+  or will within 30 days.
+- **cat's own App.** `cat-install app register --role cat` registers it:
+  read on the organization's repositories, write on issues and comments, and
+  the ledger's issue and comment events. It cannot write any repository's
+  contents.
 
 ## What the slice needs from a person
 
