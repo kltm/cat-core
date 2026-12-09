@@ -1,0 +1,14 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Careless
+version: "1"
+description: >-
+  For trying the blackboard, not for work. Its first Result leaves its
+  receipts out; sent back, it adds them. It shows a Result being sent back
+  once and then accepted.
+engine: careless
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 900}

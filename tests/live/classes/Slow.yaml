@@ -1,0 +1,14 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Slow
+version: "1"
+description: >-
+  For trying the blackboard, not for work. It waits ten minutes before it
+  does anything, so that its run can be ended from outside and the blackboard
+  seen to find out why.
+engine: slow
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 1200}
