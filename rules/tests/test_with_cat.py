@@ -9,6 +9,7 @@ from catcore.cat import Cat
 from catcore.cat.slack import Memory
 from catcore.cat.store import Entry, Store
 from catcore.cat.turn import Limits
+from catcore.contracts.log import Log
 from catcore.model import Call, ModelError, Scripted, Step
 
 from .board import LEDGER, OWN, As
@@ -23,6 +24,19 @@ def calls(name: str, **arguments: object) -> Step:
     return Step(calls=(Call(id=f"call-{name}-{len(json.dumps(arguments))}", name=name, arguments=arguments),))
 
 
+class Kept(Log):
+    """cat's log, with its lines kept to be read."""
+
+    def __init__(self) -> None:
+        super().__init__(None, "cat")
+        self.lines: list[dict] = []
+
+    def write(self, step: str, **fields: object) -> dict:
+        made = super().write(step, **fields)  # type: ignore[arg-type]
+        self.lines.append(made)
+        return made
+
+
 class World:
     """cat, the blackboard, a ledger, and a Slack, with nothing between them
     but what each writes."""
@@ -32,9 +46,10 @@ class World:
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
         self.model = Scripted(steps=list(steps))
         self.client = Client(As(self.ledger, CAT), blackboard=OWN)
+        self.log = Kept()
         self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
                        classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
-                       limits=limits)
+                       limits=limits, log=self.log)
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):
@@ -123,6 +138,60 @@ def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
     world._seen[number] = 0
     world.events(number)
     assert len(world.slack.posts) == 3
+
+
+def test_one_piece_of_work_is_found_in_cats_log_under_the_requests_own_name() -> None:
+    world, number, thread = asks_and_approves()
+    request = {"repository": LEDGER, "number": number}
+    asked = [line for line in world.log.lines if line["body"] == "asked"]
+    # Each input cat wrote has a line of its own, with the request in the
+    # field the blackboard and a runner use for it.
+    assert [(line["request"], line["attributes"]["operation"]) for line in asked] == [
+        (request, "submit_request"), (request, "file_brief"), (request, "approve_launch")]
+    # It names what was written by the id the blackboard's reply answers.
+    answers = [reply.answers for _, reply in world.client.read(number).replies]
+    assert [line["attributes"]["input_id"] for line in asked] == answers[:3]
+    # The steps of one turn share an id, and the next turn has another.
+    turns = [line for line in world.log.lines if line["body"] == "turn"]
+    assert asked[0]["trace_id"] == asked[1]["trace_id"] == turns[0]["trace_id"]
+    assert asked[2]["trace_id"] == turns[1]["trace_id"] != turns[0]["trace_id"]
+    # A turn that an event started names the request and the run.
+    world.model.steps += ["The result is back."]
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.events(number)
+    last = [line for line in world.log.lines if line["body"] == "turn"][-1]
+    assert (last["request"], last["run_id"]) == (request, "r-0001-01")
+    # What a tool tells the model of a request includes where a person reads it.
+    held = world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history
+    filed = next(json.loads(one.text) for one in held if one.kind == "result" and one.name == "file_request")
+    event = next(json.loads(one.text) for one in held if one.kind == "event")
+    assert filed["address"] == event["address"] == f"https://github.com/{LEDGER}/issues/{number}"
+
+
+def test_the_logs_steps_carry_the_id_of_the_thread_that_handles_them() -> None:
+    import threading
+
+    log, made = Log(None, "cat"), {}
+
+    def handle(name: str, wait: threading.Event, go: threading.Event) -> None:
+        log.begin(name)
+        wait.set()
+        go.wait(5)
+        made[name] = log.write("step")["trace_id"]
+
+    first_began, second_began, go = threading.Event(), threading.Event(), threading.Event()
+    one = threading.Thread(target=handle, args=("first", first_began, go))
+    two = threading.Thread(target=handle, args=("second", second_began, go))
+    one.start()
+    first_began.wait(5)
+    two.start()
+    second_began.wait(5)
+    go.set()
+    one.join(5)
+    two.join(5)
+    # The second thread's input began after the first's and did not take its lines.
+    assert made == {"first": "first", "second": "second"}
 
 
 def test_cat_carries_a_word_only_for_a_person_and_never_from_a_direct_message() -> None:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -29,7 +29,10 @@ A research idea
 - To start work, call file_request with a Brief for one runner class. The Brief's task is complete in \
 itself: the runner reads nothing else. The classes here:
 {classes}
-- Then show the person the Brief in a few lines and ask for the go-ahead. Nothing runs until they give it.
+- Then show the person the Brief in a few lines and ask, in plain words, whether to go ahead. Nothing runs \
+until they say so. Never tell a person to type something that begins with "/": Slack takes such a message as \
+a command of its own and does not deliver it.
+- Name a request by its number as a link to its address, which your tools give: <address|#number>.
 - Call go_ahead, stop, run_again, assess, or correct_outcome for a person only when that person said so in \
 this thread. Your tools name the person and link their message; you never write names or links yourself.
 

@@ -67,7 +67,8 @@ class Log:
         self._service = service
         self._lock = threading.Lock()
         #: The id the steps being written belong to: one input, or one round.
-        self.trace = trace_id()
+        #: Each thread has its own, since a service may handle two at once.
+        self._steps = threading.local()
         #: The issues and comments whose input was removed. GitHub sends an
         #: event for the removal itself (a comment deleted, an issue's text
         #: replaced), and that event carries the text that was removed.
@@ -75,9 +76,16 @@ class Log:
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def trace(self) -> str:
+        found = getattr(self._steps, "trace", None)
+        if found is None:
+            found = self._steps.trace = trace_id()
+        return str(found)
+
     def begin(self, trace: str = "") -> None:
-        """Start the steps of a new input."""
-        self.trace = trace or trace_id()
+        """Start the steps of a new input, in the thread that handles it."""
+        self._steps.trace = trace or trace_id()
 
     def write(self, step: str, *, request: dict[str, Any] | None = None, run_id: str | None = None,
               **fields: Any) -> dict[str, Any]:

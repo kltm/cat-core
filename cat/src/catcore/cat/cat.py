@@ -164,10 +164,11 @@ class Cat:
                 return
             if not any(one.id == item.key for one in thread.history):
                 thread.history.append(Entry(kind="event", id=item.key, at=self.now().isoformat(), text=json.dumps({
-                    "request": number, "title": view.issue.title, "event": kind, "run": reply.run_id,
+                    "request": number, "address": f"https://github.com/{self.ledger}/issues/{number}",
+                    "title": view.issue.title, "event": kind, "run": reply.run_id,
                     "outcome": _value(reply.outcome), "cause": _value(reply.cause),
                     "the_blackboard_said": tools.plain(comment.body, 6000)})))
-            self._turn(thread, None, request)
+            self._turn(thread, None, request, reply.run_id)
 
     def _place(self, issue: Any) -> tuple[str, str] | None:
         """The thread a request was asked in: the request names the person's
@@ -181,17 +182,27 @@ class Cat:
     # The turn, and what comes of it
     # ------------------------------------------------------------------
 
-    def _turn(self, thread: Thread, message: Message | None, request: dict[str, Any] | None) -> None:
+    def _asked(self, made: dict[str, Any]) -> None:
+        """One line for each input cat writes on the ledger, under the
+        request's own name: the same field the blackboard and a runner use,
+        so that one piece of work is found in all three logs. `input_id` is
+        what the blackboard's reply names as `answers`."""
+        self.log.write("asked", request={"repository": self.ledger, "number": made["request"]},
+                       operation=made["operation"], input_id=made["input_id"])
+
+    def _turn(self, thread: Thread, message: Message | None, request: dict[str, Any] | None,
+              run_id: str | None = None) -> None:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
-                            message=message)
+                            message=message, on_write=self._asked)
         out = turn.run(thread, self.system, self.model, ctx, self.limits, names=self._name, zone=self.zone,
                        keep=lambda: self.store.save(thread))
         if out.text:
             self.slack.post(thread.channel, thread.root or None, out.text)
             thread.history.append(Entry(kind="cat", text=out.text, at=self.now().isoformat()))
         self.store.save(thread)
-        self.log.write("turn", request=request, started_by="a person" if message is not None else "an event",
+        self.log.write("turn", request=request, run_id=run_id,
+                       started_by="a person" if message is not None else "an event",
                        said="something" if out.text else "nothing", reason=out.silent, stopped=out.stopped,
                        steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out,
                        read=ctx.reads, wrote=ctx.writes)

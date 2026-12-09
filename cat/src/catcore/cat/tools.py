@@ -63,6 +63,20 @@ class Context:
     writes: list[dict[str, Any]] = field(default_factory=list)
     #: Set when the model chose to say nothing: its reason.
     silent: str | None = None
+    #: Told of each input as it is written, for a line of its own in the log.
+    on_write: Callable[[dict[str, Any]], None] | None = None
+
+    def written(self, number: int, operation: str, node_id: str | None) -> None:
+        """One input cat wrote on the ledger. `node_id` is the id of what
+        was written, which the blackboard's reply names as what it answers."""
+        made = {"request": number, "operation": operation, "input_id": node_id}
+        self.writes.append(made)
+        if self.on_write is not None:
+            self.on_write(made)
+
+    def address(self, number: int) -> str:
+        """Where a person reads a request: its issue on the ledger."""
+        return f"https://github.com/{self.ledger}/issues/{number}"
 
     def person(self) -> dict[str, Any]:
         """The person this turn acts for, as an input on the ledger names
@@ -119,7 +133,7 @@ def _told(found: tuple[Comment, contracts.Reply] | None) -> dict[str, Any]:
 def _ask(ctx: Context, number: int, what: str, write: Callable[[], Comment]) -> dict[str, Any]:
     """Write one input on a request, and wait for the blackboard's answer."""
     asked = write()
-    ctx.writes.append({"request": number, "operation": what})
+    ctx.written(number, what, asked.node_id)
     return _told(ctx.answered(number, asked.node_id))
 
 
@@ -143,7 +157,7 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
     view = ctx.client.read(number)
     ctx.reads.append({"request": number})
     return {
-        "number": number, "title": view.issue.title, "open": view.issue.open, "state": view.state,
+        "number": number, "address": ctx.address(number), "title": view.issue.title, "open": view.issue.open, "state": view.state,
         "kind": "answer" if view.answer else "request", "filed_at": view.issue.created_at,
         "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
         "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in view.runs.items()},
@@ -202,14 +216,16 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
                "asker": {"actor_class": "cat", "account": ctx.account, "person": person["person"],
                          "message": person["message"]}}
     number = ctx.client.submit_request(title, ask, request=request)
-    ctx.writes.append({"request": number, "operation": "submit_request"})
-    filed = ctx.answered(number, ctx.client.read(number).issue.node_id)
+    node_id = ctx.client.read(number).issue.node_id
+    ctx.written(number, "submit_request", node_id)
+    filed = ctx.answered(number, node_id)
     if filed is None or not filed[1].enacted:
-        return {"number": number, "request": _told(filed)}
+        return {"number": number, "address": ctx.address(number), "request": _told(filed)}
     brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
-    return {"number": number, "brief": told,
-            "next": "Show the person the Brief in a few lines and ask for the go-ahead. Nothing runs until they give it."}
+    return {"number": number, "address": ctx.address(number), "brief": told,
+            "next": "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
+                    "Nothing runs until they say so."}
 
 
 def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
@@ -281,14 +297,15 @@ def record_answer(ctx: Context, question: str, answer: str, sources: list[dict[s
     if supersedes:
         carried["supersedes"] = [int(one) for one in supersedes]
     number = ctx.client.record_answer(question[:120], carried, answer)
-    ctx.writes.append({"request": number, "operation": "record_answer"})
-    return {"number": number, "record": _told(ctx.answered(number, ctx.client.read(number).issue.node_id))}
+    node_id = ctx.client.read(number).issue.node_id
+    ctx.written(number, "record_answer", node_id)
+    return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id))}
 
 
 def comment(ctx: Context, number: int, text: str) -> dict[str, Any]:
     ctx.public()
-    ctx.client.add_comment(number, text)
-    ctx.writes.append({"request": number, "operation": "add_comment"})
+    made = ctx.client.add_comment(number, text)
+    ctx.written(number, "add_comment", made.node_id)
     return {"commented": True}
 
 
