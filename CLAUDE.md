@@ -52,3 +52,7 @@ Gate on the exit codes, not on a piped `tail`.
 
 `docs/slice-1.md`, `docs/slice-2.md`, and `docs/slice-3.md`: what each slice
 must show, what has been shown, and the choices the code makes.
+
+`operations/setup-findings.md`: what was mistaken, and what was done by hand,
+in setting up and updating the first installation. Add to it when an
+installation teaches something.

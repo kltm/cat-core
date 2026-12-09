@@ -1,0 +1,184 @@
+# What setting up the first installation taught
+
+The first installation was set up beside a group's existing system, in the
+group's own organization and on its existing host, over two days in December
+2026. The service on the host was installed or updated eleven times in that
+time. This is the list of what was assumed and found wrong, and of what was
+done by hand because no command did it. Each item says what was done about
+it, and where nothing was, what a later setup should have.
+
+It is written from the record of that work (the slices' documents in
+`docs/`, and the operator's session notes). Proposals are the agent's and
+are marked as proposals.
+
+## 1. Decided before anything was installed
+
+| Assumed | What held |
+|---|---|
+| A separate test organization is needed while building | The group's own organization was used, on a ledger of its own beside the present system. `setup --note` marks the repositories it creates as on trial |
+| The service needs a host and a name of its own | It shares the existing host's name under a path of its own (`/blackboard/`). `host` writes the web server's lines; a person merges them |
+| The organization should be tidied first | It was read through the API (repositories, Apps, when anything last ran) and left as it was. The old repositories are archived when the new system takes over, not before: archiving one stops the system that still writes to it |
+
+**Proposal:** a command that reads an organization before `setup` and says
+what is there (repositories, Apps, runs in flight), so that this reading is
+not done by hand.
+
+## 2. Done by hand, because no command did it
+
+**Once, for the installation**
+
+- **Registering each App needs a person twice:** one confirmation in the
+  browser, and an install on all repositories at the address the command
+  prints. The second is easy to leave undone: the App exists and nothing
+  fails until something tries to act as it. `check --credentials` lists an
+  App that is not installed.
+- **The web server's stanza was merged by hand:** the file as it was kept
+  beside it, the new file validated, and the web server reloaded and not
+  restarted, so that the service already on the host was not interrupted.
+- **The model's key was carried to the host by hand:** copied without being
+  read, compared by checksum on both sides, and the staged copy removed by
+  the install script once the installed one matched.
+- **The operator's own guard on outgoing writes did not know the
+  repositories `setup` had just created,** and refused the first write to
+  the new ledger until the operator cleared them. **Proposal:** `setup`
+  ends by listing the repositories it created, as the list to clear.
+- **A staging directory on the host** was chosen by hand and is now what
+  `update` prints.
+
+**For every release** (eleven times)
+
+1. Tag the release, and wait for the runner's image to be built.
+2. Read the image's digest out of the build's log.
+3. Write the tag and the digest into the installation's settings, and commit
+   them.
+4. Run `setup` for what the release adds to the organization (labels, the
+   runbook).
+5. Write the host's files, copy them and the settings to the host, compare
+   checksums on both sides, and run the install script as root.
+6. Wait for the service to say it has recovered, then run `check`.
+
+`update` now does step 4 and writes and prints step 5. Still by hand: steps
+1 to 3, and the copy and the run. **Proposal:** one command that takes a
+release's tag, finds its image's digest, writes both into the settings, and
+then does what `update` does.
+
+**At need**
+
+- **Going back to an earlier release** was a link moved by hand and a
+  restart. It is not a plain undo: see section 4.
+- **A line of the service's log was cleared by hand** with the service
+  stopped (`cat-blackboard forget`), after a removal left text in it.
+- **Classes that exist only for trying the blackboard** were added to the
+  group's `runner-templates` with `setup --classes`, and remain there.
+- **Test requests were filed by a script kept in a scratch directory,**
+  which was cleaned while in use: the next filing posted nothing and a wait
+  ran for minutes on a number that did not exist. **Proposal:** the script
+  and its texts belong in the repository, beside the test classes.
+- **Trying the model from the workstation** needed the installation's model
+  key there: a link to it was added to the workstation's directory of the
+  blackboard's credentials.
+- **Test issues, test incidents, and a trial repository** were left on the
+  ledger and in the organization. Nothing removes them.
+
+## 3. Mistaken, and found only by running it
+
+**In the tooling**
+
+| What was wrong | How it showed | Now |
+|---|---|---|
+| The classes were generated with another copy of the generator found first on the path | A test said the generated files were stale | The generator is run from the workspace's own environment |
+| Two lists of checksums made on two machines were compared in two sort orders | The comparison said files differed that did not | One sort order on both sides (`LC_ALL=C`) |
+| `check` counted every failed attempt at a delivery among the last twenty | It reported deliveries from before the service existed, for as long as they stayed listed | A delivery is counted once, as accepted when any attempt was; `app redeliver` asks for the rest again |
+| `check` stopped with an error on the real organization | The call that lists the organization's secrets used a name the adapter does not have; its test used a fake organization | Fixed |
+| `update` treated a host that ran the right release as up to date | A change of settings alone was not carried to the host | The service states a checksum of its settings, and `update` and `check` compare it |
+| `setup` writes the settings into the organization in its own layout | A settings file edited by hand was rewritten, with the same content | Left as it is: the settings given to `setup` are the settings |
+| A commit went out with a lint failure | Lint was not part of the gate | The gate is lint and tests, by their exit codes |
+| Checks sent to the host as one quoted line broke on their own quotes | A shell error and no check | A script on standard input |
+
+**About GitHub: assumed, and wrong or not written down**
+
+- The sender of a `workflow_run` event is whoever started the run, so the
+  end of a run the service dispatched looks like the service's own event.
+- GitHub's GraphQL interface leaves `[bot]` off an App's login; its other
+  interface and its webhooks put it on.
+- A workflow committed seconds earlier is not yet known to GitHub: a
+  dispatch has to be tried again after a wait.
+- The client library raises when an empty listing is sliced. A new
+  repository has no workflow runs.
+- A comment's edit history is every text it has had, the first included,
+  each whole, newest first.
+- The documentation says a file is deleted from a tree by giving it no
+  object id. It does not say so of a directory, so files are deleted one by
+  one.
+- GitHub answers the deletion of a comment with an event that carries the
+  deleted text.
+- Asking an entry of a listing for a field the listing did not return makes
+  one more call for each entry; so does asking for a repository's handle
+  each time it is needed.
+- Replacing one label with another is two changes, with a moment between
+  them in which the issue has neither.
+- GitHub's figure for what it bills a run came back as zero for every run.
+  The cause is not known.
+- A run's conclusion can read as empty in the moment after the run ends.
+
+**In the service, seen only on a live installation**
+
+- The first launch was recorded and never started, and the timer's later
+  attempts failed the same way with nothing written down. What the timer
+  cannot do is now written to the log.
+- The timer's round ran only after a full interval with nothing arriving,
+  so steady events would have kept it from ever running.
+- A round took about 70 seconds, during which nothing else was answered. It
+  now takes about 2 with nothing to do.
+- A removal cleared the service's log, and the event GitHub sent for the
+  removal wrote the removed text into it again.
+- The first start of a release that reads something new reads everything
+  already on the ledger: three old comments were read by the model on the
+  start of the release that began reading plain words.
+- Recovery on start takes about a minute and a half with a week to look
+  back over, and the service answers nothing new until it is done. A first
+  read of its health came before that and looked like a failure.
+
+## 4. Going back is not a plain undo
+
+A release that writes a new kind of reply leaves replies on the ledger that
+the release before it does not know, and that release refuses a reply with a
+field it does not know. Gone back to, it would read those requests wrongly
+and "repair" them. Twice in the first installation a release could no longer
+be gone back past for the requests touched since. The contracts' version did
+not change in that time.
+
+**Proposal:** either a reader passes over what it does not know in a reply,
+or every release that adds to a reply changes the contracts' version and a
+reader leaves alone a reply of a version it does not know. Until one of
+these is built, an update is one-way for the requests it touches, and the
+runbook should say so.
+
+## 5. Checks that could not have failed, or that showed the wrong thing
+
+Each of these gave a confident wrong answer for a while.
+
+- **A rehearsal run through the method that catches each issue's errors**
+  and writes them to the log: a refused write would not have shown.
+- **A restored comment compared with its original as two files,** one
+  written with a newline at its end and one without: "not restored", for a
+  minute, of a comment restored in six seconds.
+- **A reply read before it was written:** a fixed wait, then the last
+  comment on the issue, which was not yet the one waited for. Wait for the
+  thing itself.
+- **A label read in the moment between its two changes.**
+- **A trial of the model's reading that showed the model a run in progress
+  whatever state it was told.** The prompt was changed twice on that
+  evidence before the trial was found to be wrong.
+- **A log line that said lines were cleared, taken as proof that the text
+  was gone.** The text was found by reading every line that named the
+  comment.
+- **Tests against the ledger held in memory.** It agrees with the code, not
+  with GitHub. Each call the adapter makes is now tried once against GitHub
+  (`cat-blackboard try`) before it is relied on, and a fault of this kind
+  was still found afterwards, in the installer's adapter, which has no such
+  trial.
+
+**Proposal:** the installer's adapter gets the same kind of trial as the
+service's, and `check` is run against a real organization in the release's
+own tests where one is available.
