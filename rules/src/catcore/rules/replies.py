@@ -46,6 +46,7 @@ REFUSALS = {
     "incident.not-a-person": "Only a person confirms a removal or dismisses an incident.",
     "incident.already-answered": "The incident was already answered.",
     "incident.nothing-to-remove": "This incident holds no content. `/dismiss` closes it.",
+    "incident.run-in-progress": "A run of this request is in progress. Stop it, or wait for it to end, and confirm the removal again.",
     "hazard.no-such-item": "The report names an item that is not on this issue.",
     "hazard.report-the-run": "A reply of the blackboard's quotes a run's result: report the run, by its id.",
     "hazard.not-for-a-runner": "A runner does not report through the ledger.",

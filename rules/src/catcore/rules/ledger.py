@@ -193,6 +193,13 @@ class Ledger(Protocol):
     def cancel(self, repository: str, run: int) -> None:
         """Ask GitHub to end a workflow run."""
 
+    def commit_time(self, repository: str, commit: str) -> str | None:
+        """When a commit was made, or None when it is not there."""
+
+    def run_timing(self, repository: str, run: int) -> tuple[float, int | None]:
+        """How long a workflow run took, in seconds, and the milliseconds
+        GitHub bills for it; None when GitHub does not say."""
+
     # ----- as in the first slice ----------------------------------------------
 
     def changed_since(self, since: datetime) -> list[Arrival]:
@@ -717,4 +724,24 @@ class GitHubLedger:
 
     def cancel(self, repository: str, run: int) -> None:
         self._github.get_repo(repository).get_workflow_run(run).cancel()
+
+    def commit_time(self, repository: str, commit: str) -> str | None:
+        from github import GithubException
+
+        try:
+            return _iso(self._github.get_repo(repository).get_git_commit(commit).committer.date)
+        except GithubException as err:
+            if err.status in (404, 409, 422):
+                return None
+            raise
+
+    def run_timing(self, repository: str, run: int) -> tuple[float, int | None]:
+        found = self._github.get_repo(repository).get_workflow_run(run)
+        timing = found.timing()
+        billable = getattr(timing, "billable", None) or {}
+        billed = sum(int(part.get("total_ms") or 0) for part in billable.values()) if billable else None
+        took = getattr(timing, "run_duration_ms", None)
+        if took is None:
+            took = (found.updated_at - found.run_started_at).total_seconds() * 1000
+        return float(took) / 1000, billed
 

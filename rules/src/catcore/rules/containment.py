@@ -19,7 +19,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from catcore.contracts import CONTRACT_VERSION, Failed, identity_failures, item_key, model, validate
+from catcore.contracts import (
+    CONTRACT_VERSION,
+    Failed,
+    identity_failures,
+    item_key,
+    model,
+    states,
+    validate,
+)
 
 from . import hazard, replies
 from .ledger import Comment, Issue
@@ -200,6 +208,12 @@ class Containment:
             self._settle(self._view(view.number), incident)
         elif incident.reason == "repeated-change":
             self._refuse(view, source.node_id, who, operation, "incident.nothing-to-remove")
+        elif (
+            incident.item.item_kind == "result"
+            and self._view(incident.record.number).state in states.IN_PROGRESS
+        ):
+            # Removing a result rewrites the repository a runner is working in.
+            self._refuse(view, source.node_id, who, operation, "incident.run-in-progress")
         else:
             self._remove(view, incident, source.node_id, who)
 

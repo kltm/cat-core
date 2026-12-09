@@ -284,3 +284,11 @@ def test_the_journal_forgets_an_input(tmp_path) -> None:
     lines = [json.loads(line) for line in (tmp_path / "blackboard.jsonl").read_text().splitlines()]
     assert lines[0]["attributes"]["input"] == {"removed": True}
     assert lines[1]["attributes"]["input"]["comment"]["body"] == "y" and len(lines) == 3
+
+
+def test_a_reply_with_no_text_of_the_blackboards_own_to_go_back_to_is_read_as_no_reply() -> None:
+    ledger, board, number = to("failed")
+    last = own(ledger, number)[-1]
+    ledger.edits_by_hand(last.node_id, last.body.replace('"state":"failed"', '"state":"done"'))
+    ledger.history[last.node_id] = [r for r in ledger.history[last.node_id] if r.editor != OWN]
+    assert board._view(number).state != "done"

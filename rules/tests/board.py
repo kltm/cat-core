@@ -34,6 +34,8 @@ class Repo:
     order: list[str] = field(default_factory=list)
     #: Each commit's parent.
     parents: dict[str, str | None] = field(default_factory=dict)
+    #: When each commit was made.
+    made: dict[str, str] = field(default_factory=dict)
     tags: dict[str, str] = field(default_factory=dict)
     logs_deleted: list[str] = field(default_factory=list)
     runs: list[WorkflowRun] = field(default_factory=list)
@@ -238,6 +240,7 @@ class MemoryLedger:
             tree[path] = content.encode() if isinstance(content, str) else content
         ident = sha(f"{repository}:{self._id()}")[:40]
         repo.commits[ident] = dict(tree)
+        repo.made[ident] = self._stamp()
         if branch == "main":
             repo.parents[ident] = repo.order[-1] if repo.order else None
             repo.order.append(ident)
@@ -335,6 +338,12 @@ class MemoryLedger:
 
     def runs(self, repository: str) -> list[WorkflowRun]:
         return list(self.repos[repository].runs)
+
+    def commit_time(self, repository: str, commit: str) -> str | None:
+        return self.repos[repository].made.get(commit)
+
+    def run_timing(self, repository: str, run: int) -> tuple[float, int | None]:
+        return 66.0, 66000
 
     def cancel(self, repository: str, run: int) -> None:
         self.cancelled.append((repository, run))

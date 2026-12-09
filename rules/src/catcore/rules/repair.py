@@ -75,9 +75,9 @@ class Repairs:
         comments: list[Comment] = []
         for comment in issue.comments:
             if comment.author == self.own and comment.edited_by_another:
-                own = self._own_text(comment.node_id)
-                if own is not None:
-                    comment = replace(comment, body=own)
+                # With no text of the blackboard's own to go back to, the
+                # comment is read as no reply at all, never as edited.
+                comment = replace(comment, body=self._own_text(comment.node_id) or "")
             comments.append(comment)
         body = issue.body
         if issue.author == self.own and issue.edited_by_another:

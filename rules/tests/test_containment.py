@@ -323,3 +323,17 @@ def test_an_incident_edited_by_hand_reads_as_the_blackboard_wrote_it() -> None:
     assert ledger.issue(incident).body == body
     say(ledger, board, incident, "/dismiss", "a-maintainer")
     assert view(ledger, number).state == "launching"
+
+
+def test_a_result_is_not_removed_while_a_run_of_its_request_is_in_progress() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, summary=NUMBER)
+    incident = the_incident(ledger)
+    say(ledger, board, number, "/retry")
+    order = list(ledger.repos[board.repository(number)].order)
+    say(ledger, board, incident, "/remove", "a-maintainer")
+    assert view(ledger, incident).replies[-1][1].failed_checks[0].name == "incident.run-in-progress"
+    assert ledger.repos[board.repository(number)].order == order
+    say(ledger, board, number, "/stop")
+    say(ledger, board, incident, "/remove", "a-maintainer")
+    assert view(ledger, incident).replies[-1][1].removal is not None

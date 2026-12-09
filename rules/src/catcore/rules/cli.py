@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 
@@ -153,20 +154,71 @@ def _try_hide(args: argparse.Namespace) -> int:
 
 
 def _try_rewrite(args: argparse.Namespace) -> int:
-    """Take a directory out of a repository's history, and say what was
-    replaced. For a repository made for trying things: this is not undone."""
+    """In a repository made for trying things: commit a directory, commit
+    again on top of it, take the directory out of the history, and say what
+    GitHub then holds. The branch is moved; this is not undone."""
     cfg = config_module.load(args.config)
     ledger = _ledger(cfg)
     repository = f"{cfg.settings.organization}/{args.name}"
-    before = ledger.head(repository)
-    replaced = ledger.plan_rewrite(repository, [args.directory.rstrip("/") + "/"])
+    directory = f"trial-{int(time.time())}"
+    kept = ledger.head(repository)
+    first = ledger.commit(repository, {f"{directory}/one.txt": "one\n", f"{directory}/deep/two.txt": "two\n"},
+                          "A trial: a directory to take out")
+    second = ledger.commit(repository, {"trial-kept.txt": f"after {directory}\n"}, "A trial: a commit on top")
+    replaced = ledger.plan_rewrite(repository, [directory + "/"])
+    print(f"planned, nothing moved: head is still {ledger.head(repository) == second}")
     for old, new in replaced.items():
-        print(f"{old} -> {new}")
-    if before in replaced:
-        ledger.move_branch(repository, replaced[before])
-    print(f"head: {before} -> {ledger.head(repository)}; {len(replaced)} commit(s) replaced")
-    print(f"the directory at head: {ledger.names(repository, args.directory) or 'not there'}")
-    print(f"the old head is still reachable by its id: {ledger.commit_exists(repository, before)}")
+        print(f"  {old} -> {new}")
+    if second in replaced:
+        ledger.move_branch(repository, replaced[second])
+    head = ledger.head(repository)
+    checks = {
+        "both trial commits were replaced, and no earlier one": sorted(replaced) == sorted([first, second]),
+        "the branch ends at the replacement of its old head": head == replaced.get(second),
+        "the directory is not at the new head": ledger.names(repository, directory) == []
+        and ledger.read(repository, f"{directory}/one.txt") is None,
+        "it is in no commit of the new branch": ledger.first_commit(repository, f"{directory}/one.txt") is None,
+        "the file committed on top is still there": ledger.read(repository, "trial-kept.txt") is not None,
+        "the commit before the trial is unchanged": ledger.commit_exists(repository, kept)
+        and ledger.first_commit(repository, ".github/workflows/run.yml") is not None,
+        "the old head is still readable by its id": ledger.commit_exists(repository, second),
+        "planning again finds nothing to replace": ledger.plan_rewrite(repository, [directory + "/"]) == {},
+    }
+    for what, held in checks.items():
+        print(f"{'ok  ' if held else 'NOT '} {what}")
+    return 0 if all(checks.values()) else 1
+
+
+def _measure(args: argparse.Namespace) -> int:
+    """How long each step took on the ledger's issues, and what each run
+    cost in Actions time."""
+    from datetime import UTC, datetime, timedelta
+
+    from . import measure
+    from .view import read
+
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+    own = ledger.own_login()
+    since = datetime.now(UTC) - timedelta(days=args.days)
+    measured: list[tuple[str, float]] = []
+    jobs: list[measure.Job] = []
+    for number in ledger.changed(since):
+        view = read(ledger.issue(number), own)
+        measured += measure.steps(ledger, view)
+        repository = f"{cfg.settings.organization}/r-{number:04d}"
+        if view.runs and ledger.repository_exists(repository):
+            jobs += measure.jobs(ledger, repository)
+    print(f"{'step':56} {'n':>3} {'median s':>9} {'longest s':>10}")
+    for name, count, median, longest in sorted(measure.table(measured)):
+        print(f"{name:56} {count:>3} {median:>9.0f} {longest:>10.0f}")
+    print()
+    print(f"{'run':14} {'ended':10} {'seconds':>8} {'whole min':>10} {'GitHub bills':>13}")
+    for job in jobs:
+        billed = "-" if job.billed_minutes is None else str(job.billed_minutes)
+        print(f"{job.run_id:14} {job.conclusion:10} {job.seconds:>8.0f} {math.ceil(job.seconds / 60):>10} {billed:>13}")
+    whole = sum(math.ceil(job.seconds / 60) for job in jobs)
+    print(f"{len(jobs)} run(s); {whole} minute(s) with each run rounded up to a whole minute")
     return 0
 
 
@@ -184,6 +236,10 @@ def main(argv: list[str] | None = None) -> int:
     listed = sub.add_parser("listed", help="what the last start found had arrived while stopped")
     listed.set_defaults(fn=_listed)
 
+    measured = sub.add_parser("measure", help="how long each step took, and the Actions time each run used")
+    measured.add_argument("--days", type=int, default=7, help="issues changed in this many days")
+    measured.set_defaults(fn=_measure)
+
     attempt = sub.add_parser("try", help="try one thing the service will rely on")
     tries = attempt.add_subparsers(dest="what", required=True)
     dispatch = tries.add_parser("dispatch", help="a new private repository, a dispatch after the wait")
@@ -200,7 +256,6 @@ def main(argv: list[str] | None = None) -> int:
     hide.set_defaults(fn=_try_hide)
     rewrite = tries.add_parser("rewrite", help="take a directory out of a trial repository's history")
     rewrite.add_argument("name")
-    rewrite.add_argument("directory")
     rewrite.set_defaults(fn=_try_rewrite)
 
     args = parser.parse_args(argv)

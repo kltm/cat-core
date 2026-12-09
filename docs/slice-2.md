@@ -9,7 +9,7 @@ in something that runs.
 | B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Shown live, 2026-12-08 (below) |
 | C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Built, and shown with no network (below). Not yet deployed or seen live |
 | D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Shown live, 2026-12-08 (below) |
-| E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | Not started |
+| E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | The measuring is built and was run on the six live requests (below). Lines 6, 7, and 8 are shown with no network only |
 
 ## Stage B, live (2026-12-08; 2026-12-09 UTC)
 
@@ -75,13 +75,24 @@ carry its run's id.
 
 ## Stage C, as built (2026-12-08)
 
-Shown against the ledger held in memory; nothing of it has run against
-GitHub yet. Three calls it relies on were read in GitHub's documentation or
-in the client library and have not been made by this code against GitHub:
-collapsing a comment as the App, deleting a file from a tree by giving it no
-object id, and moving a branch to a rewritten commit. `cat-blackboard try
-hide` and `try rewrite` make them, the second against a repository made for
-trying things.
+Shown against the ledger held in memory. The service itself has not run it
+against GitHub. Two calls it relies on, which the fake cannot vouch for,
+were made against GitHub on 2026-12-08 with `cat-blackboard try`:
+
+- `try hide`: the App collapsed a comment and showed it again, and the
+  comment's state read back each time.
+- `try rewrite`, in a repository made for trying things: a directory
+  committed and built upon was taken out of the history. Each file was
+  deleted from the tree by giving it no object id (GitHub's documentation
+  says this of a file and does not say it of a directory, so files are
+  deleted one by one); the commit on top was made again; the branch was
+  moved; the directory was in no commit of the new branch; the commit
+  before it was untouched; the old head stayed readable by its id; and
+  planning the rewrite a second time found nothing to do.
+
+Not yet made against GitHub by this code: deleting a comment, replacing an
+issue's text, deleting a workflow run's logs, and reading the earlier texts
+of an issue's body.
 
 **Coherency: what is checked, when, and what is put back**
 
@@ -202,6 +213,48 @@ marker: the rule, the output, who changed it where GitHub's history says.
   timer now leaves a Result alone when the verdict in the repository is
   about that same file.
 - The stale input described above.
+
+## Stage E: what was measured (2026-12-08)
+
+`cat-blackboard measure` reads the times from the ledger itself: each reply
+names the input it answers, and GitHub stamps both, to the second. It needs
+nothing on the host. Over the six requests of stages B and D:
+
+| Step, as a person watching the issue saw it | n | Median | Longest |
+|---|---|---|---|
+| A request, to its filing | 6 | 4 s | 26 min (request 1 was filed while the service enacted nothing) |
+| A Brief, to its acceptance | 5 | 9 s | 49 s |
+| A go-ahead, to the launch's record | 5 | 16 s | 58 s |
+| A launch's record, to the runner being handed over | 5 | 27 s | 6 min 52 s (request 2: the fault of stage B, and the restart) |
+| The runner handed over, to its first report | 5 | 24 s | 50 s |
+| A pushed Result, to its verdict | 6 | 38 s | 52 s |
+
+| Run | Ended | Seconds | Whole minutes |
+|---|---|---|---|
+| `r-0002-01` | success | 52 | 1 |
+| `r-0003-01` (sent back once) | success | 131 | 3 |
+| `r-0004-01` (sent back, then rejected) | failure | 119 | 2 |
+| `r-0005-01` (ended from outside) | cancelled | 43 | 1 |
+| `r-0006-01` (with a model) | success | 66 | 2 |
+
+Nine minutes for five runs, counting each run rounded up to a whole minute,
+which is how GitHub states that it bills a job. GitHub's own answer for
+what it bills came back as zero for every run; why is not known, so the
+figure here is the rounded one.
+
+What the figures say:
+
+- **Every step waits on the one worker.** A go-ahead took a median of 16
+  seconds to be recorded and a Result 38 seconds to get its verdict, where
+  a reply to a lone comment takes 2 to 4. The worker also does the timer's
+  round, each minute, over every issue changed in the last hour, and a
+  launch holds it for about half a minute. With six requests inside the
+  hour that round is the larger part of the wait. Stage C adds reads to
+  each round. This is the first thing to change if the wait matters: the
+  round can leave alone an issue with nothing new on it.
+- **A run's shortest cost is one minute of Actions time,** and a run that
+  is sent back costs the wait for the verdict twice.
+- The sample is small, and all of it is test requests filed by script.
 
 ## Choices the code makes
 

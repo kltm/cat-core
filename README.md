@@ -62,6 +62,7 @@ runner uses on its draft before it pushes:
 | `cat-validate FILE...` | Checks structures against the contracts |
 | `cat-blackboard serve` | Runs the service: receives webhooks, checks signatures, lists on start what arrived while stopped |
 | `cat-blackboard listed` | Prints what the last start found |
+| `cat-blackboard measure` | Prints how long each step took on the ledger's issues, and the Actions time each run used |
 | `cat-blackboard try ...` | Makes one call the service relies on, against GitHub: a dispatch, a comment's earlier texts, collapsing a comment, a history rewrite |
 | `cat-install app register` | Registers the blackboard's GitHub App, with one confirmation in the browser; writes its id and secrets to new files and prints none |
 | `cat-install app redeliver` | Asks GitHub to send again each recent delivery the service did not accept |
