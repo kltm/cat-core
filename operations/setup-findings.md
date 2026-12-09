@@ -61,6 +61,9 @@ not done by hand.
   token, compares its scopes with the manifest's, and lists a signing
   secret file that holds a token. That the signing secret is this app's
   own is shown only by Slack's first signed request.
+- **The Slack app was named after the code base (`cat-core`), and people
+  say `@cat`.** The name was a required argument with nothing to suggest
+  one. It is `cat` unless another is given.
 - **cat's first install was put together by hand.** `host --role cat`
   writes the unit, the script, and the web server's lines, and nothing says
   what to do with them: a staging directory was made on the host (readable

@@ -3,7 +3,7 @@
     cat-install app register --settings settings.yaml --credentials DIR --name NAME
     cat-install setup --settings settings.yaml
     cat-install host --settings settings.yaml --out DIR [--role cat]
-    cat-install slack manifest --settings settings.yaml --name NAME --out FILE
+    cat-install slack manifest --settings settings.yaml --out FILE [--name NAME]
     cat-install check --settings settings.yaml [--credentials DIR] [--cat-credentials DIR]
 """
 from __future__ import annotations
@@ -100,8 +100,8 @@ def setup(
 @slack_commands.command("manifest")
 def slack_manifest(
     settings: SettingsFile,
-    name: Annotated[str, typer.Option(help="The app's name, and cat's name in Slack.")],
     out: Annotated[Path, typer.Option(help="The file to write the manifest to.")],
+    name: Annotated[str, typer.Option(help="The app's name, and what people call cat in Slack.")] = "cat",
 ) -> None:
     """Write the manifest a person creates cat's Slack app from. Nothing is sent anywhere."""
     out.write_text(slack_module.manifest(_settings(settings), name))
