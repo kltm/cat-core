@@ -67,7 +67,11 @@ class Blackboard:
         conformance: Conformance | None = None,
         sleep: Callable[[float], None] = time.sleep,
         reload: Callable[[], Mapping[str, model.RunnerClassDefinition]] | None = None,
+        note: Callable[..., Any] | None = None,
     ) -> None:
+        #: Writes to the log what the timer could not do, so that a request
+        #: that stays where it is can be explained.
+        self.note = note or (lambda *_, **__: None)
         #: Reads the runner classes again, at each round of the timer.
         self.reload = reload
         self.ledger = ledger
@@ -121,8 +125,8 @@ class Blackboard:
         for number in self.ledger.changed(since):
             try:
                 self._sweep(number)
-            except Exception:  # noqa: BLE001, S112 -- one issue never stops the rest
-                continue
+            except Exception as err:  # noqa: BLE001 -- one issue never stops the rest
+                self.note("sweep-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
         self.tick()
 
     def _sweep(self, number: int) -> None:
@@ -671,8 +675,8 @@ class Blackboard:
         for number in self.ledger.in_progress():
             try:
                 self._watch(number)
-            except Exception:  # noqa: BLE001, S112 -- nothing is decided from what could not be read
-                continue
+            except Exception as err:  # noqa: BLE001 -- nothing is decided from what could not be read
+                self.note("watch-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
 
     def _watch(self, number: int) -> None:
         view = self._view(number)

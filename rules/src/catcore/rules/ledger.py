@@ -498,12 +498,14 @@ class GitHubLedger:
                 raise
 
     def runs(self, repository: str) -> list[WorkflowRun]:
-        found = self._github.get_repo(repository).get_workflow_runs()
-        return [
-            WorkflowRun(id=run.id, name=run.display_title, status=run.status, conclusion=run.conclusion,
-                        created_at=_iso(run.created_at))
-            for run in found[:50]
-        ]
+        out: list[WorkflowRun] = []
+        # Walked, not sliced: a slice of an empty listing raises.
+        for run in self._github.get_repo(repository).get_workflow_runs():
+            out.append(WorkflowRun(id=run.id, name=run.display_title, status=run.status,
+                                   conclusion=run.conclusion, created_at=_iso(run.created_at)))
+            if len(out) == 50:
+                break
+        return out
 
     def cancel(self, repository: str, run: int) -> None:
         self._github.get_repo(repository).get_workflow_run(run).cancel()

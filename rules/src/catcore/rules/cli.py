@@ -37,18 +37,19 @@ def _serve(args: argparse.Namespace) -> int:
 
     cfg = config_module.load(args.config)
     organization = cfg.settings.organization
+    journal = Journal(cfg.journal)
 
     def board(ledger: GitHubLedger) -> Blackboard:
         def reload() -> dict:
             return classes.load(ledger, organization)
 
-        return Blackboard(ledger, cfg.settings, reload(), reload=reload)
+        return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write)
 
     app = create_app(
         webhook_secret=cfg.webhook_secret,
         webhook_path=cfg.webhook_path,
         ledger_factory=lambda: _ledger(cfg),
-        journal=Journal(cfg.journal),
+        journal=journal,
         look_back_s=cfg.settings.look_back_s,
         board_factory=None if args.observe else board,  # type: ignore[arg-type]
     )

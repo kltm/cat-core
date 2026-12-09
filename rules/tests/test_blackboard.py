@@ -315,3 +315,13 @@ def test_the_classes_are_read_from_the_organizations_runner_templates() -> None:
         "classes/README.md": "Not a class.",
     })
     assert list(classes.load(ledger, ORG)) == ["Researcher"]
+
+
+def test_what_the_timer_could_not_do_is_written_down() -> None:
+    ledger, board, number = to("launching")
+    noted: list[tuple] = []
+    board.note = lambda step, **fields: noted.append((step, fields))
+    board.ledger = type("Broken", (), {"in_progress": lambda self: [number],
+                                       "issue": lambda self, n: (_ for _ in ()).throw(IndexError("boom"))})()
+    board.tick()
+    assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"})]
