@@ -327,6 +327,10 @@ class MemoryLedger:
     def changed(self, since: datetime) -> list[int]:
         return sorted(self.issues)
 
+    def changed_at(self, since: datetime) -> dict[int, str]:
+        # An issue's stamp changes when anything about it does.
+        return {number: sha(repr(self.issues[number])) for number in sorted(self.issues)}
+
     def head(self, repository: str) -> str:
         return self.repos[repository].order[-1]
 

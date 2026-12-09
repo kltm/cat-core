@@ -416,3 +416,61 @@ def test_the_journal_keeps_no_later_input_that_names_what_it_forgot(tmp_path) ->
     journal.write("received", input={"action": "created", "comment": {"node_id": "IC_10", "body": "y"}})
     lines = [json.loads(line) for line in (tmp_path / "blackboard.jsonl").read_text().splitlines()]
     assert [line["attributes"]["input"] == {"removed": True} for line in lines] == [True, True, False]
+
+
+# ----- how much the timer's round reads ---------------------------------------------------------
+
+
+def reads(ledger: MemoryLedger) -> list[int]:
+    """Count each reading of an issue from here on."""
+    seen: list[int] = []
+    issue = ledger.issue
+
+    def counted(number: int):
+        seen.append(number)
+        return issue(number)
+
+    ledger.issue = counted  # type: ignore[method-assign]
+    return seen
+
+
+def test_an_issue_with_nothing_to_do_is_read_once_in_a_pass_and_not_at_all_in_the_next() -> None:
+    ledger, board, number = to("done")
+    ledger.later(CHECK_PINS_EVERY_S + 1)
+    seen = reads(ledger)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert seen == [number]
+    board.sweep(ledger.now() - LONG_AGO)
+    assert seen == [number]  # nothing was written on it since
+    # Anything written on it brings the pass back, and the repair with it.
+    ledger.labels_by_hand(number, ("status:failed",))
+    board.sweep(ledger.now() - LONG_AGO)
+    assert ledger.issue(number).labels == ("status:done",)
+
+
+def test_a_repair_that_waited_its_turn_is_made_by_a_later_pass() -> None:
+    ledger, board, number = to("failed")
+    ledger.labels_by_hand(number, ("status:done",))
+    board.sweep(ledger.now() - LONG_AGO)
+    ledger.labels_by_hand(number, ("status:done",))
+    board.sweep(ledger.now() - LONG_AGO)
+    assert ledger.issue(number).labels == ("status:done",)  # it waits
+    ledger.later(REPAIR_INTERVAL_S + 1)
+    board.sweep(ledger.now() - LONG_AGO)  # nothing changed on the issue meanwhile, and the pass still comes
+    assert ledger.issue(number).labels == ("status:failed",)
+
+
+def test_a_run_in_progress_is_looked_at_in_every_pass() -> None:
+    ledger, board, number = to("running")
+    board.sweep(ledger.now() - LONG_AGO)
+    repository = board.repository(number)
+    ledger.runner_writes(repository, result_files(ledger, repository, "r-0001-01"))  # no webhook, no change to the issue
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "done"
+
+
+def test_one_handling_never_acts_on_an_issue_as_it_was_before_its_own_writes() -> None:
+    ledger, board, number = to("briefed")
+    say(ledger, board, number, "/go")
+    seqs = [r.event.seq for _, r in view(ledger, number).replies]
+    assert seqs == list(range(1, len(seqs) + 1)) and view(ledger, number).launch_pin is not None

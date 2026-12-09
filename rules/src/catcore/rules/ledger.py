@@ -138,6 +138,9 @@ class Ledger(Protocol):
     def changed(self, since: datetime) -> list[int]:
         """The issues changed since a time, open or closed, oldest change first."""
 
+    def changed_at(self, since: datetime) -> dict[int, str]:
+        """The same issues, each with GitHub's stamp of its last change."""
+
     # ----- a request's repository ---------------------------------------------
 
     def repository_exists(self, repository: str) -> bool:
@@ -285,6 +288,13 @@ def _actor(node: dict[str, Any] | None) -> str:
     return node["login"] + ("[bot]" if node.get("__typename") == "Bot" else "")
 
 
+def _is_issue(listed: Any) -> bool:
+    """Whether an entry of an issue listing is an issue and not a pull
+    request. Read from the address, which every entry has: asking an entry
+    for a field the listing left out makes one more call for each entry."""
+    return "/pull/" not in (listed.html_url or "")
+
+
 def _iso(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ") if value else ""
 
@@ -301,6 +311,14 @@ class GitHubLedger:
         self._installation = self._integration.get_org_installation(organization)
         self._github = self._installation.get_github_for_installation()
         self._own_login = f"{self._integration.get_app().slug}[bot]"
+        self._repos: dict[str, Any] = {}
+
+    def _repo(self, name: str) -> Any:
+        """A repository's handle. Asking GitHub for it is a call of its own,
+        so it is asked for once."""
+        if name not in self._repos:
+            self._repos[name] = self._github.get_repo(name)
+        return self._repos[name]
 
     def own_login(self) -> str:
         return self._own_login
@@ -309,7 +327,7 @@ class GitHubLedger:
         return Arrival(own=fields["sender"] == self._own_login, found_on_start=True, **fields)
 
     def changed_since(self, since: datetime) -> list[Arrival]:
-        repo = self._github.get_repo(self._ledger)
+        repo = self._repo(self._ledger)
         out: list[Arrival] = []
         for issue in repo.get_issues(state="all", since=since, sort="updated", direction="asc"):
             if issue.pull_request is not None:
@@ -392,7 +410,7 @@ class GitHubLedger:
         # A repository made a moment ago may refuse a write for some seconds.
         for attempt in range(6):
             try:
-                made = self._github.get_repo(repository).create_file(path, message, content)
+                made = self._repo(repository).create_file(path, message, content)
                 return made["commit"].sha
             except GithubException as err:
                 if err.status not in (404, 409) or attempt == 5:
@@ -401,10 +419,10 @@ class GitHubLedger:
         raise AssertionError("unreachable")
 
     def default_branch(self, repository: str) -> str:
-        return self._github.get_repo(repository).default_branch
+        return self._repo(repository).default_branch
 
     def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         status, _, _ = repo.requester.requestJson(
             "POST",
             f"{repo.url}/actions/workflows/{workflow}/dispatches",
@@ -473,7 +491,7 @@ class GitHubLedger:
         )
 
     def _issue(self, number: int) -> Any:
-        return self._github.get_repo(self._ledger).get_issue(number)
+        return self._repo(self._ledger).get_issue(number)
 
     def reply(self, number: int, text: str) -> Comment:
         made = self._issue(number).create_comment(text)
@@ -481,7 +499,7 @@ class GitHubLedger:
                        created_at=_iso(made.created_at))
 
     def rewrite(self, comment_id: int, text: str) -> None:
-        repo = self._github.get_repo(self._ledger)
+        repo = self._repo(self._ledger)
         repo.requester.requestJsonAndCheck("PATCH", f"{repo.url}/issues/comments/{comment_id}", input={"body": text})
 
     def set_status(self, number: int, status: str | None) -> None:
@@ -505,19 +523,22 @@ class GitHubLedger:
         self._issue(number).edit(state="open")
 
     def in_progress(self) -> list[int]:
-        repo = self._github.get_repo(self._ledger)
+        repo = self._repo(self._ledger)
         found: set[int] = set()
         for label in ("status:launching", "status:running"):
-            found |= {i.number for i in repo.get_issues(state="open", labels=[label]) if i.pull_request is None}
+            found |= {i.number for i in repo.get_issues(state="open", labels=[label]) if _is_issue(i)}
         return sorted(found)
 
     def changed(self, since: datetime) -> list[int]:
-        repo = self._github.get_repo(self._ledger)
+        return list(self.changed_at(since))
+
+    def changed_at(self, since: datetime) -> dict[int, str]:
+        repo = self._repo(self._ledger)
         issues = repo.get_issues(state="all", since=since, sort="updated", direction="asc")
-        return [i.number for i in issues if i.pull_request is None]
+        return {i.number: _iso(i.updated_at) for i in issues if _is_issue(i)}
 
     def open_issue(self, title: str, body: str, labels: list[str]) -> int:
-        return self._github.get_repo(self._ledger).create_issue(title=title, body=body, labels=labels).number
+        return self._repo(self._ledger).create_issue(title=title, body=body, labels=labels).number
 
     def close(self, number: int) -> None:
         self._issue(number).edit(state="closed")
@@ -534,7 +555,7 @@ class GitHubLedger:
     def delete_comment(self, comment_id: int) -> None:
         from github import GithubException
 
-        repo = self._github.get_repo(self._ledger)
+        repo = self._repo(self._ledger)
         try:
             repo.requester.requestJsonAndCheck("DELETE", f"{repo.url}/issues/comments/{comment_id}")
         except GithubException as err:
@@ -551,9 +572,8 @@ class GitHubLedger:
         return sorted(out, key=lambda change: change.at)
 
     def incidents(self) -> list[int]:
-        repo = self._github.get_repo(self._ledger)
-        return sorted(i.number for i in repo.get_issues(state="open", labels=["kind:incident"])
-                      if i.pull_request is None)
+        repo = self._repo(self._ledger)
+        return sorted(i.number for i in repo.get_issues(state="open", labels=["kind:incident"]) if _is_issue(i))
 
     # ----- a request's repository -------------------------------------------------
 
@@ -561,7 +581,7 @@ class GitHubLedger:
         from github import GithubException
 
         try:
-            return self._github.get_repo(repository).get_git_ref(f"tags/{name}").object.sha
+            return self._repo(repository).get_git_ref(f"tags/{name}").object.sha
         except GithubException as err:
             if err.status == 404:
                 return None
@@ -571,7 +591,7 @@ class GitHubLedger:
         from github import GithubException
 
         try:
-            self._github.get_repo(repository).get_git_ref(f"tags/{name}").delete()
+            self._repo(repository).get_git_ref(f"tags/{name}").delete()
         except GithubException as err:
             if err.status not in (404, 422):
                 raise
@@ -580,7 +600,7 @@ class GitHubLedger:
         from github import GithubException
 
         try:
-            self._github.get_repo(repository).get_git_commit(commit)
+            self._repo(repository).get_git_commit(commit)
         except GithubException as err:
             if err.status in (404, 409, 422):
                 return False
@@ -588,13 +608,13 @@ class GitHubLedger:
         return True
 
     def last_commit(self, repository: str, path: str) -> str | None:
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         for commit in repo.get_commits(sha=repo.default_branch, path=path):
             return commit.sha  # newest first
         return None
 
     def first_commit(self, repository: str, path: str) -> str | None:
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         found = None
         for commit in repo.get_commits(sha=repo.default_branch, path=path):
             found = commit.sha  # newest first: the last one seen is the oldest
@@ -603,7 +623,7 @@ class GitHubLedger:
     def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
         from github import InputGitAuthor, InputGitTreeElement
 
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         commits = list(repo.get_commits(sha=repo.default_branch))
         commits.reverse()  # oldest first
         under = tuple(prefix.rstrip("/") + "/" for prefix in prefixes)
@@ -629,13 +649,13 @@ class GitHubLedger:
         return replaced
 
     def move_branch(self, repository: str, commit: str) -> None:
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         repo.get_git_ref(f"heads/{repo.default_branch}").edit(commit, force=True)
 
     def delete_logs(self, repository: str, run_name: str) -> int:
         from github import GithubException
 
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         done = 0
         for run in repo.get_workflow_runs():
             if run.display_title != run_name:
@@ -652,15 +672,16 @@ class GitHubLedger:
         from github import UnknownObjectException
 
         try:
-            self._github.get_repo(repository)
+            self._repos[repository] = self._github.get_repo(repository)
         except UnknownObjectException:
+            self._repos.pop(repository, None)
             return False
         return True
 
     def commit(self, repository: str, files: dict[str, str], message: str) -> str:
         from github import InputGitTreeElement
 
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         ref = repo.get_git_ref(f"heads/{repo.default_branch}")
         parent = repo.get_git_commit(ref.object.sha)
         elements = [InputGitTreeElement(path, "100644", "blob", content=text) for path, text in sorted(files.items())]
@@ -672,7 +693,7 @@ class GitHubLedger:
     def _contents(self, repository: str, path: str, ref: str | None) -> Any:
         from github import GithubException
 
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         try:
             found = repo.get_contents(path, ref=ref) if ref else repo.get_contents(path)
         except GithubException as err:
@@ -690,7 +711,7 @@ class GitHubLedger:
         if found.encoding == "base64":
             return found.decoded_content
         # Past a megabyte the contents come as a blob.
-        blob = self._github.get_repo(repository).get_git_blob(found.sha)
+        blob = self._repo(repository).get_git_blob(found.sha)
         return base64.b64decode(blob.content)
 
     def size(self, repository: str, path: str, ref: str | None = None) -> int | None:
@@ -698,14 +719,14 @@ class GitHubLedger:
         return None if found is None else int(found.size)
 
     def head(self, repository: str) -> str:
-        repo = self._github.get_repo(repository)
+        repo = self._repo(repository)
         return repo.get_git_ref(f"heads/{repo.default_branch}").object.sha
 
     def names(self, repository: str, directory: str) -> list[str]:
         from github import GithubException
 
         try:
-            found = self._github.get_repo(repository).get_contents(directory)
+            found = self._repo(repository).get_contents(directory)
         except GithubException as err:
             if err.status == 404:
                 return []
@@ -716,7 +737,7 @@ class GitHubLedger:
         from github import GithubException
 
         try:
-            self._github.get_repo(repository).create_git_ref(f"refs/tags/{name}", commit)
+            self._repo(repository).create_git_ref(f"refs/tags/{name}", commit)
         except GithubException as err:
             if err.status != 422:  # the tag is already there
                 raise
@@ -724,7 +745,7 @@ class GitHubLedger:
     def runs(self, repository: str) -> list[WorkflowRun]:
         out: list[WorkflowRun] = []
         # Walked, not sliced: a slice of an empty listing raises.
-        for run in self._github.get_repo(repository).get_workflow_runs():
+        for run in self._repo(repository).get_workflow_runs():
             out.append(WorkflowRun(id=run.id, name=run.display_title, status=run.status,
                                    conclusion=run.conclusion, created_at=_iso(run.created_at)))
             if len(out) == 50:
@@ -732,20 +753,20 @@ class GitHubLedger:
         return out
 
     def cancel(self, repository: str, run: int) -> None:
-        self._github.get_repo(repository).get_workflow_run(run).cancel()
+        self._repo(repository).get_workflow_run(run).cancel()
 
     def commit_time(self, repository: str, commit: str) -> str | None:
         from github import GithubException
 
         try:
-            return _iso(self._github.get_repo(repository).get_git_commit(commit).committer.date)
+            return _iso(self._repo(repository).get_git_commit(commit).committer.date)
         except GithubException as err:
             if err.status in (404, 409, 422):
                 return None
             raise
 
     def run_timing(self, repository: str, run: int) -> tuple[float, int | None]:
-        found = self._github.get_repo(repository).get_workflow_run(run)
+        found = self._repo(repository).get_workflow_run(run)
         timing = found.timing()
         billable = getattr(timing, "billable", None) or {}
         billed = sum(int(part.get("total_ms") or 0) for part in billable.values()) if billable else None

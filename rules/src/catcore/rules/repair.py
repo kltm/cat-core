@@ -131,7 +131,14 @@ class Repairs:
         mine = self._last_repair.get((view.number, output, comment))
         if mine is not None:
             before.append(mine)
-        return bool(before) and (self.now() - max(before)).total_seconds() < REPAIR_INTERVAL_S
+        waits = bool(before) and (self.now() - max(before)).total_seconds() < REPAIR_INTERVAL_S
+        self._waiting = self._waiting or waits
+        return waits
+
+    def _pins_due(self: Blackboard, number: int) -> bool:
+        """Whether the issue's pins are to be read again (rule 3)."""
+        last = self._pins_read.get(number)
+        return last is None or (self.now() - last).total_seconds() >= CHECK_PINS_EVERY_S
 
     def _repaired(
         self: Blackboard,
@@ -193,6 +200,10 @@ class Repairs:
     def _cohere(self: Blackboard, number: int) -> None:
         """Compare an issue with the rules and put back what departs from
         them."""
+        with self.ledger:
+            self._cohere_within(number)
+
+    def _cohere_within(self: Blackboard, number: int) -> None:
         self._rule_6(self.ledger.issue(number))
         view = self._view(number)
         incident = incident_of(view.issue, self.own)
@@ -364,11 +375,9 @@ class Repairs:
         return True
 
     def _rule_3(self: Blackboard, view: View) -> bool:
-        last = self._pins_read.get(view.number)
-        now = self.now()
-        if last is not None and (now - last).total_seconds() < CHECK_PINS_EVERY_S:
+        if not self._pins_due(view.number):
             return False
-        self._pins_read[view.number] = now
+        self._pins_read[view.number] = self.now()
         wrote = False
         there: dict[str, bool] = {}
         for comment, reply in view.replies:

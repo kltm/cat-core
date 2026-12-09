@@ -10,6 +10,7 @@ Nothing is kept between inputs. Each entry point reads the issue again.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
 import time
@@ -34,6 +35,7 @@ from catcore.contracts import (
 from . import hazard, replies
 from .arrivals import Arrival
 from .containment import Containment
+from .fresh import Fresh
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
 from .repair import Repairs
@@ -62,6 +64,18 @@ def _time(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp)
 
 
+def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
+    """An entry point: within it an issue is read once, and again after
+    each write (`fresh.py`)."""
+
+    @functools.wraps(method)
+    def within(self: Blackboard, *args: Any, **kwargs: Any) -> Any:
+        with self.ledger:
+            return method(self, *args, **kwargs)
+
+    return within
+
+
 class Blackboard(Repairs, Containment):
     def __init__(
         self,
@@ -82,6 +96,11 @@ class Blackboard(Repairs, Containment):
         # What follows is read again whenever it is missing: none of it is state.
         self._no_launch: set[str] = set()
         self._last_repair: dict[tuple[int, str, str | None], datetime] = {}
+        #: The issues the timer's last pass found nothing to do on, each
+        #: with GitHub's stamp of its last change at that pass.
+        self._settled: dict[int, str] = {}
+        #: A repair waited its turn in this pass: the pass must come again.
+        self._waiting = False
         self._pins_read: dict[int, datetime] = {}
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
@@ -97,10 +116,19 @@ class Blackboard(Repairs, Containment):
         self.own = ledger.own_login()
         self.ledger_name = f"{settings.organization}/{settings.ledger}"
 
+    @property
+    def ledger(self) -> Any:
+        return self._ledger
+
+    @ledger.setter
+    def ledger(self, ledger: Ledger | Fresh) -> None:
+        self._ledger = ledger if isinstance(ledger, Fresh) else Fresh(ledger)
+
     # ------------------------------------------------------------------
     # What arrives, and what happened while the service was not looking
     # ------------------------------------------------------------------
 
+    @_handling
     def handle(self, arrival: Arrival, payload: Mapping[str, Any]) -> None:
         """One webhook. An event the blackboard's own account caused is not
         acted on, with one exception: the end of a workflow run names as its
@@ -144,13 +172,33 @@ class Blackboard(Repairs, Containment):
             self.classes = self.reload()
         # Every issue changed since then, and every run in progress: a push
         # to a request's repository does not change its issue.
-        for number in dict.fromkeys([*self.ledger.changed(since), *self.ledger.in_progress()]):
+        changed = self.ledger.changed_at(since)
+        running = set(self.ledger.in_progress())
+        for number in dict.fromkeys([*changed, *sorted(running)]):
+            stamp = changed.get(number)
+            if number not in running and stamp is not None and self._settled.get(number) == stamp \
+                    and not self._pins_due(number):
+                # Nothing was written on it since a pass that found nothing
+                # to do. A run in progress is always looked at: what its
+                # runner pushes does not show on the issue.
+                continue
+            written, self._waiting = self.ledger.writes, False
             try:
                 self._sweep(number)
             except Exception as err:  # noqa: BLE001 -- one issue never stops the rest
+                self._settled.pop(number, None)
                 self.note("sweep-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
+                continue
+            # An issue with no pins had none read: it is looked at again
+            # when a pin's reading would be due, like the others.
+            self._pins_read.setdefault(number, self.now())
+            if stamp is not None and self.ledger.writes == written and not self._waiting:
+                self._settled[number] = stamp
+            else:
+                self._settled.pop(number, None)
         self.tick()
 
+    @_handling
     def _sweep(self, number: int) -> None:
         self._cohere(number)
         view = self._view(number)
@@ -315,6 +363,7 @@ class Blackboard(Repairs, Containment):
     # An issue or a comment on the ledger
     # ------------------------------------------------------------------
 
+    @_handling
     def input(self, number: int, node_id: str | None = None) -> None:
         """An issue was opened (no `node_id`), or a comment was written."""
         view = self._view(number)
@@ -557,6 +606,7 @@ class Blackboard(Repairs, Containment):
     # Stopping
     # ------------------------------------------------------------------
 
+    @_handling
     def closed(self, number: int, actor: str) -> None:
         """An issue was closed. Closing a request is a stop. Closing an
         incident is not an answer to it."""
@@ -601,6 +651,7 @@ class Blackboard(Repairs, Containment):
     # A push to a request's repository
     # ------------------------------------------------------------------
 
+    @_handling
     def pushed(self, repository: str, ref: str, commit: str, paths: list[str]) -> None:
         number = self.number_of(repository)
         if number is None:
@@ -830,6 +881,7 @@ class Blackboard(Repairs, Containment):
             except Exception as err:  # noqa: BLE001 -- nothing is decided from what could not be read
                 self.note("watch-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
 
+    @_handling
     def _watch(self, number: int) -> None:
         view = self._view(number)
         if view.state not in states.IN_PROGRESS or view.run_id is None:
