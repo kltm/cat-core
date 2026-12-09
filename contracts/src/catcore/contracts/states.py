@@ -16,7 +16,7 @@ import yaml
 
 from .generated import model
 
-EFFECTS = frozenset({"move", "refuse", "none", "keep", "ignore", "check", "diagnose"})
+EFFECTS = frozenset({"move", "refuse", "none", "keep", "ignore", "check", "diagnose", "correct"})
 
 #: A run is in progress in these states.
 IN_PROGRESS = frozenset({"launching", "running"})

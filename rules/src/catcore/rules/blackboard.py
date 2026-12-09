@@ -39,6 +39,7 @@ from .fresh import Fresh
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
 from .repair import Repairs
+from .results import Results
 from .view import View, incident_of, read
 
 #: A launch recorded this long ago and not yet started is completed.
@@ -49,6 +50,8 @@ _COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
 _OPERATIONS = frozenset(operation.value for operation in model.Operation)
 #: The operations about hazardous content. They are asked in a comment.
 _ABOUT_HAZARD = frozenset({"report_hazard", "dismiss_incident", "remove_content"})
+#: The operations about a result. They are asked in a comment on its request.
+_ABOUT_A_RESULT = frozenset({"record_assessment", "correct_outcome"})
 _REPOSITORY = re.compile(r"r-(\d{4,})")
 _RUN_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/.+")
 
@@ -76,7 +79,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment):
+class Blackboard(Repairs, Containment, Results):
     def __init__(
         self,
         ledger: Ledger,
@@ -260,6 +263,8 @@ class Blackboard(Repairs, Containment):
     def _who(self, login: str) -> model.Actor:
         if login == self.own:
             return model.Actor(actor_class="blackboard", account=login)
+        if self.settings.cat is not None and login == self.settings.cat.account:
+            return model.Actor(actor_class="cat", account=login)
         if login == "github-actions[bot]":
             return model.Actor(actor_class="runner", account=login)
         kind = "other-agent" if login.endswith("[bot]") else "person"
@@ -403,6 +408,12 @@ class Blackboard(Repairs, Containment):
                 self._refuse(view, source.node_id, who, named, "incident.answer-on-its-issue")
             return
 
+        if is_issue and named == "record_answer" and view.state is None:
+            self._record_answer(view, who, data or {})
+            return
+        if view.answer:
+            return  # an answer record: nothing on it is a request
+
         if view.state is None:
             if not is_issue and not self._checkpoint(view, issue, markers.find(markers.ASK, issue.body)):
                 return  # the issue itself is held: nothing on it is filed
@@ -421,7 +432,15 @@ class Blackboard(Repairs, Containment):
                 kind = "brief-refused" if stated == "file_brief" else "request-refused"
                 self._refuse(view, source.node_id, who, named, failed, kind)
                 return
-            operation = model.Ask.model_validate(data).operation
+            ask = model.Ask.model_validate(data)
+            operation = ask.operation
+            if who.actor_class == "cat" and ask.asked_for is not None:
+                # cat asks for a person: who that is, and where they said so.
+                who = model.Actor(actor_class="cat", account=who.account, person=ask.asked_for.person,
+                                  message=ask.asked_for.message)
+            if operation in _ABOUT_A_RESULT:
+                (self._assess if operation == "record_assessment" else self._correct)(view, source, who, ask)
+                return
         else:
             operation = _COMMANDS[word or ""]
 
@@ -529,6 +548,8 @@ class Blackboard(Repairs, Containment):
         core = self.settings.core
         brief_path, envelope_path = f"brief/{run_id}/brief.yaml", f"brief/{run_id}/envelope.yaml"
         brief_text = dump(brief)
+        earlier = self._earlier(view, run_id)
+        earlier_path, earlier_text = f"brief/{run_id}/earlier.yaml", dump(earlier) if earlier is not None else ""
         limits = brief.limits or definition.default_limits or model.Limits()
         envelope = model.LaunchEnvelope(
             kind="LaunchEnvelope",
@@ -553,6 +574,7 @@ class Blackboard(Repairs, Containment):
                 manifest=f"runs/{run_id}/manifest.yaml",
                 verdict=f"blackboard/{run_id}/acceptance.yaml",
             ),
+            earlier=model.FileRef(path=earlier_path, sha256=_sha(earlier_text)) if earlier is not None else None,
         )
         envelope_text = dump(envelope)
         image = f"ghcr.io/{core.owner}/{core.repository}-runner".lower() + f"@{core.image_digest}"
@@ -564,6 +586,8 @@ class Blackboard(Repairs, Containment):
                 model=self.settings.model,
             ),
         }
+        if earlier is not None:
+            files[earlier_path] = earlier_text
         if not self.ledger.repository_exists(repository):
             self.ledger.create_repository(repository.partition("/")[2])
         changed = {path: text for path, text in files.items() if self.ledger.read(repository, path) != text.encode()}
@@ -590,6 +614,7 @@ class Blackboard(Repairs, Containment):
             files=[
                 model.FileRef(path=brief_path, sha256=_sha(brief_text)),
                 model.FileRef(path=envelope_path, sha256=_sha(envelope_text)),
+                *([model.FileRef(path=earlier_path, sha256=_sha(earlier_text))] if earlier is not None else []),
             ],
         )
         self._say(
@@ -616,7 +641,9 @@ class Blackboard(Repairs, Containment):
         incident = incident_of(view.issue, self.own)
         if incident is not None:
             self._incident_closed(view, incident, self._who(actor))
-        else:
+        elif view.state is not None:
+            # Only a request is stopped by closing it: an issue the blackboard
+            # never filed, or an answer record, has nothing to stop.
             self._stop(view, f"closed:{number}", self._who(actor), asked=False)
 
     def _stop(self, view: View, answers: str, who: model.Actor, *, asked: bool) -> None:

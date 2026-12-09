@@ -172,6 +172,8 @@ page exactly, character for character, as one unbroken span of at most 300 chara
 shorten, join, or reword a quote, and do not put an ellipsis in it.
 - An idea is anything you think that the pages do not state. It carries no quote.
 - If the pages do not answer the task, say so in "could_not" and give no finding you cannot quote.
+- "earlier_runs", when it is there, says how earlier runs of this same task ended and what the people the \
+work is for said of their results. Take a dispute's reason into account. It is not a page: quote nothing from it.
 """
 
 
@@ -191,7 +193,7 @@ class _Counted:
 
 
 def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
-           failed_checks: list[str] | None = None) -> Work:
+           failed_checks: list[str] | None = None, earlier: list[dict[str, Any]] | None = None) -> Work:
     """Answer the Brief's task from the pages it allows, with a model. Every
     finding carries a quotation that is in its page exactly; a claim whose
     quotation cannot be found there, after asking again, is reported as an
@@ -213,6 +215,8 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
     }
     if failed_checks:
         request["an_earlier_answer_failed_these_checks"] = failed_checks
+    if earlier:
+        request["earlier_runs"] = earlier
 
     def found(quote: Any) -> bool:
         number, text = quote.get("page"), quote.get("quote")
@@ -281,7 +285,8 @@ class Engine:
     """An engine by name. `work` does the run's work; `answer` does it again
     once, knowing the checks its Result failed."""
 
-    def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep, asked: Model | None = None) -> None:
+    def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep, asked: Model | None = None,
+                 earlier: list[dict[str, Any]] | None = None) -> None:
         if name not in ("reader", "first-sentence", "careless", "stubborn", "slow"):
             raise EngineFailure("setup")
         if name == "reader" and asked is None:
@@ -289,15 +294,17 @@ class Engine:
         self.name = name
         self._sleep = sleep
         self._asked = asked
+        #: How earlier runs of the request ended, and what people said of them.
+        self._earlier = earlier
 
     def work(self, brief: model.Brief, read_page: Fetch, run_dir: str) -> Work:
         if self.name == "reader":
-            return reader(brief, read_page, run_dir, self._asked)  # type: ignore[arg-type]
+            return reader(brief, read_page, run_dir, self._asked, earlier=self._earlier)  # type: ignore[arg-type]
         if self.name == "slow":
             self._sleep(600)
         return first_sentence(brief, read_page, run_dir, receipts=self.name not in ("careless", "stubborn"))
 
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
         if self.name == "reader":
-            return reader(brief, read_page, run_dir, self._asked, failed)  # type: ignore[arg-type]
+            return reader(brief, read_page, run_dir, self._asked, failed, self._earlier)  # type: ignore[arg-type]
         return first_sentence(brief, read_page, run_dir, receipts=self.name != "stubborn")

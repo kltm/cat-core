@@ -1,0 +1,9 @@
+# The blackboard recorded a run as failed whose result did arrive.
+kind: Correction
+contract_version: "0.1"
+run_id: r-0012-01
+was: failed
+outcome: done
+reason: The result was pushed and is complete; the job was ended after it.
+corrected_by: {actor_class: person, account: a-researcher}
+at: "2026-12-09T18:05:00Z"

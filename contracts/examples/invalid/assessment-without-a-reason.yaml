@@ -1,0 +1,7 @@
+# fails: assessment.no-reason
+kind: Assessment
+contract_version: "0.1"
+run_id: r-0012-01
+value: accepted
+assessed_by: {actor_class: person, account: a-researcher}
+at: "2026-12-09T18:00:00Z"

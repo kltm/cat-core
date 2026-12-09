@@ -19,6 +19,9 @@ _OPERATIONS = {
     "report_hazard": "the hazard report",
     "remove_content": "the removal",
     "dismiss_incident": "the dismissal",
+    "record_assessment": "the assessment",
+    "correct_outcome": "the correction",
+    "record_answer": "the answer record",
 }
 
 #: What each named refusal means, in a sentence.
@@ -51,6 +54,21 @@ REFUSALS = {
     "hazard.report-the-run": "A reply of the blackboard's quotes a run's result: report the run, by its id.",
     "hazard.not-for-a-runner": "A runner does not report through the ledger.",
     "hazard.already-contained": "The item is already under containment.",
+    "assessment.no-accepted-result": "An assessment is of an accepted result, and this request has none for that run.",
+    "assessment.no-value": "An assessment says `accepted` or `disputed`.",
+    "assessment.no-reason": "An assessment gives its reason.",
+    "assessment.nothing-to-withdraw": "There is no assessment of yours on that run to take back.",
+    "assessment.not-for-a-runner": "A runner does not assess a result.",
+    "correction.nothing-ran": "Nothing has run, so there is no outcome to correct.",
+    "correction.run-in-progress": "A run is in progress; its outcome is not yet recorded.",
+    "correction.no-outcome": "A correction names the outcome the run should have.",
+    "correction.no-reason": "A correction gives its reason.",
+    "correction.changes-nothing": "That is the outcome already recorded.",
+    "correction.no-result": "A correction to `done` needs a Result in the request's repository that has the form of one.",
+    "correction.not-for-a-runner": "A runner does not correct an outcome.",
+    "answer.missing": "The input names an answer and carries none.",
+    "answer.not-from-cat": "An answer record is written by cat.",
+    "answer.supersedes-what-is-not-an-answer": "It names as replaced an issue that is not an answer record.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
@@ -88,6 +106,39 @@ def _named(names: list[str] | None) -> str:
 
 def _listed(names: list[str] | None, sentences: dict[str, str]) -> str:
     return "\n".join(f"- {sentences[name]}" for name in names or [])
+
+
+def _who(actor: model.Actor) -> str:
+    """An asker, for a person to read."""
+    if actor.actor_class == "cat":
+        return f"cat, for {actor.person}" if actor.person else "cat"
+    return f"@{actor.account}" if actor.account else actor.actor_class
+
+
+def _about_a_result(reply: model.Reply) -> list[str]:
+    kind = reply.event.event_kind
+    run = f"`{reply.run_id}`" if reply.run_id else "the run"
+    if kind == "assessment-recorded" and reply.assessment is not None:
+        given = reply.assessment
+        by = _who(given.assessed_by)
+        if given.withdrawn:
+            return [f"**Assessment withdrawn.** {by} took back their assessment of the result of run {run}."]
+        verb = "accepts" if given.value == "accepted" else "disputes"
+        return [f"**Assessment recorded:** {by} {verb} the result of run {run}.",
+                ("The reason is in the comment this answers. Each person's assessment stands beside the others'; "
+                "all of them go to the next run of this request.")]
+    if kind == "outcome-corrected" and reply.correction is not None:
+        made = reply.correction
+        parts = [(f"**Outcome corrected after the fact:** run {run} was recorded as `{made.was}` and is "
+                 f"`{made.outcome}`."),
+                 (f"Corrected by {_who(made.corrected_by)}; the reason is in the comment this answers. "
+                 "The first record stays where it is.")]
+        if reply.pin is not None:
+            parts.append(_references(reply.pin))
+        return parts
+    if kind == "answer-superseded":
+        return [f"**Superseded:** the answer record #{reply.superseded_by} replaces this one."]
+    return ["**Answer recorded.** This issue is the record, and is closed."]
 
 
 def _incident(reply: model.Reply) -> list[str]:
@@ -174,6 +225,11 @@ def _repair(reply: model.Reply) -> list[str]:
         return [f"**Repaired: the tag `{repair.restored}`** was deleted; it is made again. {rule}"]
     if output == "pin-lost":
         return [f"**A pinned commit is gone.** The references of a reply here are marked as lost. {rule}"]
+    if output == "looks-like-an-assessment":
+        return [f"**A label is not an assessment.** {_named(repair.found)} was put on by hand{by}. {rule}",
+                ("An assessment of a result, and a correction of an outcome, each have an author and a reason: "
+                "they are made through the API (`record_assessment`, `correct_outcome`), and the blackboard "
+                "records them here. The label is left as it is and counts for nothing.")]
     if output == "comment-collapsed":
         return [f"**Repaired: a contained comment** was shown again; it is collapsed again. {rule}"]
     return [f"**Reopened.** An incident is answered with `/remove` or `/dismiss`; closing it does not lift containment. {rule}"]
@@ -258,6 +314,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
 
     if reply.enacted and kind == "repair-made":
         parts += _repair(reply)
+    elif reply.enacted and kind in ("assessment-recorded", "outcome-corrected", "answer-recorded", "answer-superseded"):
+        parts += _about_a_result(reply)
     elif reply.enacted and kind == "removal-started":
         count = len(reply.removal.replaced or []) if reply.removal is not None else 0
         parts.append(f"**The removal is confirmed and under way.** {count} commit(s) of the request's repository "

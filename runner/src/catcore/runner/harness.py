@@ -86,7 +86,8 @@ class Run:
         self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
 
         try:
-            engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked)
+            engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
+                                    earlier=self._earlier(envelope))
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -113,6 +114,30 @@ class Run:
         accepted = verdict.verdict == "accepted"
         self._status(phase="done", state="finished" if accepted else "failed")
         return 0 if accepted else EXIT_REJECTED
+
+    def _earlier(self, envelope: model.LaunchEnvelope) -> list[dict[str, Any]] | None:
+        """How earlier runs of this request ended and what was said of
+        their results, as the blackboard placed it beside the Brief. A file
+        that is not the one the envelope names is left unread."""
+        if envelope.earlier is None:
+            return None
+        raw = self.repository.read(envelope.earlier.path)
+        if raw is None or _sha(raw) != envelope.earlier.sha256 or not validate(raw, kind="EarlierRuns").ok:
+            return None
+        earlier = model.EarlierRuns.model_validate(yaml.safe_load(raw))
+        return [
+            {
+                "run": run.run_id,
+                "ended": run.outcome,
+                "said_of_its_result": [
+                    {"by": a.assessed_by.person or a.assessed_by.account or a.assessed_by.actor_class,
+                     "assessment": a.value, "reason": a.reason}
+                    for a in run.assessments or []
+                    if not a.withdrawn
+                ],
+            }
+            for run in earlier.runs
+        ]
 
     def _load(self) -> tuple[model.LaunchEnvelope, model.Brief] | None:
         raw = self.repository.read(f"brief/{self.run_id}/envelope.yaml")

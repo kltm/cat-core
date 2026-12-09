@@ -139,6 +139,112 @@
             "title": "ActorClass",
             "type": "string"
         },
+        "Answer": {
+            "additionalProperties": false,
+            "description": "A question that was answered, kept as a closed issue for the group to find again. Dated, and never support for a knowledge base.",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "answered_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "askers": {
+                    "items": {
+                        "$ref": "#/$defs/Actor"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "gap": {
+                    "description": "The answer had no source in the corpus; a person or the open web supplied it.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Answer"
+                    ],
+                    "type": "string"
+                },
+                "question": {
+                    "type": "string"
+                },
+                "sources": {
+                    "items": {
+                        "$ref": "#/$defs/AnswerSource"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "suggested_sources": {
+                    "description": "For a gap, the page or paragraph that would close it.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "supersedes": {
+                    "description": "The earlier answer records this one replaces, by their numbers.",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "question",
+                "answer",
+                "answered_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Answer",
+            "type": "object"
+        },
+        "AnswerSource": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "reference": {
+                    "description": "Where the answer comes from, as an address or a name.",
+                    "type": "string"
+                },
+                "standing": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/SourceStanding"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "reference"
+            ],
+            "title": "AnswerSource",
+            "type": "object"
+        },
         "Anything": {
             "additionalProperties": true,
             "description": "",
@@ -175,6 +281,27 @@
             "additionalProperties": false,
             "description": "A typed input: what its writer asks of the blackboard. It is carried as a hidden marker at the end of an issue's body or of a comment.",
             "properties": {
+                "answer": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Answer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "asked_for": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Actor"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The person cat asks for, named, with a link to their message. Read only in an input that cat's own account wrote."
+                },
                 "brief": {
                     "anyOf": [
                         {
@@ -207,6 +334,17 @@
                 "operation": {
                     "$ref": "#/$defs/Operation"
                 },
+                "outcome": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Outcome"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For a correction, the outcome the run should have."
+                },
                 "reason": {
                     "type": [
                         "string",
@@ -230,6 +368,24 @@
                         "string",
                         "null"
                     ]
+                },
+                "value": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/AssessmentValue"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For an assessment."
+                },
+                "withdraw": {
+                    "description": "For an assessment, its writer takes back their own.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 }
             },
             "required": [
@@ -239,6 +395,84 @@
             ],
             "title": "Ask",
             "type": "object"
+        },
+        "Assessment": {
+            "additionalProperties": false,
+            "description": "Whether a result is right and worth anything, as one person, or cat, sees it. Each assessor's stands beside the others'; a person's takes precedence over cat's, and cat's stays on the record.",
+            "properties": {
+                "assessed_by": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Assessment"
+                    ],
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "The assessor's own words. Kept in the request's repository; the blackboard's reply on the issue carries the assessment without them.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "The comment that carried it, by its id.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "value": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/AssessmentValue"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "withdrawn": {
+                    "description": "The assessor took their assessment back.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "run_id",
+                "assessed_by",
+                "at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Assessment",
+            "type": "object"
+        },
+        "AssessmentValue": {
+            "description": "Whether a result is right and worth anything. The reason carries the rest.",
+            "enum": [
+                "accepted",
+                "disputed"
+            ],
+            "title": "AssessmentValue",
+            "type": "string"
         },
         "Brief": {
             "additionalProperties": false,
@@ -350,6 +584,22 @@
             "title": "Brief",
             "type": "object"
         },
+        "CatSettings": {
+            "additionalProperties": false,
+            "description": "What the blackboard needs to know of the installation's cat.",
+            "properties": {
+                "account": {
+                    "description": "The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "account"
+            ],
+            "title": "CatSettings",
+            "type": "object"
+        },
         "CheckResult": {
             "additionalProperties": false,
             "description": "",
@@ -459,6 +709,65 @@
             "title": "CoreRelease",
             "type": "object"
         },
+        "Correction": {
+            "additionalProperties": false,
+            "description": "An outcome corrected after the fact. The original stays on the issue; this says what it should have been, who says so, and why.",
+            "properties": {
+                "at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "corrected_by": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Correction"
+                    ],
+                    "type": "string"
+                },
+                "outcome": {
+                    "$ref": "#/$defs/Outcome"
+                },
+                "reason": {
+                    "description": "The corrector's own words. Kept in the request's repository; the blackboard's reply on the issue carries the correction without them.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": "string"
+                },
+                "source": {
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "was": {
+                    "$ref": "#/$defs/Outcome"
+                }
+            },
+            "required": [
+                "run_id",
+                "was",
+                "outcome",
+                "corrected_by",
+                "at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Correction",
+            "type": "object"
+        },
         "CouldNot": {
             "additionalProperties": false,
             "description": "",
@@ -475,6 +784,84 @@
                 "why"
             ],
             "title": "CouldNot",
+            "type": "object"
+        },
+        "EarlierRun": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "assessments": {
+                    "items": {
+                        "$ref": "#/$defs/Assessment"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "cause": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FailureCause"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outcome": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Outcome"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "run_id"
+            ],
+            "title": "EarlierRun",
+            "type": "object"
+        },
+        "EarlierRuns": {
+            "additionalProperties": false,
+            "description": "What came of a request's earlier runs and what people said of them, given to a later run beside its Brief.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "EarlierRuns"
+                    ],
+                    "type": "string"
+                },
+                "request": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "runs": {
+                    "items": {
+                        "$ref": "#/$defs/EarlierRun"
+                    },
+                    "type": "array"
+                }
+            },
+            "required": [
+                "request",
+                "runs",
+                "kind",
+                "contract_version"
+            ],
+            "title": "EarlierRuns",
             "type": "object"
         },
         "Event": {
@@ -557,7 +944,11 @@
                 "incident-dismissed",
                 "removal-started",
                 "content-removed",
-                "incident-closed"
+                "incident-closed",
+                "assessment-recorded",
+                "outcome-corrected",
+                "answer-recorded",
+                "answer-superseded"
             ],
             "title": "EventKind",
             "type": "string"
@@ -577,7 +968,8 @@
                 "killed",
                 "result-rejected",
                 "contained",
-                "not-recorded"
+                "not-recorded",
+                "as-corrected"
             ],
             "title": "FailureCause",
             "type": "string"
@@ -1032,6 +1424,17 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "earlier": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FileRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "What came of earlier runs of this request, when there were any."
+                },
                 "engine": {
                     "description": "What does the work, as the class's definition names it.",
                     "type": "string"
@@ -1316,7 +1719,10 @@
                 "retry",
                 "report_hazard",
                 "remove_content",
-                "dismiss_incident"
+                "dismiss_incident",
+                "record_assessment",
+                "correct_outcome",
+                "record_answer"
             ],
             "title": "Operation",
             "type": "string"
@@ -1758,7 +2164,8 @@
                 "tag",
                 "pin-lost",
                 "comment-collapsed",
-                "incident-reopened"
+                "incident-reopened",
+                "looks-like-an-assessment"
             ],
             "title": "RepairedOutput",
             "type": "string"
@@ -1790,6 +2197,16 @@
                 "answers": {
                     "description": "The GitHub object that carried the input (a node id), or for a push the commit. An input that has a reply naming it is not handled again.",
                     "type": "string"
+                },
+                "assessment": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Assessment"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 },
                 "automatic": {
                     "description": "The blackboard started this run again by itself.",
@@ -1825,6 +2242,16 @@
                 "contract_version": {
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
+                },
+                "correction": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Correction"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 },
                 "enacted": {
                     "type": "boolean"
@@ -1937,6 +2364,14 @@
                         {
                             "type": "null"
                         }
+                    ]
+                },
+                "superseded_by": {
+                    "description": "The answer record that replaces this one, by its number.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
                     ]
                 }
             },
@@ -2358,6 +2793,16 @@
             "additionalProperties": false,
             "description": "An installation's settings, kept in its cat-operations.",
             "properties": {
+                "cat": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/CatSettings"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "code_repositories": {
                     "items": {
                         "type": "string"

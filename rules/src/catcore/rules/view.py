@@ -27,6 +27,8 @@ class RunFacts:
     launch: model.Pin | None = None
     acceptance: model.Pin | None = None
     outcome: str | None = None
+    #: Why, for a run that failed.
+    cause: str | None = None
     #: What the run returned was taken out by a removal.
     removed: bool = False
 
@@ -62,6 +64,10 @@ class View:
     gaps: list[int] = field(default_factory=list)
     #: The number the next reply takes.
     next_seq: int = 1
+    #: Each assessor's assessment of each run's result, by run and assessor.
+    assessments: dict[tuple[str, str], model.Assessment] = field(default_factory=dict)
+    #: The issue is an answer record, and not a request.
+    answer: bool = False
 
     @property
     def number(self) -> int:
@@ -93,6 +99,14 @@ def incident_of(issue: Issue, own_login: str) -> model.Incident | None:
     if data is None or not validate(data, kind="Incident").ok:
         return None
     return model.Incident.model_validate(data)
+
+
+def assessor(who: model.Actor) -> str:
+    """The one name an assessor goes by: the person cat asked for, when cat
+    asked for one, and otherwise the account."""
+    if who.actor_class == "cat" and who.person:
+        return f"person:{who.person}"
+    return who.account or who.actor_class
 
 
 def _count(run_id: str) -> int:
@@ -129,6 +143,14 @@ def read(issue: Issue, own_login: str) -> View:
             flagged = reply.contained
         if not reply.enacted:
             continue
+        if reply.event.event_kind == "answer-recorded":
+            view.answer = True
+        if reply.assessment is not None:
+            given = reply.assessment
+            if given.withdrawn:
+                view.assessments.pop((given.run_id, assessor(given.assessed_by)), None)
+            else:
+                view.assessments[(given.run_id, assessor(given.assessed_by))] = given
         if reply.brief_source:
             view.brief_source = reply.brief_source
         kind = reply.event.event_kind
@@ -147,10 +169,12 @@ def read(issue: Issue, own_login: str) -> View:
                 facts.launch = reply.pin
                 if current:
                     view.launch_pin = reply.pin
-            elif reply.pin is not None and reply.pin.purpose == "acceptance":
+            elif reply.pin is not None:
+                # An acceptance, or a correction to `done`: either vouches for the Result.
                 facts.acceptance = reply.pin
             if reply.outcome:
                 facts.outcome = reply.outcome
+                facts.cause = reply.cause
             if reply.removed:
                 facts.removed = True
             if current and kind == "launch-recorded" and reply.pin is None:

@@ -1,0 +1,10 @@
+# A question cat answered from the group's corpus, kept as a closed record.
+kind: Answer
+contract_version: "0.1"
+question: Who approves a visitor request for a week-long visit?
+answer: The host's division office approves it; the host files it at least two weeks ahead.
+sources:
+  - {reference: "https://example.org/visitors/requests", standing: corpus}
+askers:
+  - {actor_class: person, account: a-researcher}
+answered_at: "2026-12-09T18:10:00Z"

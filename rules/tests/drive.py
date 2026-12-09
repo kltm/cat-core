@@ -80,6 +80,12 @@ def to(state: str) -> tuple[MemoryLedger, Blackboard, int]:
     return ledger, board, number
 
 
+def corrected_to(state: str | None) -> str:
+    """The outcome a test corrects a run to: `done` for one recorded as
+    failed, whose Result is in its repository, and `failed` otherwise."""
+    return "done" if state == "failed" else "failed"
+
+
 def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> None:
     """Give a request one input of the state table."""
     if what == "brief":
@@ -90,6 +96,12 @@ def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> Non
         push_result(ledger, board, number)
     elif what == "status":
         push_status(ledger, board, number)
+    elif what == "assess":
+        say(ledger, board, number, ask("record_assessment", value="disputed",
+                                       reason="The second finding rests on a page about another toxin."))
+    elif what == "correct":
+        say(ledger, board, number, ask("correct_outcome", outcome=corrected_to(view(ledger, number).state),
+                                       reason="The record of how this run ended is wrong."))
     elif what == "silent":
         now = view(ledger, number)
         repository = board.repository(number)

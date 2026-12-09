@@ -58,6 +58,10 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Incident,
         model.Removal,
         model.Repair,
+        model.Assessment,
+        model.Correction,
+        model.Answer,
+        model.EarlierRuns,
     )
 }
 
@@ -401,9 +405,38 @@ def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
 _ABOUT_AN_INCIDENT = frozenset({"incident-opened", "incident-dismissed", "content-removed", "incident-closed"})
 
 
+@_check("Assessment")
+def _assessment(assessment: model.Assessment, ctx: Context, report: Report) -> None:
+    if assessment.withdrawn:
+        return
+    if assessment.value is None:
+        report.failed.append(Failed("assessment.no-value", "value"))
+    if not (assessment.reason or "").strip():
+        report.failed.append(Failed("assessment.no-reason", "reason"))
+
+
+@_check("Correction")
+def _correction(correction: model.Correction, ctx: Context, report: Report) -> None:
+    if correction.was == correction.outcome:
+        report.failed.append(Failed("correction.changes-nothing", "outcome"))
+    if not (correction.reason or "").strip():
+        report.failed.append(Failed("correction.no-reason", "reason"))
+
+
+@_check("Answer")
+def _answer(answer: model.Answer, ctx: Context, report: Report) -> None:
+    if not answer.gap and not answer.sources:
+        # An answer with no source is a gap, and says so.
+        report.failed.append(Failed("answer.no-source-and-no-gap", "sources"))
+
+
 @_check("Reply")
 def _reply_carries_its_record(reply: model.Reply, ctx: Context, report: Report) -> None:
     kind = reply.event.event_kind
+    if kind == "assessment-recorded" and reply.assessment is None:
+        report.failed.append(Failed("reply.assessment-without-its-record", "assessment"))
+    if kind == "outcome-corrected" and reply.correction is None:
+        report.failed.append(Failed("reply.correction-without-its-record", "correction"))
     if kind == "repair-made" and reply.repair is None:
         report.failed.append(Failed("reply.repair-without-its-record", "repair"))
     if kind in _ABOUT_AN_INCIDENT and reply.incident is None:

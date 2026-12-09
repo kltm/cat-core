@@ -1,0 +1,9 @@
+# One person's view of a result: disputed, with the reason in their words.
+kind: Assessment
+contract_version: "0.1"
+run_id: r-0012-01
+value: disputed
+reason: The second finding rests on a page about a different toxin.
+assessed_by: {actor_class: person, account: a-researcher}
+source: IC_kwDOexample
+at: "2026-12-09T18:00:00Z"

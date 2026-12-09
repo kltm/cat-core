@@ -49,5 +49,5 @@ Gate on the exit codes, not on a piped `tail`.
 
 ## Where things stand
 
-`docs/slice-1.md` and `docs/slice-2.md`: what each slice must show, what has
-been shown, and the choices the code makes.
+`docs/slice-1.md`, `docs/slice-2.md`, and `docs/slice-3.md`: what each slice
+must show, what has been shown, and the choices the code makes.

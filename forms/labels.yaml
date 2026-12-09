@@ -11,3 +11,6 @@
 - {name: "status:timed-out", color: "fbca04", description: "The run reached its time limit"}
 - {name: "contained", color: "b60205", description: "Holds an item under containment; it is not relayed, published, or quoted"}
 - {name: "kind:incident", color: "b60205", description: "An item under containment, for a person to answer with /remove or /dismiss"}
+- {name: "kind:answer", color: "0052cc", description: "A question that was answered, kept as a closed record"}
+- {name: "corpus:gap", color: "e99695", description: "The answer had no source in the corpus"}
+- {name: "superseded", color: "cfd3d7", description: "A newer answer record replaces this one"}

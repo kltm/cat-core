@@ -1,0 +1,9 @@
+# fails: correction.changes-nothing
+kind: Correction
+contract_version: "0.1"
+run_id: r-0012-01
+was: failed
+outcome: failed
+reason: It did fail.
+corrected_by: {actor_class: person, account: a-researcher}
+at: "2026-12-09T18:05:00Z"

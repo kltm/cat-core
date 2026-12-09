@@ -23,6 +23,7 @@ SENTENCES: dict[str, str] = {
     "result-rejected": "The result failed a basic check, and failed again after it was sent back.",
     "contained": "The result matched at the hazard checkpoint and was contained.",
     "not-recorded": "The run ended and nothing records why.",
+    "as-corrected": "A person corrected the outcome; the correction gives the reason.",
 }
 
 # The code a runner's process ends with. 0 is success; 1 and 2 stay what

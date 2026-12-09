@@ -1,0 +1,96 @@
+# Slice 3: cat on the API, and the blackboard reading plain words
+
+What the slice must show is at the end. It is built in stages, each ending
+in something that runs. The plan's sections S2, S3, S5, S9, and S11 are what
+it builds from.
+
+| Stage | Builds | Ends when | State |
+|---|---|---|---|
+| A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, 2026-12-09 (below). Not deployed |
+| B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Not started |
+| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Not started |
+| D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
+| E | The same, live | Each line of "What the slice must show" is shown | Not started |
+
+## Stage A, as built (2026-12-09)
+
+Shown against the ledger held in memory. The state table has two more
+inputs, `assess` and `correct`, and the test that walks it now covers 72
+cells.
+
+- **An assessment** is a typed input on the request's issue: `accepted` or
+  `disputed`, with a reason, of the result of one run. It is recorded for a
+  request whose run is `done`, and refused otherwise. Each assessor's stands
+  beside the others'; a second one from the same assessor replaces their
+  first; an assessor takes back their own and nobody else's. A runner's
+  account is refused.
+- **Who the assessor is** comes from the account. When the account is the
+  installation's cat (named in the settings) the input may say which person
+  cat asks for, with a link to their message; from any other account that
+  field is not read.
+- **A person's reason stays in their own comment.** The blackboard's reply
+  says who assessed, which way, and which run, and does not repeat the
+  reason. The assessment with its reason is also a file in the request's
+  repository. When the comment is later removed or deleted, nothing on the
+  issue still holds what it said.
+- **What people said goes to the next run.** When a request is run again,
+  the blackboard commits, beside the Brief, how each earlier run ended and
+  each assessment of its result with its reason (read from the comment that
+  gave it, as it stands then). The file is pinned with the launch and named
+  in the envelope; the harness hands it to the engine, and the `reader`
+  engine gives it to the model as context that is not a page.
+- **A correction** names the outcome a run should have, with a reason. It
+  moves a request between the states in which a run has ended, and is
+  refused while a run is in progress, when nothing ran, when it changes
+  nothing, and from a runner. To `done` it needs a Result in the repository
+  that has the form of one, and the blackboard pins it under the tag
+  `corrected/<run>`. A correction to `failed` has the cause `as-corrected`.
+  The first record stays on the issue; the reply says it was corrected after
+  the fact, by whom.
+- **An answer record** is an issue cat opens that carries an `Answer` (the
+  question, the answer, its sources, whether it is a gap, the earlier
+  records it replaces). The blackboard checks it, labels it `kind:answer`
+  (and `corpus:gap`), marks each replaced record `superseded` with a pointer
+  to the new one, closes it, and says it is recorded. An answer with no
+  source that does not say it is a gap is refused; so is one from an account
+  that is not cat's, and one that names as replaced something that is not an
+  answer record. Nothing written on an answer record is read as a request,
+  and closing or reopening it stops nothing.
+- **Coherency rule 4.** A label `accepted`, `disputed`, or `corrected` put on
+  a request by hand is not an assessment or a correction: the blackboard
+  says so once, and leaves the label.
+- **Closing an issue the blackboard never filed does nothing.** Before, it
+  was answered as a withdrawn request.
+
+Not built here: the wording a person uses in plain words (stage B), and
+cat's own use of these (stage D). Open: a removed comment that carried an
+assessment leaves the assessment's file, with its reason, in the request's
+repository; removal does not yet clear that file.
+
+## What the slice needs from a person
+
+Stages A and B need nothing. From stage C on:
+
+- **A Slack to test in,** and a Slack app for the new cat there.
+- **cat's own account on the ledger** (a GitHub App of its own), so that the
+  blackboard can tell what cat asks from what a person asks.
+- **The hazard directive for the first installation,** in its three
+  wordings (for a runner, for the blackboard, for cat). Stage B builds the
+  mechanism and tries it with a test directive.
+- **Which model cat asks.**
+
+## What the slice must show
+
+From the plan's section 9, in the organization:
+
+1. A person in a test Slack asks, approves, and gets a contextualized result.
+2. A person's plain comment on the ledger is read and enacted, a launch
+   included, and one that cannot be read is answered with a question.
+3. A plain request to stop ends a run.
+4. A person disputes a result, cat's differing assessment stays beside
+   theirs, and the reason reaches the next Brief.
+5. One piece of work can be followed in the log across cat, the blackboard,
+   and the runner.
+6. The installation is updated from the slice 2 release while a run is out
+   (with `update` told not to wait for it), and that run's Result is
+   accepted.

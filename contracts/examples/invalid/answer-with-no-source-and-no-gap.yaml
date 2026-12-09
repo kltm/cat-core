@@ -1,0 +1,6 @@
+# fails: answer.no-source-and-no-gap
+kind: Answer
+contract_version: "0.1"
+question: Who approves a visitor request?
+answer: The division office.
+answered_at: "2026-12-09T18:10:00Z"

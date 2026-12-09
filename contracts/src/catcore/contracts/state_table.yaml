@@ -8,11 +8,17 @@
 #   ignore    a pushed Result where no run exists: not read, and reported
 #   check     a pushed Result is checked; `checked` below gives what follows
 #   diagnose  a run that went silent: the cause is found, and decides
+#   correct   the outcome is corrected to the one the input names: the
+#             request moves between the states in which a run has ended
+#
+# `assess` is an assessment of a result (accepted or disputed, with its
+# reason); `correct` is a correction of the blackboard's own record of how a
+# run ended. Neither starts or stops anything.
 #
 # `retry_once` marks a silence the blackboard answers by starting the run
 # again, the first time.
 
-inputs: [brief, go, stop, retry, result, silent, status]
+inputs: [brief, go, stop, retry, result, silent, status, assess, correct]
 
 states:
   filed:
@@ -23,6 +29,8 @@ states:
     result: {effect: ignore, why: no-run}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: no-run}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: refuse, check: correction.nothing-ran}
   briefed:
     brief:  {effect: move, to: briefed}
     go:     {effect: move, to: launching}
@@ -31,6 +39,8 @@ states:
     result: {effect: ignore, why: no-run}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: no-run}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: refuse, check: correction.nothing-ran}
   launching:
     brief:  {effect: refuse, check: brief.run-in-progress}
     go:     {effect: refuse, check: launch.under-way}
@@ -39,6 +49,8 @@ states:
     result: {effect: check}
     silent: {effect: move, to: failed, cause: did-not-start, retry_once: true}
     status: {effect: move, to: running}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: refuse, check: correction.run-in-progress}
   running:
     brief:  {effect: refuse, check: brief.run-in-progress}
     go:     {effect: refuse, check: launch.run-in-progress}
@@ -47,6 +59,8 @@ states:
     result: {effect: check}
     silent: {effect: diagnose, retry_once: true}
     status: {effect: none, why: already-running}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: refuse, check: correction.run-in-progress}
   done:
     brief:  {effect: keep}
     go:     {effect: refuse, check: launch.already-done}
@@ -55,6 +69,8 @@ states:
     result: {effect: refuse, check: result.already-accepted}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: run-ended}
+    assess: {effect: none, why: recorded}
+    correct: {effect: correct}
   failed:
     brief:  {effect: keep}
     go:     {effect: move, to: launching}
@@ -63,6 +79,8 @@ states:
     result: {effect: refuse, check: result.run-ended}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: run-ended}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: correct}
   cancelled:
     brief:  {effect: keep}
     go:     {effect: move, to: launching}
@@ -71,6 +89,8 @@ states:
     result: {effect: refuse, check: result.run-ended}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: run-ended}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: correct}
   timed-out:
     brief:  {effect: keep}
     go:     {effect: move, to: launching}
@@ -79,6 +99,8 @@ states:
     result: {effect: refuse, check: result.run-ended}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: run-ended}
+    assess: {effect: refuse, check: assessment.no-accepted-result}
+    correct: {effect: correct}
 
 # What checking a pushed Result gives, in `launching` or `running`.
 checked:

@@ -1,0 +1,16 @@
+# Given to a request's second run beside its Brief: how the first ended,
+# and what a person said of its result.
+kind: EarlierRuns
+contract_version: "0.1"
+request: {repository: example-org/ledger, number: 12}
+runs:
+  - run_id: r-0012-01
+    outcome: done
+    assessments:
+      - kind: Assessment
+        contract_version: "0.1"
+        run_id: r-0012-01
+        value: disputed
+        reason: The second finding rests on a page about a different toxin.
+        assessed_by: {actor_class: person, account: a-researcher}
+        at: "2026-12-09T18:00:00Z"

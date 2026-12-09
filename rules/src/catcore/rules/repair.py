@@ -14,8 +14,8 @@ required it.
        outcome. A reply that was deleted leaves a place that is filled, and
        the input it answered is not enacted a second time.
     3  A pin resolves, or is marked as lost. A deleted tag is made again.
-    4  (A correction and an assessment have an author and a reason: with the
-       operations that write them, which come later.)
+    4  A correction and an assessment have an author and a reason. A label
+       put on by hand that reads as one is not one, and is said not to be.
     5  A closed issue has no run in progress: closing is a stop.
     6  A reply reads as the blackboard wrote it.
     7  An issue carries the containment label exactly while an incident
@@ -212,7 +212,7 @@ class Repairs:
             return
         if not view.replies:
             return
-        for rule in (self._rule_2, self._rule_5, self._rule_1, self._rule_7, self._rule_3):
+        for rule in (self._rule_2, self._rule_5, self._rule_1, self._rule_4, self._rule_7, self._rule_3):
             if rule(view):
                 view = self._view(number)
 

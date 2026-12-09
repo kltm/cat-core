@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from catcore.contracts import model, states
 
-from .drive import BAD, give, make, push_result, say, to, view
+from .drive import BAD, corrected_to, give, make, push_result, say, to, view
 
 STATES = [state.value for state in model.RequestState]
 
@@ -41,6 +41,9 @@ def test_each_cell(state: str, given: str) -> None:
     elif cell.effect == "none":
         assert after.state == state
         assert all(reply.enacted for _, reply in after.replies[replies_before:])
+    elif cell.effect == "correct":
+        assert after.state == corrected_to(state) and last.correction.was == state
+        assert before.replies[-1][1] is not None and len(after.replies) == replies_before + 1  # the first record stays
     elif cell.effect == "keep":
         assert after.state == state and after.brief_source != before.brief_source
     elif cell.effect == "check":
