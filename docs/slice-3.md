@@ -67,6 +67,45 @@ cat's own use of these (stage D). Open: a removed comment that carried an
 assessment leaves the assessment's file, with its reason, in the request's
 repository; removal does not yet clear that file.
 
+## Stage B, as planned
+
+Written before it is built, so that the plan is not only in someone's head.
+
+- **Which inputs are read.** A comment by a person on a request, or on an
+  open incident, that carries no typed input and no command. Not a comment
+  by cat (cat asks through typed inputs), not one on an answer record, and
+  not an issue's own text (an issue is filed as a request, as now).
+- **One call.** The model is given the request's state, the author's own
+  words, what the comment quotes as quoted material, and the hazard
+  directive's wording for the blackboard where the installation has one. It
+  answers with a reading (`Interpretation`): the operations asked for in
+  order, whether it is sure, what is missing when it is not, and whether the
+  text holds what the directive names.
+- **Code decides.** Each operation of the reading becomes the same typed
+  input a script would write, and goes through the same checks and the same
+  state table. The reply says it was read from plain words, and as what.
+- **A stop is never held up.** A reading that is not sure, one of whose
+  candidates is a stop, is enacted as a stop. A sure reading that is not a
+  stop is enacted as what it says.
+- **A question,** when the reading is not sure and no candidate is a stop:
+  one reply, in fixed wording that names what is missing, and nothing
+  enacted. The person answers in a new comment.
+- **Removal is never read from plain words.** A plain request to remove is
+  answered with how to confirm it (`/remove`).
+- **An input that asked for nothing** gets no reply. The blackboard marks
+  the comment as read with a reaction, so that it is not read again, and a
+  reading is never made twice with two different results.
+- **When the model cannot be asked,** nothing is decided: the input waits
+  and the timer comes back to it.
+- **The hazard directive** is one file in the installation's
+  `cat-operations` with three wordings. This stage reads the blackboard's
+  wording at the checkpoint (inputs, and a Result with its conformance
+  reading); cat's wording is used in stage D, and the runner's becomes a kit
+  in slice 4.
+- **An issue's text edited:** before a Brief exists, it is the request and
+  passes the checkpoint again; after, one reply says that the Brief is what
+  a run follows.
+
 ## What the slice needs from a person
 
 Stages A and B need nothing. From stage C on:
