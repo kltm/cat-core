@@ -1,0 +1,106 @@
+"""What cat's service is started with.
+
+One directory holds it, readable by cat's user only, and by no other
+service on the host:
+
+    settings.yaml          the installation's Settings (from its cat-operations)
+    app-id                 cat's own GitHub App's id
+    app-key.pem            that App's private key
+    webhook-secret         the secret GitHub signs cat's webhooks with
+    slack-bot-token        the token cat posts to Slack with
+    slack-signing-secret   the secret Slack signs what it sends cat with
+    model-key              the key of the model cat asks
+
+The directory is named by CAT_CONFIG, and is /etc/cat-cat when that is not set.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from catcore.contracts import model, parse
+
+DEFAULT_DIRECTORY = "/etc/cat-cat"
+DEFAULT_LOG = "/var/log/cat-cat/cat.jsonl"
+DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
+
+#: The files of the directory that are credentials.
+CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
+
+
+class ConfigError(Exception):
+    """Names the file that is missing or wrong, never its content."""
+
+
+@dataclass(frozen=True)
+class Config:
+    settings: model.Settings
+    app_id: str
+    private_key: str
+    webhook_secret: bytes
+    slack_token: str
+    slack_signing_secret: bytes
+    model_key: str
+    log: Path
+    state: Path
+    #: The hazard directive in the wording for cat; empty when the installation has none.
+    directive: str = ""
+    #: The credential files the directory holds, by name.
+    credentials: tuple[str, ...] = ()
+    #: The checksum of the settings file as it stands on this host.
+    settings_sha256: str = ""
+
+    @property
+    def ledger(self) -> str:
+        return f"{self.settings.organization}/{self.settings.ledger}"
+
+    @property
+    def model(self) -> model.ModelSettings:
+        """The model cat asks: its own when the settings name one."""
+        return self.settings.cat.model or self.settings.model  # type: ignore[union-attr,return-value]
+
+
+def _read(directory: Path, name: str) -> str:
+    try:
+        text = (directory / name).read_text().strip()
+    except OSError as err:
+        raise ConfigError(f"{directory / name}: cannot be read ({type(err).__name__})") from None
+    if not text:
+        raise ConfigError(f"{directory / name}: is empty")
+    return text
+
+
+def load(directory: str | Path | None = None) -> Config:
+    directory = Path(directory or os.environ.get("CAT_CONFIG") or DEFAULT_DIRECTORY)
+    try:
+        settings = parse(_read(directory, "settings.yaml"), "Settings")
+    except ValueError as err:
+        raise ConfigError(f"{directory / 'settings.yaml'}: {err}") from None
+    if settings.cat is None or settings.blackboard is None:  # type: ignore[union-attr]
+        raise ConfigError(f"{directory / 'settings.yaml'}: names no account for cat, or none for the blackboard")
+    if settings.cat.model is None and settings.model is None:  # type: ignore[union-attr]
+        raise ConfigError(f"{directory / 'settings.yaml'}: names no model for cat to ask")
+    directive = ""
+    named = getattr(settings, "hazard_directive", None)
+    if named:
+        # Named in the settings: cat does not run without the directive the installation has.
+        try:
+            directive = parse(_read(directory, named), "HazardDirective").for_cat  # type: ignore[union-attr]
+        except ValueError as err:
+            raise ConfigError(f"{directory / named}: {err}") from None
+    return Config(
+        settings=settings,  # type: ignore[arg-type]
+        app_id=_read(directory, "app-id"),
+        private_key=_read(directory, "app-key.pem"),
+        webhook_secret=_read(directory, "webhook-secret").encode(),
+        slack_token=_read(directory, "slack-bot-token"),
+        slack_signing_secret=_read(directory, "slack-signing-secret").encode(),
+        model_key=_read(directory, "model-key"),
+        log=Path(os.environ.get("CAT_LOG") or DEFAULT_LOG),
+        state=Path(os.environ.get("CAT_STATE") or DEFAULT_STATE),
+        directive=directive,
+        credentials=tuple(name for name in CREDENTIAL_FILES if (directory / name).exists()),
+        settings_sha256=hashlib.sha256((directory / "settings.yaml").read_bytes()).hexdigest(),
+    )

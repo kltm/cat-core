@@ -602,12 +602,38 @@
         },
         "CatSettings": {
             "additionalProperties": false,
-            "description": "What the blackboard needs to know of the installation's cat.",
+            "description": "The installation's cat, as the blackboard and cat's own service need to know it.",
             "properties": {
                 "account": {
                     "description": "The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.",
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$",
                     "type": "string"
+                },
+                "group": {
+                    "description": "The group's name, as cat says it.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "model": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ModelSettings"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The model cat asks, when it is not the installation's."
+                },
+                "zone": {
+                    "description": "The time zone cat gives times in, by its IANA name.",
+                    "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             },
             "required": [

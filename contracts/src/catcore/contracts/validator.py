@@ -410,7 +410,8 @@ _ABOUT_AN_INCIDENT = frozenset({"incident-opened", "incident-dismissed", "conten
 
 @_check("CredentialInventory")
 def _inventory(inventory: model.CredentialInventory, ctx: Context, report: Report) -> None:
-    for index in _repeats([f"{c.kind}:{c.name}" for c in inventory.credentials]):
+    # Two services may each hold a file of one name, each in its own directory.
+    for index in _repeats([f"{c.kind}:{c.used_by}:{c.name}" for c in inventory.credentials]):
         report.failed.append(Failed("inventory.credential-repeated", f"credentials[{index}]"))
 
 

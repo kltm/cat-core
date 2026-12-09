@@ -105,3 +105,22 @@ def test_the_model_is_shown_the_newest_turn_whole_and_older_results_cut_short() 
     # Past the budget, the oldest turn is left out whole, and the newest is always shown.
     short = shown(history, lambda user: "Ana Lopez", "America/Los_Angeles", 100)
     assert short[0].text.endswith("second question") and len(short) == 3
+
+
+def test_the_model_is_told_the_group_its_classes_and_the_groups_directive() -> None:
+    from catcore.cat import Cat
+    from catcore.model import Scripted
+
+    cat = Cat(None, Memory(), Scripted(), Store(), account="example-cat[bot]", ledger="example-org/ledger",
+              classes={"Researcher": "Reads public pages and reports findings with the passage behind each."},
+              group="Example Lab", directive="Dates of birth and home addresses of participants.")
+    assert "the research group Example Lab" in cat.system
+    assert "• Researcher: Reads public pages and reports findings" in cat.system
+    assert "What this group treats as hazardous\nDates of birth and home addresses of participants." in cat.system
+    # The group changes its classes while cat runs.
+    cat.knows({"Researcher": "", "Builder": "Builds and tests."})
+    assert "• Builder: Builds and tests." in cat.system and "• Researcher\n" in cat.system
+    # With no directive, nothing is said of one.
+    plain = Cat(None, Memory(), Scripted(), Store(), account="a", ledger="o/l", classes=("Researcher",))
+    assert "hazardous" not in plain.system.split("What you never do")[0] and "{" not in plain.system
+

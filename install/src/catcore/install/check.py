@@ -112,28 +112,64 @@ def credentials(settings: model.Settings, org: Organization, health: dict[str, A
     return out
 
 
-def app(settings: model.Settings, facts: dict[str, Any]) -> list[str]:
-    """`facts` is what GitHub says of the App: its installation on the
-    organization, its webhook's address, and its last deliveries."""
+def app(settings: model.Settings, facts: dict[str, Any], role: str = "blackboard") -> list[str]:
+    """`facts` is what GitHub says of an App: its installation on the
+    organization, its webhook's address, and its last deliveries. With the
+    role `cat` it is checked as cat's own App, and each line says so."""
+    cat = role == "cat"
     out: list[str] = []
     installation = facts.get("installation")
     if installation is None:
-        return [f"the App is not installed on {settings.organization}"]
-    if installation.get("repository_selection") != "all":
-        out.append("the App is installed on selected repositories, not on all")
-    have = installation.get("permissions") or {}
-    for name, level in manifest.PERMISSIONS.items():
-        if have.get(name) != level and not (level == "read" and have.get(name) == "write"):
-            out.append(f"the App's permission {name} is {have.get(name) or 'absent'}, not {level}")
-    for event in manifest.EVENTS:
-        if event not in (installation.get("events") or []):
-            out.append(f"the App is not told of {event} events")
-    if settings.host is not None and facts.get("webhook_url") != manifest.webhook_url(settings):
-        out.append("the App's webhook address differs from the settings")
-    refused = unaccepted(facts.get("deliveries") or [])
-    if refused:
-        sent = len({d.get("guid") for d in facts["deliveries"]})
-        out.append(f"{len(refused)} of the App's last {sent} deliveries were not accepted")
+        out.append(f"the App is not installed on {settings.organization}")
+    else:
+        if installation.get("repository_selection") != "all":
+            out.append("the App is installed on selected repositories, not on all")
+        have = installation.get("permissions") or {}
+        for name, level in (manifest.CAT_PERMISSIONS if cat else manifest.PERMISSIONS).items():
+            if have.get(name) != level and not (level == "read" and have.get(name) == "write"):
+                out.append(f"the App's permission {name} is {have.get(name) or 'absent'}, not {level}")
+        for event in manifest.CAT_EVENTS if cat else manifest.EVENTS:
+            if event not in (installation.get("events") or []):
+                out.append(f"the App is not told of {event} events")
+        if settings.host is not None:
+            address = (f"https://{settings.host.address}{manifest.CAT_WEBHOOK_PATH}" if cat
+                       else manifest.webhook_url(settings))
+            if facts.get("webhook_url") != address:
+                out.append("the App's webhook address differs from the settings")
+        refused = unaccepted(facts.get("deliveries") or [])
+        if refused:
+            sent = len({d.get("guid") for d in facts["deliveries"]})
+            out.append(f"{len(refused)} of the App's last {sent} deliveries were not accepted")
+    return [f"cat's App: {line}" for line in out] if cat else out
+
+
+#: Where cat answers about itself, on the installation's host.
+CAT_HEALTH_PATH = "/cat/health"
+
+
+def cat_host(settings: model.Settings, get: Fetch = fetch, settings_sha256: str = "",
+             inventory: str | None = None) -> list[str]:
+    """Where cat's own service differs: whether it answers, the release it
+    runs, the settings it holds, and, given the installation's inventory of
+    credentials, the files it should hold and does not."""
+    if settings.host is None:
+        return ["the settings name no host"]
+    status, body = get(f"https://{settings.host.address}{CAT_HEALTH_PATH}")
+    if status != 200 or not isinstance(body, dict):
+        return [f"cat's health address did not answer (HTTP {status})"]
+    out = []
+    if not body.get("ok"):
+        out.append("cat's service has not started"
+                   + (f" ({body.get('start_error')})" if body.get("start_error") else ""))
+    if body.get("release") and body["release"] != settings.core.tag:
+        out.append(f"cat runs {body['release']}; the settings name {settings.core.tag}")
+    if settings_sha256 and body.get("settings_sha256") and body["settings_sha256"] != settings_sha256:
+        out.append("cat's settings are not the settings given")
+    if inventory is not None and validate(inventory, kind="CredentialInventory").ok:
+        held = set(body.get("credentials") or [])
+        for item in model.CredentialInventory.model_validate(yaml.safe_load(inventory)).credentials:
+            if item.kind == "host-file" and item.used_by == "cat" and item.name not in held:
+                out.append(f"cat's host has no {item.name}")
     return out
 
 

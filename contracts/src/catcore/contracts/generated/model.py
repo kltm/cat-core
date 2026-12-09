@@ -1305,7 +1305,10 @@ class ConformanceReading(ConfiguredBaseModel):
     reasons: list[ConformanceReason] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading']} })
     passages: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['ConformanceReading']} })
-    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation', 'Settings']} })
+    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+                       'Interpretation',
+                       'CatSettings',
+                       'Settings']} })
     prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation']} })
 
 
@@ -1656,7 +1659,10 @@ class Interpretation(Record):
     could_be_a_stop: Optional[bool] = Field(default=None, description="""One way of reading the input is a request to stop.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
     missing: Optional[list[MissingPart]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
     hazard: Optional[bool] = Field(default=None, description="""The text holds what the installation's hazard directive names.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
-    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation', 'Settings']} })
+    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+                       'Interpretation',
+                       'CatSettings',
+                       'Settings']} })
     prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation']} })
     kind: Literal["Interpretation"] = Field(default="Interpretation", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -2567,11 +2573,17 @@ class CredentialInventory(Record):
 
 class CatSettings(ConfiguredBaseModel):
     """
-    What the blackboard needs to know of the installation's cat.
+    The installation's cat, as the blackboard and cat's own service need to know it.
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     account: str = Field(default=..., description="""The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'BlackboardSettings', 'CatSettings']} })
+    group: Optional[str] = Field(default=None, description="""The group's name, as cat says it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
+    model: Optional[ModelSettings] = Field(default=None, description="""The model cat asks, when it is not the installation's.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+                       'Interpretation',
+                       'CatSettings',
+                       'Settings']} })
+    zone: Optional[str] = Field(default=None, description="""The time zone cat gives times in, by its IANA name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
 
     @field_validator('account')
     def pattern_account(cls, v):
@@ -2586,6 +2598,19 @@ class CatSettings(ConfiguredBaseModel):
             raise ValueError(err_msg)
         return v
 
+    @field_validator('zone')
+    def pattern_zone(cls, v):
+        pattern=re.compile(r"^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid zone format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid zone format: {v}"
+            raise ValueError(err_msg)
+        return v
+
 
 class Settings(Record):
     """
@@ -2597,7 +2622,10 @@ class Settings(Record):
     ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     core: CoreRelease = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     host: Optional[Host] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
-    model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation', 'Settings']} })
+    model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+                       'Interpretation',
+                       'CatSettings',
+                       'Settings']} })
     cat: Optional[CatSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     blackboard: Optional[BlackboardSettings] = Field(default=None, description="""What a caller needs to know of the installation's blackboard.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     hazard_directive: Optional[str] = Field(default=None, description="""The installation's hazard directive, as a file in its cat-operations. Absent when the installation has none.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })

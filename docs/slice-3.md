@@ -9,7 +9,7 @@ it builds from.
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
-| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, the hazard directive in cat's wording, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `setup`, `update`, and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 built and shown with no network (below). D2 to D4 not started |
+| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. D2 and D3 not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
 
 ## Stage A, as built (2026-12-09)
@@ -350,17 +350,76 @@ Left for a later part: an event on a request that names no thread (one a
 person filed on the ledger) is logged and not told to anyone; a post to
 Slack that fails is logged and not tried again.
 
+## Stage D, part 4, as built (2026-12-09)
+
+Built before parts 2 and 3, because the slice's first line (a person in a
+test Slack asks, approves, and gets a result) needs the path of part 1 and a
+service around it, and nothing of parts 2 and 3.
+
+- **cat's service** (`cat-cat serve`) listens at three addresses under
+  `/cat/`: GitHub's webhook for cat's own App, Slack's events, and its
+  health. Each sender is checked by its signature before anything is read.
+  What arrives goes into the queue and is answered at once; two workers
+  handle the queue. On start it takes up what was in hand and asks what the
+  blackboard said meanwhile. Until it can start (the ledger or Slack not
+  reached) it refuses what arrives, so that the sender sends it again, and
+  its health says why.
+- **From GitHub it takes one thing:** a new comment on the ledger that the
+  blackboard's own account wrote and that carries a reply. The same comment
+  on any other repository is nothing to it.
+- **From Slack it takes a person's message:** a mention, or a message in a
+  channel or a direct conversation it is in. Slack's signature is checked
+  with its time, and a request older than five minutes is refused. A
+  mention in a channel arrives twice and is taken once. cat's own posts,
+  another program's, and a change to a message start nothing; any other
+  kind of message is left alone with a line in the log. Slack's one
+  question about the address is answered, once its signature is checked.
+- **The adapter to Slack** is four calls through Slack's own client
+  library: who cat is, post, a message's lasting address, and a person's
+  name.
+- **The classes a Brief may name** are read from the group's
+  `runner-templates` as cat's own App, with what each is for, and read
+  again every ten minutes: the group may change them.
+- **cat's settings** are in the installation's settings: its account, and
+  optionally the group's name as cat says it, a model of its own, and its
+  time zone. Its credentials are seven files in a directory of its own on
+  the host, readable by its user only.
+- **On the host cat is a second service under a second user,** with its own
+  directory of settings, its own log and state, and its own copy of the
+  release, so that updating one of the two services does not move what the
+  other runs. `cat-install host --role cat` writes its unit, the web
+  server's lines, and its install script.
+- **The Slack app is created by a person from a manifest** that
+  `cat-install slack manifest` writes: six scopes (hear a mention, read the
+  messages where cat is, post, read a name) and four events.
+- **`check --cat-credentials`** also checks cat's App as cat's (what it may
+  do, what it is told of, where its webhook goes) and cat's service (that
+  it started, its release, its settings, and the files the inventory says
+  it holds). A new installation's inventory of credentials lists cat's five
+  beside the blackboard's; two services may each hold a file of one name.
+
+Tried against GitHub as cat's own App, reading only: the group's classes
+with what each is for, an accepted Result at its pin, and a search.
+
+Not yet: `update` writes and prints only the blackboard's files; the
+installation's runbook says nothing of cat. Both wait for cat's first live
+start.
+
 ## What the slice needs from a person
 
-Stages A and B need nothing. From stage C on:
+Stages A to D need nothing more. For stage E:
 
-- **A Slack to test in,** and a Slack app for the new cat there.
-- **cat's own account on the ledger** (a GitHub App of its own), so that the
-  blackboard can tell what cat asks from what a person asks.
+- **A Slack to test in, and the Slack app.** A person creates the app from
+  the manifest `cat-install slack manifest` writes, installs it in the
+  workspace, and puts two secrets in files: the signing secret (the app's
+  settings, under Basic Information) and the bot's token (under OAuth &
+  Permissions, once installed).
+- **A word to change the host:** a release, cat's service installed beside
+  the blackboard's, and one more block in the web server's file.
 - **The hazard directive for the first installation,** in its three
-  wordings (for a runner, for the blackboard, for cat). Stage B builds the
-  mechanism and tries it with a test directive.
-- **Which model cat asks.**
+  wordings, when the group wants one in effect. A draft exists.
+- **Which model cat asks,** when it is not the installation's own. The
+  installation's was tried with cat's tools and works.
 
 ## What the slice must show
 

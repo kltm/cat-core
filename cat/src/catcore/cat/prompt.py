@@ -6,7 +6,7 @@ cat) comes from the installation's settings.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping
 
 PROMPT_VERSION = "1"
 
@@ -26,8 +26,9 @@ lists as lines that start with "•". No tables and no "#" headings.
 
 A research idea
 - When a person wants something looked into, search the ledger first: it may have been asked or answered.
-- To start work, call file_request with a Brief for one runner class. The classes here: {classes}. \
-The Brief's task is complete in itself: the runner reads nothing else.
+- To start work, call file_request with a Brief for one runner class. The Brief's task is complete in \
+itself: the runner reads nothing else. The classes here:
+{classes}
 - Then show the person the Brief in a few lines and ask for the go-ahead. Nothing runs until they give it.
 - Call go_ahead, stop, run_again, assess, or correct_outcome for a person only when that person said so in \
 this thread. Your tools name the person and link their message; you never write names or links yourself.
@@ -67,6 +68,8 @@ LAST_STEP = ("[cat-core] This turn has reached its limit and no tool can be call
              "far and what is still unchecked, in a few lines.")
 
 
-def system(group: str, classes: Sequence[str], directive: str = "") -> str:
-    return SYSTEM.format(group=group or "that runs this installation", classes=", ".join(classes) or "none",
+def system(group: str, classes: Mapping[str, str], directive: str = "") -> str:
+    listed = "\n".join(f"  • {name}: {what.strip()}" if what and what.strip() else f"  • {name}"
+                       for name, what in classes.items())
+    return SYSTEM.format(group=group or "that runs this installation", classes=listed or "  (none)",
                          directive=DIRECTIVE.format(text=directive.strip()) if directive.strip() else "")

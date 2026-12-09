@@ -157,3 +157,9 @@ class Client:
     def search(self, query: str) -> list[int]:
         """The ledger's issues that match a query, best first."""
         return self.ledger.search(query)
+
+    def classes(self, organization: str) -> dict[str, model.RunnerClassDefinition]:
+        """The runner classes a Brief may name here, by name."""
+        from .classes import load
+
+        return load(self.ledger, organization)

@@ -153,6 +153,18 @@ then does what `update` does.
   test of cat's path filed its request with no person named, so it could
   not have shown this.
 
+**In cat, found before it ran anywhere**
+
+- A scripted model shows the code and nothing of a model. Tried once with
+  the installation's real model, cat disputed a result it had no way to
+  read: it had only the blackboard's one-line summary. Reading the pinned
+  Result was added.
+- The inventory of credentials refused two files of one name, and cat and
+  the blackboard each hold an `app-key.pem`. The check now takes the holder
+  into account.
+- A notice posted for an event was posted again when the service stopped
+  between posting it and marking the event handled.
+
 ## 4. Going back is not a plain undo
 
 A release that writes a new kind of reply leaves replies on the ledger that
@@ -187,6 +199,12 @@ Each of these gave a confident wrong answer for a while.
 - **A log line that said lines were cleared, taken as proof that the text
   was gone.** The text was found by reading every line that named the
   comment.
+- **A check that each test can fail, which could not fail itself.** One
+  line of the code was changed at a time and the tests run; the first
+  version read the tests' output for a word that the quiet output never
+  prints, and the second ran into an error in collecting the tests, so both
+  reported every change the same way. It is judged by the exit code now,
+  after a run with nothing changed.
 - **Tests against the ledger held in memory.** It agrees with the code, not
   with GitHub. Each call the adapter makes is now tried once against GitHub
   (`cat-blackboard try`) before it is relied on, and a fault of this kind

@@ -301,7 +301,8 @@ def test_nothing_is_registered_when_the_apps_files_are_already_there(tmp_path: P
 def test_the_script_removes_the_copies_it_was_given_and_quotes_what_it_is_given() -> None:
     script = host.render(SETTINGS)["install-blackboard.sh"]
     assert 'release="/opt/cat-core/v0.1.0"' in script
-    assert 'cmp -s "$here/$f" /etc/cat-blackboard/$f; then rm -f "$here/$f"' in script
+    # The removal names its target so that an empty name stops the script and removes nothing.
+    assert 'cmp -s "$here/$f" /etc/cat-blackboard/$f; then rm -f -- "${here:?}/${f:?}"' in script
     assert "useradd --system --user-group" in script
     assert "PrivateDevices=true" in host.render(SETTINGS)["cat-blackboard.service"]
     assert "max_size 26MB" in host.render(SETTINGS)["Caddyfile.lines"]
@@ -437,3 +438,94 @@ def test_a_host_that_holds_other_settings_is_listed_and_updated() -> None:
     same, _ = update.update(SETTINGS, org, get=health, settings_sha256="a" * 64)
     other, _ = update.update(SETTINGS, org, get=health, settings_sha256="b" * 64)
     assert (same.host_differs, other.host_differs, other.settings_differ) == (False, True, True)
+
+
+# ----- cat's part of an installation ------------------------------------------------
+
+
+def test_cats_files_for_the_host_are_its_own_and_touch_nothing_of_the_blackboards() -> None:
+    files = host.render_cat(SETTINGS)
+    unit, script = files["cat-cat.service"], files["install-cat.sh"]
+    assert "User=cat-cat" in unit and "--host 127.0.0.1 --port 8792" in unit
+    assert "ReadWritePaths=/var/log/cat-cat /var/lib/cat-cat" in unit and "ReadOnlyPaths=/etc/cat-cat" in unit
+    assert "handle /cat/*" in files["Caddyfile.cat.lines"] and "127.0.0.1:8792" in files["Caddyfile.cat.lines"]
+    assert script.splitlines()[1].startswith("# Installs cat's service at v0.1.0")
+    # A release of cat's own, so that updating cat does not move what the blackboard runs.
+    assert 'release="/opt/cat-core/cat/v0.1.0"' in script and "ln -sfn \"$release\" /opt/cat-core/cat/current" in script
+    assert "#subdirectory=cat" in script and "#subdirectory=rules" not in script
+    assert "for f in app-key.pem webhook-secret slack-bot-token slack-signing-secret model-key; do" in script
+    assert "install -m 0640 -o root -g cat-cat" in script
+    assert "cat-blackboard" not in script and "cat-blackboard" not in unit
+    assert 'then rm -f -- "${here:?}/${f:?}"' in script
+    # The blackboard's files are as they were.
+    assert set(host.render(SETTINGS)) == {"cat-blackboard.service", "Caddyfile.lines", "install-blackboard.sh"}
+
+
+def test_the_installation_and_cats_service_name_the_same_places() -> None:
+    from catcore.cat import config as cat_config
+    from catcore.cat import service as cat_service
+    from catcore.install import slack
+
+    assert manifest.CAT_WEBHOOK_PATH == cat_service.WEBHOOK
+    assert slack.EVENTS_PATH == cat_service.SLACK
+    assert check.CAT_HEALTH_PATH == cat_service.HEALTH
+    assert host.CAT_CONFIG == cat_config.DEFAULT_DIRECTORY
+    assert cat_config.DEFAULT_LOG.startswith(host.CAT_LOG + "/") and cat_config.DEFAULT_STATE.startswith(host.CAT_STATE + "/")
+    assert set(host.CAT_SECRETS) == set(cat_config.CREDENTIAL_FILES)
+    assert {one["name"] for one in setup.cat_credentials()} == set(cat_config.CREDENTIAL_FILES)
+
+
+def test_the_slack_apps_manifest_asks_for_what_cat_needs_and_no_more() -> None:
+    from catcore.install import slack
+
+    made = yaml.safe_load(slack.manifest(SETTINGS, "cat"))
+    assert made["display_information"]["name"] == "cat" and made["features"]["bot_user"]["display_name"] == "cat"
+    assert made["oauth_config"]["scopes"]["bot"] == [
+        "app_mentions:read", "chat:write", "channels:history", "groups:history", "im:history", "users:read"]
+    events = made["settings"]["event_subscriptions"]
+    assert events["request_url"] == "https://cat.example.org/cat/slack/events"
+    assert events["bot_events"] == ["app_mention", "message.channels", "message.groups", "message.im"]
+    assert made["settings"]["socket_mode_enabled"] is False
+    # A person can write to cat directly.
+    assert made["features"]["app_home"]["messages_tab_read_only_enabled"] is False
+
+
+def test_check_of_cats_app_and_of_cats_service() -> None:
+    good = {"installation": {"repository_selection": "all",
+                             "permissions": {"issues": "write", "contents": "read", "metadata": "read"},
+                             "events": ["issues", "issue_comment"]},
+            "webhook_url": "https://cat.example.org/cat/webhook", "deliveries": []}
+    assert check.app(SETTINGS, good, role="cat") == []
+    # What is right for the blackboard's App is not what cat's is checked against.
+    assert check.app(SETTINGS, good) != []
+    assert check.app(SETTINGS, {**good, "installation": None}, role="cat") == [
+        "cat's App: the App is not installed on example-org"]
+    wide = {**good, "installation": {**good["installation"], "events": ["issues"]}}
+    assert check.app(SETTINGS, wide, role="cat") == ["cat's App: the App is not told of issue_comment events"]
+
+    inventory = setup.inventory(SETTINGS)
+    held = ["app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key"]
+
+    def answers(**body: Any):
+        return lambda url: (200, {"ok": True, "release": "v0.1.0", "credentials": held, **body})
+
+    assert check.cat_host(SETTINGS, answers(), inventory=inventory) == []
+    assert check.cat_host(SETTINGS, lambda url: (404, None)) == ["cat's health address did not answer (HTTP 404)"]
+    assert check.cat_host(SETTINGS, answers(ok=False, start_error="ConnectionError")) == [
+        "cat's service has not started (ConnectionError)"]
+    assert check.cat_host(SETTINGS, answers(release="v0.0.9")) == ["cat runs v0.0.9; the settings name v0.1.0"]
+    assert check.cat_host(SETTINGS, answers(settings_sha256="a"), settings_sha256="b") == [
+        "cat's settings are not the settings given"]
+    assert check.cat_host(SETTINGS, answers(credentials=held[:2]), inventory=inventory) == [
+        "cat's host has no slack-bot-token", "cat's host has no slack-signing-secret", "cat's host has no model-key"]
+
+
+def test_a_new_inventory_lists_what_cat_holds_beside_what_the_blackboard_holds() -> None:
+    listed = yaml.safe_load(setup.inventory(SETTINGS))["credentials"]
+    assert validate(setup.inventory(SETTINGS), kind="CredentialInventory").ok
+    assert [(one["name"], one["used_by"]) for one in listed if one["name"] == "app-key.pem"] == [
+        ("app-key.pem", "blackboard"), ("app-key.pem", "cat")]
+    assert "slack-bot-token" in {one["name"] for one in listed}
+    # With no cat named in the settings, nothing of cat's is listed.
+    without = yaml.safe_load(setup.inventory(SETTINGS.model_copy(update={"cat": None})))["credentials"]
+    assert all(one["used_by"] != "cat" for one in without)

@@ -302,3 +302,74 @@ def test_what_the_blackboard_said_while_cat_was_stopped_is_taken_in_on_start() -
     while world.cat.works():
         pass
     assert world.posted()[-1] == "The result is back."
+
+
+def test_the_blackboards_reply_reaches_cat_by_githubs_webhook_and_only_from_the_ledger() -> None:
+    import time
+
+    from catcore.blackboard import signature
+    from catcore.cat.service import HEALTH, WEBHOOK, create_app
+    from fastapi.testclient import TestClient
+
+    world, number, _ = asks_and_approves()
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    comment, reply = world.client.read(number).replies[-1]
+    assert reply.event.event_kind == "result-accepted"
+    world.model.steps += ["The result is back."]
+    # So that the start finds nothing said meanwhile, and the webhook is what brings the reply.
+    world.cat.store.note("heard", "2100-01-01T00:00:00+00:00")
+    secret = b"a webhook secret"
+    app = create_app(cat_factory=lambda: world.cat, webhook_secret=secret, signing_secret=b"s", ledger=LEDGER)
+
+    def sent(client: TestClient, repository: str) -> int:
+        body = json.dumps({
+            "action": "created", "issue": {"number": number}, "repository": {"full_name": repository},
+            "comment": {"node_id": comment.node_id, "id": comment.id, "user": {"login": comment.author},
+                        "body": comment.body, "created_at": comment.created_at}}).encode()
+        return client.post(WEBHOOK, content=body, headers={
+            "X-Hub-Signature-256": signature.expected(secret, body), "X-GitHub-Event": "issue_comment"}).status_code
+
+    def quiet(client: TestClient, handled: int) -> None:
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            health = client.get(HEALTH).json()
+            if health["ready"] and health["handled"] >= handled and not health["waiting"]:
+                break
+            time.sleep(0.05)
+        time.sleep(0.2)
+
+    with TestClient(app) as client:
+        quiet(client, 0)
+        before = len(world.slack.posts)
+        # The same reply as another repository's comment is nothing to cat.
+        assert sent(client, "example-org/elsewhere") == 202
+        quiet(client, 0)
+        assert len(world.slack.posts) == before
+        assert sent(client, LEDGER) == 202
+        quiet(client, 1)
+        assert world.posted()[-1] == "The result is back."
+        # Delivered again, it is known already.
+        assert sent(client, LEDGER) == 202
+        quiet(client, 1)
+    assert len(world.slack.posts) == before + 1
+
+
+def test_the_service_takes_in_on_start_what_the_blackboard_said_while_it_was_stopped() -> None:
+    import time
+
+    from catcore.cat.service import HEALTH, create_app
+    from fastapi.testclient import TestClient
+
+    world, number, _ = asks_and_approves()
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.model.steps += ["The result is back."]
+    world.cat.store.note("heard", world.ledger.now().replace(year=2000).isoformat())
+    app = create_app(cat_factory=lambda: world.cat, webhook_secret=b"w", signing_secret=b"s", ledger=LEDGER)
+    with TestClient(app) as client:
+        end = time.monotonic() + 5
+        while time.monotonic() < end and client.get(HEALTH).json()["handled"] < 1:
+            time.sleep(0.05)
+    assert world.posted()[-1] == "The result is back."
+

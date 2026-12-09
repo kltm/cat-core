@@ -2,8 +2,9 @@
 
     cat-install app register --settings settings.yaml --credentials DIR --name NAME
     cat-install setup --settings settings.yaml
-    cat-install host --settings settings.yaml --out DIR
-    cat-install check --settings settings.yaml [--credentials DIR]
+    cat-install host --settings settings.yaml --out DIR [--role cat]
+    cat-install slack manifest --settings settings.yaml --name NAME --out FILE
+    cat-install check --settings settings.yaml [--credentials DIR] [--cat-credentials DIR]
 """
 from __future__ import annotations
 
@@ -19,12 +20,15 @@ from . import check as check_module
 from . import host as host_module
 from . import manifest
 from . import setup as setup_module
+from . import slack as slack_module
 from . import update as update_module
 from .organization import GitHubOrganization
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 app_commands = typer.Typer(no_args_is_help=True, help="The blackboard's GitHub App.")
 app.add_typer(app_commands, name="app")
+slack_commands = typer.Typer(no_args_is_help=True, help="The Slack app cat is reached through.")
+app.add_typer(slack_commands, name="slack")
 
 SettingsFile = Annotated[Path, typer.Option("--settings", exists=True, dir_okay=False)]
 
@@ -93,12 +97,29 @@ def setup(
     typer.echo(f"{len(did)} change(s)" if did else "nothing differed")
 
 
+@slack_commands.command("manifest")
+def slack_manifest(
+    settings: SettingsFile,
+    name: Annotated[str, typer.Option(help="The app's name, and cat's name in Slack.")],
+    out: Annotated[Path, typer.Option(help="The file to write the manifest to.")],
+) -> None:
+    """Write the manifest a person creates cat's Slack app from. Nothing is sent anywhere."""
+    out.write_text(slack_module.manifest(_settings(settings), name))
+    typer.echo(str(out))
+    typer.echo("Create the app from it at https://api.slack.com/apps?new_app=1 (\"From a manifest\").")
+
+
 @app.command()
-def host(settings: SettingsFile, out: Annotated[Path, typer.Option(help="Where to write the files.")]) -> None:
+def host(
+    settings: SettingsFile,
+    out: Annotated[Path, typer.Option(help="Where to write the files.")],
+    role: Annotated[str, typer.Option(help="Whose files: the blackboard's, or cat's.")] = "blackboard",
+) -> None:
     """Write the files the host needs: the unit, the web server's lines, and
     the script that installs the service. Nothing is sent anywhere."""
     out.mkdir(parents=True, exist_ok=True)
-    for name, content in host_module.render(_settings(settings)).items():
+    render = host_module.render_cat if role == "cat" else host_module.render
+    for name, content in render(_settings(settings)).items():
         path = out / name
         path.write_text(content)
         if name.endswith(".sh"):
@@ -159,6 +180,8 @@ def check(
     settings: SettingsFile,
     credentials: Annotated[Path | None, typer.Option(help="The App's directory; without it the App is not checked.")] = None,
     skip_host: Annotated[bool, typer.Option("--skip-host", help="Do not ask the service for its health.")] = False,
+    cat_credentials: Annotated[Path | None, typer.Option(
+        help="The directory of cat's own App; with it cat's App and cat's service are checked too.")] = None,
 ) -> None:
     """List where the organization, the App, and the host differ from the settings."""
     conf = _settings(settings)
@@ -178,6 +201,19 @@ def check(
         typer.echo("not checked: the host (--skip-host)")
     else:
         differences += check_module.host(conf, settings_sha256=_sha(settings))
+    if cat_credentials is not None:
+        facts = check_module.app_facts(
+            (cat_credentials / "app-id").read_text().strip(),
+            (cat_credentials / "app-key.pem").read_text(),
+            conf.organization,
+        )
+        differences += check_module.app(conf, facts, role="cat")
+        if not skip_host:
+            differences += check_module.cat_host(
+                conf, settings_sha256=_sha(settings),
+                inventory=org.read_file(setup_module.OPERATIONS, setup_module.INVENTORY))
+    else:
+        typer.echo("not checked: cat (no --cat-credentials)")
     for line in differences:
         typer.echo(f"differs: {line}")
     typer.echo(f"{len(differences)} difference(s)" if differences else "nothing differs")

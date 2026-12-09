@@ -8,7 +8,14 @@ dependencies = [
     "cat-core-contracts",
     "cat-core-blackboard",
     "cat-core-model",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "slack_sdk>=3.27",
+    "PyGithub>=2.5",
 ]
+
+[project.scripts]
+cat-cat = "catcore.cat.cli:main"
 
 [build-system]
 requires = ["hatchling"]

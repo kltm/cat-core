@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
@@ -40,13 +40,14 @@ CANCELLED = "Run `{run}` of request #{number} was stopped."
 
 class Cat:
     def __init__(self, client: Client, slack: Slack, model: Model, store: Store, *, account: str, ledger: str,
-                 classes: tuple[str, ...], group: str = "", directive: str = "", log: Log | None = None,
-                 limits: turn.Limits | None = None, answered: tools.Answered | None = None,
-                 zone: str = "America/Los_Angeles",
+                 classes: Mapping[str, str] | Sequence[str], group: str = "", directive: str = "",
+                 log: Log | None = None, limits: turn.Limits | None = None,
+                 answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
                  now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self.client, self.slack, self.model, self.store = client, slack, model, store
-        self.account, self.ledger, self.classes = account, ledger, classes
-        self.system = system(group, classes, directive)
+        self.account, self.ledger = account, ledger
+        self._group, self._directive = group, directive
+        self.knows(classes)
         self.log = log or Log(None, "cat")
         self.limits = limits or turn.Limits()
         self.answered = answered or tools.waiting(client)
@@ -54,6 +55,12 @@ class Cat:
         self._names: dict[str, str] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
+
+    def knows(self, classes: Mapping[str, str] | Sequence[str]) -> None:
+        """The runner classes a Brief may name here, each with what it is
+        for when that is known. The group may change them while cat runs."""
+        self.classes = dict(classes) if isinstance(classes, Mapping) else dict.fromkeys(classes, "")
+        self.system = system(self._group, self.classes, self._directive)
 
     # ------------------------------------------------------------------
     # Arrivals
@@ -176,7 +183,7 @@ class Cat:
 
     def _turn(self, thread: Thread, message: Message | None, request: dict[str, Any] | None) -> None:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
-                            ledger=self.ledger, classes=self.classes, answered=self.answered, now=self.now,
+                            ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message)
         out = turn.run(thread, self.system, self.model, ctx, self.limits, names=self._name, zone=self.zone,
                        keep=lambda: self.store.save(thread))

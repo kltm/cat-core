@@ -1240,7 +1240,7 @@ classes:
       credentials: {range: Credential, multivalued: true, inlined_as_list: true, required: true}
 
   CatSettings:
-    description: What the blackboard needs to know of the installation's cat.
+    description: The installation's cat, as the blackboard and cat's own service need to know it.
     attributes:
       account:
         description: >-
@@ -1248,6 +1248,14 @@ classes:
           is cat's, and may name the person cat asks for.
         required: true
         pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$"
+      group:
+        description: The group's name, as cat says it.
+      model:
+        description: The model cat asks, when it is not the installation's.
+        range: ModelSettings
+      zone:
+        description: The time zone cat gives times in, by its IANA name.
+        pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}(?!\\n)$"
 
   Settings:
     is_a: Record
