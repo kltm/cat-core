@@ -9,16 +9,21 @@ A group runs the system from a `cat-operations` repository in its own
 organization, which names one release of this repository. Nothing here is
 specific to a group.
 
-**State: early.** The first slice of the build is in progress. The contracts
-and their validator exist; the blackboard service receives webhooks and
-enacts nothing; cat is not here yet.
+**State: early.** The contracts, the blackboard service, one runner class,
+and the installation commands exist and run on a first installation. cat is
+being built: the path from a person's message to a result in context runs
+against a Slack held in memory, and nothing of cat is deployed.
+`docs/slice-3.md` says what is built and shown.
 
 ## Layout
 
 | Directory | Holds | Ships as |
 |---|---|---|
 | `contracts/` | Every structure that crosses a surface, and one validator | `cat-core-contracts` |
+| `model/` | One way of calling a model, for the blackboard, the runners, and cat | `cat-core-model` |
+| `blackboard/` | The blackboard's API from a caller's side: the client, and the adapter to the ledger | `cat-core-blackboard` |
 | `rules/` | The blackboard service | `cat-core-rules` |
+| `cat/` | cat: it talks with people in Slack and asks the blackboard for them | `cat-core-cat` |
 | `runner/` | The harness a piece of work runs in | `cat-core-runner`, and the runner image |
 | `install/` | `setup` and `check` for an installation | `cat-core-install` |
 | `forms/` | The labels and issue forms generated into a ledger repository | |

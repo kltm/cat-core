@@ -6,9 +6,12 @@ models accept. Everything specific to Azure is in this file.
 """
 from __future__ import annotations
 
+import json as json_module
+from collections.abc import Sequence
+
 from catcore.contracts import model as contracts
 
-from . import Answer, ModelError
+from . import Answer, Call, ModelError, Said, Step, Tool
 
 
 def _cause(err: Exception) -> str:
@@ -64,3 +67,58 @@ class AzureOpenAIModel:
             tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
             tokens_out=getattr(usage, "completion_tokens", 0) or 0,
         )
+
+    def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
+        import openai
+
+        request: dict = {
+            "model": self._deployment,
+            "messages": [{"role": "system", "content": system}, *(_message(one) for one in said)],
+            "max_completion_tokens": max_tokens,
+        }
+        if tools:
+            request["tools"] = [
+                {"type": "function",
+                 "function": {"name": tool.name, "description": tool.description, "parameters": tool.parameters}}
+                for tool in tools
+            ]
+        try:
+            reply = self._client.chat.completions.create(**request)
+        except openai.OpenAIError as err:
+            raise ModelError(_cause(err)) from None
+        message = reply.choices[0].message
+        usage = reply.usage
+        return Step(
+            text=message.content or "",
+            calls=tuple(Call(id=call.id, name=call.function.name, arguments=_arguments(call.function.arguments))
+                        for call in (message.tool_calls or [])),
+            model=reply.model or self._deployment,
+            tokens_in=getattr(usage, "prompt_tokens", 0) or 0,
+            tokens_out=getattr(usage, "completion_tokens", 0) or 0,
+        )
+
+
+def _arguments(text: str | None) -> dict:
+    """A call's arguments as the model wrote them. What is not a JSON object
+    is no arguments: the tool then says what it lacks."""
+    try:
+        made = json_module.loads(text or "{}")
+    except ValueError:
+        return {}
+    return made if isinstance(made, dict) else {}
+
+
+def _message(one: Said) -> dict:
+    """One message in the form the chat-completions request takes."""
+    if one.role == "tool":
+        return {"role": "tool", "tool_call_id": one.call_id, "content": one.text}
+    if one.role == "model":
+        made: dict = {"role": "assistant", "content": one.text or None}
+        if one.calls:
+            made["tool_calls"] = [
+                {"id": call.id, "type": "function",
+                 "function": {"name": call.name, "arguments": json_module.dumps(call.arguments)}}
+                for call in one.calls
+            ]
+        return made
+    return {"role": "user", "content": one.text}

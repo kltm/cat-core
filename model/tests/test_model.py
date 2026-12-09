@@ -40,3 +40,35 @@ def test_a_failure_is_one_of_the_fixed_causes_and_carries_no_text() -> None:
     assert _cause(openai.RateLimitError("insufficient_quota", response=response, body=None)) == "quota"
     assert _cause(ValueError("anything else")) == "unknown"
     assert str(ModelError("rate-limit")) == "rate-limit"
+
+
+def test_a_step_with_tools_is_text_or_the_calls_the_model_wants() -> None:
+    from catcore.model import Call, Said, Step, Tool
+
+    tool = Tool(name="read_request", description="Read one request.", parameters={"type": "object"})
+    wanted = Step(calls=(Call(id="c1", name="read_request", arguments={"number": 4}),))
+    model = Scripted(steps=[wanted, lambda said, tools: f"{len(said)} said, {tools[0].name} offered", ModelError("quota")])
+    said = [Said(role="person", text="How is request 4?")]
+    assert model.step("s", said, [tool]) is wanted
+    assert model.step("s", said, [tool]).text == "1 said, read_request offered"
+    with pytest.raises(ModelError) as caught:
+        model.step("s", said, [tool])
+    assert caught.value.cause == "quota"
+    assert model.stepped[0] == ("s", tuple(said), ("read_request",))
+
+
+def test_a_conversation_is_given_to_the_provider_in_its_own_form() -> None:
+    from catcore.model import Call, Said
+    from catcore.model.azure import _arguments, _message
+
+    call = Call(id="c1", name="read_request", arguments={"number": 4})
+    assert _message(Said(role="person", text="How is it?")) == {"role": "user", "content": "How is it?"}
+    assert _message(Said(role="model", calls=(call,))) == {
+        "role": "assistant", "content": None,
+        "tool_calls": [{"id": "c1", "type": "function",
+                        "function": {"name": "read_request", "arguments": '{"number": 4}'}}]}
+    assert _message(Said(role="tool", call_id="c1", text='{"state": "done"}')) == {
+        "role": "tool", "tool_call_id": "c1", "content": '{"state": "done"}'}
+    # Arguments that are not a JSON object are no arguments.
+    assert (_arguments('{"number": 4}'), _arguments("[4]"), _arguments("nope"), _arguments(None)) == (
+        {"number": 4}, {}, {}, {})

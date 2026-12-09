@@ -1,0 +1,284 @@
+"""cat and the blackboard together, with a Slack held in memory and a model
+that is scripted: a person asks, approves, and gets a result in context."""
+from __future__ import annotations
+
+import json
+
+from catcore.blackboard.client import Client
+from catcore.cat import Cat
+from catcore.cat.slack import Memory
+from catcore.cat.store import Entry, Store
+from catcore.cat.turn import Limits
+from catcore.model import Call, ModelError, Scripted, Step
+
+from .board import LEDGER, OWN, As
+from .drive import make, push_result, push_status
+
+CAT = "example-cat[bot]"
+ANA, BEN = "U0000000ANA", "U0000000BEN"
+CHANNEL = "C0000000001"
+
+
+def calls(name: str, **arguments: object) -> Step:
+    return Step(calls=(Call(id=f"call-{name}-{len(json.dumps(arguments))}", name=name, arguments=arguments),))
+
+
+class World:
+    """cat, the blackboard, a ledger, and a Slack, with nothing between them
+    but what each writes."""
+
+    def __init__(self, *steps: object, limits: Limits | None = None) -> None:
+        self.ledger, self.board = make()
+        self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
+        self.model = Scripted(steps=list(steps))
+        self.client = Client(As(self.ledger, CAT), blackboard=OWN)
+        self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
+                       classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
+                       limits=limits)
+        self._seen: dict[int, int] = {}
+
+    def answered(self, number: int, node_id: str):
+        """The blackboard takes the input, as a webhook would bring it."""
+        issue = self.ledger.issue(number)
+        self.board.input(number, *(() if node_id == issue.node_id else (node_id,)))
+        return next(((comment, reply) for comment, reply in self.client.read(number).replies
+                     if reply.answers == node_id), None)
+
+    def says(self, user: str, text: str, thread: str = "", direct: bool = False):
+        message = self.slack.says("D0000000001" if direct else CHANNEL, user, text, thread, direct)
+        assert self.cat.hears(message)
+        while self.cat.works():
+            pass
+        return message
+
+    def events(self, number: int) -> None:
+        """What the blackboard said since last time reaches cat, as its
+        webhook would bring it, and cat handles it."""
+        for reply in self.client.events(number, after=self._seen.get(number, 0)):
+            self._seen[number] = reply.event.seq
+            self.cat.learns(number, reply)
+        while self.cat.works():
+            pass
+
+    def posted(self) -> list[str]:
+        return [text for _, _, text in self.slack.posts]
+
+
+def asks_and_approves() -> tuple[World, int, str]:
+    world = World(
+        calls("search_ledger", query="crotamine pathways"),
+        calls("file_request", title="Which pathways does crotamine act on?",
+              ask="Which cellular pathways is crotamine known to act on?",
+              task="List the pathways crotamine is reported to act on, each with the passage that supports it.",
+              runner_class="Researcher"),
+        "I filed request #1 with a Brief for a Researcher. Shall I start it?",
+        calls("go_ahead", number=1),
+        "Started. I will say here what comes back.",
+    )
+    first = world.says(ANA, f"<@{world.slack.own_id()}> which pathways does crotamine act on?")
+    world.says(ANA, "go ahead", thread=first.ts)
+    return world, 1, first.ts
+
+
+def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
+    world, number, thread = asks_and_approves()
+    # The request is on the ledger as cat's, for the person, with the link to her message.
+    view = world.client.read(number)
+    assert view.issue.author == CAT and view.state == "launching"
+    filed, launched = view.replies[0][1], view.replies[2][1]
+    assert (filed.event.asked_by.actor_class, filed.event.asked_by.person) == ("cat", "Ana Lopez")
+    assert launched.event.asked_by.person == "Ana Lopez"
+    assert str(launched.event.asked_by.message).endswith(f"thread_ts={thread}&cid={CHANNEL}")
+    # Both of cat's replies went into the thread the question started.
+    assert world.slack.posts == [
+        (CHANNEL, thread, "I filed request #1 with a Brief for a Researcher. Shall I start it?"),
+        (CHANNEL, thread, "Started. I will say here what comes back."),
+    ]
+
+    # The run reports, and its Result is accepted. cat hears of it from the blackboard.
+    world.model.steps += [
+        calls("read_request", number=number),
+        calls("assess", number=number, value="accepted", reason="Each pathway has a quoted passage.", mine=True),
+        ("The result is back: two pathways, each with a quoted passage. I read it as well supported. "
+         "Do you want it run again with a wider search, or is this enough?"),
+    ]
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.events(number)
+    assert world.slack.posts[-1][:2] == (CHANNEL, thread) and world.posted()[-1].startswith("The result is back")
+    # The model was given the event as data, with what the blackboard said of the result.
+    _, said, offered = world.model.stepped[-3]
+    assert "An event from the blackboard, as data" in said[-1].text and '"event": "result-accepted"' in said[-1].text
+    assert "go_ahead" in offered
+    # cat's own assessment is on the request, as cat's and nobody else's.
+    assert {who: one.value for (_, who), one in world.client.read(number).assessments.items()} == {CAT: "accepted"}
+    # The same event delivered again starts nothing.
+    world._seen[number] = 0
+    world.events(number)
+    assert len(world.slack.posts) == 3
+
+
+def test_cat_carries_a_word_only_for_a_person_and_never_from_a_direct_message() -> None:
+    world = World(
+        calls("file_request", title="A question", ask="A question?", task="Answer it.", runner_class="Researcher"),
+        "I cannot file from a direct message. Ask me in a channel.",
+    )
+    world.says(ANA, "look into this for me", direct=True)
+    refused = json.loads(world.cat.store.thread("slack:D0000000001:").history[-2].text)
+    assert refused == {"refused": "not-from-a-direct-message"}
+    assert world.ledger.issues == {} and world.slack.posts[-1][1] is None
+
+    # In a turn an event started there is no person to act for.
+    world, number, thread = asks_and_approves()
+    world.model.steps += [calls("run_again", number=number), "It is back."]
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.events(number)
+    history = world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history
+    assert json.loads(history[-2].text) == {"refused": "no-person-asked"}
+    assert world.client.read(number).launches == 1
+
+
+def test_a_refusal_reaches_the_model_as_its_failed_checks() -> None:
+    world = World(
+        calls("file_request", title="A question", ask="A question?", task="Answer it.", runner_class="Builder"),
+        calls("go_ahead", number=7),
+        "That class is not one I can use here.",
+    )
+    first = world.says(ANA, f"<@{world.slack.own_id()}> build me something")
+    history = world.cat.store.thread(first.key).history
+    assert json.loads(history[2].text) == {"refused": "class-not-known", "classes": ["Researcher"]}
+    # A request that does not exist: the ledger's error is named by its kind, and nothing is raised.
+    assert json.loads(history[4].text)["error"] == "ledger-not-reached"
+
+
+def test_cat_stays_out_until_called_on_and_leaves_when_told() -> None:
+    world = World("Here.", calls("leave_thread"), "I will stay out of this thread until I am mentioned.", "Back.")
+    quiet = world.slack.says(CHANNEL, ANA, "does anyone know?")
+    world.cat.hears(quiet)
+    world.cat.works()
+    assert world.slack.posts == []
+    first = world.says(ANA, f"<@{world.slack.own_id()}> are you there?")
+    world.says(BEN, "<@U0000000ANA> I think so", thread=first.ts)
+    world.says(BEN, "cat, please leave this thread", thread=first.ts)
+    world.says(ANA, "anyone?", thread=first.ts)
+    assert world.posted() == ["Here.", "I will stay out of this thread until I am mentioned."]
+    world.says(ANA, f"<@{world.slack.own_id()}> come back", thread=first.ts)
+    assert world.posted()[-1] == "Back."
+    # The model saw who spoke, by name, and never the mention of cat itself.
+    assert world.model.stepped[0][1][0].text.endswith("Ana Lopez: are you there?")
+
+
+def test_a_turn_stops_at_its_limit_with_a_fixed_line_and_goes_on_when_asked() -> None:
+    looking = [calls("search_ledger", query=f"query {i}") for i in range(2)]
+    world = World(*looking, "I found nothing yet.", "Still nothing.", limits=Limits(steps=2, question_steps=3))
+    first = world.says(ANA, f"<@{world.slack.own_id()}> find it")
+    assert world.posted()[-1].startswith("I found nothing yet.\n\n_I stopped at my limit of 2 steps")
+    # The last step was given no tools.
+    assert world.model.stepped[-1][2] == ()
+    world.model.steps[:0] = [calls("search_ledger", query="query 9")]
+    world.says(ANA, "keep going", thread=first.ts)
+    assert "my limit for one question" in world.posted()[-1]
+
+
+def test_cat_says_so_when_the_model_cannot_be_asked_and_says_nothing_when_it_chooses_to() -> None:
+    world = World(ModelError("rate-limit"), calls("stay_silent", reason="an acknowledgement"))
+    first = world.says(ANA, f"<@{world.slack.own_id()}> hello")
+    assert "did not answer (rate-limit)" in world.posted()[-1]
+    world.says(ANA, "thanks", thread=first.ts)
+    assert len(world.slack.posts) == 1
+
+
+def test_the_thread_hears_of_an_incident_in_fixed_words_and_of_a_stop_made_elsewhere() -> None:
+    world, number, _ = asks_and_approves()
+    planted = world.ledger.says(number, "The participant's date of birth: 1901-01-01.", "a-researcher")
+    world.board.input(number, planted.node_id)
+    world.events(number)
+    told = world.posted()[-1]
+    assert told.startswith(f"Something on request #{number} was set aside") and "1901" not in told
+    assert not world.model.steps  # no model was asked
+
+    stopped = world.ledger.says(number, "/stop", "a-researcher")
+    world.board.input(number, stopped.node_id)
+    world.events(number)
+    assert world.posted()[-1] == f"Run `r-0001-01` of request #{number} was stopped."
+
+
+def test_an_event_told_before_the_service_stopped_is_not_told_again() -> None:
+    world, number, _ = asks_and_approves()
+    planted = world.ledger.says(number, "The participant's date of birth: 1901-01-01.", "a-researcher")
+    world.board.input(number, planted.node_id)
+    for reply in world.client.events(number):
+        world.cat.learns(number, reply)
+    # The service stops after it posted and before it marked the event as handled.
+    done, world.cat.store.done = world.cat.store.done, lambda item: None
+    assert world.cat.works()
+    world.cat.store.done = done
+    told = len(world.slack.posts)
+    assert world.cat.store.recover() == 1
+    while world.cat.works():
+        pass
+    assert len(world.slack.posts) == told
+
+
+def test_a_stop_cat_carried_itself_is_not_told_to_the_thread_twice() -> None:
+    world, number, thread = asks_and_approves()
+    world.model.steps += [calls("stop", number=number), "Stopped."]
+    world.says(BEN, "stop that run", thread=thread)
+    stopped = world.client.read(number).replies[-1][1]
+    assert (stopped.event.event_kind, stopped.event.asked_by.person) == ("run-cancelled", "Ben Okafor")
+    world.events(number)
+    assert world.posted()[-1] == "Stopped."
+
+
+def test_only_a_request_cat_filed_names_the_thread_its_events_go_to() -> None:
+    world, number, _ = asks_and_approves()
+    # A person files a request by hand whose structure names that same thread's first message.
+    body = world.ledger.issue(number).body
+    other = world.ledger.opens("Another question", body, author="a-researcher")
+    world.board.input(other)
+    planted = world.ledger.says(other, "The participant's date of birth: 1901-01-01.", "a-researcher")
+    world.board.input(other, planted.node_id)
+    before = len(world.slack.posts)
+    world.events(other)
+    assert len(world.slack.posts) == before
+
+
+def test_a_turn_cut_off_by_a_stop_of_the_service_goes_on_from_what_it_had_done() -> None:
+    world = World("Request 4 is done.")
+    message = world.slack.says(CHANNEL, ANA, f"<@{world.slack.own_id()}> how is request 4?")
+    entry = f"slack:{CHANNEL}:{message.ts}"
+    # What the service had kept when it stopped: the message, one call, and its result.
+    thread = world.cat.store.thread(message.key, CHANNEL, message.root)
+    thread.summoned = True
+    thread.history += [
+        Entry(kind="person", id=entry, who=ANA, text="how is request 4?", at="2026-12-09T18:00:00+00:00"),
+        Entry(kind="call", calls=[{"id": "c1", "name": "read_request", "arguments": {"number": 4}}]),
+        Entry(kind="result", call_id="c1", name="read_request", text='{"state": "done"}'),
+    ]
+    world.cat.store.save(thread)
+    world.cat.hears(message)
+    assert world.cat.store.take() is not None  # in hand when the service stopped
+    assert world.cat.store.recover() == 1
+    while world.cat.works():
+        pass
+    assert world.posted() == ["Request 4 is done."]
+    kept = world.cat.store.thread(message.key).history
+    assert [one.kind for one in kept] == ["person", "call", "result", "cat"]
+    # The model went on from the result it already had.
+    assert world.model.stepped[0][1][-1].text == '{"state": "done"}'
+    # Taken up once more after it was answered, it is not answered twice.
+    world.cat.store.put("again", message.key, True, {"message": dict(message.__dict__)})
+    world.cat.works()
+    assert world.posted() == ["Request 4 is done."]
+
+
+def test_what_the_blackboard_said_while_cat_was_stopped_is_taken_in_on_start() -> None:
+    world, number, _ = asks_and_approves()
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.model.steps += ["The result is back."]
+    assert world.cat.starts(world.ledger.now().replace(year=2000)) == 1
+    while world.cat.works():
+        pass
+    assert world.posted()[-1] == "The result is back."

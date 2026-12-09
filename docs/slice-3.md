@@ -9,7 +9,7 @@ it builds from.
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
-| D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
+| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, the hazard directive in cat's wording, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `setup`, `update`, and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 built and shown with no network (below). D2 to D4 not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
 
 ## Stage A, as built (2026-12-09)
@@ -259,6 +259,80 @@ the request.
 Seen live, and left as it is: cat's App has a webhook address that nothing
 serves until cat exists, so GitHub records each of its deliveries as failed.
 Nothing reads those deliveries yet.
+
+## Stage D, part 1, as built (2026-12-09)
+
+The path that stage D's end condition names: a person asks, approves, and
+gets a result in context. Shown with a Slack held in memory, a scripted
+model, and the blackboard's own code answering on the ledger held in memory
+(`rules/tests/test_with_cat.py`).
+
+- **A step with tools, in the shared model package.** A caller gives what
+  was said so far and the tools on offer, and gets back text or the calls
+  the model wants made. The request to the provider is the chat-completions
+  one. A model that takes tools only through the provider's other interface
+  is not served yet; that is decided when cat's model is named.
+- **One queue, people first, kept across a restart.** A person's message and
+  an event from the blackboard wait in the same queue; a message is taken
+  first; one item at a time is taken from a thread; the same item delivered
+  twice is taken once; what was in hand when the service stopped is taken up
+  again when it starts, and what the blackboard said meanwhile is asked for
+  then (`list_events`).
+- **A turn that was cut off goes on from what it had done.** The thread is
+  kept after each tool returns. Taken up again, a message that was already
+  answered is not answered twice, and one that was only begun continues
+  with the results it already had. A write the service stopped in the
+  middle of, before its result was kept, can be made twice; nothing prevents
+  that yet.
+- **The gate.** cat answers a mention, a direct message, and a message in a
+  thread it was called into or started itself. It stays out of a message
+  that mentions somebody else and of a thread it was told to leave, until a
+  mention calls it back. A message left alone is logged with the reason.
+- **A turn** has a limit of steps (20), of time (300 seconds), and of steps
+  for one question across turns that each stopped (60). At a limit the model
+  is asked once more, with no tools, for what it has, and code adds a fixed
+  line that says it stopped and how to go on. cat never extends its own
+  limit. When the model cannot be asked, code says so in fixed words.
+- **A turn ends with text, or with nothing.** What the model says with no
+  call is posted. To post nothing it calls a tool, with a reason. There is
+  no envelope for the model to get wrong.
+- **What the model is shown** is the thread as kept: each person's message
+  with its time and their name, cat's own posts, and the calls and results
+  of the turn in hand. Results of earlier turns are cut short, and past a
+  budget the oldest turns are left out whole.
+- **The tools are the blackboard's API and nothing else:** search the
+  ledger, read a request, file a request with its Brief, file another Brief,
+  carry a go-ahead, a stop, a retry, an assessment, a correction, a hazard
+  report, keep an answer record, comment. The model gives the words and the
+  number. Code gives who is asked for and the link to their message, cat's
+  account, and the time. A refusal reaches the model as the failed checks
+  by name; a ledger that cannot be reached, as that fact and no text.
+- **Nothing goes onto the ledger from a direct message,** and nothing is
+  carried for a person in a turn that no person started. cat's own
+  assessment of a result, offered beside a person's, is the one thing it
+  records in a turn an event started.
+- **An event finds its thread from the ledger.** A request cat files names
+  the person's message; the thread is read from that address, and only on a
+  request cat's own account filed. cat keeps no table of requests and
+  threads.
+- **After a result, a mini-meeting:** the event is put into the thread's
+  conversation as data, with what the blackboard said of the result, and a
+  turn runs. For an incident, and for a run stopped by someone else, code
+  posts fixed words and no model is asked; the incident's content is never
+  repeated.
+- **cat's log** is the shared one. A turn writes one line: what started it,
+  whether it said something, its steps and tokens, and what it read and
+  wrote, by request.
+
+Found while testing, and fixed: an event's fixed notice was posted again
+when the service stopped between posting and marking the event handled; an
+event whose turn was cut off would have been skipped and never finished; and
+the check that each test can fail (one line of the code changed at a time)
+at first could not fail itself, twice.
+
+Left for a later part: an event on a request that names no thread (one a
+person filed on the ledger) is logged and not told to anyone; a post to
+Slack that fails is logged and not tried again.
 
 ## What the slice needs from a person
 

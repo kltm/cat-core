@@ -8,8 +8,8 @@ section for a part before changing that part.
 
 ## Conventions
 
-- **One workspace, six packages** (`contracts`, `model`, `blackboard`,
-  `rules`, `runner`, `install`), sharing the namespace `catcore` and one
+- **One workspace, seven packages** (`contracts`, `model`, `blackboard`,
+  `rules`, `runner`, `install`, `cat`), sharing the namespace `catcore` and one
   version (`VERSION` and each `pyproject.toml`). There is no `__init__.py` at `src/catcore/` in any
   package: adding one breaks the namespace.
 - **The contracts' source is `contracts/schema/cat_core.yaml`.** Never edit
@@ -34,6 +34,19 @@ section for a part before changing that part.
   what happens when someone changes it by hand.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
+- **cat's model never writes a name, a link, or an account.** A tool in
+  `cat/.../tools.py` takes from the model what a person said they want, and
+  code adds who is asked for, the link to their message, cat's account, and
+  the time. A tool that writes on the ledger is refused from a direct
+  message, and one that carries a person's word is refused in a turn no
+  person started.
+- **cat finds a request's thread from the ledger,** by the message the
+  request names, and only for a request its own account filed. Nothing kept
+  on cat's host is needed to find it again.
+- **Tests of cat with the blackboard are in `rules/tests/test_with_cat.py`,**
+  beside the ledger held in memory. Only `rules/tests` is a package: an
+  `__init__.py` in another package's `tests` directory takes its name and
+  breaks the imports there.
 - **What destroys something is repeatable.** A removal is done over from the
   start by the same input when it was cut short, so each of its steps must
   be safe to do twice.

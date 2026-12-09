@@ -1,0 +1,366 @@
+"""What cat's model may ask for in a turn.
+
+Each tool is a small function over the blackboard's API. The model gives
+what a person said they want: the words of a question, a class, a number.
+Code gives the rest: who is asked for and the link to their message, cat's
+account, the time. A tool that would write on the ledger is refused from a
+direct message, and one that carries a person's word is refused in a turn no
+person started. A tool's result is data for the model, as JSON.
+"""
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from catcore.blackboard import NotValid
+from catcore.blackboard.client import Client
+from catcore.blackboard.ledger import Comment
+from catcore.contracts import CONTRACT_VERSION, markers
+from catcore.contracts import model as contracts
+from catcore.model import Tool
+
+from .slack import Message, Slack
+from .store import Thread
+
+#: How much of one text a tool's result carries.
+TEXT = 3000
+
+Answered = Callable[[int, str], "tuple[Comment, contracts.Reply] | None"]
+
+
+class Refused(Exception):
+    """A tool is not done, for a reason with a fixed name."""
+
+    def __init__(self, check: str, **more: Any) -> None:
+        super().__init__(check)
+        self.result = {"refused": check, **more}
+
+
+@dataclass
+class Context:
+    """What a turn's tools work with."""
+
+    client: Client
+    slack: Slack
+    thread: Thread
+    #: cat's own account on the ledger, and the ledger's repository.
+    account: str
+    ledger: str
+    #: The runner classes a Brief may name.
+    classes: tuple[str, ...]
+    #: The blackboard's answer to one input, waited for: the reply and the
+    #: comment that carries it, or None when none came in time.
+    answered: Answered
+    now: Callable[[], datetime]
+    #: The message this turn answers. None in a turn an event started.
+    message: Message | None = None
+    #: What the turn read and wrote, for its line in the log.
+    reads: list[dict[str, Any]] = field(default_factory=list)
+    writes: list[dict[str, Any]] = field(default_factory=list)
+    #: Set when the model chose to say nothing: its reason.
+    silent: str | None = None
+
+    def person(self) -> dict[str, Any]:
+        """The person this turn acts for, as an input on the ledger names
+        them: by name, with the link to their message."""
+        if self.message is None:
+            raise Refused("no-person-asked")
+        if self.message.direct:
+            raise Refused("not-from-a-direct-message")
+        return {"actor_class": "person", "person": self.slack.name(self.message.user),
+                "message": self.slack.link(self.message.channel, self.message.ts)}
+
+    def public(self) -> None:
+        if self.message is not None and self.message.direct:
+            raise Refused("not-from-a-direct-message")
+
+
+def waiting(client: Client, *, seconds: float = 60, every: float = 3,
+            sleep: Callable[[float], None] = time.sleep) -> Answered:
+    """The blackboard's answer to an input, looked for until it is there."""
+
+    def answered(number: int, node_id: str) -> tuple[Comment, contracts.Reply] | None:
+        end = time.monotonic() + seconds
+        while True:
+            for comment, reply in client.read(number).replies:
+                if reply.answers == node_id:
+                    return comment, reply
+            if time.monotonic() >= end:
+                return None
+            sleep(every)
+
+    return answered
+
+
+def plain(text: str, limit: int = TEXT) -> str:
+    """A text from the ledger as a person reads it, and no longer than a limit."""
+    read = markers.without(text or "").strip()
+    return read if len(read) <= limit else read[:limit].rstrip() + " [cut short]"
+
+
+def _value(given: Any) -> Any:
+    return getattr(given, "value", given)
+
+
+def _told(found: tuple[Comment, contracts.Reply] | None) -> dict[str, Any]:
+    if found is None:
+        return {"answered": False,
+                "note": "The blackboard has not answered yet. Say that it is asked and not yet confirmed."}
+    comment, reply = found
+    return {"answered": True, "enacted": bool(reply.enacted), "state": _value(reply.state), "run": reply.run_id,
+            "failed_checks": [check.name for check in reply.failed_checks or []],
+            "the_blackboard_said": plain(comment.body)}
+
+
+def _ask(ctx: Context, number: int, what: str, write: Callable[[], Comment]) -> dict[str, Any]:
+    """Write one input on a request, and wait for the blackboard's answer."""
+    asked = write()
+    ctx.writes.append({"request": number, "operation": what})
+    return _told(ctx.answered(number, asked.node_id))
+
+
+# ----------------------------------------------------------------------
+# Reading
+# ----------------------------------------------------------------------
+
+
+def search_ledger(ctx: Context, query: str) -> dict[str, Any]:
+    found = []
+    for number in ctx.client.search(query)[:6]:
+        view = ctx.client.read(number)
+        found.append({"number": number, "title": view.issue.title, "open": view.issue.open,
+                      "kind": "answer" if view.answer else "request", "state": view.state,
+                      "labels": sorted(view.issue.labels)})
+    ctx.reads.append({"search": query, "found": [one["number"] for one in found]})
+    return {"found": found}
+
+
+def read_request(ctx: Context, number: int) -> dict[str, Any]:
+    view = ctx.client.read(number)
+    ctx.reads.append({"request": number})
+    return {
+        "number": number, "title": view.issue.title, "open": view.issue.open, "state": view.state,
+        "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
+        "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in view.runs.items()},
+        "assessments": [{"run": run, "by": who, "value": _value(one.value)}
+                        for (run, who), one in view.assessments.items()],
+        "the_blackboard_said": [plain(comment.body) for comment, _ in view.replies[-6:]],
+    }
+
+
+# ----------------------------------------------------------------------
+# Asking for a person
+# ----------------------------------------------------------------------
+
+
+def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, context: str,
+           may_read: list[str], time_s: int) -> dict[str, Any]:
+    if runner_class not in ctx.classes:
+        raise Refused("class-not-known", classes=list(ctx.classes))
+    limits: dict[str, Any] = {"time_s": int(time_s or 900)}
+    if may_read:
+        limits["may_read"] = list(may_read)
+    brief: dict[str, Any] = {
+        "kind": "Brief", "contract_version": CONTRACT_VERSION, "id": f"brief-{number}-{count}",
+        "request": {"repository": ctx.ledger, "number": number}, "task": task, "runner_class": runner_class,
+        "latitude": "narrow", "limits": limits, "written_by": {"actor_class": "cat", "account": ctx.account},
+    }
+    if context:
+        brief["context"] = context
+    return brief
+
+
+def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
+                 may_read: list[str] | None = None, time_s: int = 900) -> dict[str, Any]:
+    person = ctx.person()
+    if runner_class not in ctx.classes:
+        raise Refused("class-not-known", classes=list(ctx.classes))
+    request = {"kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": ask,
+               "asker": {"actor_class": "cat", "account": ctx.account, "person": person["person"],
+                         "message": person["message"]}}
+    number = ctx.client.submit_request(title, ask, request=request)
+    ctx.writes.append({"request": number, "operation": "submit_request"})
+    filed = ctx.answered(number, ctx.client.read(number).issue.node_id)
+    if filed is None or not filed[1].enacted:
+        return {"number": number, "request": _told(filed)}
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s)
+    told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
+    return {"number": number, "brief": told,
+            "next": "Show the person the Brief in a few lines and ask for the go-ahead. Nothing runs until they give it."}
+
+
+def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
+                 may_read: list[str] | None = None, time_s: int = 900) -> dict[str, Any]:
+    ctx.person()
+    view = ctx.client.read(number)
+    count = 1 + sum(1 for _, reply in view.replies if _value(reply.operation) == "file_brief")
+    brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s)
+    return _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
+
+
+def go_ahead(ctx: Context, number: int) -> dict[str, Any]:
+    person = ctx.person()
+    return _ask(ctx, number, "approve_launch", lambda: ctx.client.approve_launch(
+        number, f"A go-ahead from {person['person']}, given to cat in Slack.", asked_for=person))
+
+
+def stop(ctx: Context, number: int) -> dict[str, Any]:
+    person = ctx.person()
+    return _ask(ctx, number, "cancel_run", lambda: ctx.client.cancel_run(
+        number, f"A stop from {person['person']}, given to cat in Slack.", asked_for=person))
+
+
+def run_again(ctx: Context, number: int) -> dict[str, Any]:
+    person = ctx.person()
+    return _ask(ctx, number, "retry", lambda: ctx.client.retry(
+        number, f"{person['person']} asked cat in Slack to run this again.", asked_for=person))
+
+
+def assess(ctx: Context, number: int, value: str, reason: str, mine: bool = False, run: str = "") -> dict[str, Any]:
+    ctx.public()
+    person = None if mine else ctx.person()
+    text = "cat's own reading of this result." if mine else f"{person['person']}'s assessment, given to cat in Slack."
+    return _ask(ctx, number, "record_assessment", lambda: ctx.client.record_assessment(
+        number, text, value=value, reason=reason, run_id=run or None, asked_for=person))
+
+
+def correct_outcome(ctx: Context, number: int, outcome: str, reason: str, run: str = "") -> dict[str, Any]:
+    person = ctx.person()
+    return _ask(ctx, number, "correct_outcome", lambda: ctx.client.correct_outcome(
+        number, f"A correction from {person['person']}, given to cat in Slack.", outcome=outcome, reason=reason,
+        run_id=run or None, asked_for=person))
+
+
+def report_hazard(ctx: Context, number: int, item: str = "", run: str = "") -> dict[str, Any]:
+    ctx.public()
+    person = ctx.person() if ctx.message is not None else None
+    return _ask(ctx, number, "report_hazard", lambda: ctx.client.report_hazard(
+        number, "A report that something here may be hazardous.", item=item or None, run_id=run or None,
+        asked_for=person))
+
+
+def record_answer(ctx: Context, question: str, answer: str, sources: list[dict[str, Any]] | None = None,
+                  gap: bool = False, suggested_sources: list[str] | None = None,
+                  supersedes: list[int] | None = None) -> dict[str, Any]:
+    person = ctx.person()
+    carried: dict[str, Any] = {
+        "kind": "Answer", "contract_version": CONTRACT_VERSION, "question": question, "answer": answer,
+        "askers": [{"actor_class": "person", "person": person["person"]}],
+        "answered_at": ctx.now().replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    if sources:
+        carried["sources"] = [{"reference": str(one.get("reference", "")), "standing": one.get("standing")}
+                              for one in sources]
+    if gap:
+        carried["gap"] = True
+    if suggested_sources:
+        carried["suggested_sources"] = list(suggested_sources)
+    if supersedes:
+        carried["supersedes"] = [int(one) for one in supersedes]
+    number = ctx.client.record_answer(question[:120], carried, answer)
+    ctx.writes.append({"request": number, "operation": "record_answer"})
+    return {"number": number, "record": _told(ctx.answered(number, ctx.client.read(number).issue.node_id))}
+
+
+def comment(ctx: Context, number: int, text: str) -> dict[str, Any]:
+    ctx.public()
+    ctx.client.add_comment(number, text)
+    ctx.writes.append({"request": number, "operation": "add_comment"})
+    return {"commented": True}
+
+
+# ----------------------------------------------------------------------
+# The thread itself
+# ----------------------------------------------------------------------
+
+
+def leave_thread(ctx: Context) -> dict[str, Any]:
+    ctx.thread.dismissed = True
+    return {"left": True, "note": "You will not answer here again until you are mentioned. Say so in one line."}
+
+
+def stay_silent(ctx: Context, reason: str = "") -> dict[str, Any]:
+    ctx.silent = reason or "nothing to say"
+    return {"silent": True}
+
+
+def _tool(function: Callable[..., dict[str, Any]], description: str, required: list[str],
+          **properties: dict[str, Any]) -> tuple[Tool, Callable[..., dict[str, Any]]]:
+    return Tool(name=function.__name__, description=description,
+                parameters={"type": "object", "properties": properties, "required": required,
+                            "additionalProperties": False}), function
+
+
+_NUMBER = {"type": "integer", "description": "The request's number on the ledger."}
+_TEXT = {"type": "string"}
+_PAGES = {"type": "array", "items": {"type": "string"}, "description": "The pages the runner may read, as addresses."}
+
+TOOLS = {tool.name: (tool, function) for tool, function in (
+    _tool(search_ledger, "Search the ledger: requests, their results, and past answers.", ["query"], query=_TEXT),
+    _tool(read_request, "Read one request or answer record: its state, its runs and their outcomes, the "
+          "assessments, and what the blackboard last said, which includes a result's summary.", ["number"],
+          number=_NUMBER),
+    _tool(file_request, "File a new request for the person who asked, with a Brief for one runner. It does not "
+          "start a run: the person's go-ahead does.", ["title", "ask", "task", "runner_class"],
+          title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
+          task={"type": "string", "description": "What the runner is to do. Complete in itself."},
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"}),
+    _tool(change_brief, "File a new Brief on an existing request, for the person who asked.",
+          ["number", "task", "runner_class"], number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
+          may_read=_PAGES, time_s={"type": "integer"}),
+    _tool(go_ahead, "Carry the person's go-ahead for a request to the blackboard. Only when they gave it.",
+          ["number"], number=_NUMBER),
+    _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
+    _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(assess, "Record an assessment of a result: the person's, or with mine=true your own, which stands "
+          "beside theirs.", ["number", "value", "reason"], number=_NUMBER,
+          value={"type": "string", "enum": ["accepted", "disputed"]}, reason=_TEXT, mine={"type": "boolean"},
+          run=_TEXT),
+    _tool(correct_outcome, "Carry the person's correction of an outcome the record has wrong.",
+          ["number", "outcome", "reason"], number=_NUMBER, outcome=_TEXT, reason=_TEXT, run=_TEXT),
+    _tool(report_hazard, "Report that something on a request may be hazardous. Never repeat the content.",
+          ["number"], number=_NUMBER, item={"type": "string", "description": "The comment's id, when it is one."},
+          run=_TEXT),
+    _tool(record_answer, "Keep an answer as a record on the ledger, for the group to find again.",
+          ["question", "answer"], question=_TEXT, answer=_TEXT,
+          sources={"type": "array", "items": {"type": "object", "properties": {
+              "reference": _TEXT, "standing": {"type": "string",
+                                               "enum": ["knowledge-base", "corpus", "preferred", "open-web"]}},
+              "required": ["reference", "standing"], "additionalProperties": False}},
+          gap={"type": "boolean"}, suggested_sources={"type": "array", "items": _TEXT},
+          supersedes={"type": "array", "items": {"type": "integer"}}),
+    _tool(comment, "Add a comment to a request, when it adds something.", ["number", "text"], number=_NUMBER,
+          text=_TEXT),
+    _tool(leave_thread, "Leave this thread, when a person tells you to.", []),
+    _tool(stay_silent, "End the turn and post nothing.", [], reason=_TEXT),
+)}
+
+
+def offered() -> list[Tool]:
+    return [tool for tool, _ in TOOLS.values()]
+
+
+def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
+    """Do what the model asked for, and give the result as JSON. Nothing a
+    tool meets is raised into the turn."""
+    found = TOOLS.get(name)
+    if found is None:
+        return json.dumps({"refused": "tool-not-known"})
+    tool, function = found
+    known = tool.parameters["properties"]
+    missing = [one for one in tool.parameters["required"] if one not in arguments]
+    if missing:
+        return json.dumps({"refused": "argument-missing", "arguments": missing})
+    try:
+        result = function(ctx, **{key: value for key, value in arguments.items() if key in known})
+    except Refused as refused:
+        result = refused.result
+    except NotValid as refused:
+        result = {"refused": "not-valid", "failed_checks": sorted({failed.check for failed in refused.failed})}
+    except Exception as err:  # noqa: BLE001 -- the ledger was not reached, or answered with an error
+        result = {"error": "ledger-not-reached", "error_class": type(err).__name__}
+    return json.dumps(result, default=str)

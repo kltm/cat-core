@@ -11,11 +11,16 @@ is a setting; what is specific to a provider stays in its own module here.
 A failure is a `ModelError` whose `cause` is one of the fixed causes a run
 can report about itself (`catcore.contracts.causes`): the provider's own
 error text is never passed on.
+
+A caller that gives the model tools takes one step of a conversation at a
+time (`step`): what was said so far goes in, and what comes back is text, or
+the tools the model wants called with their arguments. The caller calls them
+and takes the next step.
 """
 from __future__ import annotations
 
 import json as json_module
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -40,9 +45,55 @@ class ModelError(Exception):
         self.cause = cause
 
 
+@dataclass(frozen=True)
+class Tool:
+    """Something the model may ask its caller to do."""
+
+    name: str
+    description: str
+    #: The JSON Schema of its arguments: an object.
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Call:
+    """One tool the model wants called."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Said:
+    """One message of a conversation with a model. `role` is `person` (what
+    the model is given to answer), `model` (what it said, or the calls it
+    asked for), or `tool` (the result of one call, by the call's id)."""
+
+    role: str
+    text: str = ""
+    calls: tuple[Call, ...] = ()
+    call_id: str = ""
+
+
+@dataclass(frozen=True)
+class Step:
+    """What the model gave for one step: text, or calls to make."""
+
+    text: str = ""
+    calls: tuple[Call, ...] = ()
+    model: str = ""
+    tokens_in: int = 0
+    tokens_out: int = 0
+
+
 class Model(Protocol):
     def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> Answer:
         """One request, one answer. With `json`, the answer is a JSON object."""
+
+    def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
+        """One step of a conversation in which the model may call tools.
+        With no tools given, the step is text."""
 
 
 def make(settings: contracts.ModelSettings, key: str, *, timeout_s: float = 420, retries: int = 2) -> Model:
@@ -76,6 +127,22 @@ class Scripted:
     respond: Callable[[str, str], str] | None = None
     asked: list[tuple[str, str]] = field(default_factory=list)
     name: str = "scripted"
+    #: For `step`: each is a `Step`, an error to raise, or a function of what
+    #: was said and the tools offered.
+    steps: list[Any] = field(default_factory=list)
+    #: What each step was given: the system text, what was said, the tools' names.
+    stepped: list[tuple[str, tuple[Said, ...], tuple[str, ...]]] = field(default_factory=list)
+
+    def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
+        self.stepped.append((system, tuple(said), tuple(tool.name for tool in tools)))
+        if not self.steps:
+            raise ModelError("no-output")
+        given = self.steps.pop(0)
+        if callable(given):
+            given = given(tuple(said), tuple(tools))
+        if isinstance(given, Exception):
+            raise given
+        return given if isinstance(given, Step) else Step(text=str(given), model="scripted")
 
     def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> Answer:
         self.asked.append((system, user))
