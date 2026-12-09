@@ -6,10 +6,51 @@ in something that runs.
 | Stage | Builds | Ends when | State |
 |---|---|---|---|
 | A | The state table as data; the typed input and the reply as markers; the blackboard's handling of every input, against a ledger that is faked | A test walks every input in every state and none ends outside the table; the main path runs end to end with no network | Shown: the 56 cells of the table and the five outcomes of a checked Result each have a test, against a ledger held in memory |
-| B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Built, and shown with no network: the blackboard and the runner's harness together, on a ledger in memory, from launch to verdict. The live lines are not yet run |
+| B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Shown live, 2026-12-08 (below) |
 | C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Not started |
 | D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Not started. Needs a model credential for the blackboard on its host |
 | E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | Not started |
+
+## Stage B, live (2026-12-08; 2026-12-09 UTC)
+
+In the organization of the first group to try the system, on its ledger, at
+`v0.1.0-rc2` and then `v0.1.0-rc3`. Each request was a marked test issue
+filed by script: an issue, a comment carrying a Brief, and `/go`.
+
+| Request | What was seen |
+|---|---|
+| 2, class Researcher | Filed, briefed, launch recorded; then, after the fault below and a restart, handed to its runtime, started, and **accepted**: the reply carries the run's summary, the checks passed, and references at the pinned commit, each of which resolves (the Result, the manifest, the verdict, the page as read, the log, the Brief, the envelope, and the tag). The job took 52 seconds |
+| 3, class Careless | **Sent back once** for `result.finding-without-receipt`, answered, and **accepted**. The job took 2 minutes 11 seconds |
+| 4, class Stubborn | **Sent back once, then recorded as `failed`**, cause `result-rejected`, with the failed check and its place named. Not started again |
+| 5, class Slow | Its job was **ended from outside** while it waited. Nine seconds after the job ended the blackboard recorded `failed`, cause `killed`. Not started again |
+
+**A launch recorded and not started was completed once**, without being
+planned: on request 2 the service failed between recording the launch and
+starting it (the fault below). The corrected service, on start, found the
+recorded launch and completed it; one job ran.
+
+**Found live, and fixed**
+
+- A new repository has no workflow runs, and the adapter sliced the empty
+  listing, which raised. The launch was recorded and never started, and the
+  timer's later attempts failed the same way with nothing written down. The
+  listing is walked, and what the timer cannot do is written to the journal.
+- A quotation was not yet checked against its source. It is now: the kept
+  copy must be the one the receipt names by checksum, and must hold the
+  quoted text exactly. (The plan names a library for this check; the check
+  needed here is containment in the run's own kept copy, and is a few lines.
+  Whether the library replaces it is open.)
+
+**Measured, roughly** (five requests; the precise figures are stage E's)
+
+| Step | Time |
+|---|---|
+| An issue or a comment, to the blackboard's reply | 2 to 4 seconds when the worker is free |
+| A launch, from its record to the runner being dispatched | about 26 seconds: the repository is created, one commit made, and the dispatch accepted |
+| An input that arrives during another request's launch | waits for it: there is one worker, so up to that long again |
+| The dispatch, to the runner's first status | 26 to 50 seconds: the job starts and pulls the image |
+| A job ended from outside, to its outcome on the issue | 9 seconds |
+| Actions time for one run | 52 seconds for a run accepted at once; about 2 minutes for one sent back, which waits and works twice. GitHub bills each job by the whole minute |
 
 ## Choices the code makes
 
