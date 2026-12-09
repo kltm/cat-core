@@ -339,6 +339,22 @@ class EventKind(str, Enum):
     run_cancelled = "run-cancelled"
     comment_by_person = "comment-by-person"
     repair_made = "repair-made"
+    launch_recorded = "launch-recorded"
+    """
+    The launch is written down; the runner is being started.
+    """
+    result_sent_back = "result-sent-back"
+    """
+    A Result failed a check and the runner may answer once.
+    """
+    request_refused = "request-refused"
+    """
+    An input was refused; the reply names the failed checks.
+    """
+    no_change = "no-change"
+    """
+    An input that asked for what already holds.
+    """
 
 
 
@@ -494,7 +510,7 @@ class KitLeftOff(ConfiguredBaseModel):
                        'RequiredReturn',
                        'CheckResult',
                        'RunnerClassDefinition']} })
-    reason: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff']} })
+    reason: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'Ask']} })
 
 
 class Limits(ConfiguredBaseModel):
@@ -773,7 +789,7 @@ class Brief(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
-    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope']} })
+    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
     task: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     context: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
@@ -856,7 +872,7 @@ class Result(Record):
                        'StatusRecord',
                        'Reply',
                        'LaunchEnvelope']} })
-    brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope']} })
+    brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     engine: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'RunnerClassDefinition']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
@@ -1134,10 +1150,13 @@ class Reply(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    operation: Optional[Operation] = Field(default=None, description="""The operation asked for. Absent when the blackboard acted on its own.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     enacted: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     failed_checks: Optional[list[CheckResult]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
-    answers: str = Field(default=..., description="""The GitHub object that carried the input (a node id).""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    answers: str = Field(default=..., description="""The GitHub object that carried the input (a node id), or for a push the commit. An input that has a reply naming it is not handled again.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    brief_source: Optional[str] = Field(default=None, description="""The comment or issue (a node id) that holds the accepted Brief.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    automatic: Optional[bool] = Field(default=None, description="""The blackboard started this run again by itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    contained: Optional[bool] = Field(default=None, description="""The issue holds an item under containment.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     state: Optional[RequestState] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Reply']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
                        'Manifest',
@@ -1168,6 +1187,20 @@ class Reply(Record):
         return v
 
 
+class Ask(Record):
+    """
+    A typed input: what its writer asks of the blackboard. It is carried as a hidden marker at the end of an issue's body or of a comment.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
+    brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
+    reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'Ask']} })
+    kind: Literal["Ask"] = Field(default="Ask", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+
 class LaunchEnvelope(Record):
     """
     What the blackboard gives a runner at launch, beside its Brief. It holds no secret.
@@ -1181,8 +1214,8 @@ class LaunchEnvelope(Record):
                        'StatusRecord',
                        'Reply',
                        'LaunchEnvelope']} })
-    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope']} })
-    brief: FileRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope']} })
+    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
+    brief: FileRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     class_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     image_digest: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
@@ -1340,6 +1373,7 @@ Pin.model_rebuild()
 StatusRecord.model_rebuild()
 Event.model_rebuild()
 Reply.model_rebuild()
+Ask.model_rebuild()
 LaunchEnvelope.model_rebuild()
 RunnerClassDefinition.model_rebuild()
 Settings.model_rebuild()

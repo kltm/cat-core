@@ -32,9 +32,95 @@ class Revision:
     text: str
 
 
+@dataclass(frozen=True)
+class Comment:
+    node_id: str
+    id: int
+    author: str
+    body: str
+    created_at: str
+    #: Who last edited it, when that is not its author; otherwise empty.
+    edited_by_another: str = ""
+
+
+@dataclass(frozen=True)
+class Issue:
+    number: int
+    node_id: str
+    title: str
+    body: str
+    author: str
+    open: bool
+    labels: tuple[str, ...]
+    comments: tuple[Comment, ...]
+    created_at: str = ""
+    #: Who last edited the body, when that is not its author; otherwise empty.
+    edited_by_another: str = ""
+
+
+@dataclass(frozen=True)
+class WorkflowRun:
+    id: int
+    #: The run's name, which is the id of the run of work it carries.
+    name: str
+    #: queued, in_progress, or completed.
+    status: str
+    #: success, failure, cancelled, timed_out, ...; None until it completes.
+    conclusion: str | None
+    created_at: str
+
+
 class Ledger(Protocol):
     def own_login(self) -> str:
         """The account the blackboard writes as."""
+
+    # ----- the ledger's issues ------------------------------------------------
+
+    def issue(self, number: int) -> Issue:
+        """An issue as it stands, with its comments in order."""
+
+    def reply(self, number: int, text: str) -> Comment:
+        """Write a comment as the blackboard."""
+
+    def rewrite(self, comment_id: int, text: str) -> None:
+        """Replace the text of one of the blackboard's own comments."""
+
+    def set_status(self, number: int, status: str | None) -> None:
+        """Leave the issue with exactly this status label, or with none."""
+
+    def set_label(self, number: int, name: str, on: bool) -> None:
+        """Put a label on the issue, or take it off."""
+
+    def reopen(self, number: int) -> None:
+        """Open a closed issue again."""
+
+    def in_progress(self) -> list[int]:
+        """The open issues whose status label says a run is in progress."""
+
+    # ----- a request's repository ---------------------------------------------
+
+    def repository_exists(self, repository: str) -> bool:
+        """Whether the repository is there."""
+
+    def commit(self, repository: str, files: dict[str, str], message: str) -> str:
+        """One commit on the default branch holding these files; its id."""
+
+    def read(self, repository: str, path: str, ref: str | None = None) -> bytes | None:
+        """A file at a commit or branch, or None when it is not there."""
+
+    def head(self, repository: str) -> str:
+        """The newest commit of the default branch."""
+
+    def tag(self, repository: str, name: str, commit: str) -> None:
+        """Name a commit, so that it stays listed."""
+
+    def runs(self, repository: str) -> list[WorkflowRun]:
+        """The repository's workflow runs, newest first."""
+
+    def cancel(self, repository: str, run: int) -> None:
+        """Ask GitHub to end a workflow run."""
+
+    # ----- as in the first slice ----------------------------------------------
 
     def changed_since(self, since: datetime) -> list[Arrival]:
         """What happened on the ledger since `since`: issues opened, closed,

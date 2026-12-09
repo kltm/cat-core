@@ -1,0 +1,658 @@
+"""The blackboard: what it does with each input.
+
+Every input ends in one of two ways: enacted, with the request in a state the
+state table defines, or refused with the failed checks named and the state
+unchanged. The table is data (`catcore.contracts.states`); this module reads
+a request's state from its issue, looks the input up, and does what the cell
+says.
+
+Nothing is kept between inputs. Each entry point reads the issue again.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import time
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+import yaml
+from catcore.contracts import (
+    CONTRACT_VERSION,
+    Context,
+    Failed,
+    causes,
+    dump,
+    identity_failures,
+    markers,
+    model,
+    states,
+    validate,
+)
+
+from . import replies
+from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
+from .ledger import Comment, Issue, Ledger
+from .view import View, read
+
+#: A launch recorded this long ago and not yet started is completed.
+COMPLETE_LAUNCH_AFTER_S = 30
+
+_COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry"}
+_REPOSITORY = re.compile(r"r-(\d{4,})")
+_RESULT_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/result\.yaml")
+
+#: A reading of whether a Result addresses its Brief: (brief, result) -> reading.
+Conformance = Callable[[model.Brief, model.Result], model.ConformanceReading]
+
+
+def _sha(content: bytes | str) -> str:
+    return hashlib.sha256(content.encode() if isinstance(content, str) else content).hexdigest()
+
+
+def _time(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp)
+
+
+class Blackboard:
+    def __init__(
+        self,
+        ledger: Ledger,
+        settings: model.Settings,
+        classes: Mapping[str, model.RunnerClassDefinition],
+        *,
+        now: Callable[[], datetime] | None = None,
+        conformance: Conformance | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.ledger = ledger
+        self.settings = settings
+        self.classes = classes
+        self.now = now or (lambda: datetime.now(UTC))
+        self.conformance = conformance
+        self.sleep = sleep
+        self.own = ledger.own_login()
+        self.ledger_name = f"{settings.organization}/{settings.ledger}"
+
+    # ------------------------------------------------------------------
+    # Small things
+    # ------------------------------------------------------------------
+
+    def _view(self, number: int) -> View:
+        return read(self.ledger.issue(number), self.own)
+
+    def repository(self, number: int) -> str:
+        return f"{self.settings.organization}/r-{number:04d}"
+
+    def number_of(self, repository: str) -> int | None:
+        owner, _, name = repository.partition("/")
+        match = _REPOSITORY.fullmatch(name)
+        return int(match.group(1)) if owner == self.settings.organization and match else None
+
+    def _who(self, login: str) -> model.Actor:
+        if login == self.own:
+            return model.Actor(actor_class="blackboard", account=login)
+        if login == "github-actions[bot]":
+            return model.Actor(actor_class="runner", account=login)
+        kind = "other-agent" if login.endswith("[bot]") else "person"
+        return model.Actor(actor_class=kind, account=login)
+
+    def _say(
+        self,
+        view: View,
+        kind: str,
+        *,
+        answers: str,
+        who: model.Actor,
+        enacted: bool = True,
+        summary: str | None = None,
+        acceptance: model.Acceptance | None = None,
+        **fields: Any,
+    ) -> None:
+        """Write one reply, and leave the status label as the reply's state."""
+        event = model.Event(
+            kind="Event",
+            contract_version=CONTRACT_VERSION,
+            id=f"ev-{view.number:04d}-{len(view.replies) + 1:03d}",
+            seq=len(view.replies) + 1,
+            event_kind=kind,
+            record=model.IssueRef(repository=self.ledger_name, number=view.number),
+            asked_by=who,
+            time=self.now(),
+        )
+        reply = model.Reply(
+            kind="Reply",
+            contract_version=CONTRACT_VERSION,
+            enacted=enacted,
+            answers=answers,
+            event=event,
+            **{name: value for name, value in fields.items() if value is not None},
+        )
+        self.ledger.reply(view.number, replies.compose(reply, summary=summary, acceptance=acceptance))
+        if enacted and reply.state:
+            self.ledger.set_status(view.number, f"status:{reply.state}")
+
+    def _refuse(
+        self,
+        view: View,
+        answers: str,
+        who: model.Actor,
+        operation: str | None,
+        failed: list[Failed] | str,
+        kind: str = "request-refused",
+    ) -> None:
+        if isinstance(failed, str):
+            failed = [Failed(failed)]
+        checks = [model.CheckResult(name=f.check, passed=False, where=f.where or None) for f in failed]
+        self._say(view, kind, answers=answers, who=who, enacted=False, operation=operation, failed_checks=checks)
+
+    def _brief_of(self, view: View) -> model.Brief | None:
+        """The accepted Brief, read again from the input that carries it."""
+        source = view.source(view.brief_source) if view.brief_source else None
+        if source is None or source.edited_by_another:
+            return None
+        data = (markers.find(markers.ASK, source.body) or {}).get("brief")
+        if data is None or not validate(data, kind="Brief", context=Context(classes=self.classes)).ok:
+            return None
+        return model.Brief.model_validate(data)
+
+    # ------------------------------------------------------------------
+    # An issue or a comment on the ledger
+    # ------------------------------------------------------------------
+
+    def input(self, number: int, node_id: str | None = None) -> None:
+        """An issue was opened (no `node_id`), or a comment was written."""
+        view = self._view(number)
+        issue = view.issue
+        source: Issue | Comment | None = issue if node_id in (None, issue.node_id) else view.source(node_id)
+        if source is None or source.author == self.own or source.node_id in view.answered:
+            return
+        is_issue = source is issue
+        data = markers.find(markers.ASK, source.body)
+        word = markers.command(source.body) if data is None else None
+        if data is None and word is None and not is_issue:
+            return  # a plain comment asks for nothing in this slice
+        who = self._who(source.author)
+        if source.edited_by_another:
+            self._refuse(view, source.node_id, who, None, "input.edited-by-another")
+            return
+
+        if view.state is None:
+            self._file(view, data if is_issue else None)
+            if is_issue:
+                return
+            view = self._view(number)
+            if view.state is None:
+                return
+        elif is_issue:
+            return
+
+        if data is not None:
+            report = validate(data, kind="Ask", context=Context(classes=self.classes))
+            if not report.ok:
+                operation = data.get("operation") if data.get("operation") in _COMMANDS.values() else None
+                kind = "brief-refused" if data.get("operation") == "file_brief" else "request-refused"
+                self._refuse(view, source.node_id, who, operation, report.failed, kind)
+                return
+            ask = model.Ask.model_validate(data)
+            operation = ask.operation
+        else:
+            ask, operation = None, _COMMANDS[word or ""]
+
+        if operation == "file_brief":
+            self._brief(view, source.node_id, who, (data or {}).get("brief"))
+        elif operation in ("approve_launch", "retry"):
+            self._go(view, source.node_id, who, operation)
+        elif operation == "cancel_run":
+            self._stop(view, source.node_id, who, asked=True)
+        else:
+            self._refuse(view, source.node_id, who, operation, "input.not-asked-this-way")
+
+    def _file(self, view: View, data: dict[str, Any] | None) -> None:
+        issue = view.issue
+        who = self._who(issue.author)
+        failed = identity_failures({"title": issue.title, "body": markers.without(issue.body)})
+        if data is not None:
+            failed += validate(data, kind="Ask").failed
+            if data.get("operation") != "submit_request":
+                failed.append(Failed("input.not-asked-this-way", "operation"))
+        if failed:
+            self._refuse(view, issue.node_id, who, "submit_request", sorted(set(failed)))
+            return
+        self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed")
+
+    def _brief(self, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None) -> None:
+        if data is None:
+            self._refuse(view, answers, who, "file_brief", "brief.missing", "brief-refused")
+            return
+        # Checked as a Brief in its own right: against the classes that can be launched.
+        report = validate(data, kind="Brief", context=Context(classes=self.classes))
+        if not report.ok:
+            self._refuse(view, answers, who, "file_brief", report.failed, "brief-refused")
+            return
+        request = model.Brief.model_validate(data).request
+        if (request.repository, request.number) != (self.ledger_name, view.number):
+            self._refuse(view, answers, who, "file_brief", "brief.for-another-request", "brief-refused")
+            return
+        cell = states.cell(view.state or "filed", "brief")
+        if cell.effect == "refuse":
+            self._refuse(view, answers, who, "file_brief", cell.check or "", "brief-refused")
+            return
+        self._say(
+            view,
+            "brief-accepted",
+            answers=answers,
+            who=who,
+            operation="file_brief",
+            state=cell.to if cell.effect == "move" else view.state,
+            brief_source=answers,
+        )
+
+    # ------------------------------------------------------------------
+    # Launching
+    # ------------------------------------------------------------------
+
+    def _go(self, view: View, answers: str, who: model.Actor, operation: str) -> None:
+        cell = states.cell(view.state or "filed", "go" if operation == "approve_launch" else "retry")
+        if cell.effect != "move":
+            self._refuse(view, answers, who, operation, cell.check or "")
+            return
+        brief = self._brief_of(view)
+        if brief is None:
+            self._refuse(view, answers, who, operation, "launch.no-brief")
+            return
+        if "actions-job" not in self.classes[brief.runner_class].runtimes:
+            self._refuse(view, answers, who, operation, "launch.no-runtime")
+            return
+        others = [n for n in self.ledger.in_progress() if n != view.number]
+        if len(others) >= self.settings.limits.runs_at_once:
+            self._refuse(view, answers, who, operation, "launch.limit-runs-at-once")
+            return
+        self._launch(view, brief, answers, who, operation, automatic=False)
+
+    def _launch(
+        self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool
+    ) -> None:
+        """Record the launch, then start the runner. The record comes first,
+        so that a stop between the two leaves a launch to complete."""
+        run_id = f"r-{view.number:04d}-{view.launches + 1:02d}"
+        if not view.issue.open:
+            self.ledger.reopen(view.number)
+        self._say(
+            view,
+            "launch-recorded",
+            answers=answers,
+            who=who,
+            operation=operation,
+            state="launching",
+            run_id=run_id,
+            automatic=True if automatic else None,
+        )
+        self._start(self._view(view.number), brief)
+
+    def _start(self, view: View, brief: model.Brief) -> None:
+        """Start the recorded launch: the repository, one commit, the
+        dispatch, and the pin. Safe to repeat: it writes only what is not
+        there, and dispatches only when no run carries this run's name."""
+        run_id = view.run_id or ""
+        repository = self.repository(view.number)
+        definition = self.classes[brief.runner_class]
+        core = self.settings.core
+        brief_path, envelope_path = f"brief/{run_id}/brief.yaml", f"brief/{run_id}/envelope.yaml"
+        brief_text = dump(brief)
+        limits = brief.limits or definition.default_limits or model.Limits()
+        envelope = model.LaunchEnvelope(
+            kind="LaunchEnvelope",
+            contract_version=CONTRACT_VERSION,
+            run_id=run_id,
+            request=model.IssueRef(repository=self.ledger_name, number=view.number),
+            brief=model.FileRef(path=brief_path, sha256=_sha(brief_text)),
+            runner_class=definition.name,
+            class_version=definition.version,
+            image_digest=core.image_digest,
+            runtime="actions-job",
+            results_policy=self.settings.results_policy,
+            limits=model.Limits(
+                time_s=min(limits.time_s or self.settings.limits.run_time_s, self.settings.limits.run_time_s),
+                spend_usd=limits.spend_usd,
+            ),
+            paths=model.ReportPaths(
+                status_branch="run-status",
+                status=f"status/{run_id}.json",
+                result=f"runs/{run_id}/result.yaml",
+                manifest=f"runs/{run_id}/manifest.yaml",
+                verdict=f"blackboard/{run_id}/acceptance.yaml",
+            ),
+        )
+        envelope_text = dump(envelope)
+        image = f"ghcr.io/{core.owner}/{core.repository}-runner".lower() + f"@{core.image_digest}"
+        files = {
+            brief_path: brief_text,
+            envelope_path: envelope_text,
+            f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
+                owner=core.owner, repository=core.repository, ref=core.tag, image=image
+            ),
+        }
+        if not self.ledger.repository_exists(repository):
+            self.ledger.create_repository(repository.partition("/")[2])
+        changed = {path: text for path, text in files.items() if self.ledger.read(repository, path) != text.encode()}
+        commit = self.ledger.commit(repository, changed, f"Launch {run_id}") if changed else self.ledger.head(repository)
+        if not any(run.name == run_id for run in self.ledger.runs(repository)):
+            branch = self.ledger.default_branch(repository)
+            dispatch_when_known(self.ledger, repository, WORKFLOW_FILE, branch, {"run_id": run_id}, sleep=self.sleep)
+        pin = model.Pin(
+            kind="Pin",
+            contract_version=CONTRACT_VERSION,
+            repository=repository,
+            commit=commit,
+            purpose="launch",
+            run_id=run_id,
+            files=[
+                model.FileRef(path=brief_path, sha256=_sha(brief_text)),
+                model.FileRef(path=envelope_path, sha256=_sha(envelope_text)),
+            ],
+        )
+        self._say(
+            view,
+            "launch-recorded",
+            answers=f"launch:{run_id}",
+            who=self._who(self.own),
+            state="launching",
+            run_id=run_id,
+            pin=pin,
+        )
+
+    # ------------------------------------------------------------------
+    # Stopping
+    # ------------------------------------------------------------------
+
+    def closed(self, number: int, actor: str) -> None:
+        """An issue was closed. Closing is a stop."""
+        if actor != self.own:
+            self._stop(self._view(number), f"closed:{number}", self._who(actor), asked=False)
+
+    def _stop(self, view: View, answers: str, who: model.Actor, *, asked: bool) -> None:
+        cell = states.cell(view.state or "filed", "stop")
+        if cell.effect != "move":
+            if asked:
+                self._say(view, "no-change", answers=answers, who=who, operation="cancel_run")
+            return
+        running = view.state in states.IN_PROGRESS
+        self._say(
+            view,
+            "run-cancelled",
+            answers=answers,
+            who=who,
+            operation="cancel_run",
+            state="cancelled",
+            run_id=view.run_id if running else None,
+            outcome="cancelled" if running else None,
+        )
+        if running:
+            self._end_runner(view)
+
+    def _end_runner(self, view: View) -> None:
+        repository = self.repository(view.number)
+        if not self.ledger.repository_exists(repository):
+            return
+        for run in self.ledger.runs(repository):
+            if run.name == view.run_id and run.status != "completed":
+                self.ledger.cancel(repository, run.id)
+
+    # ------------------------------------------------------------------
+    # A push to a request's repository
+    # ------------------------------------------------------------------
+
+    def pushed(self, repository: str, ref: str, commit: str, paths: list[str]) -> None:
+        number = self.number_of(repository)
+        if number is None:
+            return
+        view = self._view(number)
+        if ref == "refs/heads/run-status":
+            self._status(view, repository)
+            return
+        for path in paths:
+            match = _RESULT_PATH.fullmatch(path)
+            if match:
+                self._result(view, repository, commit, match.group(1))
+
+    def _status(self, view: View, repository: str) -> None:
+        if view.state is None or states.cell(view.state, "status").effect != "move":
+            return
+        raw = self.ledger.read(repository, f"status/{view.run_id}.json", "run-status")
+        if raw is None or not validate(raw, kind="StatusRecord").ok:
+            return
+        if yaml.safe_load(raw)["run_id"] != view.run_id:
+            return
+        self._say(
+            view,
+            "run-started",
+            answers=f"status:{view.run_id}",
+            who=self._who("github-actions[bot]"),
+            state="running",
+            run_id=view.run_id,
+        )
+
+    def _result(self, view: View, repository: str, commit: str, run_id: str) -> None:
+        answers = f"result:{commit}"
+        if answers in view.answered or view.state is None:
+            return
+        who = self._who("github-actions[bot]")
+        cell = states.cell(view.state, "result")
+        if cell.effect == "ignore":
+            self._refuse(view, answers, who, "submit_result", "result.no-run")
+        elif cell.effect == "refuse":
+            self._refuse(view, answers, who, "submit_result", cell.check or "")
+        elif run_id != view.run_id:
+            self._refuse(view, answers, who, "submit_result", "result.for-another-run")
+        else:
+            self._check(view, repository, commit, answers, who)
+
+    def _check(self, view: View, repository: str, commit: str, answers: str, who: model.Actor) -> None:
+        run_id = view.run_id or ""
+        path, manifest_path = f"runs/{run_id}/result.yaml", f"runs/{run_id}/manifest.yaml"
+        raw = self.ledger.read(repository, path, commit)
+        if raw is None:
+            return
+        if len(raw) > self.settings.limits.result_max_bytes:
+            self._refuse(view, answers, who, "submit_result", "result.too-large")
+            return
+
+        def at_commit(name: str) -> bytes | None:
+            return self.ledger.read(repository, name, commit)
+
+        pinned = view.launch_pin.files[0] if view.launch_pin else None
+        context = Context(classes=self.classes, brief=pinned, read_file=at_commit)
+        report = validate(raw, kind="Result", context=context)
+        failed = list(report.failed)
+        result = model.Result.model_validate(yaml.safe_load(raw)) if not _form(failed) else None
+        if result is not None and result.run_id != run_id:
+            failed.append(Failed("result.for-another-run", "run_id"))
+        raw_manifest = at_commit(manifest_path)
+        if raw_manifest is None:
+            failed.append(Failed("manifest.missing"))
+        else:
+            manifest_report = validate(raw_manifest, kind="Manifest", context=context)
+            failed += manifest_report.failed
+            if not _form(manifest_report.failed):
+                listed = {entry["path"] for entry in yaml.safe_load(raw_manifest)["files"]}
+                if path not in listed:
+                    failed.append(Failed("manifest.result-not-listed"))
+
+        if result is not None and result.failure is not None and not failed:
+            # The runner says it could not finish, with a cause from the list.
+            self._ended(view, "failed", result.failure.cause, answers, who)
+            return
+
+        reading = None
+        brief = self._brief_of(view)
+        if not failed and self.conformance is not None and result is not None and brief is not None:
+            reading = self.conformance(brief, result)
+            if not reading.passes:
+                failed.append(Failed("conformance"))
+
+        definition = self.classes.get(result.runner_class) if result is not None else None
+        can_answer = bool(definition and definition.can_answer_sent_back)
+        if any(f.check.startswith("identity.") for f in failed):
+            which = "hazard"
+        elif not failed:
+            which = "passes"
+        else:
+            which = "fails-first" if can_answer and not view.sent_back else "fails-again"
+        after = states.CHECKED[which]
+
+        failed = sorted(set(failed))
+        checks = [model.CheckResult(name=f.check, passed=False, where=f.where or None) for f in failed]
+        checks += [model.CheckResult(name=name, passed=True) for name in _passed(failed, reading)]
+        verdict = {"passes": "accepted", "fails-first": "sent-back"}.get(which, "rejected")
+        outcome = {"accepted": "done", "sent-back": None}.get(verdict, "failed")
+        acceptance = model.Acceptance(
+            kind="Acceptance",
+            contract_version=CONTRACT_VERSION,
+            run_id=run_id,
+            verdict=verdict,
+            result=model.FileRef(path=path, sha256=_sha(raw)),
+            result_commit=commit,
+            checks=checks,
+            conformance=reading,
+            sent_back_before=True if view.sent_back else None,
+            outcome=outcome,
+            cause=after.cause,
+            decided_at=self.now(),
+        )
+        verdict_path = f"blackboard/{run_id}/acceptance.yaml"
+        files = {verdict_path: dump(acceptance)}
+        if which == "passes" and view.launch_pin is not None:
+            # A runner can write anywhere in its repository: what the launch
+            # pinned is put back if it was changed.
+            for entry in view.launch_pin.files:
+                now_there = at_commit(entry.path)
+                if now_there is None or _sha(now_there) != entry.sha256:
+                    original = self.ledger.read(repository, entry.path, view.launch_pin.commit)
+                    if original is not None:
+                        files[entry.path] = original.decode()
+        verdict_commit = self.ledger.commit(repository, files, f"Verdict on {run_id}: {verdict}")
+
+        failed_checks = [c for c in checks if not c.passed] or None
+        if which == "passes":
+            self.ledger.tag(repository, f"accepted/{run_id}", verdict_commit)
+            pin = model.Pin(
+                kind="Pin",
+                contract_version=CONTRACT_VERSION,
+                repository=repository,
+                commit=verdict_commit,
+                tag=f"accepted/{run_id}",
+                purpose="acceptance",
+                run_id=run_id,
+                files=[
+                    model.FileRef(path=path, sha256=_sha(raw)),
+                    model.FileRef(path=manifest_path, sha256=_sha(raw_manifest or b"")),
+                    model.FileRef(path=verdict_path, sha256=_sha(files[verdict_path])),
+                ],
+            )
+            self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",
+                      state="done", run_id=run_id, outcome="done", pin=pin,
+                      summary=result.summary if result else None, acceptance=acceptance)
+        elif which == "fails-first":
+            self._say(view, "result-sent-back", answers=answers, who=who, operation="submit_result",
+                      state="running", run_id=run_id, sent_back=True, failed_checks=failed_checks)
+        else:
+            contained = which == "hazard"
+            self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result",
+                      state="failed", run_id=run_id, outcome="failed", cause=after.cause,
+                      failed_checks=failed_checks, contained=True if contained else None)
+            if contained:
+                self.ledger.set_label(view.number, "contained", True)
+
+    # ------------------------------------------------------------------
+    # A run that ended with no accepted result
+    # ------------------------------------------------------------------
+
+    def _ended(self, view: View, outcome: str, cause: str | None, answers: str, who: model.Actor) -> None:
+        """Record how the run ended. For a cause that starting again can
+        fix, start it again, once."""
+        self._say(view, "run-ended-without-result", answers=answers, who=who,
+                  state=outcome, run_id=view.run_id, outcome=outcome, cause=cause)
+        if outcome != "failed" or cause not in causes.RETRYABLE or view.automatic:
+            return
+        after = self._view(view.number)
+        brief = self._brief_of(after)
+        if after.state == "failed" and brief is not None:
+            self._launch(after, brief, f"retry:{view.run_id}", self._who(self.own), "retry", automatic=True)
+
+    def run_ended(self, repository: str) -> None:
+        """A workflow run in a request's repository completed."""
+        number = self.number_of(repository)
+        if number is not None:
+            self._watch(number)
+
+    def tick(self) -> None:
+        """The timer: look at each run in progress."""
+        for number in self.ledger.in_progress():
+            try:
+                self._watch(number)
+            except Exception:  # noqa: BLE001, S112 -- nothing is decided from what could not be read
+                continue
+
+    def _watch(self, number: int) -> None:
+        view = self._view(number)
+        if view.state not in states.IN_PROGRESS or view.run_id is None:
+            return
+        own = self._who(self.own)
+        limits = self.settings.limits
+        now = self.now()
+        of_run = [(c, r) for c, r in view.replies if r.run_id == view.run_id and r.enacted]
+        recorded_at = _time(of_run[0][0].created_at)
+        last_at = _time(of_run[-1][0].created_at)
+
+        if view.launch_pin is None:
+            # Recorded and not started: the service stopped between the two.
+            brief = self._brief_of(view)
+            if brief is not None and (now - recorded_at).total_seconds() >= COMPLETE_LAUNCH_AFTER_S:
+                self._start(view, brief)
+            return
+
+        repository = view.launch_pin.repository
+        jobs = [run for run in self.ledger.runs(repository) if run.name == view.run_id]
+        silent_after = limits.silent_after_s or 600
+
+        if (now - recorded_at).total_seconds() > limits.run_time_s:
+            self._end_runner(view)
+            self._ended(view, "timed-out", None, f"silent:{view.run_id}", own)
+        elif view.state == "launching":
+            if (now - last_at).total_seconds() > silent_after:
+                cell = states.cell("launching", "silent")
+                self._end_runner(view)
+                self._ended(view, cell.to or "failed", cell.cause, f"silent:{view.run_id}", own)
+        elif view.sent_back and (now - last_at).total_seconds() > silent_after:
+            after = states.CHECKED["no-answer"]
+            self._end_runner(view)
+            self._ended(view, after.to, after.cause, f"silent:{view.run_id}", own)
+        elif jobs and all(run.status == "completed" for run in jobs):
+            # The job is over and no result was accepted: find why, as far
+            # as it can be read.
+            conclusion = jobs[0].conclusion
+            if conclusion == "timed_out":
+                self._ended(view, "timed-out", None, f"silent:{view.run_id}", own)
+            else:
+                cause = {"cancelled": "killed", "success": "no-output"}.get(conclusion or "", "not-recorded")
+                self._ended(view, "failed", cause, f"silent:{view.run_id}", own)
+
+
+def _form(failed: list[Failed]) -> bool:
+    return any(f.check.startswith("form.") for f in failed)
+
+
+def _passed(failed: list[Failed], reading: model.ConformanceReading | None) -> list[str]:
+    """The groups of checks that were run and had no failure."""
+    groups = {
+        "form": ("form.",),
+        "receipts": ("receipt.", "result.finding-without-receipt"),
+        "manifest": ("manifest.", "path."),
+        "hazard.identity": ("identity.",),
+    }
+    out = [name for name, prefixes in groups.items() if not any(f.check.startswith(prefixes) for f in failed)]
+    if reading is not None and reading.passes:
+        out.append("conformance")
+    return out

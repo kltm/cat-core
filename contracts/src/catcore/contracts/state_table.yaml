@@ -1,0 +1,89 @@
+# The state table of a request that can launch a run (the plan's section 4.3).
+#
+# For each state, what each input gives. An effect is one of:
+#   move      the request moves to `to`
+#   refuse    answered with the failed check `check`; the state is unchanged
+#   none      nothing changes; the reply, if there is one, says `why`
+#   keep      a Brief filed after the run ended is kept for the next run
+#   ignore    a pushed Result where no run exists: not read, and reported
+#   check     a pushed Result is checked; `checked` below gives what follows
+#   diagnose  a run that went silent: the cause is found, and decides
+#
+# `retry_once` marks a silence the blackboard answers by starting the run
+# again, the first time.
+
+inputs: [brief, go, stop, retry, result, silent, status]
+
+states:
+  filed:
+    brief:  {effect: move, to: briefed}
+    go:     {effect: refuse, check: launch.no-brief}
+    stop:   {effect: move, to: cancelled}
+    retry:  {effect: refuse, check: retry.nothing-ran}
+    result: {effect: ignore, why: no-run}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: no-run}
+  briefed:
+    brief:  {effect: move, to: briefed}
+    go:     {effect: move, to: launching}
+    stop:   {effect: move, to: cancelled}
+    retry:  {effect: refuse, check: retry.nothing-ran}
+    result: {effect: ignore, why: no-run}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: no-run}
+  launching:
+    brief:  {effect: refuse, check: brief.run-in-progress}
+    go:     {effect: refuse, check: launch.under-way}
+    stop:   {effect: move, to: cancelled}
+    retry:  {effect: refuse, check: retry.run-in-progress}
+    result: {effect: check}
+    silent: {effect: move, to: failed, cause: did-not-start, retry_once: true}
+    status: {effect: move, to: running}
+  running:
+    brief:  {effect: refuse, check: brief.run-in-progress}
+    go:     {effect: refuse, check: launch.run-in-progress}
+    stop:   {effect: move, to: cancelled}
+    retry:  {effect: refuse, check: retry.run-in-progress}
+    result: {effect: check}
+    silent: {effect: diagnose, retry_once: true}
+    status: {effect: none, why: already-running}
+  done:
+    brief:  {effect: keep}
+    go:     {effect: refuse, check: launch.already-done}
+    stop:   {effect: none, why: nothing-in-progress}
+    retry:  {effect: move, to: launching}
+    result: {effect: refuse, check: result.already-accepted}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: run-ended}
+  failed:
+    brief:  {effect: keep}
+    go:     {effect: move, to: launching}
+    stop:   {effect: none, why: nothing-in-progress}
+    retry:  {effect: move, to: launching}
+    result: {effect: refuse, check: result.run-ended}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: run-ended}
+  cancelled:
+    brief:  {effect: keep}
+    go:     {effect: move, to: launching}
+    stop:   {effect: none, why: nothing-in-progress}
+    retry:  {effect: move, to: launching}
+    result: {effect: refuse, check: result.run-ended}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: run-ended}
+  timed-out:
+    brief:  {effect: keep}
+    go:     {effect: move, to: launching}
+    stop:   {effect: none, why: nothing-in-progress}
+    retry:  {effect: move, to: launching}
+    result: {effect: refuse, check: result.run-ended}
+    silent: {effect: none, why: no-run}
+    status: {effect: none, why: run-ended}
+
+# What checking a pushed Result gives, in `launching` or `running`.
+checked:
+  passes:      {to: done}
+  fails-first: {to: running, sent_back: true}
+  fails-again: {to: failed, cause: result-rejected}
+  no-answer:   {to: failed, cause: result-rejected}
+  hazard:      {to: failed, cause: contained}

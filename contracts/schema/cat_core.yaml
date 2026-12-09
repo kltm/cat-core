@@ -212,6 +212,14 @@ enums:
       run-cancelled:
       comment-by-person:
       repair-made:
+      launch-recorded:
+        description: The launch is written down; the runner is being started.
+      result-sent-back:
+        description: A Result failed a check and the runner may answer once.
+      request-refused:
+        description: An input was refused; the reply names the failed checks.
+      no-change:
+        description: An input that asked for what already holds.
 
 # ---------------------------------------------------------------------------
 # Slots shared by every structure that stands alone
@@ -617,12 +625,25 @@ classes:
       The marker at the end of each of the blackboard's replies: the same
       facts as the readable part, as fixed fields for code.
     attributes:
-      operation: {range: Operation, required: true}
+      operation:
+        description: The operation asked for. Absent when the blackboard acted on its own.
+        range: Operation
       enacted: {range: boolean, required: true}
       failed_checks: {range: CheckResult, multivalued: true, inlined_as_list: true}
       answers:
-        description: The GitHub object that carried the input (a node id).
+        description: >-
+          The GitHub object that carried the input (a node id), or for a
+          push the commit. An input that has a reply naming it is not
+          handled again.
         required: true
+      brief_source:
+        description: The comment or issue (a node id) that holds the accepted Brief.
+      automatic:
+        description: The blackboard started this run again by itself.
+        range: boolean
+      contained:
+        description: The issue holds an item under containment.
+        range: boolean
       state: {range: RequestState}
       run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
       outcome: {range: Outcome}
@@ -630,6 +651,17 @@ classes:
       pin: {range: Pin}
       sent_back: {range: boolean}
       event: {range: Event, required: true}
+
+  Ask:
+    is_a: Record
+    description: >-
+      A typed input: what its writer asks of the blackboard. It is carried
+      as a hidden marker at the end of an issue's body or of a comment.
+    attributes:
+      operation: {range: Operation, required: true}
+      request: {range: Request}
+      brief: {range: Brief}
+      reason:
 
   LaunchEnvelope:
     is_a: Record

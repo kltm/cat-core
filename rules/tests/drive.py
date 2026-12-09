@@ -1,0 +1,102 @@
+"""Bring a request to each state, and give it each input, as tests need."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from catcore.contracts import parse
+from catcore.rules.blackboard import Blackboard
+from catcore.rules.view import View, read
+
+from .board import OWN, MemoryLedger, ask, brief, result_files, status_file
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
+SETTINGS = parse((EXAMPLES / "settings.yaml").read_text(), "Settings")
+RESEARCHER = parse((EXAMPLES / "runner-class-definition.yaml").read_text(), "RunnerClassDefinition")
+BAD = {"statements": [{"id": "s1", "label": "finding", "text": "A claim with nothing behind it."}], "read": []}
+
+
+def make(**options: object) -> tuple[MemoryLedger, Blackboard]:
+    ledger = MemoryLedger()
+    board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now,
+                       sleep=lambda _: None, **options)  # type: ignore[arg-type]
+    return ledger, board
+
+
+def view(ledger: MemoryLedger, number: int) -> View:
+    return read(ledger.issue(number), OWN)
+
+
+def say(ledger: MemoryLedger, board: Blackboard, number: int, text: str, author: str = "a-researcher") -> None:
+    board.input(number, ledger.says(number, text, author).node_id)
+
+
+def push_status(ledger: MemoryLedger, board: Blackboard, number: int, run_id: str | None = None) -> None:
+    repository = board.repository(number)
+    if not ledger.repository_exists(repository):
+        ledger.create_repository(repository.partition("/")[2])
+    run_id = run_id or view(ledger, number).run_id or f"r-{number:04d}-01"
+    commit = ledger.runner_writes(repository, status_file(run_id), branch="run-status")
+    board.pushed(repository, "refs/heads/run-status", commit, [f"status/{run_id}.json"])
+
+
+def push_result(ledger: MemoryLedger, board: Blackboard, number: int, **changes: object) -> str:
+    repository = board.repository(number)
+    if not ledger.repository_exists(repository):
+        ledger.create_repository(repository.partition("/")[2])
+    run_id = view(ledger, number).run_id or f"r-{number:04d}-01"
+    files = result_files(ledger, repository, run_id, **changes)
+    commit = ledger.runner_writes(repository, files)
+    board.pushed(repository, "refs/heads/main", commit, list(files))
+    return commit
+
+
+def to(state: str) -> tuple[MemoryLedger, Blackboard, int]:
+    """A request brought to `state` by the inputs that lead there."""
+    ledger, board = make()
+    number = ledger.opens("Which pathways does crotamine act on?", "Please find out.")
+    board.input(number)
+    if state == "filed":
+        return ledger, board, number
+    say(ledger, board, number, ask("file_brief", brief=brief(number)))
+    if state == "briefed":
+        return ledger, board, number
+    say(ledger, board, number, "/go")
+    if state == "launching":
+        return ledger, board, number
+    push_status(ledger, board, number)
+    if state == "running":
+        return ledger, board, number
+    if state == "done":
+        push_result(ledger, board, number)
+    elif state == "failed":
+        push_result(ledger, board, number, **BAD)
+        push_result(ledger, board, number, **BAD)
+    elif state == "cancelled":
+        say(ledger, board, number, "/stop")
+    elif state == "timed-out":
+        ledger.later(SETTINGS.limits.run_time_s + 60)
+        board.tick()
+    assert view(ledger, number).state == state, f"could not reach {state}"
+    return ledger, board, number
+
+
+def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> None:
+    """Give a request one input of the state table."""
+    if what == "brief":
+        say(ledger, board, number, ask("file_brief", brief=brief(number, task="Another task.")))
+    elif what in ("go", "stop", "retry"):
+        say(ledger, board, number, f"/{what}")
+    elif what == "result":
+        push_result(ledger, board, number)
+    elif what == "status":
+        push_status(ledger, board, number)
+    elif what == "silent":
+        now = view(ledger, number)
+        repository = board.repository(number)
+        if now.state == "running":
+            # The job ended and wrote no result.
+            ledger.job(repository, now.run_id or "", "completed", "success")
+        ledger.later((SETTINGS.limits.silent_after_s or 600) + 60)
+        board.tick()
+    else:
+        raise ValueError(what)

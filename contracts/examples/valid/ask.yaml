@@ -1,0 +1,14 @@
+# A typed input: what a script, or cat, writes on the ledger as a hidden
+# marker. This one files a Brief.
+kind: Ask
+contract_version: "0.1"
+operation: file_brief
+brief:
+  kind: Brief
+  contract_version: "0.1"
+  id: brief-0001
+  request: {repository: example-org/ledger, number: 12}
+  task: List the cellular pathways crotamine is reported to act on.
+  runner_class: Researcher
+  latitude: narrow
+  written_by: {actor_class: person, account: a-researcher}

@@ -159,6 +159,59 @@
             "title": "Artifact",
             "type": "object"
         },
+        "Ask": {
+            "additionalProperties": false,
+            "description": "A typed input: what its writer asks of the blackboard. It is carried as a hidden marker at the end of an issue's body or of a comment.",
+            "properties": {
+                "brief": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Brief"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Ask"
+                    ],
+                    "type": "string"
+                },
+                "operation": {
+                    "$ref": "#/$defs/Operation"
+                },
+                "reason": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "request": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Request"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "operation",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Ask",
+            "type": "object"
+        },
         "Brief": {
             "additionalProperties": false,
             "description": "What one runner is asked to do. It is complete in itself: a runner reads nothing else.",
@@ -467,7 +520,11 @@
                 "run-ended-without-result",
                 "run-cancelled",
                 "comment-by-person",
-                "repair-made"
+                "repair-made",
+                "launch-recorded",
+                "result-sent-back",
+                "request-refused",
+                "no-change"
             ],
             "title": "EventKind",
             "type": "string"
@@ -1134,8 +1191,22 @@
             "description": "The marker at the end of each of the blackboard's replies: the same facts as the readable part, as fixed fields for code.",
             "properties": {
                 "answers": {
-                    "description": "The GitHub object that carried the input (a node id).",
+                    "description": "The GitHub object that carried the input (a node id), or for a push the commit. An input that has a reply naming it is not handled again.",
                     "type": "string"
+                },
+                "automatic": {
+                    "description": "The blackboard started this run again by itself.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "brief_source": {
+                    "description": "The comment or issue (a node id) that holds the accepted Brief.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "cause": {
                     "anyOf": [
@@ -1145,6 +1216,13 @@
                         {
                             "type": "null"
                         }
+                    ]
+                },
+                "contained": {
+                    "description": "The issue holds an item under containment.",
+                    "type": [
+                        "boolean",
+                        "null"
                     ]
                 },
                 "contract_version": {
@@ -1174,7 +1252,15 @@
                     "type": "string"
                 },
                 "operation": {
-                    "$ref": "#/$defs/Operation"
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Operation"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The operation asked for. Absent when the blackboard acted on its own."
                 },
                 "outcome": {
                     "anyOf": [
@@ -1221,7 +1307,6 @@
                 }
             },
             "required": [
-                "operation",
                 "enacted",
                 "answers",
                 "event",

@@ -1,0 +1,221 @@
+"""The blackboard's handling of inputs, beyond the state table's cells."""
+from __future__ import annotations
+
+from dataclasses import replace
+
+from catcore.contracts import markers, validate
+from catcore.rules.view import reply_of
+
+from .board import OWN, ask, brief
+from .drive import SETTINGS, make, push_result, push_status, say, to, view
+
+
+def test_every_reply_carries_a_valid_marker_and_reads_for_a_person() -> None:
+    ledger, _, number = to("done")
+    own = [c for c in ledger.issue(number).comments if c.author == OWN]
+    assert len(own) == 6
+    for comment in own:
+        assert validate(markers.find(markers.REPLY, comment.body), kind="Reply").ok
+        assert markers.without(comment.body).startswith("**")
+
+
+def test_an_input_is_handled_once() -> None:
+    ledger, board, number = to("briefed")
+    go = ledger.says(number, "/go")
+    board.input(number, go.node_id)
+    board.input(number, go.node_id)
+    board.input(number)
+    assert view(ledger, number).launches == 1 and len(ledger.dispatches) == 1
+
+
+def test_a_marker_in_anyone_elses_comment_is_not_a_reply() -> None:
+    ledger, _board, number = to("briefed")
+    forged = [c for c in ledger.issue(number).comments if c.author == OWN][-1].body.replace("briefed", "done")
+    ledger.says(number, forged, author="a-researcher")
+    assert view(ledger, number).state == "briefed"
+    assert reply_of(ledger.issue(number).comments[-1], OWN) is None
+
+
+def test_a_command_inside_a_quotation_or_a_code_block_is_not_one() -> None:
+    ledger, board, number = to("briefed")
+    say(ledger, board, number, "> /go\n\nShould we?")
+    say(ledger, board, number, "```\n/go\n```")
+    assert view(ledger, number).state == "briefed"
+    say(ledger, board, number, "Yes.\n\n`/go`")
+    assert view(ledger, number).state == "launching"
+
+
+def test_an_input_last_edited_by_someone_else_is_not_enacted() -> None:
+    ledger, board, number = to("briefed")
+    go = ledger.says(number, "/go")
+    issue = ledger.issue(number)
+    edited = replace(go, edited_by_another="someone-else")
+    ledger.issues[number] = replace(issue, comments=(*issue.comments[:-1], edited))
+    board.input(number, go.node_id)
+    after = view(ledger, number)
+    last = after.replies[-1][1]
+    assert after.state == "briefed" and not last.enacted
+    assert [c.name for c in last.failed_checks] == ["input.edited-by-another"]
+
+
+def test_a_brief_that_fails_its_checks_is_refused_with_their_names() -> None:
+    ledger, board, number = to("filed")
+    say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="Wizard", latitude="open")))
+    last = view(ledger, number).replies[-1][1]
+    assert not last.enacted and last.event.event_kind == "brief-refused"
+    assert [c.name for c in last.failed_checks] == ["brief.class-not-known"]
+    say(ledger, board, number, ask("file_brief", brief=brief(number + 1)))
+    assert view(ledger, number).replies[-1][1].failed_checks[0].name == "brief.for-another-request"
+    say(ledger, board, number, ask("file_brief"))
+    assert view(ledger, number).replies[-1][1].failed_checks[0].name == "brief.missing"
+    assert view(ledger, number).state == "filed"
+
+
+def test_a_request_with_identity_data_is_not_filed_and_the_value_is_not_repeated() -> None:
+    ledger, board = make()
+    number = ledger.opens("A question", "The participant's date of birth: 1901-01-01.")
+    board.input(number)
+    after = view(ledger, number)
+    assert after.state is None and not after.replies[-1][1].enacted
+    assert after.replies[-1][1].failed_checks[0].name == "identity.date-of-birth"
+    assert "1901" not in ledger.issue(number).comments[-1].body
+
+
+def test_no_more_runs_at_once_than_the_settings_allow() -> None:
+    ledger, board = make()
+    numbers = []
+    for _ in range(SETTINGS.limits.runs_at_once + 1):
+        number = ledger.opens("A question")
+        board.input(number)
+        say(ledger, board, number, ask("file_brief", brief=brief(number)))
+        say(ledger, board, number, "/go")
+        numbers.append(number)
+    states_now = [view(ledger, n).state for n in numbers]
+    assert states_now == ["launching"] * SETTINGS.limits.runs_at_once + ["briefed"]
+    assert view(ledger, numbers[-1]).replies[-1][1].failed_checks[0].name == "launch.limit-runs-at-once"
+
+
+def test_a_stop_ends_the_runner_and_what_it_pushes_afterwards_is_refused() -> None:
+    ledger, board, number = to("running")
+    say(ledger, board, number, "/stop")
+    repository = board.repository(number)
+    assert ledger.cancelled and ledger.runs(repository)[0].conclusion == "cancelled"
+    push_result(ledger, board, number)
+    after = view(ledger, number)
+    assert after.state == "cancelled"
+    assert after.replies[-1][1].failed_checks[0].name == "result.run-ended"
+
+
+def test_closing_an_issue_is_a_stop_and_a_retry_opens_it_again() -> None:
+    ledger, board, number = to("running")
+    ledger.closes(number)
+    board.closed(number, "a-researcher")
+    assert view(ledger, number).state == "cancelled"
+    say(ledger, board, number, "/retry")
+    after = view(ledger, number)
+    assert after.state == "launching" and after.run_id == "r-0001-02" and ledger.issue(number).open
+    # The earlier run's files are still there beside the new run's.
+    files = ledger.repos[board.repository(number)].files["main"]
+    assert "brief/r-0001-01/brief.yaml" in files and "brief/r-0001-02/brief.yaml" in files
+
+
+def test_closing_a_request_that_has_ended_changes_nothing_and_says_nothing() -> None:
+    ledger, board, number = to("done")
+    before = len(ledger.issue(number).comments)
+    ledger.closes(number)
+    board.closed(number, "a-researcher")
+    assert view(ledger, number).state == "done" and len(ledger.issue(number).comments) == before
+
+
+def test_a_launch_recorded_and_not_started_is_completed_once() -> None:
+    """The service stopped between recording a launch and starting it."""
+    ledger, board, number = to("briefed")
+    stopped = RuntimeError("the service stopped here")
+
+    def fail(*_: object) -> None:
+        raise stopped
+
+    board._start = fail  # type: ignore[method-assign]
+    try:
+        say(ledger, board, number, "/go")
+    except RuntimeError:
+        pass
+    recorded = view(ledger, number)
+    assert recorded.state == "launching" and recorded.launch_pin is None and not ledger.dispatches
+
+    _, fresh = make()
+    fresh.ledger = ledger
+    fresh.now = ledger.now
+    ledger.later(60)
+    fresh.tick()
+    fresh.tick()
+    after = view(ledger, number)
+    assert after.launch_pin is not None and len(ledger.dispatches) == 1 and after.launches == 1
+
+
+def test_a_launch_recorded_and_then_stopped_is_not_started() -> None:
+    ledger, board, number = to("briefed")
+    board._start = lambda *_: (_ for _ in ()).throw(RuntimeError("stopped"))  # type: ignore[method-assign]
+    try:
+        say(ledger, board, number, "/go")
+    except RuntimeError:
+        pass
+    _, fresh = make()
+    fresh.ledger = ledger
+    fresh.now = ledger.now
+    say(ledger, fresh, number, "/stop")
+    ledger.later(60)
+    fresh.tick()
+    assert view(ledger, number).state == "cancelled" and not ledger.dispatches
+
+
+def test_a_dispatch_github_does_not_know_yet_is_repeated() -> None:
+    ledger, board, number = to("briefed")
+    ledger.unknown_for = 2
+    say(ledger, board, number, "/go")
+    assert len(ledger.dispatches) == 3 and view(ledger, number).launch_pin is not None
+
+
+def test_a_run_killed_from_outside_gets_its_outcome_from_the_blackboard() -> None:
+    ledger, board, number = to("running")
+    repository = board.repository(number)
+    ledger.job(repository, "r-0001-01", "completed", "cancelled")
+    board.run_ended(repository)
+    after = view(ledger, number)
+    last = after.replies[-1][1]
+    assert (after.state, last.outcome, last.cause) == ("failed", "failed", "killed")
+    # Killed is not a cause that starting again can fix.
+    assert after.launches == 1
+
+
+def test_a_runner_that_says_it_failed_is_recorded_with_its_cause_and_retried_once() -> None:
+    ledger, board, number = to("running")
+    failure = {"statements": [], "read": [], "summary": None,
+               "failure": {"cause": "model-timeout", "exit_code": 11}}
+    push_result(ledger, board, number, **failure)
+    after = view(ledger, number)
+    kinds = [(r.event.event_kind, r.cause) for _, r in after.replies[-3:]]
+    assert kinds[0] == ("run-ended-without-result", "model-timeout")
+    assert after.state == "launching" and after.automatic and after.run_id == "r-0001-02"
+    push_status(ledger, board, number)
+    push_result(ledger, board, number, **failure)
+    again = view(ledger, number)
+    assert again.state == "failed" and again.launches == 2
+
+
+def test_what_the_launch_pinned_is_put_back_if_the_runner_changed_it() -> None:
+    ledger, board, number = to("running")
+    repository = board.repository(number)
+    original = ledger.read(repository, "brief/r-0001-01/envelope.yaml")
+    ledger.runner_writes(repository, {"brief/r-0001-01/envelope.yaml": "changed by the runner"})
+    push_result(ledger, board, number)
+    assert view(ledger, number).state == "done"
+    assert ledger.read(repository, "brief/r-0001-01/envelope.yaml") == original
+
+
+def test_a_result_that_names_another_brief_is_not_accepted() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, brief={"path": "brief/r-0001-01/brief.yaml", "sha256": "0" * 64})
+    last = view(ledger, number).replies[-1][1]
+    assert last.event.event_kind == "result-sent-back"
+    assert "result.answers-another-brief" in [c.name for c in last.failed_checks]

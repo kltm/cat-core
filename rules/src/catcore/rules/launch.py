@@ -18,9 +18,12 @@ WORKFLOW_FILE = "run.yml"
 
 def calling_workflow(*, owner: str, repository: str, ref: str, image: str) -> str:
     """The few lines a request's repository holds: they call cat-core's
-    reusable workflow at a pinned commit, which runs the image."""
+    reusable workflow at a pinned commit, which runs the image. Each run is
+    named by the id of the run of work it carries, so that the blackboard
+    can see whether a recorded launch was already started."""
     return f"""\
 name: run
+run-name: ${{{{ inputs.run_id }}}}
 on:
   workflow_dispatch:
     inputs:

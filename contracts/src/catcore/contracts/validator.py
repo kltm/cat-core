@@ -41,6 +41,7 @@ KNOWN_VERSIONS: frozenset[str] = frozenset({CONTRACT_VERSION})
 KINDS: dict[str, type[BaseModel]] = {
     cls.__name__: cls
     for cls in (
+        model.Ask,
         model.Request,
         model.Brief,
         model.Result,
