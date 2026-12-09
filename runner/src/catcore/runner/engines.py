@@ -97,7 +97,9 @@ def fetch(reference: str) -> Page:
     return Page(reference=reference, text=text, read_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
-_SENTENCE = re.compile(r"[A-Z][^.!?\n]{40,400}[.!?]")
+# A sentence may run over line ends: the quote is taken as it stands in the
+# text as read, line ends included, so that it is found there exactly.
+_SENTENCE = re.compile(r"[A-Z][^.!?]{40,400}[.!?](?=\s)")
 
 
 def first_sentence(brief: model.Brief, read_page: Fetch, run_dir: str, *, receipts: bool = True) -> Work:
