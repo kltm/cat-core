@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -57,10 +58,19 @@ class GitHubOrganization:
         return Repository(name=name, private=repo.private, has_issues=repo.has_issues, labels=labels)
 
     def create_repository(self, name: str, description: str) -> None:
-        self._org.create_repo(
+        from github import GithubException
+
+        repo = self._org.create_repo(
             name, description=description, private=True, has_issues=True, has_wiki=False,
             has_projects=False, auto_init=True,
         )
+        # A repository made a moment ago may not answer for its contents yet.
+        for _ in range(10):
+            try:
+                repo.get_contents("README.md")
+                return
+            except GithubException:
+                time.sleep(3)
 
     def set_label(self, repository: str, name: str, color: str, description: str) -> None:
         from github import UnknownObjectException

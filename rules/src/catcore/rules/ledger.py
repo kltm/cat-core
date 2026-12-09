@@ -8,6 +8,7 @@ and so that the rules can be tested with no network.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
@@ -45,6 +46,9 @@ class Ledger(Protocol):
 
     def write_file(self, repository: str, path: str, content: str, message: str) -> str:
         """Commit one file; the commit's id."""
+
+    def default_branch(self, repository: str) -> str:
+        """The branch a repository's first commit went to."""
 
     def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
         """Start a workflow. Raises NotKnownYet when GitHub does not know it yet."""
@@ -157,8 +161,21 @@ class GitHubLedger:
         return org.create_repo(name, private=True, has_wiki=False, has_projects=False).full_name
 
     def write_file(self, repository: str, path: str, content: str, message: str) -> str:
-        made = self._github.get_repo(repository).create_file(path, message, content)
-        return made["commit"].sha
+        from github import GithubException
+
+        # A repository made a moment ago may refuse a write for some seconds.
+        for attempt in range(6):
+            try:
+                made = self._github.get_repo(repository).create_file(path, message, content)
+                return made["commit"].sha
+            except GithubException as err:
+                if err.status not in (404, 409) or attempt == 5:
+                    raise
+                time.sleep(3)
+        raise AssertionError("unreachable")
+
+    def default_branch(self, repository: str) -> str:
+        return self._github.get_repo(repository).default_branch
 
     def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
         repo = self._github.get_repo(repository)

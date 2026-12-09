@@ -43,6 +43,9 @@ class FakeLedger:
     def write_file(self, repository: str, path: str, content: str, message: str) -> str:
         return "c" * 40
 
+    def default_branch(self, repository: str) -> str:
+        return "main"
+
     def dispatch(self, repository: str, workflow: str, ref: str, inputs: dict[str, str]) -> None:
         self.dispatches.append((repository, workflow, ref, inputs))
         if len(self.dispatches) <= self.unknown_for:

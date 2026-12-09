@@ -86,10 +86,12 @@ def _try_dispatch(args: argparse.Namespace) -> int:
         repository, f".github/workflows/{WORKFLOW_FILE}", workflow, "The run's workflow"
     )
     committed = time.monotonic()
-    attempts = dispatch_when_known(ledger, repository, WORKFLOW_FILE, "main", {"run_id": args.run_id})
+    branch = ledger.default_branch(repository)
+    attempts = dispatch_when_known(ledger, repository, WORKFLOW_FILE, branch, {"run_id": args.run_id})
     print(json.dumps({
         "repository": repository,
         "first_commit": commit,
+        "branch": branch,
         "dispatch_attempts": attempts,
         "seconds_from_commit_to_accepted": round(time.monotonic() - committed, 1),
         "seconds_in_all": round(time.monotonic() - began, 1),
