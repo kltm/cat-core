@@ -245,12 +245,21 @@ class Containment:
                      if reply.incident is not None and reply.incident.status == note.status), None)
         if said is None:
             return
+        output = incident.reason == "repeated-change"
+        item = incident.item
+        dismissed = note.status == "dismissed" and not output
+        # What a dismissal undoes comes before the reply that says so, so
+        # that a stop between the two leaves this to be done over.
+        if dismissed and item.item_kind == "comment" and item.node_id:
+            self.ledger.show(item.node_id)
+        if dismissed and item.item_kind == "result":
+            self._check_again(origin.number, incident)
+            origin = self._view(origin.number)
         others = any(under_containment(n) for k, n in origin.incidents.items() if k != key)
         holds = others or under_containment(note)
         kind = {"dismissed": "incident-dismissed", "closed": "incident-closed"}.get(note.status, "content-removed")
         if note.status == "closed" and (theirs is None or theirs.status == "open"):
             kind = "content-removed"  # removed with nothing left for a person
-        output = incident.reason == "repeated-change"
         self._say(origin, kind, answers=f"incident:{mine.number}:{note.status}", who=said.event.asked_by,
                   operation=said.operation, incident=note,
                   removal=said.removal if kind == "content-removed" else None,
@@ -258,16 +267,12 @@ class Containment:
         if output:
             return
         self.ledger.set_label(origin.number, "contained", holds)
-        if note.status != "dismissed":
-            return
-        item = incident.item
-        if item.item_kind == "comment" and item.node_id:
-            self.ledger.show(item.node_id)
+        # The item is handled as if it had just arrived. Cut short here, the
+        # timer finds it: an input with no answer and no incident holding it.
+        if dismissed and item.item_kind == "comment" and item.node_id:
             self.input(origin.number, item.node_id)
-        elif item.item_kind == "issue":
+        elif dismissed and item.item_kind == "issue":
             self.input(origin.number)
-        elif item.item_kind == "result":
-            self._check_again(origin.number, incident)
 
     def _check_again(self: Blackboard, number: int, incident: model.Incident) -> None:
         """A contained Result, after its incident was dismissed: checked
@@ -379,9 +384,9 @@ class Containment:
             if name != run_id:
                 self.ledger.tag(repository, pin.tag, replaced[pin.commit])
             tagged = True
-        if tagged:
+        new = set(replaced.values())
+        if tagged or any(f.acceptance is not None and f.acceptance.commit in new for f in origin.runs.values()):
             cleared.append("tags-made-again")
-        posted = False
         for comment, reply in origin.replies:
             quotes = reply.run_id == run_id and reply.event.event_kind == "result-accepted" and not reply.removed
             moved = reply.pin is not None and reply.pin.commit in replaced
@@ -393,14 +398,20 @@ class Containment:
                 )
             else:
                 continue
-            # Deleted and posted again, not edited: an edited comment keeps
-            # its earlier text, and with it the old commit's id.
+            # Posted again and then deleted, not edited: an edited comment
+            # keeps its earlier text, and with it the old commit's id. The
+            # new one first, so that a stop between the two loses no reply;
+            # done over, the new one is found and only the old one goes.
+            if not any(other.event.id == again.event.id and other.removed == again.removed and other.pin == again.pin
+                       for _, other in origin.replies):
+                self.ledger.reply(origin.number, replies.compose(again, **self._quoted(again)))
             self.ledger.delete_comment(comment.id)
-            self.ledger.reply(origin.number, replies.compose(again, **self._quoted(again)))
-            posted = True
-        if posted:
+        after = self._view(origin.number)
+        if any(reply.removed or (reply.pin is not None and reply.pin.commit in new) for _, reply in after.replies):
             cleared.append("replies-posted-again")
-        if self.ledger.delete_logs(repository, run_id):
+        had_logs = any(run.name == run_id for run in self.ledger.runs(repository))
+        self.ledger.delete_logs(repository, run_id)
+        if had_logs:
             cleared.append("workflow-logs-deleted")
         return cleared, replaced
 
@@ -409,7 +420,9 @@ class Containment:
         pin = reply.pin
         if pin is None or pin.lost or reply.removed or reply.event.event_kind != "result-accepted":
             return {}
-        run_id = reply.run_id or ""
+        return self._quoted_at(pin, reply.run_id or "")
+
+    def _quoted_at(self: Blackboard, pin: model.Pin, run_id: str) -> dict[str, Any]:
         result = self.ledger.read(pin.repository, f"runs/{run_id}/result.yaml", pin.commit)
         verdict = self.ledger.read(pin.repository, f"blackboard/{run_id}/acceptance.yaml", pin.commit)
         out: dict[str, Any] = {}

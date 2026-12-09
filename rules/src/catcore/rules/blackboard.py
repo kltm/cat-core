@@ -48,7 +48,7 @@ _OPERATIONS = frozenset(operation.value for operation in model.Operation)
 #: The operations about hazardous content. They are asked in a comment.
 _ABOUT_HAZARD = frozenset({"report_hazard", "dismiss_incident", "remove_content"})
 _REPOSITORY = re.compile(r"r-(\d{4,})")
-_RESULT_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/result\.yaml")
+_RUN_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/.+")
 
 #: A reading of whether a Result addresses its Brief: (brief, result) -> reading.
 Conformance = Callable[[model.Brief, model.Result], model.ConformanceReading]
@@ -81,6 +81,7 @@ class Blackboard(Repairs, Containment):
         self.forget = forget or (lambda _: 0)
         # What follows is read again whenever it is missing: none of it is state.
         self._no_launch: set[str] = set()
+        self._last_repair: dict[tuple[int, str, str | None], datetime] = {}
         self._pins_read: dict[int, datetime] = {}
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
@@ -141,7 +142,9 @@ class Blackboard(Repairs, Containment):
         over the same ground again changes nothing."""
         if self.reload is not None:
             self.classes = self.reload()
-        for number in self.ledger.changed(since):
+        # Every issue changed since then, and every run in progress: a push
+        # to a request's repository does not change its issue.
+        for number in dict.fromkeys([*self.ledger.changed(since), *self.ledger.in_progress()]):
             try:
                 self._sweep(number)
             except Exception as err:  # noqa: BLE001 -- one issue never stops the rest
@@ -156,8 +159,12 @@ class Blackboard(Repairs, Containment):
             issue.node_id not in view.answered or self._hazards(view, issue, markers.find(markers.ASK, issue.body))
         ):
             self.input(number)
+        stale = set(self._stale(view))
         for comment in issue.comments:
-            if comment.author == self.own:
+            if comment.author == self.own or comment.node_id in stale:
+                continue
+            held = view.incidents.get(comment.node_id)
+            if held is not None and held.status != "dismissed":
                 continue
             data = markers.find(markers.ASK, comment.body)
             asks = data is not None or markers.command(comment.body) is not None
@@ -177,16 +184,15 @@ class Blackboard(Repairs, Containment):
         path = f"runs/{view.run_id}/result.yaml"
         if self.ledger.size(repository, path) is None:
             return
-        verdict = self._verdict(repository, view.run_id or "")
-        if verdict is not None and verdict.verdict != "sent-back":
-            # The run has its verdict and the reply that said so is gone.
-            self._verdict_again(view, repository)
-            return
-        if verdict is not None:
-            now_there = self.ledger.read(repository, path)
-            if now_there is not None and _sha(now_there) == verdict.result.sha256:
-                return  # the Result that was sent back: the runner has not answered yet
-        self._result(view, repository, self.ledger.head(repository), view.run_id or "")
+        if self._verdict_again(view, repository):
+            return  # the run had a verdict that no reply stated
+        head = self.ledger.head(repository)
+        verdict_path = f"blackboard/{view.run_id}/acceptance.yaml"
+        if self._verdict(repository, view.run_id or "") is not None and (
+            self.ledger.last_commit(repository, verdict_path) == head
+        ):
+            return  # nothing was pushed since the verdict: the runner has not answered yet
+        self._result(view, repository, head, view.run_id or "")
 
     # ------------------------------------------------------------------
     # Small things
@@ -349,6 +355,8 @@ class Blackboard(Repairs, Containment):
             return
 
         if view.state is None:
+            if not is_issue and not self._checkpoint(view, issue, markers.find(markers.ASK, issue.body)):
+                return  # the issue itself is held: nothing on it is filed
             self._file(view, data if is_issue else None, self._set_aside(view, issue.node_id))
             if is_issue:
                 return
@@ -601,10 +609,11 @@ class Blackboard(Repairs, Containment):
         if ref == "refs/heads/run-status":
             self._status(view, repository)
             return
-        for path in paths:
-            match = _RESULT_PATH.fullmatch(path)
-            if match:
-                self._result(view, repository, commit, match.group(1))
+        # A runner's push to its run's directory: the Result, or its answer
+        # to one that was sent back, which need not change the Result's file.
+        named = dict.fromkeys(m.group(1) for path in paths if (m := _RUN_PATH.fullmatch(path)))
+        for run_id in named:
+            self._result(self._view(number), repository, commit, run_id)
 
     def _status(self, view: View, repository: str) -> None:
         if view.state is None or states.cell(view.state, "status").effect != "move":
@@ -700,13 +709,17 @@ class Blackboard(Repairs, Containment):
 
         definition = self.classes.get(result.runner_class) if result is not None else None
         can_answer = bool(definition and definition.can_answer_sent_back) and not ended
+        # Sent back before, by the replies or by the verdict the runner's
+        # commit was made on top of.
+        before = self._verdict(repository, run_id, commit)
+        sent_before = view.sent_back or (before is not None and before.verdict == "sent-back")
         matched = hazard.among(failed)
         if matched:
             which = "hazard"
         elif not failed:
             which = "passes"
         else:
-            which = "fails-first" if can_answer and not view.sent_back else "fails-again"
+            which = "fails-first" if can_answer and not sent_before else "fails-again"
         after = states.CHECKED[which]
 
         failed = sorted(set(failed))
@@ -724,7 +737,7 @@ class Blackboard(Repairs, Containment):
             result_commit=commit,
             checks=checks,
             conformance=reading,
-            sent_back_before=True if view.sent_back else None,
+            sent_back_before=True if sent_before else None,
             outcome=outcome,
             cause=after.cause,
             decided_at=self.now(),

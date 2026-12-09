@@ -90,6 +90,16 @@ were made against GitHub on 2026-12-08 with `cat-blackboard try`:
   before it was untouched; the old head stayed readable by its id; and
   planning the rewrite a second time found nothing to do.
 
+- A tag was made, read, deleted, and read as gone; the newest and the
+  oldest commit to touch a path were read.
+- The edit history of a comment was read on the live ledger: GitHub returns
+  the whole text of each revision, newest first, and the comment as first
+  written is among them with its author as editor. Rule 6 depends on all
+  three.
+- A whole round of the timer was run over the live ledger with every write
+  refused: the new code attempted none. An installation that is updated to
+  this stage finds nothing to repair in what the earlier stages wrote.
+
 Not yet made against GitHub by this code: deleting a comment, replacing an
 issue's text, deleting a workflow run's logs, and reading the earlier texts
 of an issue's body.
@@ -129,7 +139,8 @@ marker: the rule, the output, who changed it where GitHub's history says.
   When the deleted reply was the newest, nothing later depends on it, and
   handling its input again writes it again.
 - **Paced.** The same output is put back at most once in 60 seconds, counted
-  from the repairs stated on the issue. Put back three times within an hour,
+  from the repairs stated on the issue and from what the service itself
+  remembers having done. Put back three times within an hour,
   it is raised as one incident for a person (`repeated-change`), which holds
   no content and is closed with `/dismiss`. The plan reads how often an
   output was changed from GitHub's history; this reads the repairs the
@@ -202,6 +213,56 @@ marker: the rule, the output, who changed it where GitHub's history says.
 - A changed title of an incident's issue is not put back.
 - Statuses pushed to the `run-status` branch are not rewritten by a removal:
   they hold no text.
+
+**An independent review, and what came of it** (2026-12-08; two models, the
+thirteen claims of this stage in four groups)
+
+Confirmed, and fixed, each with a test:
+
+| Finding | Fix |
+|---|---|
+| Two repairs made in one pass took the same number | A repair reads the issue again at the moment it writes |
+| An input edited by its author after it was answered, whose reply was then deleted, was enacted again | An input is stale by when it was written, not by when it was last edited |
+| An accepted run whose reply and tag were both deleted stayed `running`, and the timer would then have recorded it as failed and started it again | The pin is found from the newest commit that wrote the verdict, and the tag is made again |
+| A deleted "sent back" reply made the next failed answer count as the first | The reply is written again from the verdict in the repository, and a check reads that verdict too |
+| A runner's answer that changed only the manifest or a source was never checked | Any push under the run's directory is a push of its Result; the timer compares the branch's head with the verdict's own commit |
+| The timer's round went over issues changed on the ledger only, so a Result pushed for an issue not changed within the hour could be missed | The round also goes over every run in progress |
+| A dismissal cut short after its reply on the issue left the comment collapsed, or the Result unchecked, for good | What a dismissal undoes is done before the reply that says so; the rules finish what was cut short |
+| An incident answered and not yet closed, with the service stopped between, stayed open | The rules close it |
+| A removal deleted each old reply before posting it again, so a stop between the two lost the reply, read a finished request as in progress, and could have started it again | Posted again first, then deleted; done over, the new one is found and only the old one goes |
+| A removal done over named fewer things as cleared | What was cleared is read from what now holds |
+| The repairs of rule 2 were not paced, and pacing read only the repairs stated on the issue, which whatever deletes replies also deletes | Every repair is paced, and the service also remembers when it last made each (lost on a restart, which is rare) |
+| A comment could have an issue filed before the issue's own text passed the checkpoint | The issue passes the checkpoint first |
+| A label changed by hand long before could be named for a write of the blackboard's own that was cut short | Only changes since the blackboard's newest reply count; names are matched exactly |
+| A text of the blackboard's own was chosen by its place in GitHub's list | Chosen by its time |
+
+Refuted, with what showed it:
+
+- That GitHub's edit history holds differences and not texts, lists the
+  oldest first, and leaves out the first text: read on the live ledger (above).
+- That moving a branch and deleting a tag fail through the client library:
+  both were done against GitHub.
+- That a person can forge a reply's number: only the blackboard's own
+  comments are read, as the blackboard last wrote them.
+
+Left as they are:
+
+- **Every reply of an issue deleted at once.** Nothing is left to read the
+  state from, and the inputs are handled again in their order. The end is
+  right for a request with one run and can be wrong for one that was run
+  again. Committing each reply's record to the request's repository before
+  writing it would close this; it is not built.
+- **The newest reply deleted.** Its input is handled again, against the
+  state as it is then. For a refusal that depended on something outside the
+  issue (as many runs at once as the settings allow) the second handling can
+  come out differently: the person asked, and the ask is still on the issue.
+- **A Brief edited by its author after it was accepted** is the Brief that
+  is launched, checked again at launch. The acceptance reply is about the
+  earlier text. Recording the Brief's checksum in the acceptance would let a
+  launch refuse a changed one.
+- **Text in a quotation or a code block is checked too:** it is content.
+- A launch handled twice within seconds could be dispatched twice, because
+  GitHub does not list a run at once. Nothing in the service does that.
 
 **Found by reading, and fixed**
 

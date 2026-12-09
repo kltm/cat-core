@@ -173,6 +173,9 @@ class Ledger(Protocol):
     def first_commit(self, repository: str, path: str) -> str | None:
         """The oldest commit of the default branch that touched a path."""
 
+    def last_commit(self, repository: str, path: str) -> str | None:
+        """The newest commit of the default branch that touched a path."""
+
     def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
         """Make the commits of a default branch on which no file is under
         these directories, and move nothing: the replaced commits, old id to
@@ -583,6 +586,12 @@ class GitHubLedger:
                 return False
             raise
         return True
+
+    def last_commit(self, repository: str, path: str) -> str | None:
+        repo = self._github.get_repo(repository)
+        for commit in repo.get_commits(sha=repo.default_branch, path=path):
+            return commit.sha  # newest first
+        return None
 
     def first_commit(self, repository: str, path: str) -> str | None:
         repo = self._github.get_repo(repository)

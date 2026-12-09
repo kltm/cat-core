@@ -230,7 +230,7 @@ def test_a_removed_result_is_taken_out_of_the_history_and_every_reference_still_
     found = incident_of(ledger.issue(incident), OWN)
     cleared, replaced = board._remove_result(board._view(number), board._view(incident), found,
                                              record.confirmed_by)
-    assert cleared == ["repository-history-rewritten", "workflow-logs-deleted"]
+    assert cleared == removal.cleared
     assert replaced == {pair.old: pair.new for pair in removal.replaced}
     assert len(ledger.issue(number).comments) == count and repo.order == order
 
@@ -337,3 +337,75 @@ def test_a_result_is_not_removed_while_a_run_of_its_request_is_in_progress() -> 
     say(ledger, board, number, "/stop")
     say(ledger, board, incident, "/remove", "a-maintainer")
     assert view(ledger, incident).replies[-1][1].removal is not None
+
+
+def test_a_removal_cut_short_between_posting_a_reply_again_and_deleting_the_old_one_loses_no_reply() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, summary=NUMBER)
+    incident = the_incident(ledger)
+    say(ledger, board, number, "/retry")
+    push_status(ledger, board, number)
+    push_result(ledger, board, number)
+    # The service stops as the first old reply is being deleted.
+    delete, ledger.delete_comment = ledger.delete_comment, None  # type: ignore[assignment,method-assign]
+    remove = ledger.says(incident, "/remove", "a-maintainer")
+    try:
+        board.input(incident, remove.node_id)
+    except TypeError:
+        pass
+    ledger.delete_comment = delete  # type: ignore[method-assign]
+    # Nothing is read as in progress in between, and nothing is launched.
+    assert view(ledger, number).state == "done" and view(ledger, number).launches == 2
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    seqs = [r.event.seq for _, r in after.replies]
+    assert len(seqs) == len(set(seqs)) and after.state == "done" and after.launches == 2
+    repo = ledger.repos[board.repository(number)]
+    assert all(r.pin.commit in repo.order for _, r in after.replies if r.pin is not None)
+
+
+def test_a_dismissal_cut_short_is_finished() -> None:
+    ledger, board, number = to("briefed")
+    go = ledger.says(number, f"/go\n\n{PLANTED}")
+    board.input(number, go.node_id)
+    incident = the_incident(ledger)
+    # The service stops after the dismissal is recorded and before anything is undone.
+    show, ledger.show = ledger.show, None  # type: ignore[assignment,method-assign]
+    close, ledger.close = ledger.close, None  # type: ignore[assignment,method-assign]
+    dismiss = ledger.says(incident, "/dismiss", "a-maintainer")
+    try:
+        board.input(incident, dismiss.node_id)
+    except TypeError:
+        pass
+    ledger.show, ledger.close = show, close  # type: ignore[method-assign]
+    assert comment(ledger, number, go.node_id).hidden and view(ledger, number).contained
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    assert not ledger.issue(incident).open and not comment(ledger, number, go.node_id).hidden
+    assert not after.contained and after.state == "launching" and after.launches == 1
+
+
+def test_a_dismissed_result_is_checked_again_even_when_the_service_stopped_first() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, summary=NUMBER)
+    incident = the_incident(ledger)
+    close, ledger.close = ledger.close, None  # type: ignore[assignment,method-assign]
+    dismiss = ledger.says(incident, "/dismiss", "a-maintainer")
+    try:
+        board.input(incident, dismiss.node_id)
+    except TypeError:
+        pass
+    ledger.close = close  # type: ignore[method-assign]
+    assert view(ledger, number).state == "failed"
+    board.sweep(ledger.now() - LONG_AGO)
+    assert (view(ledger, number).state, view(ledger, number).contained) == ("done", False)
+
+
+def test_an_issue_that_matches_is_held_when_a_comment_on_it_arrives_first() -> None:
+    ledger, board = make()
+    number = ledger.opens("A question", PLANTED)
+    said_ = ledger.says(number, "/go")
+    board.input(number, said_.node_id)  # the issue's own event has not been handled
+    after = view(ledger, number)
+    assert after.state is None and after.contained
+    assert incident_of(ledger.issue(the_incident(ledger)), OWN).item.item_kind == "issue"

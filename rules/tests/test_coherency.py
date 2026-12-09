@@ -10,7 +10,7 @@ from catcore.rules.journal import Journal
 from catcore.rules.repair import CHECK_PINS_EVERY_S, REPAIR_INTERVAL_S
 from catcore.rules.view import incident_of
 
-from .board import LEDGER, OWN, MemoryLedger, ask, brief
+from .board import LEDGER, OWN, MemoryLedger, ask, brief, result_files
 from .drive import BAD, push_result, push_status, say, to, view
 
 LONG_AGO = timedelta(days=1)
@@ -292,3 +292,116 @@ def test_a_reply_with_no_text_of_the_blackboards_own_to_go_back_to_is_read_as_no
     ledger.edits_by_hand(last.node_id, last.body.replace('"state":"failed"', '"state":"done"'))
     ledger.history[last.node_id] = [r for r in ledger.history[last.node_id] if r.editor != OWN]
     assert board._view(number).state != "done"
+
+
+# ----- from the independent review ----------------------------------------------------------
+
+
+def test_two_repairs_in_one_pass_take_two_numbers() -> None:
+    ledger, board, number = to("failed")
+    say(ledger, board, number, "/retry")
+    for comment, reply in view(ledger, number).replies:
+        if reply.run_id == "r-0001-01" and (reply.pin is not None or reply.outcome):
+            ledger.deletes_by_hand(comment.node_id)
+    board._cohere(number)
+    seqs = [r.event.seq for _, r in view(ledger, number).replies]
+    assert len(seqs) == len(set(seqs))
+    facts = view(ledger, number).runs["r-0001-01"]
+    assert facts.launch is not None and facts.outcome == "failed"
+
+
+def test_an_input_edited_after_it_was_answered_is_not_enacted_again_when_its_reply_is_deleted() -> None:
+    ledger, board, number = to("launching")
+    stop = ledger.says(number, "/stop")
+    board.input(number, stop.node_id)
+    stopped = own(ledger, number)[-1]
+    say(ledger, board, number, "/retry")
+    ledger._edit(stop.node_id, "/stop\n\n(typo fixed)", "a-researcher")  # its author, later than every reply
+    ledger.deletes_by_hand(stopped.node_id)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "launching" and view(ledger, number).run_id == "r-0001-02"
+
+
+def test_a_stale_input_stays_unenacted_while_its_repair_waits() -> None:
+    ledger, board, number = to("launching")
+    stop = ledger.says(number, "/stop")
+    board.input(number, stop.node_id)
+    stopped = own(ledger, number)[-1]
+    say(ledger, board, number, "/retry")
+    ledger.deletes_by_hand(stopped.node_id)
+    board._last_repair[(number, "reply-deleted", str(view(ledger, number).gaps[0]))] = ledger.now()
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "launching" and view(ledger, number).gaps  # waits, and enacts nothing
+
+
+def test_an_accepted_run_whose_reply_and_tag_were_both_deleted_is_done_again() -> None:
+    ledger, board, number = to("done")
+    repository = board.repository(number)
+    pin = view(ledger, number).runs["r-0001-01"].acceptance
+    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    ledger.repos[repository].tags.clear()
+    ledger.job(repository, "r-0001-01", "completed", "success")
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    assert after.state == "done" and after.launches == 1
+    assert after.runs["r-0001-01"].acceptance.commit == pin.commit
+    assert ledger.repos[repository].tags == {pin.tag: pin.commit}
+    assert "One pathway is reported" in own(ledger, number)[-1].body
+
+
+def test_a_deleted_sent_back_reply_is_written_again_and_a_second_failure_is_final() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, **BAD)
+    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    assert not view(ledger, number).sent_back
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).sent_back and view(ledger, number).state == "running"
+    # And without that reply at all, the verdict in the repository still says it was sent back.
+    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    push_result(ledger, board, number, **BAD)
+    last = view(ledger, number).replies[-1][1]
+    assert (view(ledger, number).state, last.cause) == ("failed", "result-rejected")
+
+
+def test_an_answer_that_changes_only_the_manifest_is_checked() -> None:
+    ledger, board, number = to("running")
+    repository = board.repository(number)
+    files = result_files(ledger, repository, "r-0001-01")
+    manifest = files.pop("runs/r-0001-01/manifest.yaml")
+    first = ledger.runner_writes(repository, files)
+    board.pushed(repository, "refs/heads/main", first, list(files))
+    assert view(ledger, number).sent_back  # manifest.missing
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "running"  # nothing new: not judged again
+    second = ledger.runner_writes(repository, {"runs/r-0001-01/manifest.yaml": manifest})
+    board.pushed(repository, "refs/heads/main", second, ["runs/r-0001-01/manifest.yaml"])
+    assert view(ledger, number).state == "done"
+
+
+def test_a_repair_whose_statement_is_deleted_still_waits_its_turn() -> None:
+    ledger, board, number = to("done")
+
+    def launch_pins() -> list:
+        return [c for c, r in view(ledger, number).replies if r.pin is not None and r.pin.purpose == "launch"]
+
+    ledger.deletes_by_hand(launch_pins()[0].node_id)
+    board._cohere(number)
+    assert len(launch_pins()) == 1  # written again
+    ledger.deletes_by_hand(launch_pins()[0].node_id)  # and the statement of the repair with it
+    board._cohere(number)
+    assert launch_pins() == []  # it waits, though nothing on the issue says a repair was made
+    ledger.later(REPAIR_INTERVAL_S + 1)
+    board._cohere(number)
+    assert len(launch_pins()) == 1
+
+
+def test_a_label_changed_by_hand_long_ago_is_not_blamed_for_a_write_cut_short() -> None:
+    ledger, board, number = to("briefed")
+    ledger.labels_by_hand(number, ("status:done",), actor="a-maintainer")
+    board._cohere(number)  # put back, and said
+    say(ledger, board, number, "/go")
+    before = len(own(ledger, number))
+    issue = ledger.issue(number)
+    ledger.issues[number] = issue.__class__(**{**issue.__dict__, "labels": ("status:briefed",)})  # cut short
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:launching",) and len(own(ledger, number)) == before

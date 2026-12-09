@@ -33,9 +33,9 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import yaml
-from catcore.contracts import CONTRACT_VERSION, markers, model, states, validate
+from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, states, validate
 
-from . import replies
+from . import hazard, replies
 from .ledger import Comment, Issue
 from .view import View, incident_of
 
@@ -67,7 +67,8 @@ class Repairs:
     def _own_text(self: Blackboard, node_id: str) -> str | None:
         """The text the blackboard itself last gave one of its comments, or
         its issue's body, from GitHub's history of it."""
-        return next((r.text for r in self.ledger.revisions(node_id) if r.editor == self.own), None)
+        own = [r for r in self.ledger.revisions(node_id) if r.editor == self.own]
+        return max(own, key=lambda r: r.edited_at).text if own else None
 
     def _as_written(self: Blackboard, issue: Issue) -> Issue:
         """The issue with each text of the blackboard's as the blackboard
@@ -127,6 +128,9 @@ class Repairs:
     def _paced(self: Blackboard, view: View, output: str, comment: str | None = None) -> bool:
         """Whether this output was put back so lately that it waits."""
         before = self._repairs_of(view, output, comment)
+        mine = self._last_repair.get((view.number, output, comment))
+        if mine is not None:
+            before.append(mine)
         return bool(before) and (self.now() - max(before)).total_seconds() < REPAIR_INTERVAL_S
 
     def _repaired(
@@ -141,6 +145,9 @@ class Repairs:
     ) -> None:
         """Say on the issue what was put back, and under which rule. An
         output put back again and again is raised once, as an incident."""
+        view = self._view(view.number)  # the next number is read at the moment of writing
+        paced_by = fields.get("comment") or (reply or {}).get("run_id") or (str(seq) if seq else None)
+        self._last_repair[(view.number, output, paced_by)] = self.now()
         repair = model.Repair(
             kind="Repair",
             contract_version=CONTRACT_VERSION,
@@ -165,15 +172,18 @@ class Repairs:
         if note is None or note.status != "open":
             self._contain(after, item, [], "repeated-change", self._who(self.own))
 
-    def _changed_by(self: Blackboard, number: int, names: tuple[str, ...]) -> str:
-        """Who last changed one of these labels since the blackboard last
-        set one, from GitHub's history of the issue. Empty when nobody did:
-        the blackboard's own write was cut short."""
+    def _changed_by(self: Blackboard, view: View, name: str) -> str:
+        """Who last changed this label (or, for `status:`, any status
+        label) since the blackboard's newest reply, from GitHub's history
+        of the issue. Empty when nobody did: the label and the reply were
+        to be written together, and the blackboard's own write was cut
+        short."""
+        since = max((comment.created_at for comment, _ in view.replies), default="")
         who = ""
-        for change in self.ledger.label_changes(number):
-            if not change.name.startswith(names):
-                continue
-            who = "" if change.actor == self.own else change.actor
+        for change in self.ledger.label_changes(view.number):
+            matches = change.name.startswith(name) if name.endswith(":") else change.name == name
+            if matches and change.at >= since:
+                who = "" if change.actor == self.own else change.actor
         return who
 
     # ------------------------------------------------------------------
@@ -202,7 +212,7 @@ class Repairs:
         have = sorted(label for label in view.issue.labels if label.startswith("status:"))
         if have == [want]:
             return False
-        who = self._changed_by(view.number, ("status:",))
+        who = self._changed_by(view, "status:")
         if not who:
             self.ledger.set_status(view.number, want)
             return True
@@ -213,26 +223,37 @@ class Repairs:
         self._repaired(view, 1, "status-label", found=found, restored=want, changed_by=who)
         return True
 
+    def _stale(self: Blackboard, view: View) -> list[str]:
+        """The inputs whose answer was deleted: when a reply is missing, an
+        input written before the newest reply and with no answer. Such an
+        input is not enacted a second time, against a state it was never
+        given in. When it was written is what counts, not when it was last
+        edited."""
+        if not view.gaps:
+            return []
+        newest = max(comment.created_at for comment, _ in view.replies)
+        sources: list[Issue | Comment] = [view.issue, *view.issue.comments]
+        return [
+            source.node_id
+            for source in sources
+            if source.author != self.own
+            and source.node_id not in view.answered
+            and source.created_at < newest
+            and (source is view.issue or markers.find(markers.ASK, source.body) is not None
+                 or markers.command(source.body) is not None)
+        ]
+
     def _rule_2(self: Blackboard, view: View) -> bool:
         wrote = False
         if view.gaps:
-            # A reply was deleted. An input older than the newest reply and
-            # with no answer is one whose answer is gone: it is not enacted
-            # a second time, against a state it was never given in.
-            newest = max(comment.created_at for comment, _ in view.replies)
-            stale = [
-                comment.node_id
-                for comment in view.issue.comments
-                if comment.author != self.own
-                and comment.node_id not in view.answered
-                and (comment.edited_at or comment.created_at) < newest
-                and (markers.find(markers.ASK, comment.body) is not None or markers.command(comment.body))
-            ]
+            stale = self._stale(view)
             places: list[int | None] = [*view.gaps, *([None] * max(0, len(stale) - len(view.gaps)))]
             for index, place in enumerate(places):
-                self._repaired(self._view(view.number), 2, "reply-deleted", seq=place,
+                if self._paced(view, "reply-deleted", str(place) if place else None):
+                    continue
+                self._repaired(view, 2, "reply-deleted", seq=place,
                                not_enacted=stale[index] if index < len(stale) else None)
-            wrote = True
+                wrote = True
             view = self._view(view.number)
 
         for run_id, facts in view.runs.items():
@@ -241,14 +262,14 @@ class Repairs:
             current = run_id == view.run_id
             if current and view.state in states.IN_PROGRESS:
                 continue
-            if facts.launch is None and run_id not in self._no_launch:
+            if facts.launch is None and run_id not in self._no_launch and not self._paced(view, "launch-pin", run_id):
                 pin = self._launch_pin_again(view, run_id)
                 if pin is None:
                     self._no_launch.add(run_id)
                 else:
                     self._repaired(view, 2, "launch-pin", reply={"run_id": run_id, "pin": pin})
                     wrote = True
-            if facts.outcome is None and not current:
+            if facts.outcome is None and not current and not self._paced(view, "run-outcome", run_id):
                 outcome, cause, pin = self._outcome_again(view, run_id)
                 self._repaired(view, 2, "run-outcome",
                                reply={"run_id": run_id, "outcome": outcome, "cause": cause, "pin": pin})
@@ -285,7 +306,12 @@ class Repairs:
         tag = f"accepted/{run_id}"
         commit = self.ledger.tag_commit(repository, tag)
         if commit is None:
-            return None
+            # The tag was deleted too: the verdict's own commit is the newest
+            # that wrote the verdict's file, and the tag is made again there.
+            commit = self.ledger.last_commit(repository, f"blackboard/{run_id}/acceptance.yaml")
+            if commit is None:
+                return None
+            self.ledger.tag(repository, tag, commit)
         files = []
         for path in (f"runs/{run_id}/result.yaml", f"runs/{run_id}/manifest.yaml",
                      f"blackboard/{run_id}/acceptance.yaml"):
@@ -308,30 +334,33 @@ class Repairs:
 
     def _verdict_again(self: Blackboard, view: View, repository: str) -> bool:
         """The current run is in progress by the replies, and its repository
-        holds the blackboard's final verdict on it: the reply that said so
+        holds a verdict of the blackboard's that no reply states: the reply
         was deleted. It is written again from the repository."""
         run_id = view.run_id or ""
         verdict = self._verdict(repository, run_id)
-        if verdict is None or verdict.verdict == "sent-back":
+        if verdict is None or (verdict.verdict == "sent-back" and view.sent_back):
             return False
         answers = f"result:{verdict.result_commit}"
         who = self._who("github-actions[bot]")
+        failed = [check for check in verdict.checks if not check.passed] or None
         if verdict.verdict == "accepted":
             pin = self._acceptance_pin_again(repository, run_id)
             if pin is None:
                 return False
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result", state="done",
-                      run_id=run_id, outcome="done", pin=pin)
-            return True
-        failed = [check for check in verdict.checks if not check.passed] or None
-        note = None
-        if verdict.cause == "contained":
-            item = model.ItemRef(item_kind="result", run_id=run_id, commit=verdict.result_commit)
-            names = [check.name for check in failed or [] if check.name.startswith("identity.")]
-            note = self._open_incident(view, item, names, "hazard-check", self._who(self.own))
-        self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result", state="failed",
-                  run_id=run_id, outcome="failed", cause=verdict.cause, failed_checks=failed,
-                  incident=note, contained=True if note else None)
+                      run_id=run_id, outcome="done", pin=pin, **self._quoted_at(pin, run_id))
+        elif verdict.verdict == "sent-back":
+            self._say(view, "result-sent-back", answers=answers, who=who, operation="submit_result",
+                      state="running", run_id=run_id, sent_back=True, failed_checks=failed)
+        else:
+            note = None
+            if verdict.cause == "contained":
+                item = model.ItemRef(item_kind="result", run_id=run_id, commit=verdict.result_commit)
+                names = hazard.among(Failed(check.name) for check in failed or [])
+                note = self._open_incident(view, item, names, "hazard-check", self._who(self.own))
+            self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result", state="failed",
+                      run_id=run_id, outcome="failed", cause=verdict.cause, failed_checks=failed,
+                      incident=note, contained=True if note else None)
         return True
 
     def _rule_3(self: Blackboard, view: View) -> bool:
@@ -371,7 +400,7 @@ class Repairs:
         wrote = False
         have = "contained" in view.issue.labels
         if have != view.contained:
-            who = self._changed_by(view.number, ("contained",))
+            who = self._changed_by(view, "contained")
             if not who:
                 self.ledger.set_label(view.number, "contained", view.contained)
                 wrote = True
@@ -381,10 +410,15 @@ class Repairs:
                                changed_by=who)
                 wrote = True
         for note in view.incidents.values():
-            if note.item_kind != "comment" or note.status != "open":
+            comment = view.source(note.item) if note.item_kind == "comment" else None
+            if not isinstance(comment, Comment):
                 continue
-            comment = view.source(note.item)
-            if isinstance(comment, Comment) and not comment.hidden:
+            if note.status == "dismissed" and comment.hidden:
+                self.ledger.show(comment.node_id)  # a dismissal that was cut short
+                wrote = True
+            if note.status != "open":
+                continue
+            if not comment.hidden:
                 if self._paced(view, "comment-collapsed", comment.node_id):
                     continue
                 self.ledger.hide(comment.node_id)
@@ -396,13 +430,16 @@ class Repairs:
         """An incident's own issue: its label, whether it is open, and
         whether the issue that holds the item agrees with it."""
         if "kind:incident" not in view.issue.labels:
-            who = self._changed_by(view.number, ("kind:incident",))
+            who = self._changed_by(view, "kind:incident")
             if not who or not self._paced(view, "kind-label"):
                 self.ledger.set_label(view.number, "kind:incident", True)
                 if who:
                     self._repaired(view, 7, "kind-label", restored="kind:incident", changed_by=who)
                 view = self._view(view.number)
+        status = self._incident_status(view, incident)
         if not view.issue.open:
             # Closed while the service was not looking.
             self._incident_closed(view, incident, model.Actor(actor_class="person"))
+        elif status in ("dismissed", "closed"):
+            self.ledger.close(view.number)  # answered, and the service stopped before it closed the issue
         self._settle(self._view(view.number), incident)

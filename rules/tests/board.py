@@ -255,9 +255,22 @@ class MemoryLedger:
     def commit_exists(self, repository: str, commit: str) -> bool:
         return repository in self.repos and commit in self.repos[repository].commits
 
-    def first_commit(self, repository: str, path: str) -> str | None:
+    def _touched(self, repository: str, path: str) -> list[str]:
+        """The commits of the branch in which a path came to be, changed, or went."""
         repo = self.repos[repository]
-        return next((ident for ident in repo.order if path in repo.commits[ident]), None)
+        out, before = [], None
+        for ident in repo.order:
+            now = repo.commits[ident].get(path)
+            if now != before:
+                out.append(ident)
+            before = now
+        return out
+
+    def first_commit(self, repository: str, path: str) -> str | None:
+        return next(iter(self._touched(repository, path)), None)
+
+    def last_commit(self, repository: str, path: str) -> str | None:
+        return next(iter(reversed(self._touched(repository, path))), None)
 
     def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
         repo = self.repos[repository]
