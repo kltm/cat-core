@@ -51,6 +51,16 @@ not done by hand.
   ten minutes of use. Nothing reads them yet. **Proposal:** `check` says of
   each App whether its webhook address is served, so that deliveries to an
   address not yet served are told apart from a service that is down.
+- **The Slack app's two secrets were asked for by name, and a different
+  pair came back:** the bot's token and an app-level token. Slack shows the
+  app-level tokens on the same page as the signing secret, and cat uses
+  none: it is sent events over HTTPS. The two files were then checked by a
+  script written for the occasion (Slack asked whom the token belongs to
+  and what it may do). `slack manifest` now names the two values and says
+  the third is not used, and `check --cat-credentials` asks Slack about the
+  token, compares its scopes with the manifest's, and lists a signing
+  secret file that holds a token. That the signing secret is this app's
+  own is shown only by Slack's first signed request.
 
 **For every release** (eleven times)
 

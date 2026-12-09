@@ -107,6 +107,10 @@ def slack_manifest(
     out.write_text(slack_module.manifest(_settings(settings), name))
     typer.echo(str(out))
     typer.echo("Create the app from it at https://api.slack.com/apps?new_app=1 (\"From a manifest\").")
+    typer.echo("Then two files in cat's directory of credentials, both from this app:")
+    typer.echo("  slack-signing-secret  the Signing Secret, under Basic Information")
+    typer.echo("  slack-bot-token       the Bot User OAuth Token (xoxb-), under OAuth & Permissions once installed")
+    typer.echo("An app-level token (xapp-) is not used: cat is sent events over HTTPS, not through a socket.")
 
 
 @app.command()
@@ -208,6 +212,13 @@ def check(
             conf.organization,
         )
         differences += check_module.app(conf, facts, role="cat")
+        token, secret = cat_credentials / "slack-bot-token", cat_credentials / "slack-signing-secret"
+        if token.exists():
+            differences += check_module.slack_token(
+                check_module.slack_facts(token.read_text().strip()),
+                secret.read_text().strip() if secret.exists() else "")
+        else:
+            typer.echo("not checked: cat's Slack app (no slack-bot-token)")
         if not skip_host:
             differences += check_module.cat_host(
                 conf, settings_sha256=_sha(settings),

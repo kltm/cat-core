@@ -19,6 +19,7 @@ from catcore.contracts import model, validate
 
 from . import manifest, setup
 from .organization import Organization
+from .slack import SCOPES as SLACK_SCOPES
 
 #: (url) -> (HTTP status, parsed JSON or None)
 Fetch = Callable[[str], tuple[int, Any]]
@@ -170,6 +171,44 @@ def cat_host(settings: model.Settings, get: Fetch = fetch, settings_sha256: str 
         for item in model.CredentialInventory.model_validate(yaml.safe_load(inventory)).credentials:
             if item.kind == "host-file" and item.used_by == "cat" and item.name not in held:
                 out.append(f"cat's host has no {item.name}")
+    return out
+
+
+#: Where Slack says whom a token belongs to.
+SLACK_AUTH_TEST = "https://slack.com/api/auth.test"
+#: How Slack's tokens begin. The signing secret is not a token.
+SLACK_TOKEN_PREFIXES = ("xoxb-", "xoxp-", "xapp-", "xoxe")
+
+
+def slack_facts(token: str) -> dict[str, Any]:
+    """What Slack says of cat's token: whether it accepts it, and the scopes
+    the token carries. Names the kind of failure, never the token."""
+    request = urllib.request.Request(
+        SLACK_AUTH_TEST, data=b"", headers={"Authorization": f"Bearer {token}", "User-Agent": "cat-core-install"})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as reply:
+            body = json.loads(reply.read() or b"null") or {}
+            scopes = reply.headers.get("x-oauth-scopes") or ""
+    except (urllib.error.URLError, TimeoutError, ValueError) as err:
+        return {"ok": False, "error": type(err).__name__}
+    return {"ok": bool(body.get("ok")), "error": str(body.get("error") or ""),
+            "scopes": [one.strip() for one in scopes.split(",") if one.strip()]}
+
+
+def slack_token(facts: dict[str, Any], signing_secret: str = "") -> list[str]:
+    """Where cat's two Slack files differ from the app the manifest
+    describes. `facts` is what Slack says of the token."""
+    out: list[str] = []
+    if not facts.get("ok"):
+        out.append(f"Slack does not accept cat's token ({facts.get('error') or 'no reason given'})")
+    else:
+        have = set(facts.get("scopes") or [])
+        out += [f"cat's Slack token lacks the scope {scope}" for scope in SLACK_SCOPES if scope not in have]
+        beyond = sorted(have - set(SLACK_SCOPES))
+        if beyond:
+            out.append(f"cat's Slack token carries more than the manifest asks for: {', '.join(beyond)}")
+    if signing_secret.startswith(SLACK_TOKEN_PREFIXES):
+        out.append("cat's slack-signing-secret holds a Slack token, not the app's signing secret")
     return out
 
 

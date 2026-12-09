@@ -406,6 +406,8 @@ service around it, and nothing of parts 2 and 3.
   it started, its release, its settings, and the files the inventory says
   it holds). A new installation's inventory of credentials lists cat's five
   beside the blackboard's; two services may each hold a file of one name.
+  With cat's Slack token in that directory it also asks Slack whether it
+  accepts the token and what the token may do, compared with the manifest.
 
 Tried against GitHub as cat's own App, reading only: the group's classes
 with what each is for, an accepted Result at its pin, and a search.

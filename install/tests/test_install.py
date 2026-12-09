@@ -490,6 +490,22 @@ def test_the_slack_apps_manifest_asks_for_what_cat_needs_and_no_more() -> None:
     assert made["features"]["app_home"]["messages_tab_read_only_enabled"] is False
 
 
+def test_check_of_cats_slack_files() -> None:
+    from catcore.install import slack
+
+    good = {"ok": True, "error": "", "scopes": list(slack.SCOPES)}
+    assert check.slack_token(good, "0123456789abcdef0123456789abcdef") == []
+    assert check.slack_token({"ok": False, "error": "invalid_auth"}) == [
+        "Slack does not accept cat's token (invalid_auth)"]
+    assert check.slack_token({**good, "scopes": [s for s in slack.SCOPES if s != "users:read"]}) == [
+        "cat's Slack token lacks the scope users:read"]
+    assert check.slack_token({**good, "scopes": [*slack.SCOPES, "files:read"]}) == [
+        "cat's Slack token carries more than the manifest asks for: files:read"]
+    # An app-level token put where the signing secret belongs.
+    assert check.slack_token(good, "xapp-1-A0-1-abc") == [
+        "cat's slack-signing-secret holds a Slack token, not the app's signing secret"]
+
+
 def test_check_of_cats_app_and_of_cats_service() -> None:
     good = {"installation": {"repository_selection": "all",
                              "permissions": {"issues": "write", "contents": "read", "metadata": "read"},
