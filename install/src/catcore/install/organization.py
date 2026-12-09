@@ -77,7 +77,7 @@ class GitHubOrganization:
     def secret_names(self) -> list[str]:
         """The names of the organization's Actions secrets. Never a value:
         GitHub does not give one back."""
-        return sorted(secret.name for secret in self._github.get_organization(self._organization).get_secrets())
+        return sorted(secret.name for secret in self._org.get_secrets())
 
     def in_progress(self, repository: str) -> list[int]:
         """The ledger's open requests whose status says a run is in progress."""

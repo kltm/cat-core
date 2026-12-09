@@ -8,7 +8,7 @@ it builds from.
 |---|---|---|---|
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
-| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Built, and shown with no network (below). cat's own account waits for a person |
+| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | The update is shown live, 2026-12-09 UTC (below). cat's own account, and what is shown as cat, wait for a person to register cat's App |
 | D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
 
@@ -203,6 +203,29 @@ it, by rule 4 and by the reply to an edited request.
   read on the organization's repositories, write on issues and comments, and
   the ledger's issue and comment events. It cannot write any repository's
   contents.
+
+**Live** (2026-12-09 UTC)
+
+- **An update while a run was out.** Run `r-0016-01` was launched and had
+  reported that it started under `v0.1.0-rc9`. `cat-install update` then
+  said that one run was in progress and changed nothing; with `--no-wait`
+  it wrote the organization's part (the first inventory of credentials) and
+  printed the two commands for the host, which were run as printed. The
+  service came back at `v0.1.0-rc10` with the run still out, and nine
+  minutes later the run's Result arrived and was accepted. This is the
+  slice's sixth line, shown from rc9 to rc10. It is not shown from the
+  slice 2 release as the line is worded: going back to that release would
+  have it misread the test requests that now carry replies it does not
+  know.
+- **`check` after it:** nothing differs. It now also compares the release
+  the host runs with the settings, and the inventory with what is there
+  (the organization's secret, and the three files the blackboard's host
+  holds, as the service itself names them).
+
+Found live, and fixed: `check` stopped on the real organization, because
+the call that lists the organization's secrets used a name the adapter does
+not have. The test used the fake organization, which has no such name to
+get wrong.
 
 ## What the slice needs from a person
 
