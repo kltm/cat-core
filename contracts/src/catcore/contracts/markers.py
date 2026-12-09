@@ -57,6 +57,23 @@ def own_words(text: str) -> str:
     return "\n".join(out)
 
 
+def quoted(text: str) -> str:
+    """What a text quotes: its quotations and its fenced blocks, without the
+    marks. The complement of `own_words`."""
+    out: list[str] = []
+    fenced = False
+    for line in (text or "").splitlines():
+        stripped = line.lstrip()
+        if _FENCE.match(stripped):
+            fenced = not fenced
+            continue
+        if fenced:
+            out.append(line)
+        elif stripped.startswith(">"):
+            out.append(stripped.lstrip("> "))
+    return "\n".join(out)
+
+
 def find(tag: str, text: str) -> dict[str, Any] | None:
     """The last marker of this kind in a text's own words, or None. A marker
     whose content is not a JSON object is not one."""

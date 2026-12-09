@@ -265,6 +265,21 @@ enums:
         description: An answer kept as a closed record.
       answer-superseded:
         description: A newer answer record replaces this one.
+      question-asked:
+        description: >-
+          A plain input could not be read as asking for one thing; the
+          blackboard asks, and enacts nothing.
+      request-edited:
+        description: A request's text was edited after its Brief was accepted.
+
+  MissingPart:
+    description: What a reading could not tell, named for the question the blackboard asks.
+    permissible_values:
+      what-is-asked:
+      which-run:
+      accepted-or-disputed:
+      which-outcome:
+      which-item:
 
   AssessmentValue:
     description: >-
@@ -813,6 +828,9 @@ classes:
       incident: {range: IncidentNote}
       assessment: {range: Assessment}
       correction: {range: Correction}
+      reading:
+        description: The input was plain words; how the blackboard read it.
+        range: Interpretation
       superseded_by:
         description: The answer record that replaces this one, by its number.
         range: integer
@@ -824,6 +842,59 @@ classes:
           What this reply quoted and referred to was taken out by a removal.
         range: boolean
       event: {range: Event, required: true}
+
+  ReadOperation:
+    description: One thing a plain input was read as asking for.
+    attributes:
+      operation: {range: Operation, required: true}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      value: {range: AssessmentValue}
+      outcome: {range: Outcome}
+      item: {pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"}
+
+  Interpretation:
+    is_a: Record
+    description: >-
+      The blackboard's reading of an input written in plain words: the
+      operations it asks for, in order. A model proposes it and code
+      decides what is enacted.
+    attributes:
+      source:
+        description: The comment that was read, by its id.
+        required: true
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      read_as: {range: ReadOperation, multivalued: true, inlined_as_list: true}
+      sure:
+        description: The reading is of one clear request, or of none.
+        range: boolean
+        required: true
+      could_be_a_stop:
+        description: One way of reading the input is a request to stop.
+        range: boolean
+      missing: {range: MissingPart, multivalued: true}
+      hazard:
+        description: The text holds what the installation's hazard directive names.
+        range: boolean
+      model: {required: true}
+      prompt_version: {required: true}
+
+  HazardDirective:
+    is_a: Record
+    description: >-
+      What an installation treats as hazardous content, in one file with a
+      wording for each of the three that must follow it.
+    attributes:
+      name: {required: true, pattern: "^[a-z][a-z0-9-]{1,40}(?!\\n)$"}
+      version: {required: true}
+      for_runner:
+        description: What not to put in a result, and to say so when such material was met.
+        required: true
+      for_blackboard:
+        description: What to look for in an input or a result.
+        required: true
+      for_cat:
+        description: What not to post or record, and to report through the API.
+        required: true
 
   Assessment:
     is_a: Record
@@ -1148,6 +1219,11 @@ classes:
       host: {range: Host}
       model: {range: ModelSettings}
       cat: {range: CatSettings}
+      hazard_directive:
+        description: >-
+          The installation's hazard directive, as a file in its
+          cat-operations. Absent when the installation has none.
+        pattern: "^[A-Za-z0-9_.-]+\\.yaml(?!\\n)$"
       results_policy: {range: ResultsPolicy, required: true}
       limits: {range: PlainLimits, required: true}
       kit_repositories: {multivalued: true}

@@ -208,6 +208,10 @@ class MemoryLedger:
         number, _ = self._find(comment_node_id)
         self._swap(number, comment_node_id, hidden=False)
 
+    def acknowledge(self, comment_node_id: str) -> None:
+        number, _ = self._find(comment_node_id)
+        self._swap(number, comment_node_id, acknowledged=True)
+
     def delete_comment(self, comment_id: int) -> None:
         for number, issue in list(self.issues.items()):
             if any(c.id == comment_id for c in issue.comments):

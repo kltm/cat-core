@@ -1,0 +1,9 @@
+# fails: reading.removal-from-plain-words
+kind: Interpretation
+contract_version: "0.1"
+source: IC_kwDOexample
+read_as:
+  - {operation: remove_content}
+sure: true
+model: example-deployment
+prompt_version: "1"

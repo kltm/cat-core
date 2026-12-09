@@ -39,23 +39,28 @@ def _serve(args: argparse.Namespace) -> int:
     cfg = config_module.load(args.config)
     organization = cfg.settings.organization
     journal = Journal(cfg.journal)
-    reads = None
+    conforms = plain = holds = None
     if cfg.settings.model is not None and cfg.model_key:
+        import functools
+
         from catcore.model import make
 
-        from . import conformance
+        from . import conformance, reading
 
         asked = make(cfg.settings.model, cfg.model_key, timeout_s=120, retries=1)
-
-        def reads(brief, result):
-            return conformance.reading(asked, brief, result)
+        conforms = functools.partial(conformance.reading, asked)
+        plain = functools.partial(reading.read, asked)
+        holds = functools.partial(reading.holds, asked)
+    if cfg.directive is not None and holds is None:
+        raise config_module.ConfigError("the settings name a hazard directive and no model to read texts against it")
 
     def board(ledger: GitHubLedger) -> Blackboard:
         def reload() -> dict:
             return classes.load(ledger, organization)
 
         return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
-                          conformance=reads, forget=journal.forget)
+                          conformance=conforms, forget=journal.forget, reads=plain,
+                          directive=cfg.directive, directive_holds=holds)
 
     app = create_app(
         webhook_secret=cfg.webhook_secret,
@@ -150,6 +155,54 @@ def _try_hide(args: argparse.Namespace) -> int:
     print(f"after hide: collapsed={hidden()}")
     ledger.show(args.node_id)
     print(f"after show: collapsed={hidden()}")
+    return 0
+
+
+def _try_mark(args: argparse.Namespace) -> int:
+    """Mark a comment as read, and read the mark back: whether the App may
+    leave the quiet mark an input that asked for nothing gets."""
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+
+    def marked() -> bool:
+        return next(c.acknowledged for c in ledger.issue(args.issue).comments if c.node_id == args.node_id)
+
+    print(f"before: marked={marked()}")
+    ledger.acknowledge(args.node_id)
+    print(f"after: marked={marked()}")
+    return 0
+
+
+def _try_read(args: argparse.Namespace) -> int:
+    """Ask the installation's model what a comment in plain words asks for,
+    and print the reading. Nothing is written anywhere."""
+    import json
+
+    from catcore.model import make
+
+    from . import reading
+
+    cfg = config_module.load(args.config)
+    if cfg.settings.model is None or not cfg.model_key:
+        print("the installation has no model, or no key for it", file=sys.stderr)
+        return 2
+    asked = make(cfg.settings.model, cfg.model_key, timeout_s=120, retries=1)
+    no_run = args.state in ("filed", "briefed")
+    ended = "in progress" if args.state in ("launching", "running") else args.state
+    shown = {
+        "where": args.where,
+        "earlier_comments": [],
+        "comment": args.text,
+        "quoted_in_the_comment": "",
+        "rule_about_hazardous_content": cfg.directive.for_blackboard if cfg.directive is not None else None,
+        "request": {"state": args.state, "has_a_brief": args.state != "filed",
+                    "current_run": None if no_run else "r-0001-01",
+                    "runs": [] if no_run else [{"run": "r-0001-01", "ended": ended}]},
+    }
+    made, removal = reading.unwrap(reading.read(asked, shown, source="IC_try"))
+    print(json.dumps(json.loads(made.model_dump_json(exclude_none=True)), indent=1))
+    if removal:
+        print("(the comment also asked, in plain words, for a removal)")
     return 0
 
 
@@ -268,6 +321,15 @@ def main(argv: list[str] | None = None) -> int:
     hide.add_argument("issue", type=int)
     hide.add_argument("node_id")
     hide.set_defaults(fn=_try_hide)
+    mark = tries.add_parser("mark", help="mark a comment as read, and read the mark back")
+    mark.add_argument("issue", type=int)
+    mark.add_argument("node_id")
+    mark.set_defaults(fn=_try_mark)
+    read = tries.add_parser("read", help="ask the model what a comment in plain words asks for")
+    read.add_argument("text")
+    read.add_argument("--state", default="briefed")
+    read.add_argument("--where", default="a request", choices=["a request", "an incident"])
+    read.set_defaults(fn=_try_read)
     rewrite = tries.add_parser("rewrite", help="take a directory out of a trial repository's history")
     rewrite.add_argument("name")
     rewrite.set_defaults(fn=_try_rewrite)

@@ -36,6 +36,8 @@ class Config:
     journal: Path
     #: Empty when the directory holds no key for a model.
     model_key: str = ""
+    #: The installation's hazard directive, when its settings name one.
+    directive: model.HazardDirective | None = None
 
     @property
     def ledger(self) -> str:
@@ -62,7 +64,17 @@ def load(directory: str | Path | None = None) -> Config:
         settings = parse(_read(directory, "settings.yaml"), "Settings")
     except ValueError as err:
         raise ConfigError(f"{directory / 'settings.yaml'}: {err}") from None
+    directive = None
+    named = getattr(settings, "hazard_directive", None)
+    if named:
+        # Named in the settings: a directive that cannot be read stops the
+        # service, so that an installation never runs without the one it has.
+        try:
+            directive = parse(_read(directory, named), "HazardDirective")
+        except ValueError as err:
+            raise ConfigError(f"{directory / named}: {err}") from None
     return Config(
+        directive=directive,  # type: ignore[arg-type]
         settings=settings,  # type: ignore[arg-type]
         app_id=_read(directory, "app-id"),
         private_key=_read(directory, "app-key.pem"),

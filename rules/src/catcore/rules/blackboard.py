@@ -38,6 +38,7 @@ from .containment import Containment
 from .fresh import Fresh
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
+from .plain import Plain
 from .repair import Repairs
 from .results import Results
 from .view import View, incident_of, read
@@ -79,7 +80,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results):
+class Blackboard(Repairs, Containment, Results, Plain):
     def __init__(
         self,
         ledger: Ledger,
@@ -92,7 +93,20 @@ class Blackboard(Repairs, Containment, Results):
         reload: Callable[[], Mapping[str, model.RunnerClassDefinition]] | None = None,
         note: Callable[..., Any] | None = None,
         forget: Callable[[str], int] | None = None,
+        reads: Callable[..., Any] | None = None,
+        directive: model.HazardDirective | None = None,
+        directive_holds: Callable[[str, Mapping[str, str]], bool] | None = None,
     ) -> None:
+        #: Reads a plain comment as what it asks for (`reading.read`, with
+        #: its model). Without it a plain comment asks for nothing.
+        self.reads = reads
+        #: The installation's hazard directive, and what reads a text
+        #: against it. An installation may have none.
+        self.directive = directive
+        self.directive_holds = directive_holds
+        #: The reading being enacted, which each reply to its input states.
+        self._reading: model.Interpretation | None = None
+        self._read_failures: dict[str, int] = {}
         #: Clears from the service's own log the lines that hold an input,
         #: by the input's id; how many lines. For a removal.
         self.forget = forget or (lambda _: 0)
@@ -151,6 +165,9 @@ class Blackboard(Repairs, Containment, Results):
             elif arrival.event == "issues" and arrival.action in ("opened", "edited", "reopened"):
                 self._cohere(number)
                 self.input(number)
+                changes = payload.get("changes") or {}
+                if arrival.action == "edited" and ("body" in changes or "title" in changes):
+                    self._text_edited(number, str((payload.get("issue") or {}).get("updated_at") or ""))
             elif arrival.event == "issues" and arrival.action in ("labeled", "unlabeled"):
                 self._cohere(number)
             elif arrival.event == "issue_comment" and arrival.action in ("created", "edited"):
@@ -219,9 +236,11 @@ class Blackboard(Repairs, Containment, Results):
                 continue
             data = markers.find(markers.ASK, comment.body)
             asks = data is not None or markers.command(comment.body) is not None
-            # Only a comment that asks for something and has no answer, or
-            # one the checkpoint would hold, is looked at again.
-            if (asks and comment.node_id not in view.answered) or self._hazards(view, comment, data):
+            # Only a comment that asks for something and has no answer, one
+            # the checkpoint would hold, or one in plain words that has not
+            # been read, is looked at again.
+            if ((asks and comment.node_id not in view.answered) or self._hazards(view, comment, data)
+                    or (not asks and self._readable(view, comment))):
                 self.input(number, comment.node_id)
         view = self._view(number)
         if self._rule_5(view):
@@ -297,6 +316,8 @@ class Blackboard(Repairs, Containment, Results):
             asked_by=who,
             time=self.now(),
         )
+        if self._reading is not None and answers == self._reading.source:
+            fields["reading"] = self._reading
         reply = model.Reply(
             kind="Reply",
             contract_version=CONTRACT_VERSION,
@@ -386,12 +407,38 @@ class Blackboard(Repairs, Containment, Results):
         is_issue = source is issue
         word = markers.command(source.body) if data is None else None
         if data is None and word is None and not is_issue:
-            return  # a plain comment asks for nothing in this slice
+            self._plain(view, source)
+            return
+        bare = word is not None and markers.without(source.body).strip().strip("`").strip() == word
+        if (self.directive is not None and not bare
+                and f"directive.{self.directive.name}" not in self._set_aside(view, source.node_id)):
+            # An input that is typed, or a command, or an issue's own text:
+            # read against the hazard directive before anything is done with it.
+            texts = {"body": markers.without(source.body)}
+            if is_issue:
+                texts["title"] = issue.title
+            held = self._directive_holds(view, texts)
+            if held is None:
+                return
+            if held:
+                item = model.ItemRef(item_kind="issue" if is_issue else "comment", node_id=source.node_id)
+                self._contain(view, item, [f"directive.{self.directive.name}"], "hazard-check", self._who(self.own))
+                return
         who = self._who(source.author)
         if source.edited_by_another:
             self._refuse(view, source.node_id, who, None, "input.edited-by-another")
             return
-        aside = self._set_aside(view, source.node_id)
+        self._asked(view, source, who, data, word, self._set_aside(view, source.node_id))
+
+    def _asked(
+        self, view: View, source: Issue | Comment, who: model.Actor, data: dict[str, Any] | None, word: str | None,
+        aside: set[str],
+    ) -> None:
+        """One thing asked: by a typed input, by a command, by an issue's
+        own text, or as a comment in plain words was read."""
+        issue = view.issue
+        number = view.number
+        is_issue = source is issue
         stated = data.get("operation") if data is not None else _COMMANDS[word] if word else None
         named = stated if stated in _OPERATIONS else None
 
@@ -452,6 +499,16 @@ class Blackboard(Repairs, Containment, Results):
             self._stop(view, source.node_id, who, asked=True)
         else:
             self._refuse(view, source.node_id, who, operation, "input.not-asked-this-way")
+
+    @_handling
+    def _text_edited(self, number: int, when: str) -> None:
+        """A request's text was edited after its Brief was accepted: said
+        once for each edit. A run follows the Brief, which did not change."""
+        view = self._view(number)
+        answers = f"edited:{view.issue.node_id}:{when}"
+        if view.state is None or view.brief_source is None or view.answer or answers in view.answered:
+            return
+        self._say(view, "request-edited", answers=answers, who=self._who(view.issue.author))
 
     def _file(self, view: View, data: dict[str, Any] | None, aside: set[str]) -> None:
         issue = view.issue
@@ -777,6 +834,18 @@ class Blackboard(Repairs, Containment, Results):
             # The runner says it could not finish, with a cause from the list.
             self._ended(view, "failed", result.failure.cause, answers, who)
             return
+
+        named = f"directive.{self.directive.name}" if self.directive is not None else ""
+        if not failed and result is not None and self.directive is not None and named not in aside:
+            held = self._directive_holds(view, {
+                "summary": result.summary or "",
+                "statements": "\n".join(s.text for s in result.statements or []),
+                "quotations": "\n".join(r.quote for s in result.statements or [] for r in s.receipts or []),
+            })
+            if held is None:
+                return  # the model could not be asked: nothing is decided
+            if held:
+                failed.append(Failed(named))
 
         reading = None
         brief = self._brief_of(view)

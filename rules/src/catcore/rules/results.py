@@ -196,8 +196,9 @@ class Results:
             said = view.source(given.source or "")
             if said is None or said.edited_by_another:
                 return given
-            reason = (markers.find(markers.ASK, said.body) or {}).get("reason")
-            return given.model_copy(update={"reason": reason if isinstance(reason, str) else None})
+            typed = markers.find(markers.ASK, said.body)
+            reason = typed.get("reason") if typed is not None else markers.own_words(said.body).strip()[:2000]
+            return given.model_copy(update={"reason": reason if isinstance(reason, str) and reason else None})
 
         runs = [
             model.EarlierRun(

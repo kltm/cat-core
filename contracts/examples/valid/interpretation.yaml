@@ -1,0 +1,9 @@
+# A comment in plain words, read as a go-ahead.
+kind: Interpretation
+contract_version: "0.1"
+source: IC_kwDOexample
+read_as:
+  - {operation: approve_launch}
+sure: true
+model: example-deployment
+prompt_version: "1"

@@ -55,6 +55,8 @@ class Comment:
     edited_at: str = ""
     #: Collapsed ("hidden") in GitHub's view. Anyone can open it again.
     hidden: bool = False
+    #: The blackboard marked it as read: it asked for nothing.
+    acknowledged: bool = False
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,9 @@ class Ledger(Protocol):
 
     def delete_comment(self, comment_id: int) -> None:
         """Delete a comment, and with it its edit history. Not undone."""
+
+    def acknowledge(self, comment_node_id: str) -> None:
+        """Mark a comment as read by the blackboard, without a reply."""
 
     def label_changes(self, number: int) -> list[LabelChange]:
         """Every label put on the issue or taken off, oldest first."""
@@ -253,6 +258,12 @@ mutation($id: ID!) {
 }
 """
 
+_ACKNOWLEDGE = """
+mutation($id: ID!) {
+  addReaction(input: {subjectId: $id, content: EYES}) { reaction { content } }
+}
+"""
+
 _SHOW = """
 mutation($id: ID!) {
   unminimizeComment(input: {subjectId: $id}) { unminimizedComment { isMinimized } }
@@ -271,6 +282,7 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id databaseId body createdAt lastEditedAt isMinimized
+          reactionGroups { content viewerHasReacted }
           author { login __typename } editor { login __typename }
         }
       }
@@ -470,6 +482,8 @@ class GitHubLedger:
                         edited_by_another=editor if editor and editor != author else "",
                         edited_at=node.get("lastEditedAt") or "",
                         hidden=bool(node.get("isMinimized")),
+                        acknowledged=any(group.get("content") == "EYES" and group.get("viewerHasReacted")
+                                         for group in node.get("reactionGroups") or []),
                     )
                 )
             if not page["pageInfo"]["hasNextPage"]:
@@ -551,6 +565,9 @@ class GitHubLedger:
 
     def show(self, comment_node_id: str) -> None:
         self._github.requester.graphql_query(_SHOW, {"id": comment_node_id})
+
+    def acknowledge(self, comment_node_id: str) -> None:
+        self._github.requester.graphql_query(_ACKNOWLEDGE, {"id": comment_node_id})
 
     def delete_comment(self, comment_id: int) -> None:
         from github import GithubException

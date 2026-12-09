@@ -948,7 +948,9 @@
                 "assessment-recorded",
                 "outcome-corrected",
                 "answer-recorded",
-                "answer-superseded"
+                "answer-superseded",
+                "question-asked",
+                "request-edited"
             ],
             "title": "EventKind",
             "type": "string"
@@ -1084,6 +1086,53 @@
             ],
             "title": "FileRole",
             "type": "string"
+        },
+        "HazardDirective": {
+            "additionalProperties": false,
+            "description": "What an installation treats as hazardous content, in one file with a wording for each of the three that must follow it.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "for_blackboard": {
+                    "description": "What to look for in an input or a result.",
+                    "type": "string"
+                },
+                "for_cat": {
+                    "description": "What not to post or record, and to report through the API.",
+                    "type": "string"
+                },
+                "for_runner": {
+                    "description": "What not to put in a result, and to say so when such material was met.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "HazardDirective"
+                    ],
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "^[a-z][a-z0-9-]{1,40}(?!\\n)$",
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "version",
+                "for_runner",
+                "for_blackboard",
+                "for_cat",
+                "kind",
+                "contract_version"
+            ],
+            "title": "HazardDirective",
+            "type": "object"
         },
         "Host": {
             "additionalProperties": false,
@@ -1269,6 +1318,80 @@
                 "name"
             ],
             "title": "IntentRef",
+            "type": "object"
+        },
+        "Interpretation": {
+            "additionalProperties": false,
+            "description": "The blackboard's reading of an input written in plain words: the operations it asks for, in order. A model proposes it and code decides what is enacted.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "could_be_a_stop": {
+                    "description": "One way of reading the input is a request to stop.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "hazard": {
+                    "description": "The text holds what the installation's hazard directive names.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Interpretation"
+                    ],
+                    "type": "string"
+                },
+                "missing": {
+                    "items": {
+                        "$ref": "#/$defs/MissingPart"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "model": {
+                    "type": "string"
+                },
+                "prompt_version": {
+                    "type": "string"
+                },
+                "read_as": {
+                    "items": {
+                        "$ref": "#/$defs/ReadOperation"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "source": {
+                    "description": "The comment that was read, by its id.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": "string"
+                },
+                "sure": {
+                    "description": "The reading is of one clear request, or of none.",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "source",
+                "sure",
+                "model",
+                "prompt_version",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Interpretation",
             "type": "object"
         },
         "IssueRef": {
@@ -1665,6 +1788,18 @@
             "title": "ManifestEntry",
             "type": "object"
         },
+        "MissingPart": {
+            "description": "What a reading could not tell, named for the question the blackboard asks.",
+            "enum": [
+                "what-is-asked",
+                "which-run",
+                "accepted-or-disputed",
+                "which-outcome",
+                "which-item"
+            ],
+            "title": "MissingPart",
+            "type": "string"
+        },
         "ModelProvider": {
             "description": "",
             "enum": [
@@ -1878,6 +2013,54 @@
                 }
             },
             "title": "Progress",
+            "type": "object"
+        },
+        "ReadOperation": {
+            "additionalProperties": false,
+            "description": "One thing a plain input was read as asking for.",
+            "properties": {
+                "item": {
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "operation": {
+                    "$ref": "#/$defs/Operation"
+                },
+                "outcome": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Outcome"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "value": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/AssessmentValue"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "operation"
+            ],
+            "title": "ReadOperation",
             "type": "object"
         },
         "Receipt": {
@@ -2315,6 +2498,17 @@
                             "type": "null"
                         }
                     ]
+                },
+                "reading": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Interpretation"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The input was plain words; how the blackboard read it."
                 },
                 "removal": {
                     "anyOf": [
@@ -2818,6 +3012,14 @@
                 },
                 "core": {
                     "$ref": "#/$defs/CoreRelease"
+                },
+                "hazard_directive": {
+                    "description": "The installation's hazard directive, as a file in its cat-operations. Absent when the installation has none.",
+                    "pattern": "^[A-Za-z0-9_.-]+\\.yaml(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "host": {
                     "anyOf": [

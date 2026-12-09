@@ -62,6 +62,8 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Correction,
         model.Answer,
         model.EarlierRuns,
+        model.Interpretation,
+        model.HazardDirective,
     )
 }
 
@@ -403,6 +405,15 @@ def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
 
 #: The event kinds whose reply carries the note of an incident.
 _ABOUT_AN_INCIDENT = frozenset({"incident-opened", "incident-dismissed", "content-removed", "incident-closed"})
+
+
+@_check("Interpretation")
+def _interpretation(reading: model.Interpretation, ctx: Context, report: Report) -> None:
+    if reading.sure and reading.missing:
+        report.failed.append(Failed("reading.sure-and-missing", "missing"))
+    if any(read.operation == "remove_content" for read in reading.read_as or []):
+        # A removal is confirmed with the command, never read from plain words.
+        report.failed.append(Failed("reading.removal-from-plain-words", "read_as"))
 
 
 @_check("Assessment")

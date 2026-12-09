@@ -66,6 +66,7 @@ REFUSALS = {
     "correction.changes-nothing": "That is the outcome already recorded.",
     "correction.no-result": "A correction to `done` needs a Result in the request's repository that has the form of one.",
     "correction.not-for-a-runner": "A runner does not correct an outcome.",
+    "incident.confirm-with-the-command": "A removal is confirmed with `/remove` on a line by itself, and not read from plain words.",
     "answer.missing": "The input names an answer and carries none.",
     "answer.not-from-cat": "An answer record is written by cat.",
     "answer.supersedes-what-is-not-an-answer": "It names as replaced an issue that is not an answer record.",
@@ -106,6 +107,25 @@ def _named(names: list[str] | None) -> str:
 
 def _listed(names: list[str] | None, sentences: dict[str, str]) -> str:
     return "\n".join(f"- {sentences[name]}" for name in names or [])
+
+
+#: What a reading could not tell, as the blackboard asks it.
+MISSING = {
+    "what-is-asked": "Whether this asks for something, and what.",
+    "which-run": "Which run it is about.",
+    "accepted-or-disputed": "Whether the result is accepted or disputed.",
+    "which-outcome": "What the run's outcome should be.",
+    "which-item": "Which item it is about.",
+}
+
+
+def _read_as(reading: model.Interpretation) -> str:
+    """The line a reply carries when its input was plain words."""
+    names = [_OPERATIONS.get(read.operation, read.operation) for read in reading.read_as or []]
+    if not reading.sure and reading.could_be_a_stop:
+        return ("Read from plain words. It was not clear what was meant, and one way of reading it is a stop: "
+                "a stop is never held up.")
+    return "Read from plain words, as " + (", then ".join(names) if names else "asking for nothing") + "."
 
 
 def _who(actor: model.Actor) -> str:
@@ -312,7 +332,15 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
     run = f"`{reply.run_id}`" if reply.run_id else "the run"
     parts: list[str] = []
 
-    if reply.enacted and kind == "repair-made":
+    if kind == "request-edited":
+        parts.append("**The request's text was edited.** A run follows the Brief, and the Brief is unchanged. "
+                     "File a new Brief if a run should follow the new text.")
+    elif kind == "question-asked":
+        parts.append("**Not clear what is asked.** Nothing was done. What could not be told:")
+        parts.append("\n".join(f"- {MISSING.get(item.where or '', MISSING['what-is-asked'])}"
+                               for item in reply.failed_checks or []))
+        parts.append("Say it in a new comment; or use a command on a line by itself: `/go`, `/stop`, `/retry`.")
+    elif reply.enacted and kind == "repair-made":
         parts += _repair(reply)
     elif reply.enacted and kind in ("assessment-recorded", "outcome-corrected", "answer-recorded", "answer-superseded"):
         parts += _about_a_result(reply)
@@ -375,6 +403,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
     else:
         parts.append(f"**{kind}.**")
 
+    if reply.reading is not None and kind != "question-asked":
+        parts.append(_read_as(reply.reading))
     if reply.state and reply.enacted:
         parts.append(f"State: `{reply.state}`.")
     return "\n\n".join(part for part in parts if part)

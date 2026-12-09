@@ -1,0 +1,18 @@
+# An installation's hazard directive: one rule, worded for each of the
+# three that must follow it.
+kind: HazardDirective
+contract_version: "0.1"
+name: participant-data
+version: "1"
+for_runner: >-
+  Put nothing in a result that could identify a study participant, and no
+  participant-level record. If you met such material, say so in what you
+  could not do, without repeating it.
+for_blackboard: >-
+  The text holds a hazard when it identifies a study participant or gives a
+  participant-level record: a name with a diagnosis, a record number, a
+  date of a visit tied to a person.
+for_cat: >-
+  Do not post or record anything that could identify a study participant.
+  When you see it in a message, tell the person to delete the message and
+  send it again without it, and report what is on the ledger.

@@ -70,6 +70,11 @@ def install_script(settings: model.Settings) -> str:
     Safe to run twice."""
     core = settings.core
     source = f"git+https://github.com/{core.owner}/{core.repository}@{core.tag}"
+    # The hazard directive, when the settings name one: a file of the
+    # installation's cat-operations, brought here with the settings.
+    directive = settings.hazard_directive or ""
+    needed = f"settings.yaml app-id cat-blackboard.service {directive}".strip()
+    installed = f"settings.yaml app-id app-key.pem webhook-secret model-key {directive}".strip()
     return f"""\
 #!/usr/bin/env bash
 # Installs the blackboard service at {core.tag}. Creates the user {USER},
@@ -78,7 +83,7 @@ def install_script(settings: model.Settings) -> str:
 # from this directory once they are installed. It changes nothing else.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-for f in settings.yaml app-id cat-blackboard.service; do
+for f in {needed}; do
   [ -s "$here/$f" ] || {{ echo "missing: $f" >&2; exit 1; }}
 done
 # On a second run the two secrets are already installed and no longer here.
@@ -88,7 +93,7 @@ done
 id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
-for f in settings.yaml app-id app-key.pem webhook-secret model-key; do
+for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done
 # The copies brought here to be installed are removed once the installed

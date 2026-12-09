@@ -16,8 +16,9 @@ from catcore.contracts.identity import find_identity_data
 
 Check = Callable[[Mapping[str, str]], list[str]]
 
-#: The prefixes of the validator's checks that are hazard checks.
-PREFIXES = ("identity.",)
+#: The prefixes of the checks that are hazard checks: the identity guard's,
+#: and the reading of an installation's hazard directive.
+PREFIXES = ("identity.", "directive.")
 
 
 def identity(texts: Mapping[str, str]) -> list[str]:

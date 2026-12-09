@@ -1,0 +1,8 @@
+# fails: reading.sure-and-missing
+kind: Interpretation
+contract_version: "0.1"
+source: IC_kwDOexample
+sure: true
+missing: [which-run]
+model: example-deployment
+prompt_version: "1"

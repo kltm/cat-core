@@ -7,7 +7,7 @@ it builds from.
 | Stage | Builds | Ends when | State |
 |---|---|---|---|
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, 2026-12-09 (below). Not deployed |
-| B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Not started |
+| B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Built, and shown with no network; the reading tried against the installation's model and the quiet mark against GitHub (below). Not deployed |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Not started |
 | D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
@@ -105,6 +105,49 @@ Written before it is built, so that the plan is not only in someone's head.
 - **An issue's text edited:** before a Brief exists, it is the request and
   passes the checkpoint again; after, one reply says that the Brief is what
   a run follows.
+
+## Stage B, as built (2026-12-09)
+
+Built as planned above, and shown against the ledger held in memory with a
+scripted model. Two things the fakes cannot vouch for were tried:
+
+- **The reading, against the installation's own model** (`cat-blackboard
+  try read`, which writes nothing). Of some twenty comments: "go ahead" on a
+  request with a Brief read as a go-ahead; "don't stop, go ahead and launch
+  it" as a go-ahead; "please stop", "hold on a second", and "never mind,
+  drop this" as a stop; "could you run it again with the newer page?" as a
+  retry; a comment saying a finding is wrong as a disputed assessment, and
+  one praising the result with a reason as an accepted one; "that run did
+  finish; it should not say failed" as a correction to `done`; thanks, a
+  question to other people, and "keep it going" during a run as asking for
+  nothing; on an incident, "it is a made-up value" as a dismissal, and
+  "please delete that comment" as a wish for a removal, which is answered
+  with how to confirm one.
+- **The quiet mark, against GitHub** (`try mark`): the App put its mark (a
+  reaction) on a comment and read it back.
+
+What the trial changed: the first wording had a request to keep a running
+run going read as a go-ahead, which would have been refused with a reply;
+the reading now takes it as asking for nothing. And the trial's own harness
+showed a run in progress whatever state it was told, which made "go ahead"
+read as nothing; a check that shows the model something other than what the
+service shows it says nothing about the service.
+
+Choices beyond the plan:
+
+- **A bare command is not read against the hazard directive:** it holds
+  nothing to read. A command with text beside it is.
+- **An input the model failed to read three times is asked about,** so that
+  it is not tried forever.
+- **A comment is read as asking for at most four things.**
+- **A plain assessment's reason is the comment's own words,** and reaches a
+  later run as they stand then.
+- **A reply to a plain input says how it was read,** in one line, and its
+  marker carries the reading with the model and the prompt's version.
+
+Not built: the repairs that need a reading (what a person meant by a label
+or by rewriting a request). The first build says what it is and how to make
+it, by rule 4 and by the reply to an edited request.
 
 ## What the slice needs from a person
 

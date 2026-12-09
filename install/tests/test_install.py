@@ -342,3 +342,10 @@ def test_the_host_script_installs_the_model_package_and_the_models_key_when_ther
     script = host.render(SETTINGS)["install-blackboard.sh"]
     assert "#subdirectory=model" in script
     assert "for f in settings.yaml app-id app-key.pem webhook-secret model-key; do" in script
+
+
+def test_the_host_script_brings_the_hazard_directive_when_the_settings_name_one() -> None:
+    named = SETTINGS.model_copy(update={"hazard_directive": "hazard-directive.yaml"})
+    script = host.render(named)["install-blackboard.sh"]
+    assert "for f in settings.yaml app-id cat-blackboard.service hazard-directive.yaml; do" in script
+    assert "for f in settings.yaml app-id app-key.pem webhook-secret model-key hazard-directive.yaml; do" in script
