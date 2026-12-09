@@ -10,7 +10,7 @@ it builds from.
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
 | D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. D2 and D3 not started |
-| E | The same, live | Each line of "What the slice must show" is shown | Started 2026-12-09: cat is installed on the installation's host at `v0.1.0-rc12` and answers at its public address (below). Lines 1 and 5 wait for a person in Slack |
+| E | The same, live | Each line of "What the slice must show" is shown | Shown, 2026-12-09, at `v0.1.0-rc14` (below): lines 1 and 5 through Slack; lines 2, 3, and 6 in stage B's and stage C's checks; line 4 with cat's own account through the client, not yet in a conversation in Slack |
 
 ## Stage A, as built (2026-12-09)
 
@@ -473,6 +473,20 @@ together by hand (`operations/setup-findings.md`, section 2).
   the event's turn names the run; the id for the steps of one input is kept
   for each thread, since cat has two workers. To be shown at the next
   release.
+- **The fifth line, shown whole** (request 21, at `v0.1.0-rc14`). Asked
+  for the lines that carry request 21 or its run in the shared fields, the
+  three logs give fourteen, in order: cat's line for each of the three
+  inputs it wrote (the request, the Brief, the go-ahead), each followed by
+  the blackboard's reply naming the same id as what it answers; the
+  blackboard's dispatch and its record of the launch; the runner's two
+  lines; the blackboard's check of the Result and its reply; and cat's
+  turn that the result started, with the run. The runner's lines carry the
+  run and not the request; the run's name holds the request's number. In
+  the same run cat asked "Should I go ahead and start it?" and named the
+  request as a link.
+- **Seen twice and changed after:** cat gave its own view of the result and
+  did not ask for the person's. Its prompt now has it end with that
+  question. Not on the host.
 - **A thread was told twice, by the operator's trial.** Before the next
   release went to the host, cat was started on the operator's machine with
   the real credentials and nothing kept. It asked the ledger for the last
