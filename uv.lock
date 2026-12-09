@@ -103,10 +103,14 @@ version = "0.1.0"
 source = { editable = "blackboard" }
 dependencies = [
     { name = "cat-core-contracts" },
+    { name = "pygithub" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "cat-core-contracts", editable = "contracts" }]
+requires-dist = [
+    { name = "cat-core-contracts", editable = "contracts" },
+    { name = "pygithub", specifier = ">=2.5" },
+]
 
 [[package]]
 name = "cat-core-contracts"
@@ -160,6 +164,7 @@ name = "cat-core-rules"
 version = "0.1.0"
 source = { editable = "rules" }
 dependencies = [
+    { name = "cat-core-blackboard" },
     { name = "cat-core-contracts" },
     { name = "cat-core-model" },
     { name = "fastapi" },
@@ -169,6 +174,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cat-core-blackboard", editable = "blackboard" },
     { name = "cat-core-contracts", editable = "contracts" },
     { name = "cat-core-model", editable = "model" },
     { name = "fastapi", specifier = ">=0.115" },

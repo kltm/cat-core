@@ -8,6 +8,9 @@ not from the blackboard's refusal.
 
     from catcore.blackboard import compose
     body = compose("file_brief", "Here is the Brief for this request.", brief=brief)
+
+`catcore.blackboard.client.Client` writes these as the caller's account and
+reads the blackboard's answers; `ledger` is the one adapter to the store.
 """
 from __future__ import annotations
 

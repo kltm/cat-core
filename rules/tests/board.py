@@ -224,6 +224,11 @@ class MemoryLedger:
     def incidents(self) -> list[int]:
         return [n for n, issue in self.issues.items() if issue.open and "kind:incident" in issue.labels]
 
+    def search(self, query: str) -> list[int]:
+        words = query.lower().split()
+        return [n for n, issue in self.issues.items()
+                if all(word in (issue.title + " " + issue.body).lower() for word in words)]
+
     def in_progress(self) -> list[int]:
         wanted = {"status:launching", "status:running"}
         return [n for n, issue in self.issues.items() if issue.open and wanted & set(issue.labels)]
@@ -459,3 +464,23 @@ def status_file(run_id: str, at: str = "2026-12-08T12:00:30Z") -> dict[str, str]
               "runtime": "actions-job", "state": "running", "phase": "starting", "started_at": at,
               "updated_at": at, "heartbeat_interval_s": 120, "seq": 0}
     return {f"status/{run_id}.json": json.dumps(record)}
+
+
+class As:
+    """The same ledger, written on as another account: cat's, in tests of
+    the API's caller side."""
+
+    def __init__(self, ledger: MemoryLedger, account: str) -> None:
+        self._ledger, self._account = ledger, account
+
+    def own_login(self) -> str:
+        return self._account
+
+    def reply(self, number: int, text: str) -> Comment:
+        return self._ledger.says(number, text, self._account)
+
+    def open_issue(self, title: str, body: str, labels: list[str]) -> int:
+        return self._ledger.opens(title, body, author=self._account)
+
+    def __getattr__(self, name: str):
+        return getattr(self._ledger, name)

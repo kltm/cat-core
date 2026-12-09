@@ -613,7 +613,7 @@ class Actor(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     actor_class: ActorClass = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Actor']} })
-    account: Optional[str] = Field(default=None, description="""The GitHub account that wrote the input.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'CatSettings']} })
+    account: Optional[str] = Field(default=None, description="""The GitHub account that wrote the input.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'BlackboardSettings', 'CatSettings']} })
     person: Optional[str] = Field(default=None, description="""The person named, when cat relays for them or when they have no GitHub account.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor']} })
     message: Optional[str] = Field(default=None, description="""A link to the person's own message, when cat relays it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor']} })
 
@@ -2480,13 +2480,32 @@ class RunnerClassDefinition(Record):
         return v
 
 
+class BlackboardSettings(ConfiguredBaseModel):
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    account: str = Field(default=..., description="""The GitHub account the blackboard writes as. A caller counts a reply as the blackboard's only when this account wrote it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'BlackboardSettings', 'CatSettings']} })
+
+    @field_validator('account')
+    def pattern_account(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid account format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid account format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class CatSettings(ConfiguredBaseModel):
     """
     What the blackboard needs to know of the installation's cat.
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    account: str = Field(default=..., description="""The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'CatSettings']} })
+    account: str = Field(default=..., description="""The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'BlackboardSettings', 'CatSettings']} })
 
     @field_validator('account')
     def pattern_account(cls, v):
@@ -2514,6 +2533,7 @@ class Settings(Record):
     host: Optional[Host] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation', 'Settings']} })
     cat: Optional[CatSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
+    blackboard: Optional[BlackboardSettings] = Field(default=None, description="""What a caller needs to know of the installation's blackboard.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     hazard_directive: Optional[str] = Field(default=None, description="""The installation's hazard directive, as a file in its cat-operations. Absent when the installation has none.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     results_policy: ResultsPolicy = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope', 'Settings']} })
     limits: PlainLimits = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope', 'Settings']} })
@@ -2619,5 +2639,6 @@ Ask.model_rebuild()
 LogEntry.model_rebuild()
 LaunchEnvelope.model_rebuild()
 RunnerClassDefinition.model_rebuild()
+BlackboardSettings.model_rebuild()
 CatSettings.model_rebuild()
 Settings.model_rebuild()

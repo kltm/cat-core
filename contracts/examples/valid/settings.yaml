@@ -15,6 +15,7 @@ model:
   api_version: 2024-12-01-preview
   key_secret: MODEL_API_KEY
 cat: {account: "example-cat[bot]"}
+blackboard: {account: "example-blackboard[bot]"}
 results_policy: {audience: org, delivery: files}
 limits:
   runs_at_once: 3

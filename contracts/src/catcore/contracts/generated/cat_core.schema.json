@@ -474,6 +474,22 @@
             "title": "AssessmentValue",
             "type": "string"
         },
+        "BlackboardSettings": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "account": {
+                    "description": "The GitHub account the blackboard writes as. A caller counts a reply as the blackboard's only when this account wrote it.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "account"
+            ],
+            "title": "BlackboardSettings",
+            "type": "object"
+        },
         "Brief": {
             "additionalProperties": false,
             "description": "What one runner is asked to do. It is complete in itself: a runner reads nothing else.",
@@ -2987,6 +3003,17 @@
             "additionalProperties": false,
             "description": "An installation's settings, kept in its cat-operations.",
             "properties": {
+                "blackboard": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/BlackboardSettings"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "What a caller needs to know of the installation's blackboard."
+                },
                 "cat": {
                     "anyOf": [
                         {

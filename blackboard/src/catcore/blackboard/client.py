@@ -1,0 +1,139 @@
+"""The blackboard's API as a caller uses it: cat, or a script.
+
+Everything asked of the blackboard is written on the ledger, as the caller's
+own account. `Client` writes each typed input (checked before it is
+written), and reads what the blackboard answered: a request's state from the
+blackboard's replies, and the events those replies carry.
+
+    client = Client(ledger, blackboard="example-blackboard[bot]")
+    number = client.submit_request("Which pathways does crotamine act on?", "Asked in #lab by Ana.")
+    asked = client.file_brief(number, brief)
+    client.answer_to(number, asked.node_id)      # the blackboard's reply, once it is there
+
+A reply counts only when the blackboard's own account wrote it, so the
+client is told which account that is.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any
+
+from catcore.contracts import model
+
+from . import compose
+from .ledger import Comment, Ledger
+from .view import View, read, reply_of
+
+_SLACK_ID = re.compile(r"<[@#!][A-Z0-9][^>\s]*>|\b[UWCG][A-Z0-9]{8,11}\b")
+_MENTION = re.compile(r"(?<![A-Za-z0-9`])@(?=[A-Za-z0-9])")
+
+
+def tidy(text: str) -> str:
+    """Text as it may go onto the ledger from a model: no `@` that would
+    notify an account, and no Slack id."""
+    return _MENTION.sub("", _SLACK_ID.sub("", text or "")).strip()
+
+
+class Client:
+    def __init__(self, ledger: Ledger, *, blackboard: str) -> None:
+        #: The ledger, reached as the caller's own account.
+        self.ledger = ledger
+        #: The account whose replies are the blackboard's.
+        self.blackboard = blackboard
+
+    # ------------------------------------------------------------------
+    # Asking
+    # ------------------------------------------------------------------
+
+    def ask(self, number: int, operation: str, text: str, **carried: Any) -> Comment:
+        """Write one typed input as a comment on an issue. Raises `NotValid`,
+        and writes nothing, when the input fails a check of its form."""
+        return self.ledger.reply(number, compose(operation, tidy(text), **carried))
+
+    def submit_request(self, title: str, text: str, *, request: Mapping[str, Any] | None = None) -> int:
+        """Open a request: an issue, with the request's structure when the
+        caller has one. Its number."""
+        body = compose("submit_request", tidy(text), request=request) if request is not None else tidy(text)
+        return self.ledger.open_issue(tidy(title), body, [])
+
+    def file_brief(self, number: int, brief: Mapping[str, Any], text: str = "A Brief for this request.") -> Comment:
+        return self.ask(number, "file_brief", text, brief=brief)
+
+    def approve_launch(self, number: int, text: str = "A go-ahead.", *, asked_for: Mapping[str, Any] | None = None
+                       ) -> Comment:
+        return self.ask(number, "approve_launch", text, asked_for=asked_for)
+
+    def cancel_run(self, number: int, text: str = "A stop.", *, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "cancel_run", text, asked_for=asked_for)
+
+    def retry(self, number: int, text: str = "Run it again.", *, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "retry", text, asked_for=asked_for)
+
+    def record_assessment(self, number: int, text: str, *, value: str | None = None, reason: str | None = None,
+                          run_id: str | None = None, withdraw: bool | None = None,
+                          asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "record_assessment", text, value=value, reason=reason, run_id=run_id,
+                        withdraw=withdraw, asked_for=asked_for)
+
+    def correct_outcome(self, number: int, text: str, *, outcome: str, reason: str, run_id: str | None = None,
+                        asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "correct_outcome", text, outcome=outcome, reason=reason, run_id=run_id,
+                        asked_for=asked_for)
+
+    def report_hazard(self, number: int, text: str, *, item: str | None = None, run_id: str | None = None,
+                      asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "report_hazard", text, item=item, run_id=run_id, asked_for=asked_for)
+
+    def record_answer(self, title: str, answer: Mapping[str, Any], text: str) -> int:
+        """Open an answer record: an issue that carries the answer. Its number."""
+        return self.ledger.open_issue(tidy(title), compose("record_answer", tidy(text), answer=answer), [])
+
+    def add_comment(self, number: int, text: str) -> Comment:
+        """A comment that asks for nothing."""
+        return self.ledger.reply(number, tidy(text))
+
+    # ------------------------------------------------------------------
+    # Reading
+    # ------------------------------------------------------------------
+
+    def read(self, number: int) -> View:
+        """A request as the blackboard's replies give it: its state, its
+        runs with their outcomes and pins, the assessments, the incidents."""
+        return read(self.ledger.issue(number), self.blackboard)
+
+    def answer_to(self, number: int, node_id: str) -> model.Reply | None:
+        """The blackboard's answer to one input, by the input's id: enacted,
+        or refused with its failed checks. None while there is none."""
+        found = [reply for _, reply in self.read(number).replies if reply.answers == node_id]
+        return found[-1] if found else None
+
+    def events(self, number: int, after: int = 0) -> list[model.Reply]:
+        """What the blackboard said on one issue, in order, past a number."""
+        return [reply for _, reply in self.read(number).replies if reply.event.seq > after]
+
+    def list_events(self, since: datetime) -> list[tuple[int, model.Reply]]:
+        """What the blackboard said on the ledger since a time, oldest
+        first: for a caller that was not running when it was said."""
+        out: list[tuple[int, model.Reply]] = []
+        for number in self.ledger.changed(since):
+            out += [(number, reply) for reply in self.events(number) if reply.event.time >= since]
+        return sorted(out, key=lambda pair: pair[1].event.time)
+
+    def event_of(self, payload: Mapping[str, Any]) -> tuple[int, model.Reply] | None:
+        """The event a webhook brings, when it is a new comment by the
+        blackboard that carries a reply. Anything else brings none."""
+        comment = payload.get("comment") or {}
+        issue = payload.get("issue") or {}
+        if payload.get("action") != "created" or not isinstance(issue.get("number"), int):
+            return None
+        made = Comment(node_id=str(comment.get("node_id") or ""), id=int(comment.get("id") or 0),
+                       author=str((comment.get("user") or {}).get("login") or ""),
+                       body=str(comment.get("body") or ""), created_at=str(comment.get("created_at") or ""))
+        reply = reply_of(made, self.blackboard)
+        return (issue["number"], reply) if reply is not None else None
+
+    def search(self, query: str) -> list[int]:
+        """The ledger's issues that match a query, best first."""
+        return self.ledger.search(query)

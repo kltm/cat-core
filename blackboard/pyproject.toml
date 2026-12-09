@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
+    "PyGithub>=2.5",
 ]
 
 [project.scripts]

@@ -1198,6 +1198,15 @@ classes:
       default_kits: {range: KitRef, multivalued: true, inlined_as_list: true}
       returns: {range: RequiredReturn, multivalued: true, inlined_as_list: true}
 
+  BlackboardSettings:
+    attributes:
+      account:
+        description: >-
+          The GitHub account the blackboard writes as. A caller counts a
+          reply as the blackboard's only when this account wrote it.
+        required: true
+        pattern: "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$"
+
   CatSettings:
     description: What the blackboard needs to know of the installation's cat.
     attributes:
@@ -1219,6 +1228,9 @@ classes:
       host: {range: Host}
       model: {range: ModelSettings}
       cat: {range: CatSettings}
+      blackboard:
+        description: What a caller needs to know of the installation's blackboard.
+        range: BlackboardSettings
       hazard_directive:
         description: >-
           The installation's hazard directive, as a file in its

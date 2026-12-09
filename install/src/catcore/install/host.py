@@ -109,6 +109,7 @@ if [ ! -x "$release/bin/cat-blackboard" ]; then
   uv pip install --python "$release/bin/python" \\
     "cat-core-contracts @ {source}#subdirectory=contracts" \\
     "cat-core-model @ {source}#subdirectory=model" \\
+    "cat-core-blackboard @ {source}#subdirectory=blackboard" \\
     "cat-core-rules @ {source}#subdirectory=rules"
 fi
 ln -sfn "$release" /opt/cat-core/current
