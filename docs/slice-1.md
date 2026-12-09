@@ -10,14 +10,23 @@ try the system, beside its present system.
 | # | What | State | What was seen |
 |---|---|---|---|
 | 1 | The validator passes and fails the right examples | Shown, local | 15 examples that pass, 25 that fail as each says |
-| 2 | An issue event reaches the service | Not run | Needs an issue opened by a person on the ledger |
+| 2 | An issue event reaches the service | Shown | An issue opened by a person on the ledger was received one second later, and so were its comment and the comment's edit |
 | 3 | A push to a request repository reaches the service | Shown | The run's two pushes to `run-status` (the branch, then the status record), by `github-actions[bot]`, were received 2 and 4 seconds after the job wrote them |
 | 4 | A push to a repository created after the App was installed reaches it too | Shown | The repository was created by the App after its installation. GitHub sent `installation_repositories added` for it within a second, and every later event of that repository arrived |
-| 5 | An event sent while the service was stopped is listed when it starts, an issue closed meanwhile included | In part | On its first start the service listed 19 pushes of the week before, across the organization's other repositories. Not yet run: a stop, a comment and a closing on the ledger, and a start |
+| 5 | An event sent while the service was stopped is listed when it starts, an issue closed meanwhile included | Shown | With the service stopped, the issue was commented on and closed. On start the service listed both, in the order they happened, with everything else since the point it reads back to (26 in all) |
 | 6 | A private repository created seconds earlier is sent a dispatch that GitHub accepts after the wait, and runs the reusable workflow and the image | Shown | The dispatch was accepted at the first attempt, 3.8 seconds after the commit that added the workflow: no wait was needed this once. The job called the reusable workflow at the pinned commit, pulled the image by digest, and ended in 23 seconds |
 | 7 | Whether the App receives the events its own writes cause | Shown: it does | Its own first commit came back as a `push`, marked `own`. **The run it dispatched came back as three `workflow_run` events whose sender is the App**, so they are marked `own` too (below) |
 | 8 | The App creates a repository with the permissions it was given | Shown | A private repository, its first commit holding a workflow file, and a dispatch: administration, contents, workflows, and actions were each used |
-| 9 | The earlier text of an edited comment is read back | Not run | Needs a comment by a person on the ledger, edited |
+| 9 | The earlier text of an edited comment is read back | Shown | As the App, through GitHub's GraphQL interface: two texts for a comment edited once, the present one and the one first written, each whole |
+
+All nine lines are shown. Two of them say less than they might:
+
+- **Line 6** saw no refusal, so the repeated dispatch has only run in the
+  tests. One repository is one sample; the wait stays.
+- **Line 5** lists everything since a set time back, what the service had
+  already received included, because it writes no replies yet from which to
+  take the point to read from. A comment written and then edited while it was
+  stopped is one line, not two: the listing reads what is there now.
 
 Also seen:
 

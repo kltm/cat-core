@@ -3,7 +3,7 @@
     cat-blackboard serve                      # receive webhooks; enacts nothing
     cat-blackboard listed                     # what the last start found had arrived while stopped
     cat-blackboard try dispatch NAME          # a new private repository, a dispatch after the wait
-    cat-blackboard try revisions NODE_ID      # the earlier texts of an edited comment
+    cat-blackboard try revisions NODE_ID      # every text an edited comment has had
 """
 from __future__ import annotations
 
@@ -103,9 +103,9 @@ def _try_revisions(args: argparse.Namespace) -> int:
     cfg = config_module.load(args.config)
     revisions = _ledger(cfg).revisions(args.node_id)
     for revision in revisions:
-        print(f"--- edited {revision.edited_at} by {revision.editor}; the text before:")
+        print(f"--- as written {revision.edited_at} by {revision.editor}:")
         print(revision.text)
-    print(f"{len(revisions)} earlier text(s)")
+    print(f"{len(revisions)} text(s), newest first")
     return 0
 
 

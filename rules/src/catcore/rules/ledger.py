@@ -22,11 +22,13 @@ class NotKnownYet(Exception):
 
 @dataclass(frozen=True)
 class Revision:
-    """One earlier text of a comment."""
+    """One text a comment has had. GitHub keeps one for the comment as first
+    written and one for each edit."""
 
+    #: When this text was written.
     edited_at: str
     editor: str
-    #: The whole text of the comment before this edit.
+    #: The whole text of the comment as it stood from then.
     text: str
 
 
@@ -54,7 +56,8 @@ class Ledger(Protocol):
         """Start a workflow. Raises NotKnownYet when GitHub does not know it yet."""
 
     def revisions(self, comment_node_id: str) -> list[Revision]:
-        """The earlier texts of an edited comment, newest first."""
+        """Every text a comment has had, newest first; the last is the
+        comment as first written. Empty for a comment never edited."""
 
 
 _REVISIONS = """
