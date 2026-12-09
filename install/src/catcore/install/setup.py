@@ -79,6 +79,7 @@ def setup(
     *,
     note: str = "",
     extra_classes: dict[str, str] | None = None,
+    refresh_classes: bool = False,
 ) -> list[str]:
     """Create the installation's repositories and what they hold. Returns
     what was done; an empty list means nothing differed. `note` is added to
@@ -102,7 +103,10 @@ def setup(
 
     _ensure_repository(org, TEMPLATES, "The runner classes this installation can launch" + note, did)
     for path, content in templates_files(extra_classes).items():
-        if org.read_file(TEMPLATES, path) is None:
+        kept = org.read_file(TEMPLATES, path)
+        # A class the group edited is left as it is, unless the operator
+        # asks for the classes as this release ships them.
+        if kept is None or (refresh_classes and kept != content):
             org.write_file(TEMPLATES, path, content, f"setup: {path}")
             did.append(f"wrote {TEMPLATES}/{path}")
 

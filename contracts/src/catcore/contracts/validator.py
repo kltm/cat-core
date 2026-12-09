@@ -54,6 +54,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.LaunchEnvelope,
         model.RunnerClassDefinition,
         model.Settings,
+        model.LogEntry,
     )
 }
 

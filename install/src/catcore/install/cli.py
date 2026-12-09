@@ -73,11 +73,14 @@ def setup(
     note: Annotated[str, typer.Option(help="Added to the description of each repository created.")] = "",
     classes: Annotated[Path | None, typer.Option(
         help="A directory of class definitions of the installation's own, added to runner-templates.")] = None,
+    refresh_classes: Annotated[bool, typer.Option(
+        "--refresh-classes", help="Write the classes as this release ships them over what is there.")] = False,
 ) -> None:
     """Create the installation's repositories and what they hold."""
     conf = _settings(settings)
     extra = {p.name: p.read_text() for p in sorted(classes.glob("*.yaml"))} if classes else None
-    did = setup_module.setup(conf, GitHubOrganization(conf.organization), note=note, extra_classes=extra)
+    did = setup_module.setup(conf, GitHubOrganization(conf.organization), note=note, extra_classes=extra,
+                             refresh_classes=refresh_classes)
     for line in did:
         typer.echo(line)
     typer.echo(f"{len(did)} change(s)" if did else "nothing differed")

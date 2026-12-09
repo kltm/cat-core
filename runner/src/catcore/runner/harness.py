@@ -45,6 +45,8 @@ class Run:
     repository: Repository
     publish: Callable[[dict[str, Any]], bool]
     read_page: engines.Fetch = engines.fetch
+    #: The model an engine may ask, when the run was given one.
+    asked: Any = None
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     poll_s: float = 10.0
@@ -83,7 +85,7 @@ class Run:
         self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
 
         try:
-            engine = engines.Engine(envelope.engine, sleep=self.sleep)
+            engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -158,7 +160,12 @@ class Run:
 
     def _push(self, envelope: model.LaunchEnvelope, run_dir: str, work: engines.Work, *, attempts: int) -> str | None:
         result = self._result(envelope, summary=work.summary, statements=work.statements, read=work.read,
-                              validation_attempts=attempts)
+                              could_not=work.could_not or None,
+                              validation_attempts=max(attempts, work.attempts))
+        result["spent"].update({k: v for k, v in (("model_calls", work.model_calls),
+                                                  ("tokens_in", work.tokens_in),
+                                                  ("tokens_out", work.tokens_out)) if v})
+        result = {name: value for name, value in result.items() if value is not None}
         # The same validator the blackboard runs, on the files about to be
         # pushed. What it finds is written to the log; the Result is pushed
         # either way, and the blackboard decides.

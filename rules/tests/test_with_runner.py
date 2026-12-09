@@ -129,3 +129,82 @@ def test_a_result_sent_back_and_not_mended_is_recorded_as_failed_with_its_checks
     assert (after.state, last.outcome, last.cause) == ("failed", "failed", "result-rejected")
     assert [c.name for c in last.failed_checks] == ["result.finding-without-receipt"]
     assert after.launches == 1
+
+
+# ----- the Researcher's engine, with a model ------------------------------------
+
+
+def with_model(answers, **options: Any):
+    import json
+
+    from catcore.model import Scripted
+
+    ledger, board, number, run = launched("reader", **options)
+    run.asked = Scripted(answers=[a if isinstance(a, (str, Exception)) else json.dumps(a) for a in answers])
+    return ledger, board, number, run
+
+
+GOOD = {
+    "summary": "Crotamine is a small polypeptide from rattlesnake venom.",
+    "statements": [
+        {"label": "finding", "text": "Crotamine is a small basic polypeptide.",
+         "quotes": [{"page": 1, "quote": "Crotamine is a small basic polypeptide"}]},
+        {"label": "idea", "text": "It may be worth asking which species has the most."},
+    ],
+    "could_not": [],
+}
+
+
+def test_a_run_with_a_model_returns_findings_with_exact_quotations() -> None:
+    ledger, board, number, run = with_model([GOOD])
+    assert run.go() == 0
+    assert view(ledger, number).state == "done"
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    labels = [s["label"] for s in result["statements"]]
+    assert labels == ["finding", "idea"]
+    assert result["statements"][0]["receipts"][0]["quote"] in PAGE
+    assert result["spent"]["model_calls"] == 1 and result["spent"]["tokens_in"] == 10
+    # The model was shown the task and the page, as material.
+    import json
+
+    shown = json.loads(run.asked.asked[0][1])
+    assert shown["task"] and shown["pages"][0]["text"] == PAGE
+
+
+def test_a_quotation_that_is_not_in_its_page_is_asked_for_again() -> None:
+    wrong = {"summary": "s", "statements": [{"label": "finding", "text": "Crotamine cures everything.",
+                                              "quotes": [{"page": 1, "quote": "crotamine cures everything"}]}]}
+    ledger, board, number, run = with_model([wrong, GOOD])
+    assert run.go() == 0
+    import json
+
+    second = json.loads(run.asked.asked[1][1])
+    assert second["these_quotes_are_not_in_their_page_exactly"] == ["crotamine cures everything"]
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert result["validation_attempts"] == 2
+
+
+def test_a_claim_that_cannot_be_quoted_is_reported_as_an_idea_and_said_to_be_one() -> None:
+    wrong = {"summary": "s", "statements": [{"label": "finding", "text": "Crotamine cures everything.",
+                                              "quotes": [{"page": 1, "quote": "crotamine cures everything"}]}]}
+    ledger, board, number, run = with_model([wrong, wrong, wrong])
+    assert run.go() == 0
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert [s["label"] for s in result["statements"]] == ["idea"]
+    assert "reported as ideas" in result["could_not"][0]["why"]
+    assert view(ledger, number).state == "done"
+
+
+def test_a_model_that_cannot_be_asked_ends_the_run_with_its_cause() -> None:
+    from catcore.model import ModelError
+
+    ledger, _, number, run = with_model([ModelError("rate-limit")])
+    assert run.go() == 12
+    after = view(ledger, number)
+    assert after.replies[-3][1].cause == "rate-limit" and after.automatic
+
+
+def test_the_reader_needs_a_model() -> None:
+    ledger, _, number, run = launched("reader")
+    assert run.go() == 15
+    assert view(ledger, number).replies[-1][1].cause == "setup"

@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from catcore.contracts import parse
+from catcore.model import ModelError, Scripted, ask_json, make
+
+SETTINGS = parse(
+    (Path(__file__).resolve().parents[2] / "contracts/examples/valid/settings.yaml").read_text(), "Settings"
+)
+
+
+def test_the_settings_name_the_model_and_a_key_is_needed() -> None:
+    with pytest.raises(ModelError) as caught:
+        make(SETTINGS.model, "")
+    assert caught.value.cause == "setup"
+    assert make(SETTINGS.model, "not-a-real-key") is not None
+
+
+def test_a_json_answer_is_asked_for_again_when_it_is_not_json() -> None:
+    model = Scripted(answers=["not json", '{"passes": true}'])
+    assert ask_json(model, "s", "u") == {"passes": True}
+    assert len(model.asked) == 2
+    with pytest.raises(ModelError) as caught:
+        ask_json(Scripted(answers=["[1]", "nope"]), "s", "u")
+    assert caught.value.cause == "no-output"
+
+
+def test_a_failure_is_one_of_the_fixed_causes_and_carries_no_text() -> None:
+    import httpx2 as httpx
+    import openai
+    from catcore.model.azure import _cause
+
+    request = httpx.Request("POST", "https://example.invalid")
+    response = httpx.Response(429, request=request)
+    assert _cause(openai.APITimeoutError(request=request)) == "model-timeout"
+    assert _cause(openai.APIConnectionError(request=request)) == "service-error"
+    assert _cause(openai.RateLimitError("slow down", response=response, body=None)) == "rate-limit"
+    assert _cause(openai.RateLimitError("insufficient_quota", response=response, body=None)) == "quota"
+    assert _cause(ValueError("anything else")) == "unknown"
+    assert str(ModelError("rate-limit")) == "rate-limit"

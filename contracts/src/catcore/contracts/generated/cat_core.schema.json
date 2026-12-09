@@ -139,6 +139,18 @@
             "title": "ActorClass",
             "type": "string"
         },
+        "Anything": {
+            "additionalProperties": true,
+            "description": "",
+            "title": "Anything",
+            "type": [
+                "null",
+                "boolean",
+                "object",
+                "number",
+                "string"
+            ]
+        },
         "Artifact": {
             "additionalProperties": false,
             "description": "",
@@ -895,6 +907,77 @@
             "title": "Limits",
             "type": "object"
         },
+        "LogEntry": {
+            "additionalProperties": false,
+            "description": "One line of the log that cat, the blackboard, and runners share: what one of them did at one step. The names follow OpenTelemetry's model of a log record. The log is for maintainers; nothing reads it to decide anything.",
+            "properties": {
+                "attributes": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Anything"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "What the step has to say, as names and values."
+                },
+                "body": {
+                    "description": "The step, by its name.",
+                    "pattern": "^[a-z][a-z0-9-]{0,63}(?!\\n)$",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "LogEntry"
+                    ],
+                    "type": "string"
+                },
+                "request": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IssueRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "service": {
+                    "$ref": "#/$defs/Service"
+                },
+                "timestamp": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "trace_id": {
+                    "description": "The same for every step of handling one input, or of one run.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "timestamp",
+                "service",
+                "trace_id",
+                "body",
+                "kind",
+                "contract_version"
+            ],
+            "title": "LogEntry",
+            "type": "object"
+        },
         "Manifest": {
             "additionalProperties": false,
             "description": "Every file a run left, so that nothing it produced is unreachable.",
@@ -956,6 +1039,49 @@
                 "role"
             ],
             "title": "ManifestEntry",
+            "type": "object"
+        },
+        "ModelProvider": {
+            "description": "",
+            "enum": [
+                "azure-openai"
+            ],
+            "title": "ModelProvider",
+            "type": "string"
+        },
+        "ModelSettings": {
+            "additionalProperties": false,
+            "description": "The model an installation's blackboard and runners call. No key is here: the blackboard reads its own from a file on its host, and a runner's job is given the organization secret named below.",
+            "properties": {
+                "api_version": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\\n)$",
+                    "type": "string"
+                },
+                "deployment": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$",
+                    "type": "string"
+                },
+                "endpoint": {
+                    "pattern": "^https://[A-Za-z0-9.-]{1,253}/?(?!\\n)$",
+                    "type": "string"
+                },
+                "key_secret": {
+                    "description": "The organization secret that holds the key for runners' jobs.",
+                    "pattern": "^[A-Z][A-Z0-9_]{0,63}(?!\\n)$",
+                    "type": "string"
+                },
+                "provider": {
+                    "$ref": "#/$defs/ModelProvider"
+                }
+            },
+            "required": [
+                "provider",
+                "endpoint",
+                "deployment",
+                "api_version",
+                "key_secret"
+            ],
+            "title": "ModelSettings",
             "type": "object"
         },
         "Operation": {
@@ -1715,6 +1841,16 @@
             "title": "Runtime",
             "type": "string"
         },
+        "Service": {
+            "description": "Who wrote a log entry.",
+            "enum": [
+                "cat",
+                "blackboard",
+                "runner"
+            ],
+            "title": "Service",
+            "type": "string"
+        },
         "Settings": {
             "additionalProperties": false,
             "description": "An installation's settings, kept in its cat-operations.",
@@ -1774,6 +1910,16 @@
                     "type": [
                         "integer",
                         "null"
+                    ]
+                },
+                "model": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ModelSettings"
+                        },
+                        {
+                            "type": "null"
+                        }
                     ]
                 },
                 "organization": {

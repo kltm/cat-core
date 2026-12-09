@@ -6,6 +6,7 @@ One directory holds it, readable by the blackboard's user only:
     app-id            the blackboard App's id
     app-key.pem       the App's private key
     webhook-secret    the secret GitHub signs webhooks with
+    model-key         the model's key, when the settings name a model
 
 The directory is named by CAT_BLACKBOARD_CONFIG, and is /etc/cat-blackboard
 when that is not set.
@@ -33,6 +34,8 @@ class Config:
     private_key: str
     webhook_secret: bytes
     journal: Path
+    #: Empty when the directory holds no key for a model.
+    model_key: str = ""
 
     @property
     def ledger(self) -> str:
@@ -65,4 +68,5 @@ def load(directory: str | Path | None = None) -> Config:
         private_key=_read(directory, "app-key.pem"),
         webhook_secret=_read(directory, "webhook-secret").encode(),
         journal=Path(os.environ.get("CAT_BLACKBOARD_JOURNAL") or DEFAULT_JOURNAL),
+        model_key=_read(directory, "model-key") if (directory / "model-key").exists() else "",
     )

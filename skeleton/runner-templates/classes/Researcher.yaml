@@ -1,14 +1,14 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Researcher
-version: "1"
+version: "2"
 description: >-
   An answer from sources, as claims that each carry a receipt: the source,
   the exact text quoted from it, and when it was read.
-# The engine that uses no model: it reads each page the Brief allows and
-# reports the page's first sentence, quoted exactly. It is here so that the
-# whole path of a run can be used before a model is in it.
-engine: first-sentence
+# It reads the pages the Brief allows and answers the Brief's task with a
+# model. A finding carries a quotation that is in its page exactly; a claim
+# with no such quotation is reported as an idea.
+engine: reader
 runtimes: [actions-job]
 latitudes: [narrow]
 requires_receipts: true

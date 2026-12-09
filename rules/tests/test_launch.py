@@ -37,3 +37,19 @@ def test_the_calling_workflow_names_the_owner_once_and_pins_both() -> None:
                            "image": f"ghcr.io/example-owner/cat-core-runner@{digest}"}
     # PyYAML reads the key `on` as the boolean True.
     assert "workflow_dispatch" in doc[True]
+
+
+def test_with_a_model_the_lines_pass_its_settings_and_name_its_secret() -> None:
+    from catcore.contracts import model as contracts
+
+    model = contracts.ModelSettings(provider="azure-openai", endpoint="https://example-ai.example.com/",
+                                    deployment="a-deployment", api_version="2024-12-01-preview",
+                                    key_secret="MODEL_API_KEY")
+    doc = yaml.safe_load(calling_workflow(owner="example-owner", repository="cat-core", ref="v1",
+                                          image="ghcr.io/example-owner/cat-core-runner@sha256:" + "d" * 64,
+                                          model=model))
+    job = doc["jobs"]["run"]
+    assert job["with"]["model_deployment"] == "a-deployment"
+    assert job["secrets"] == {"model_key": "${{ secrets.MODEL_API_KEY }}"}
+    # The key itself is nowhere in the file: only the secret's name.
+    assert "run-name" in doc

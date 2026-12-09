@@ -9,11 +9,12 @@ dependencies = []
 package = false
 
 [tool.uv.workspace]
-members = ["contracts", "blackboard", "rules", "runner", "install"]
+members = ["contracts", "model", "blackboard", "rules", "runner", "install"]
 
 [tool.uv.sources]
 cat-core-contracts = { workspace = true }
 cat-core-blackboard = { workspace = true }
+cat-core-model = { workspace = true }
 cat-core-rules = { workspace = true }
 cat-core-runner = { workspace = true }
 cat-core-install = { workspace = true }
@@ -22,6 +23,7 @@ cat-core-install = { workspace = true }
 dev = [
     "cat-core-contracts",
     "cat-core-blackboard",
+    "cat-core-model",
     "cat-core-rules",
     "cat-core-runner",
     "cat-core-install",
@@ -33,7 +35,7 @@ dev = [
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -q"
-testpaths = ["contracts/tests", "blackboard/tests", "rules/tests", "runner/tests", "install/tests", "tests"]
+testpaths = ["contracts/tests", "model/tests", "blackboard/tests", "rules/tests", "runner/tests", "install/tests", "tests"]
 
 [tool.ruff]
 line-length = 100

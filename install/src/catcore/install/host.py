@@ -64,7 +64,8 @@ def caddy(settings: model.Settings) -> str:
 
 def install_script(settings: model.Settings) -> str:
     """Run as root on the host, from a directory holding settings.yaml,
-    app-id, app-key.pem, webhook-secret, and cat-blackboard.service. It
+    app-id, app-key.pem, webhook-secret, cat-blackboard.service, and, when
+    the installation has a model, model-key. It
     creates the user, installs the pinned release, and starts the service.
     Safe to run twice."""
     core = settings.core
@@ -87,12 +88,12 @@ done
 id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
-for f in settings.yaml app-id app-key.pem webhook-secret; do
+for f in settings.yaml app-id app-key.pem webhook-secret model-key; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done
 # The copies brought here to be installed are removed once the installed
 # ones are confirmed the same. The operator's own machine keeps the originals.
-for f in app-key.pem webhook-secret; do
+for f in app-key.pem webhook-secret model-key; do
   if [ -e "$here/$f" ] && cmp -s "$here/$f" {CONFIG}/$f; then rm -f "$here/$f"; fi
 done
 release="/opt/cat-core/{core.tag}"
@@ -102,6 +103,7 @@ if [ ! -x "$release/bin/cat-blackboard" ]; then
   uv venv --python 3.12 "$release"
   uv pip install --python "$release/bin/python" \\
     "cat-core-contracts @ {source}#subdirectory=contracts" \\
+    "cat-core-model @ {source}#subdirectory=model" \\
     "cat-core-rules @ {source}#subdirectory=rules"
 fi
 ln -sfn "$release" /opt/cat-core/current

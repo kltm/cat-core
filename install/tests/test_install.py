@@ -327,3 +327,18 @@ def test_a_class_the_group_edited_is_not_written_over_and_a_broken_one_is_report
     assert org.files[("runner-templates", "classes/Researcher.yaml")] == "edited by the group"
     assert check.organization(SETTINGS, org) == [
         "runner-templates/classes/Researcher.yaml is not a valid class definition"]
+
+
+def test_the_classes_as_shipped_are_written_over_only_when_asked() -> None:
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    org.files[("runner-templates", "classes/Researcher.yaml")] = "an older version of the class"
+    assert setup.setup(SETTINGS, org) == []
+    assert setup.setup(SETTINGS, org, refresh_classes=True) == ["wrote runner-templates/classes/Researcher.yaml"]
+    assert "engine: reader" in org.files[("runner-templates", "classes/Researcher.yaml")]
+
+
+def test_the_host_script_installs_the_model_package_and_the_models_key_when_there_is_one() -> None:
+    script = host.render(SETTINGS)["install-blackboard.sh"]
+    assert "#subdirectory=model" in script
+    assert "for f in settings.yaml app-id app-key.pem webhook-secret model-key; do" in script

@@ -30,6 +30,27 @@ def _start(args: argparse.Namespace) -> int:
     return 0
 
 
+def _model():
+    """The model the job was given, from its environment; None when it was
+    given none. The key is read here and passed on, and printed nowhere."""
+    if not os.environ.get("CAT_MODEL_PROVIDER") or not os.environ.get("CAT_MODEL_KEY"):
+        return None
+    from catcore.contracts import model as contracts
+    from catcore.model import ModelError, make
+
+    try:
+        settings = contracts.ModelSettings(
+            provider=os.environ["CAT_MODEL_PROVIDER"],
+            endpoint=os.environ.get("CAT_MODEL_ENDPOINT", ""),
+            deployment=os.environ.get("CAT_MODEL_DEPLOYMENT", ""),
+            api_version=os.environ.get("CAT_MODEL_API_VERSION", ""),
+            key_secret="GIVEN_TO_THE_JOB",
+        )
+        return make(settings, os.environ["CAT_MODEL_KEY"])
+    except (ValueError, ModelError):
+        return None
+
+
 def _run(args: argparse.Namespace) -> int:
     from .github import GitHubRepository
     from .harness import Run
@@ -44,6 +65,7 @@ def _run(args: argparse.Namespace) -> int:
         run_id=args.run_id,
         repository=GitHubRepository(api, repository),
         publish=lambda record: status.publish(api, repository, record),
+        asked=_model(),
     ).go()
     print(f"cat-runner: run {args.run_id} ended with exit code {code}")
     return code

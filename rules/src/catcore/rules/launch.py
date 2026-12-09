@@ -8,6 +8,8 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 
+from catcore.contracts import model as contracts
+
 from .ledger import Ledger, NotKnownYet
 
 #: Seconds to wait before each further attempt.
@@ -16,12 +18,18 @@ WAITS: tuple[float, ...] = (2, 3, 5, 8, 13, 21, 34)
 WORKFLOW_FILE = "run.yml"
 
 
-def calling_workflow(*, owner: str, repository: str, ref: str, image: str) -> str:
+def calling_workflow(
+    *, owner: str, repository: str, ref: str, image: str, model: contracts.ModelSettings | None = None
+) -> str:
     """The few lines a request's repository holds: they call cat-core's
     reusable workflow at a pinned commit, which runs the image. Each run is
     named by the id of the run of work it carries, so that the blackboard
-    can see whether a recorded launch was already started."""
-    return f"""\
+    can see whether a recorded launch was already started.
+
+    When the installation has a model, the lines pass its settings, and its
+    key by the name of the organization secret that holds it: a secret does
+    not reach a called workflow unless the calling lines name it."""
+    lines = f"""\
 name: run
 run-name: ${{{{ inputs.run_id }}}}
 on:
@@ -39,6 +47,16 @@ jobs:
       run_id: ${{{{ inputs.run_id }}}}
       image: {image}
 """
+    if model is not None:
+        lines += f"""\
+      model_provider: {model.provider}
+      model_endpoint: {model.endpoint}
+      model_deployment: {model.deployment}
+      model_api_version: {model.api_version}
+    secrets:
+      model_key: ${{{{ secrets.{model.key_secret} }}}}
+"""
+    return lines
 
 
 def dispatch_when_known(

@@ -410,7 +410,8 @@ class Blackboard:
             brief_path: brief_text,
             envelope_path: envelope_text,
             f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
-                owner=core.owner, repository=core.repository, ref=core.tag, image=image
+                owner=core.owner, repository=core.repository, ref=core.tag, image=image,
+                model=self.settings.model,
             ),
         }
         if not self.ledger.repository_exists(repository):

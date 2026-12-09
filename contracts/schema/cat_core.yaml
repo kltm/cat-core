@@ -183,6 +183,17 @@ enums:
       pages:
       files:
 
+  ModelProvider:
+    permissible_values:
+      azure-openai:
+
+  Service:
+    description: Who wrote a log entry.
+    permissible_values:
+      cat:
+      blackboard:
+      runner:
+
   PinPurpose:
     permissible_values:
       launch:
@@ -409,6 +420,24 @@ classes:
         description: A run that reports nothing for this long is looked into.
         range: integer
         minimum_value: 1
+
+  ModelSettings:
+    description: >-
+      The model an installation's blackboard and runners call. No key is
+      here: the blackboard reads its own from a file on its host, and a
+      runner's job is given the organization secret named below.
+    attributes:
+      provider: {range: ModelProvider, required: true}
+      endpoint: {required: true, pattern: "^https://[A-Za-z0-9.-]{1,253}/?(?!\\n)$"}
+      deployment: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"}
+      api_version: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\\n)$"}
+      key_secret:
+        description: The organization secret that holds the key for runners' jobs.
+        required: true
+        pattern: "^[A-Z][A-Z0-9_]{0,63}(?!\\n)$"
+
+  Anything:
+    class_uri: linkml:Any
 
   Host:
     attributes:
@@ -663,6 +692,29 @@ classes:
       brief: {range: Brief}
       reason:
 
+  LogEntry:
+    is_a: Record
+    description: >-
+      One line of the log that cat, the blackboard, and runners share: what
+      one of them did at one step. The names follow OpenTelemetry's model of
+      a log record. The log is for maintainers; nothing reads it to decide
+      anything.
+    attributes:
+      timestamp: {range: datetime, required: true}
+      service: {range: Service, required: true}
+      trace_id:
+        description: The same for every step of handling one input, or of one run.
+        required: true
+      body:
+        description: The step, by its name.
+        required: true
+        pattern: "^[a-z][a-z0-9-]{0,63}(?!\\n)$"
+      request: {range: IssueRef}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      attributes:
+        description: What the step has to say, as names and values.
+        range: Anything
+
   LaunchEnvelope:
     is_a: Record
     description: >-
@@ -713,6 +765,7 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+(?!\\n)$"}
       core: {range: CoreRelease, required: true}
       host: {range: Host}
+      model: {range: ModelSettings}
       results_policy: {range: ResultsPolicy, required: true}
       limits: {range: PlainLimits, required: true}
       kit_repositories: {multivalued: true}

@@ -307,6 +307,19 @@ class ResultsDelivery(str, Enum):
     files = "files"
 
 
+class ModelProvider(str, Enum):
+    azure_openai = "azure-openai"
+
+
+class Service(str, Enum):
+    """
+    Who wrote a log entry.
+    """
+    cat = "cat"
+    blackboard = "blackboard"
+    runner = "runner"
+
+
 class PinPurpose(str, Enum):
     launch = "launch"
     acceptance = "acceptance"
@@ -734,6 +747,71 @@ class PlainLimits(ConfiguredBaseModel):
     silent_after_s: Optional[int] = Field(default=None, description="""A run that reports nothing for this long is looked into.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
 
 
+class ModelSettings(ConfiguredBaseModel):
+    """
+    The model an installation's blackboard and runners call. No key is here: the blackboard reads its own from a file on its host, and a runner's job is given the organization secret named below.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    provider: ModelProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    endpoint: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    deployment: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    api_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    key_secret: str = Field(default=..., description="""The organization secret that holds the key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+
+    @field_validator('endpoint')
+    def pattern_endpoint(cls, v):
+        pattern=re.compile(r"^https://[A-Za-z0-9.-]{1,253}/?(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid endpoint format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid endpoint format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('deployment')
+    def pattern_deployment(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid deployment format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid deployment format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('api_version')
+    def pattern_api_version(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid api_version format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid api_version format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('key_secret')
+    def pattern_key_secret(cls, v):
+        pattern=re.compile(r"^[A-Z][A-Z0-9_]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid key_secret format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid key_secret format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class Host(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
@@ -789,7 +867,7 @@ class Brief(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
-    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
+    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     task: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     context: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
@@ -871,6 +949,7 @@ class Result(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
@@ -928,6 +1007,7 @@ class Manifest(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     files: list[ManifestEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Manifest', 'Pin']} })
     kind: Literal["Manifest"] = Field(default="Manifest", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
@@ -957,7 +1037,7 @@ class ConformanceReading(ConfiguredBaseModel):
     reasons: list[ConformanceReason] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading']} })
     passages: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['ConformanceReading']} })
-    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading']} })
+    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Settings']} })
     prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading']} })
 
 
@@ -973,6 +1053,7 @@ class Acceptance(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     verdict: Verdict = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     result: FileRef = Field(default=..., description="""The Result that was checked, at the commit of its push.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
@@ -1029,6 +1110,7 @@ class Pin(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Manifest', 'Pin']} })
     kind: Literal["Pin"] = Field(default="Pin", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
@@ -1086,6 +1168,7 @@ class StatusRecord(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     runtime: Runtime = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'LaunchEnvelope']} })
     state: RunState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Reply']} })
@@ -1164,6 +1247,7 @@ class Reply(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
     outcome: Optional[Outcome] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'Reply']} })
     cause: Optional[FailureCause] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FailureReport', 'Acceptance', 'Reply']} })
@@ -1194,11 +1278,61 @@ class Ask(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
-    request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
+    request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
     reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'Ask']} })
     kind: Literal["Ask"] = Field(default="Ask", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+
+class LogEntry(Record):
+    """
+    One line of the log that cat, the blackboard, and runners share: what one of them did at one step. The names follow OpenTelemetry's model of a log record. The log is for maintainers; nothing reads it to decide anything.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    timestamp: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
+    service: Service = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
+    trace_id: str = Field(default=..., description="""The same for every step of handling one input, or of one run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
+    body: str = Field(default=..., description="""The step, by its name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
+    request: Optional[IssueRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
+    run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'LogEntry',
+                       'LaunchEnvelope']} })
+    attributes: Optional[Any] = Field(default=None, description="""What the step has to say, as names and values.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
+    kind: Literal["LogEntry"] = Field(default="LogEntry", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('body')
+    def pattern_body(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9-]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid body format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid body format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
 
 
 class LaunchEnvelope(Record):
@@ -1213,8 +1347,9 @@ class LaunchEnvelope(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'LogEntry',
                        'LaunchEnvelope']} })
-    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LaunchEnvelope']} })
+    request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     brief: FileRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     class_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
@@ -1303,6 +1438,7 @@ class Settings(Record):
     ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     core: CoreRelease = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     host: Optional[Host] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
+    model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Settings']} })
     results_policy: ResultsPolicy = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope', 'Settings']} })
     limits: PlainLimits = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope', 'Settings']} })
     kit_repositories: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
@@ -1361,6 +1497,7 @@ CheckResult.model_rebuild()
 Progress.model_rebuild()
 CoreRelease.model_rebuild()
 PlainLimits.model_rebuild()
+ModelSettings.model_rebuild()
 Host.model_rebuild()
 Request.model_rebuild()
 Brief.model_rebuild()
@@ -1375,6 +1512,7 @@ StatusRecord.model_rebuild()
 Event.model_rebuild()
 Reply.model_rebuild()
 Ask.model_rebuild()
+LogEntry.model_rebuild()
 LaunchEnvelope.model_rebuild()
 RunnerClassDefinition.model_rebuild()
 Settings.model_rebuild()

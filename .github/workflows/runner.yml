@@ -12,6 +12,23 @@ on:
         description: The runner image, named by digest.
         required: true
         type: string
+      model_provider:
+        description: The model the run may ask; empty when it is given none.
+        type: string
+        default: ""
+      model_endpoint:
+        type: string
+        default: ""
+      model_deployment:
+        type: string
+        default: ""
+      model_api_version:
+        type: string
+        default: ""
+    secrets:
+      model_key:
+        description: The model's key. A run with an engine that asks no model needs none.
+        required: false
 permissions:
   contents: write
 jobs:
@@ -24,4 +41,9 @@ jobs:
         env:
           RUN_ID: ${{ inputs.run_id }}
           GITHUB_TOKEN: ${{ github.token }}
+          CAT_MODEL_PROVIDER: ${{ inputs.model_provider }}
+          CAT_MODEL_ENDPOINT: ${{ inputs.model_endpoint }}
+          CAT_MODEL_DEPLOYMENT: ${{ inputs.model_deployment }}
+          CAT_MODEL_API_VERSION: ${{ inputs.model_api_version }}
+          CAT_MODEL_KEY: ${{ secrets.model_key }}
         run: cat-runner run --run-id="$RUN_ID"

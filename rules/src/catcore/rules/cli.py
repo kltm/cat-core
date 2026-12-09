@@ -38,12 +38,22 @@ def _serve(args: argparse.Namespace) -> int:
     cfg = config_module.load(args.config)
     organization = cfg.settings.organization
     journal = Journal(cfg.journal)
+    reads = None
+    if cfg.settings.model is not None and cfg.model_key:
+        from catcore.model import make
+
+        from . import conformance
+
+        asked = make(cfg.settings.model, cfg.model_key, timeout_s=120, retries=1)
+
+        def reads(brief, result):
+            return conformance.reading(asked, brief, result)
 
     def board(ledger: GitHubLedger) -> Blackboard:
         def reload() -> dict:
             return classes.load(ledger, organization)
 
-        return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write)
+        return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write, conformance=reads)
 
     app = create_app(
         webhook_secret=cfg.webhook_secret,
