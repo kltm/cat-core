@@ -318,7 +318,7 @@ def test_the_classes_are_read_from_the_organizations_runner_templates() -> None:
 
 
 def test_what_the_timer_could_not_do_is_written_down() -> None:
-    ledger, board, number = to("launching")
+    _ledger, board, number = to("launching")
     noted: list[tuple] = []
     board.note = lambda step, **fields: noted.append((step, fields))
     board.ledger = type("Broken", (), {"in_progress": lambda self: [number],
