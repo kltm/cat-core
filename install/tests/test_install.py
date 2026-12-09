@@ -22,6 +22,7 @@ SETTINGS = parse(
 class FakeOrganization:
     repositories: dict[str, Repository] = field(default_factory=dict)
     files: dict[tuple[str, str], str] = field(default_factory=dict)
+    descriptions: dict[str, str] = field(default_factory=dict)
     policy: dict[str, Any] = field(default_factory=lambda: {"enabled_repositories": "all", "allowed_actions": "all"})
 
     def repository(self, name: str) -> Repository | None:
@@ -29,6 +30,7 @@ class FakeOrganization:
 
     def create_repository(self, name: str, description: str) -> None:
         self.repositories[name] = Repository(name=name, private=True, has_issues=True)
+        self.descriptions[name] = description
 
     def set_label(self, repository: str, name: str, color: str, description: str) -> None:
         self.repositories[repository].labels[name] = color
@@ -290,3 +292,10 @@ def test_the_script_removes_the_copies_it_was_given_and_quotes_what_it_is_given(
     assert "useradd --system --user-group" in script
     assert "PrivateDevices=true" in host.render(SETTINGS)["cat-blackboard.service"]
     assert "max_size 26MB" in host.render(SETTINGS)["Caddyfile.lines"]
+
+
+def test_a_note_is_added_to_the_description_of_what_setup_creates() -> None:
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org, note="on trial")
+    assert org.descriptions["ledger"] == "The ledger: requests, and the blackboard's replies (on trial)"
+    assert org.descriptions["cat-operations"].endswith("(on trial)")

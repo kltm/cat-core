@@ -57,10 +57,13 @@ def register(
 
 
 @app.command()
-def setup(settings: SettingsFile) -> None:
+def setup(
+    settings: SettingsFile,
+    note: Annotated[str, typer.Option(help="Added to the description of each repository created.")] = "",
+) -> None:
     """Create the installation's repositories and what they hold."""
     conf = _settings(settings)
-    did = setup_module.setup(conf, GitHubOrganization(conf.organization))
+    did = setup_module.setup(conf, GitHubOrganization(conf.organization), note=note)
     for line in did:
         typer.echo(line)
     typer.echo(f"{len(did)} change(s)" if did else "nothing differed")

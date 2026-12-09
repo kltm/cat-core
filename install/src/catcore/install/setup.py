@@ -59,14 +59,19 @@ def _ensure_files(org: Organization, repository: str, files: dict[str, str], did
             did.append(f"wrote {repository}/{path}")
 
 
-def setup(settings: model.Settings, org: Organization) -> list[str]:
+def setup(settings: model.Settings, org: Organization, *, note: str = "") -> list[str]:
     """Create the installation's repositories and what they hold. Returns
-    what was done; an empty list means nothing differed."""
+    what was done; an empty list means nothing differed. `note` is added to
+    the description of each repository it creates (an installation on trial
+    beside an older system says so there)."""
     did: list[str] = []
-    _ensure_repository(org, OPERATIONS, "This group's installation of the CAT System", did)
+    note = f" ({note})" if note else ""
+    _ensure_repository(org, OPERATIONS, "This group's installation of the CAT System" + note, did)
     _ensure_files(org, OPERATIONS, operations_files(settings), did)
 
-    _ensure_repository(org, settings.ledger, "The ledger: requests, and the blackboard's replies", did)
+    _ensure_repository(
+        org, settings.ledger, "The ledger: requests, and the blackboard's replies" + note, did
+    )
     ledger = org.repository(settings.ledger)
     have = ledger.labels if ledger else {}
     for label in labels():
