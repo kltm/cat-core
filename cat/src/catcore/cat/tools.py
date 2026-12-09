@@ -134,7 +134,7 @@ def search_ledger(ctx: Context, query: str) -> dict[str, Any]:
         view = ctx.client.read(number)
         found.append({"number": number, "title": view.issue.title, "open": view.issue.open,
                       "kind": "answer" if view.answer else "request", "state": view.state,
-                      "labels": sorted(view.issue.labels)})
+                      "filed_at": view.issue.created_at, "labels": sorted(view.issue.labels)})
     ctx.reads.append({"search": query, "found": [one["number"] for one in found]})
     return {"found": found}
 
@@ -144,6 +144,7 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
     ctx.reads.append({"request": number})
     return {
         "number": number, "title": view.issue.title, "open": view.issue.open, "state": view.state,
+        "kind": "answer" if view.answer else "request", "filed_at": view.issue.created_at,
         "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
         "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in view.runs.items()},
         "assessments": [{"run": run, "by": who, "value": _value(one.value)}

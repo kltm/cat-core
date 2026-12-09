@@ -312,6 +312,15 @@ model, and the blackboard's own code answering on the ledger held in memory
   Result itself: the file the acceptance pin names, at the pinned commit,
   and only when its content is what the pin says. It records a view of its
   own only of a result it has read.
+- **The three levels of recording an answer** are what the model is told:
+  nothing for a small answer or one a record already gives; a comment on
+  the record that already answered, when it adds something; a new record
+  only for an answer that is new and of substance or that a person
+  supplied, marked as a gap when the group keeps no source for it. It
+  searches the ledger every time, and what it reads there carries the date
+  it was filed. Tried once with the installation's model: a fact a person
+  supplied was recorded as a gap, and the same question in another thread
+  was answered from that record with no new one.
 - **Nothing goes onto the ledger from a direct message,** and nothing is
   carried for a person in a turn that no person started. cat's own
   assessment of a result, offered beside a person's, is the one thing it

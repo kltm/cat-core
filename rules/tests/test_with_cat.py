@@ -107,6 +107,9 @@ def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
     push_result(world.ledger, world.board, number)
     world.events(number)
     assert world.slack.posts[-1][:2] == (CHANNEL, thread) and world.posted()[-1].startswith("The result is back")
+    # What cat read of the request says when it was filed: an answer taken from the ledger is dated.
+    seen = json.loads(world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history[-6].text)
+    assert seen["kind"] == "request" and seen["filed_at"] == world.ledger.issue(number).created_at != ""
     # cat read the result the blackboard pinned: a finding, and the passage quoted behind it.
     read = json.loads(world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history[-4].text)
     assert read["run"] == "r-0001-01" and read["statements"][0]["receipts"][0]["quote"]

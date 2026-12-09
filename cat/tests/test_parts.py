@@ -120,6 +120,8 @@ def test_the_model_is_told_the_group_its_classes_and_the_groups_directive() -> N
     # The group changes its classes while cat runs.
     cat.knows({"Researcher": "", "Builder": "Builds and tests."})
     assert "• Builder: Builds and tests." in cat.system and "• Researcher\n" in cat.system
+    # The three levels of recording an answer are part of what it is told.
+    assert "Record as little as serves the group." in cat.system and "gap=true" in cat.system
     # With no directive, nothing is said of one.
     plain = Cat(None, Memory(), Scripted(), Store(), account="a", ledger="o/l", classes=("Researcher",))
     assert "hazardous" not in plain.system.split("What you never do")[0] and "{" not in plain.system
