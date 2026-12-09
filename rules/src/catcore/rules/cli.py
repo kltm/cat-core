@@ -53,7 +53,8 @@ def _serve(args: argparse.Namespace) -> int:
         def reload() -> dict:
             return classes.load(ledger, organization)
 
-        return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write, conformance=reads)
+        return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
+                          conformance=reads, forget=journal.forget)
 
     app = create_app(
         webhook_secret=cfg.webhook_secret,
@@ -133,6 +134,42 @@ def _try_revisions(args: argparse.Namespace) -> int:
     return 0
 
 
+def _try_hide(args: argparse.Namespace) -> int:
+    """Collapse a comment, read it back, and show it again: whether the
+    App may do what containment asks of it."""
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+
+    def hidden() -> bool:
+        issue = ledger.issue(args.issue)
+        return next(c.hidden for c in issue.comments if c.node_id == args.node_id)
+
+    print(f"before: collapsed={hidden()}")
+    ledger.hide(args.node_id)
+    print(f"after hide: collapsed={hidden()}")
+    ledger.show(args.node_id)
+    print(f"after show: collapsed={hidden()}")
+    return 0
+
+
+def _try_rewrite(args: argparse.Namespace) -> int:
+    """Take a directory out of a repository's history, and say what was
+    replaced. For a repository made for trying things: this is not undone."""
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+    repository = f"{cfg.settings.organization}/{args.name}"
+    before = ledger.head(repository)
+    replaced = ledger.plan_rewrite(repository, [args.directory.rstrip("/") + "/"])
+    for old, new in replaced.items():
+        print(f"{old} -> {new}")
+    if before in replaced:
+        ledger.move_branch(repository, replaced[before])
+    print(f"head: {before} -> {ledger.head(repository)}; {len(replaced)} commit(s) replaced")
+    print(f"the directory at head: {ledger.names(repository, args.directory) or 'not there'}")
+    print(f"the old head is still reachable by its id: {ledger.commit_exists(repository, before)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cat-blackboard")
     parser.add_argument("--config", help="the directory of settings and credentials")
@@ -157,6 +194,14 @@ def main(argv: list[str] | None = None) -> int:
     revisions = tries.add_parser("revisions", help="the earlier texts of an edited comment")
     revisions.add_argument("node_id")
     revisions.set_defaults(fn=_try_revisions)
+    hide = tries.add_parser("hide", help="collapse a comment and show it again")
+    hide.add_argument("issue", type=int)
+    hide.add_argument("node_id")
+    hide.set_defaults(fn=_try_hide)
+    rewrite = tries.add_parser("rewrite", help="take a directory out of a trial repository's history")
+    rewrite.add_argument("name")
+    rewrite.add_argument("directory")
+    rewrite.set_defaults(fn=_try_rewrite)
 
     args = parser.parse_args(argv)
     try:

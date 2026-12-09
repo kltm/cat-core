@@ -8,9 +8,9 @@ section for a part before changing that part.
 
 ## Conventions
 
-- **One workspace, four packages** (`contracts`, `rules`, `runner`,
-  `install`), sharing the namespace `catcore` and one version (`VERSION` and
-  each `pyproject.toml`). There is no `__init__.py` at `src/catcore/` in any
+- **One workspace, six packages** (`contracts`, `model`, `blackboard`,
+  `rules`, `runner`, `install`), sharing the namespace `catcore` and one
+  version (`VERSION` and each `pyproject.toml`). There is no `__init__.py` at `src/catcore/` in any
   package: adding one breaks the namespace.
 - **The contracts' source is `contracts/schema/cat_core.yaml`.** Never edit
   `contracts/src/catcore/contracts/generated/`. After changing the schema run
@@ -23,7 +23,19 @@ section for a part before changing that part.
   `contracts/examples/invalid/`, whose first line names exactly the checks
   the file fails.
 - **The service reaches GitHub through `rules/.../ledger.py` only**, and its
-  tests use the fake in `rules/tests/fakes.py`. No test uses the network.
+  tests use the ledger held in memory in `rules/tests/board.py`. No test
+  uses the network. A call added to the adapter is added to that ledger too,
+  and is tried once against GitHub (`cat-blackboard try ...`) before it is
+  relied on: the fake agrees with the code, not with GitHub.
+- **The blackboard's state is read from its own replies, in the order of
+  their numbers** (`rules/.../view.py`). Anything new the blackboard writes
+  on an issue is an output: it needs a line in `rules/.../repair.py` for
+  what happens when someone changes it by hand.
+- **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
+  is given texts and returns names.
+- **What destroys something is repeatable.** A removal is done over from the
+  start by the same input when it was cut short, so each of its steps must
+  be safe to do twice.
 - **Nothing is specific to a group.** Names of organizations, hosts, and
   people do not belong in this repository; examples use `example-org`.
 - **Credentials are files outside this repository.** The code names the file
@@ -37,4 +49,5 @@ Gate on the exit codes, not on a piped `tail`.
 
 ## Where things stand
 
-`docs/slice-1.md`: what the first slice must show, and what has been shown.
+`docs/slice-1.md` and `docs/slice-2.md`: what each slice must show, what has
+been shown, and the choices the code makes.

@@ -7,7 +7,7 @@ in something that runs.
 |---|---|---|---|
 | A | The state table as data; the typed input and the reply as markers; the blackboard's handling of every input, against a ledger that is faked | A test walks every input in every state and none ends outside the table; the main path runs end to end with no network | Shown: the 56 cells of the table and the five outcomes of a checked Result each have a test, against a ledger held in memory |
 | B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Shown live, 2026-12-08 (below) |
-| C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Not started |
+| C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Built, and shown with no network (below). Not yet deployed or seen live |
 | D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Shown live, 2026-12-08 (below) |
 | E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | Not started |
 
@@ -72,6 +72,136 @@ standard library. The blackboard writes a line when an input arrives (with
 the raw input), when it checks a Result, when it dispatches, and for each
 reply; the lines of one input carry that delivery's id, and a runner's lines
 carry its run's id.
+
+## Stage C, as built (2026-12-08)
+
+Shown against the ledger held in memory; nothing of it has run against
+GitHub yet. Three calls it relies on were read in GitHub's documentation or
+in the client library and have not been made by this code against GitHub:
+collapsing a comment as the App, deleting a file from a tree by giving it no
+object id, and moving a branch to a rewritten commit. `cat-blackboard try
+hide` and `try rewrite` make them, the second against a repository made for
+trying things.
+
+**Coherency: what is checked, when, and what is put back**
+
+| Rule | Checked from | Put back |
+|---|---|---|
+| 1. An issue with a recorded state carries exactly that state's status label | The labels | The label. When GitHub's history names nobody else who changed it, the blackboard's own write was cut short, and it is finished without a word |
+| 2. A launched run has its pin on the issue, and an ended run its outcome | The replies' numbers and markers; the request's repository | A deleted reply's place is filled by a reply that says one was deleted. A launch's pin is written again from the commit that added the envelope; an accepted run's pin from its tag; a run's outcome from the verdict kept in the repository, or `failed` with the cause `not-recorded` |
+| 3. A pin resolves, or is marked as lost | The pinned commit; the tag | A deleted tag is made again. A reply whose commit is gone is marked, once. Read at most every 15 minutes for an issue |
+| 4. A correction and an assessment have an author and a reason | | Not built: the operations that write them come in slice 3 |
+| 5. A closed issue has no run in progress | The issue's state | Closing is a stop |
+| 6. A reply reads as the blackboard wrote it | GitHub's history of the comment, when its last editor is not the blackboard | The blackboard's own last text. The same for the body of an incident's issue |
+| 7. The containment label is on exactly while an incident holds an item of the issue, and a contained comment is collapsed | The label; the comment | Both |
+
+The rules are checked on every event for an issue (an issue or comment
+written, edited, or deleted; a label put on or taken off) and for every
+issue the timer goes over. Each repair is one reply with a `Repair` in its
+marker: the rule, the output, who changed it where GitHub's history says.
+
+- **State never comes from an edited reply.** Before anything reads an
+  issue, each of the blackboard's comments whose last editor is someone else
+  is replaced, in memory, by the text the blackboard last gave it. The
+  repair on GitHub follows; the reading does not wait for it.
+- **Replies are read in the order of their numbers,** not of their place on
+  the issue. Each reply's event has a number, one more than the highest on
+  the issue. A number with no reply below the highest is a reply that was
+  deleted. A reply posted again (after a removal) keeps its number and so
+  its place.
+- **An input whose reply was deleted is not enacted a second time.** Before
+  this, an input counted as handled only while a reply named it, so deleting
+  the reply to an old `/stop` or `/go` made the next round of the timer
+  enact it again, against whatever the state had become. Now, when a reply
+  is missing, an input older than the newest reply and with no answer is
+  answered by the repair, which says so and tells the person to ask again.
+  When the deleted reply was the newest, nothing later depends on it, and
+  handling its input again writes it again.
+- **Paced.** The same output is put back at most once in 60 seconds, counted
+  from the repairs stated on the issue. Put back three times within an hour,
+  it is raised as one incident for a person (`repeated-change`), which holds
+  no content and is closed with `/dismiss`. The plan reads how often an
+  output was changed from GitHub's history; this reads the repairs the
+  blackboard stated on the issue, which is the same count kept on the ledger
+  and not in the service, and reads GitHub's history for who made the
+  change.
+- **The Brief of the last launch serves when its comment is gone.** A retry
+  reads the Brief from the comment that carried it; when that comment was
+  deleted, it reads the Brief as pinned at the last launch.
+
+**Hazardous content**
+
+- **The checkpoint** is one module with a list of checks. Every issue and
+  every comment not written by the blackboard passes through it before
+  anything else is done with it, plain comments included; so does every
+  pushed Result; so does what a reply would quote. The one check so far is
+  the identity guard. A check returns names, never text.
+- **An input that matches is contained and not handled.** Until now a
+  request or a Brief with identity data was refused with the check named.
+  Now the issue is labelled `contained`, a comment is collapsed (GitHub's
+  "hide", as off-topic: it has no classification nearer), an incident is
+  opened, and one reply says what was contained and under which check.
+- **An incident is an issue of its own on the ledger,** opened by the
+  blackboard, labelled `kind:incident`, with an `Incident` in a hidden
+  marker: the request it concerns, where the item is, the checks, who
+  reported it. It does not hold the content, or a reporting person's words.
+- **A person answers on the incident's issue,** with `/dismiss` or
+  `/remove` on a line by itself (or the same as a typed input). An account
+  that is not a person's is refused, and so is an answer given on the issue
+  that holds the item. Closing an incident that has no answer opens it
+  again.
+- **`/dismiss`**: the incident is closed, the label is taken off when no
+  other incident holds an item of that issue, the comment is shown again,
+  and the item is handled as if it had just arrived, without the checks that
+  were set aside for it. A Result that was contained is checked again; its
+  run has ended, so nothing is sent back.
+- **`/remove`**, as far as GitHub allows:
+
+  | Item | Cleared by code | Left for a person |
+  |---|---|---|
+  | A comment | The comment is deleted, and its edit history with it; the lines of the blackboard's log that held it are cleared | The e-mail GitHub already sent to people watching the issue |
+  | An issue's title and text | Both are replaced; the log's lines are cleared | The earlier text stays in the issue's history until an organization's admin deletes the issue; the e-mail |
+  | A run's result | The repository's branch is rewritten so that no commit on it holds the run's files or the blackboard's verdict on it; tags that named replaced commits are made again; each reply that pinned a replaced commit, or quoted the result, is deleted and posted again in its place; the logs GitHub kept of the run's job are deleted | The replaced commits stay reachable by their ids until GitHub Support removes them; what the model's provider retains |
+
+  A `Removal` in the reply says that something was removed, when, by whom,
+  and under which check. While something is left for a person the incident
+  stays open and the issue stays labelled; a person closes the incident
+  when those steps are done.
+- **A rewrite can be finished after a stop.** The new commits are made
+  first and nothing is moved. Which commit replaces which is then written
+  in a reply on the incident's issue, and only after that is the branch
+  moved. A removal done over reads the list from that reply and brings up
+  to date whatever still names an old commit. The list is kept on the
+  ledger and not in the repository, because a runner can write to its
+  repository and cannot write on the ledger.
+- **A person reports** with a typed input, `report_hazard`, naming a comment
+  on the issue, a run, or nothing (the issue itself). A reply of the
+  blackboard's cannot be reported: what it quotes is a run's result, and the
+  run is what is reported.
+
+**Not built, or open**
+
+- The reading a hazard directive asks of a model (slice 3), and coherency
+  rule 4.
+- An incident is not yet told to anyone: nothing reads the ledger's events
+  until cat does (slice 3).
+- A person who dismisses an identity match in a Brief gets the Brief
+  accepted by the blackboard, and the runner's own check of the Brief will
+  still fail on it. The set-aside checks are not passed to the run.
+- A changed title of an incident's issue is not put back.
+- Statuses pushed to the `run-status` branch are not rewritten by a removal:
+  they hold no text.
+
+**Found by reading, and fixed**
+
+- The timer checked a Result that had been sent back a second time, when
+  its round came before the runner had answered: the newest commit was the
+  blackboard's own verdict, which no reply named. The run was then recorded
+  as rejected while its runner was still working on the answer. Live, the
+  runner answered within seconds and the round did not fall between. The
+  timer now leaves a Result alone when the verdict in the repository is
+  about that same file.
+- The stale input described above.
 
 ## Choices the code makes
 

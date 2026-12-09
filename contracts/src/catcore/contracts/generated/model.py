@@ -336,6 +336,18 @@ class Operation(str, Enum):
     submit_result = "submit_result"
     cancel_run = "cancel_run"
     retry = "retry"
+    report_hazard = "report_hazard"
+    """
+    Name an item as hazardous; it is contained and an incident opened.
+    """
+    remove_content = "remove_content"
+    """
+    A person confirms the removal of a contained item.
+    """
+    dismiss_incident = "dismiss_incident"
+    """
+    A person says a contained item is not hazardous.
+    """
 
 
 class EventKind(str, Enum):
@@ -367,6 +379,155 @@ class EventKind(str, Enum):
     no_change = "no-change"
     """
     An input that asked for what already holds.
+    """
+    incident_opened = "incident-opened"
+    """
+    An item was contained, and an incident opened for a person to answer.
+    """
+    incident_dismissed = "incident-dismissed"
+    """
+    A person said the item is not hazardous; containment was lifted.
+    """
+    removal_started = "removal-started"
+    """
+    A confirmed removal is rewriting a repository; the reply records which commit replaces which, so that it can be finished after a stop.
+    """
+    content_removed = "content-removed"
+    """
+    A person confirmed a removal; a stub says that something was removed.
+    """
+    incident_closed = "incident-closed"
+    """
+    What a removal left for a person is done.
+    """
+
+
+class ItemKind(str, Enum):
+    """
+    The kinds of thing an incident can be about.
+    """
+    issue = "issue"
+    """
+    An issue's title and body.
+    """
+    comment = "comment"
+    result = "result"
+    """
+    What a run pushed, at one commit.
+    """
+    output = "output"
+    """
+    One of the blackboard's own outputs, changed over and over.
+    """
+
+
+class IncidentReason(str, Enum):
+    hazard_check = "hazard-check"
+    """
+    A check at the blackboard's hazard checkpoint matched.
+    """
+    reported = "reported"
+    """
+    A person, or cat, reported the item.
+    """
+    repeated_change = "repeated-change"
+    """
+    An output of the blackboard was changed by hand again and again.
+    """
+
+
+class IncidentStatus(str, Enum):
+    open = "open"
+    """
+    Contained, and waiting for a person.
+    """
+    dismissed = "dismissed"
+    """
+    A person said it is not hazardous.
+    """
+    removed = "removed"
+    """
+    A person confirmed the removal; steps are left for a person.
+    """
+    closed = "closed"
+    """
+    Removed, and nothing is left for a person.
+    """
+
+
+class RepairedOutput(str, Enum):
+    """
+    The outputs of the blackboard that a repair can put back.
+    """
+    status_label = "status-label"
+    containment_label = "containment-label"
+    kind_label = "kind-label"
+    reply_edited = "reply-edited"
+    """
+    A reply edited by someone else; its own text was put back.
+    """
+    reply_deleted = "reply-deleted"
+    """
+    A reply deleted from the issue.
+    """
+    launch_pin = "launch-pin"
+    """
+    A launched run's pin, written again from the repository.
+    """
+    run_outcome = "run-outcome"
+    """
+    How a run ended, written again from the repository.
+    """
+    tag = "tag"
+    """
+    A deleted tag, made again.
+    """
+    pin_lost = "pin-lost"
+    """
+    A pinned commit that is gone; its references are marked as lost.
+    """
+    comment_collapsed = "comment-collapsed"
+    """
+    A contained comment that was shown again; it was collapsed again.
+    """
+    incident_reopened = "incident-reopened"
+    """
+    An incident closed before a person answered it.
+    """
+
+
+class RemovalCleared(str, Enum):
+    """
+    What code cleared in a removal.
+    """
+    comment_deleted = "comment-deleted"
+    issue_text_replaced = "issue-text-replaced"
+    repository_history_rewritten = "repository-history-rewritten"
+    tags_made_again = "tags-made-again"
+    replies_posted_again = "replies-posted-again"
+    workflow_logs_deleted = "workflow-logs-deleted"
+    log_lines_cleared = "log-lines-cleared"
+
+
+class RemovalLeft(str, Enum):
+    """
+    What a removal leaves for a person, because code cannot reach it.
+    """
+    issue_edit_history = "issue-edit-history"
+    """
+    The issue's earlier title and text stay in its history. Deleting the issue removes them; an organization's admin can, where the organization allows it.
+    """
+    old_commits = "old-commits"
+    """
+    The rewritten commits stay reachable by their ids until GitHub Support removes them on request.
+    """
+    notification_emails = "notification-emails"
+    """
+    The e-mail GitHub already sent to people watching the issue.
+    """
+    model_provider = "model-provider"
+    """
+    What a model provider retains of what it was sent.
     """
 
 
@@ -485,7 +646,7 @@ class KitRef(ConfiguredBaseModel):
                        'RunnerClassDefinition']} })
     repository: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'KitRef', 'CoreRelease', 'Pin']} })
     path: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef', 'ManifestEntry', 'KitRef', 'SourceRead', 'Artifact']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitRef', 'Pin']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitRef', 'Pin', 'ItemRef']} })
 
     @field_validator('repository')
     def pattern_repository(cls, v):
@@ -523,7 +684,7 @@ class KitLeftOff(ConfiguredBaseModel):
                        'RequiredReturn',
                        'CheckResult',
                        'RunnerClassDefinition']} })
-    reason: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'Ask']} })
+    reason: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'IncidentNote', 'Incident', 'Ask']} })
 
 
 class Limits(ConfiguredBaseModel):
@@ -567,7 +728,7 @@ class ReportPaths(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     status_branch: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths']} })
-    status: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths']} })
+    status: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'IncidentNote']} })
     result: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     manifest: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths']} })
     verdict: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
@@ -855,7 +1016,7 @@ class Request(Record):
     ask: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     asker: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
-    issue: Optional[IssueRef] = Field(default=None, description="""Where it is on the ledger, once filed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
+    issue: Optional[IssueRef] = Field(default=None, description="""Where it is on the ledger, once filed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'IncidentNote']} })
     kind: Literal["Request"] = Field(default="Request", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -949,6 +1110,9 @@ class Result(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
@@ -1007,6 +1171,9 @@ class Manifest(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     files: list[ManifestEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Manifest', 'Pin']} })
@@ -1053,12 +1220,15 @@ class Acceptance(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     verdict: Verdict = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     result: FileRef = Field(default=..., description="""The Result that was checked, at the commit of its push.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     result_commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
-    checks: list[CheckResult] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
+    checks: list[CheckResult] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
     conformance: Optional[ConformanceReading] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
     sent_back_before: Optional[bool] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
     outcome: Optional[Outcome] = Field(default=None, description="""Set when the verdict ends the run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'Reply']} })
@@ -1101,8 +1271,9 @@ class Pin(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'KitRef', 'CoreRelease', 'Pin']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitRef', 'Pin']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitRef', 'Pin', 'ItemRef']} })
     tag: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
+    lost: Optional[bool] = Field(default=None, description="""The commit is no longer in the repository; the references do not resolve.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Pin']} })
     purpose: PinPurpose = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Pin']} })
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
                        'Manifest',
@@ -1110,6 +1281,9 @@ class Pin(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Manifest', 'Pin']} })
@@ -1168,6 +1342,9 @@ class StatusRecord(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     runtime: Runtime = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'LaunchEnvelope']} })
@@ -1177,7 +1354,7 @@ class StatusRecord(Record):
     phase_started_at: Optional[datetime ] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     updated_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     heartbeat_interval_s: int = Field(default=..., ge=1, le=1800, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
-    seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event']} })
+    seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     progress: Optional[Progress] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     error: Optional[str] = Field(default=None, description="""One of the sentences the harness itself writes, or absent.""", json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     kind: Literal["StatusRecord"] = Field(default="StatusRecord", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
@@ -1217,9 +1394,9 @@ class Event(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
-    seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event']} })
+    seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     event_kind: EventKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
-    record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
+    record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'Incident', 'Removal']} })
     asked_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
     time: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
@@ -1247,12 +1424,19 @@ class Reply(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     outcome: Optional[Outcome] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'Reply']} })
     cause: Optional[FailureCause] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FailureReport', 'Acceptance', 'Reply']} })
     pin: Optional[Pin] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     sent_back: Optional[bool] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    incident: Optional[IncidentNote] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Removal']} })
+    repair: Optional[Repair] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    removal: Optional[Removal] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    removed: Optional[bool] = Field(default=None, description="""What this reply quoted and referred to was taken out by a removal.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     event: Event = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     kind: Literal["Reply"] = Field(default="Reply", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -1271,6 +1455,341 @@ class Reply(Record):
         return v
 
 
+class ItemRef(ConfiguredBaseModel):
+    """
+    The thing an incident is about, named by where it is and never by what it says.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    item_kind: ItemKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'IncidentNote']} })
+    node_id: Optional[str] = Field(default=None, description="""The issue or the comment, by its id on GitHub.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef']} })
+    run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
+                       'LogEntry',
+                       'LaunchEnvelope']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitRef', 'Pin', 'ItemRef']} })
+    output: Optional[RepairedOutput] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'Repair']} })
+
+    @field_validator('node_id')
+    def pattern_node_id(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=-]{1,120}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid node_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid node_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('commit')
+    def pattern_commit(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid commit format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid commit format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class IncidentNote(ConfiguredBaseModel):
+    """
+    On the issue that holds the item: which incident, about what, and how it stands.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    issue: int = Field(default=..., description="""The incident's own issue on the ledger.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'IncidentNote']} })
+    item: str = Field(default=..., description="""The item's key.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IncidentNote', 'Incident', 'Removal', 'Ask']} })
+    item_kind: ItemKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'IncidentNote']} })
+    run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
+                       'LogEntry',
+                       'LaunchEnvelope']} })
+    reason: IncidentReason = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'IncidentNote', 'Incident', 'Ask']} })
+    status: IncidentStatus = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'IncidentNote']} })
+    checks: Optional[list[str]] = Field(default=None, description="""The checks that matched. A dismissal exempts the item from these.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+
+    @field_validator('item')
+    def pattern_item(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=:-]{1,200}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid item format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid item format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('checks')
+    def pattern_checks(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid checks format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid checks format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class Incident(Record):
+    """
+    An item under containment, for a person to answer. It names the check or the directive and where the item is, never the content.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'Incident', 'Removal']} })
+    item: ItemRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IncidentNote', 'Incident', 'Removal', 'Ask']} })
+    reason: IncidentReason = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'IncidentNote', 'Incident', 'Ask']} })
+    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    directive: Optional[str] = Field(default=None, description="""The name of the hazard directive, where one applied.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
+    reported_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
+    reported_in: Optional[str] = Field(default=None, description="""The comment that reported it, by its id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
+    opened_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
+    kind: Literal["Incident"] = Field(default="Incident", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('checks')
+    def pattern_checks(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid checks format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid checks format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('directive')
+    def pattern_directive(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid directive format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid directive format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('reported_in')
+    def pattern_reported_in(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=-]{1,120}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid reported_in format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid reported_in format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class Removal(Record):
+    """
+    The stub a removal leaves: that something was removed, when, by whom, and under which check or directive. Never what.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    incident: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Removal']} })
+    record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'Incident', 'Removal']} })
+    item: ItemRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IncidentNote', 'Incident', 'Removal', 'Ask']} })
+    confirmed_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
+    removed_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
+    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    directive: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
+    cleared: Optional[list[RemovalCleared]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
+    left_for_a_person: Optional[list[RemovalLeft]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
+    replaced: Optional[list[Replaced]] = Field(default=None, description="""The commits a rewrite replaced, each with the commit that stands in its place. The old ones are what GitHub Support is asked to remove.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
+    kind: Literal["Removal"] = Field(default="Removal", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('checks')
+    def pattern_checks(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid checks format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid checks format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('directive')
+    def pattern_directive(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9.:_/-]*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid directive format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid directive format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class Replaced(ConfiguredBaseModel):
+    """
+    A commit a rewrite replaced, and the one that stands in its place.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    old: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Replaced']} })
+    new: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Replaced']} })
+
+    @field_validator('old')
+    def pattern_old(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid old format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid old format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('new')
+    def pattern_new(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid new format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid new format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class Repair(Record):
+    """
+    What the blackboard put back, and the coherency rule that required it.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    rule: int = Field(default=..., ge=1, le=7, json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    output: RepairedOutput = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'Repair']} })
+    found: Optional[list[str]] = Field(default=None, description="""The labels found, for a label that was repaired.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    restored: Optional[str] = Field(default=None, description="""The label, or the tag, that was put back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    comment: Optional[str] = Field(default=None, description="""The reply that was repaired, by its id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    seq: Optional[int] = Field(default=None, description="""The place of a reply that was deleted.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
+    not_enacted: Optional[str] = Field(default=None, description="""An input whose reply was deleted. It is not enacted a second time.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    changed_by: Optional[str] = Field(default=None, description="""The account that made the change, where GitHub's history names it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Repair']} })
+    kind: Literal["Repair"] = Field(default="Repair", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('found')
+    def pattern_found(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9:-]{0,60}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid found format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid found format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('restored')
+    def pattern_restored(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9:/-]{0,80}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid restored format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid restored format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('comment')
+    def pattern_comment(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=-]{1,120}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid comment format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid comment format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('not_enacted')
+    def pattern_not_enacted(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=-]{1,120}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid not_enacted format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid not_enacted format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class Ask(Record):
     """
     A typed input: what its writer asks of the blackboard. It is carried as a hidden marker at the end of an issue's body or of a comment.
@@ -1280,9 +1799,47 @@ class Ask(Record):
     operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
-    reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'Ask']} })
+    reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff', 'IncidentNote', 'Incident', 'Ask']} })
+    item: Optional[str] = Field(default=None, description="""For a hazard report, the comment on this issue that is reported, by its id. Absent, with no run named, for the issue itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IncidentNote', 'Incident', 'Removal', 'Ask']} })
+    run_id: Optional[str] = Field(default=None, description="""For a hazard report, the run whose result is reported.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
+                       'LogEntry',
+                       'LaunchEnvelope']} })
     kind: Literal["Ask"] = Field(default="Ask", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('item')
+    def pattern_item(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_=-]{1,120}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid item format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid item format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
 
 
 class LogEntry(Record):
@@ -1302,6 +1859,9 @@ class LogEntry(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     attributes: Optional[Any] = Field(default=None, description="""What the step has to say, as names and values.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
@@ -1347,6 +1907,9 @@ class LaunchEnvelope(Record):
                        'Pin',
                        'StatusRecord',
                        'Reply',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
     request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
@@ -1511,6 +2074,12 @@ Pin.model_rebuild()
 StatusRecord.model_rebuild()
 Event.model_rebuild()
 Reply.model_rebuild()
+ItemRef.model_rebuild()
+IncidentNote.model_rebuild()
+Incident.model_rebuild()
+Removal.model_rebuild()
+Replaced.model_rebuild()
+Repair.model_rebuild()
 Ask.model_rebuild()
 LogEntry.model_rebuild()
 LaunchEnvelope.model_rebuild()

@@ -10,3 +10,4 @@
 - {name: "status:cancelled", color: "5319e7", description: "Stopped by a person or by cat, or withdrawn"}
 - {name: "status:timed-out", color: "fbca04", description: "The run reached its time limit"}
 - {name: "contained", color: "b60205", description: "Holds an item under containment; it is not relayed, published, or quoted"}
+- {name: "kind:incident", color: "b60205", description: "An item under containment, for a person to answer with /remove or /dismiss"}

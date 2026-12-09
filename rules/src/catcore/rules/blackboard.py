@@ -31,16 +31,22 @@ from catcore.contracts import (
     validate,
 )
 
-from . import replies
+from . import hazard, replies
 from .arrivals import Arrival
+from .containment import Containment
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
-from .view import View, read
+from .repair import Repairs
+from .view import View, incident_of, read
 
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
 
-_COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry"}
+_COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
+             "/dismiss": "dismiss_incident", "/remove": "remove_content"}
+_OPERATIONS = frozenset(operation.value for operation in model.Operation)
+#: The operations about hazardous content. They are asked in a comment.
+_ABOUT_HAZARD = frozenset({"report_hazard", "dismiss_incident", "remove_content"})
 _REPOSITORY = re.compile(r"r-(\d{4,})")
 _RESULT_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/result\.yaml")
 
@@ -56,7 +62,7 @@ def _time(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp)
 
 
-class Blackboard:
+class Blackboard(Repairs, Containment):
     def __init__(
         self,
         ledger: Ledger,
@@ -68,7 +74,14 @@ class Blackboard:
         sleep: Callable[[float], None] = time.sleep,
         reload: Callable[[], Mapping[str, model.RunnerClassDefinition]] | None = None,
         note: Callable[..., Any] | None = None,
+        forget: Callable[[str], int] | None = None,
     ) -> None:
+        #: Clears from the service's own log the lines that hold an input,
+        #: by the input's id; how many lines. For a removal.
+        self.forget = forget or (lambda _: 0)
+        # What follows is read again whenever it is missing: none of it is state.
+        self._no_launch: set[str] = set()
+        self._pins_read: dict[int, datetime] = {}
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -101,14 +114,20 @@ class Blackboard:
             number = (payload.get("issue") or {}).get("number")
             if not isinstance(number, int):
                 return
-            if arrival.event == "issues" and arrival.action in ("opened", "edited", "reopened"):
-                self.input(number)
-            elif arrival.event == "issues" and arrival.action == "closed":
+            if arrival.event == "issues" and arrival.action == "closed":
                 self.closed(number, arrival.sender)
+            elif arrival.event == "issues" and arrival.action in ("opened", "edited", "reopened"):
+                self._cohere(number)
+                self.input(number)
+            elif arrival.event == "issues" and arrival.action in ("labeled", "unlabeled"):
+                self._cohere(number)
             elif arrival.event == "issue_comment" and arrival.action in ("created", "edited"):
+                self._cohere(number)
                 node = (payload.get("comment") or {}).get("node_id")
                 if isinstance(node, str):
                     self.input(number, node)
+            elif arrival.event == "issue_comment" and arrival.action == "deleted":
+                self._cohere(number)
         elif arrival.event == "push":
             paths: list[str] = []
             for commit in payload.get("commits") or []:
@@ -130,35 +149,51 @@ class Blackboard:
         self.tick()
 
     def _sweep(self, number: int) -> None:
+        self._cohere(number)
         view = self._view(number)
         issue = view.issue
-        if issue.author != self.own and issue.node_id not in view.answered:
+        if issue.author != self.own and (
+            issue.node_id not in view.answered or self._hazards(view, issue, markers.find(markers.ASK, issue.body))
+        ):
             self.input(number)
         for comment in issue.comments:
-            if comment.author == self.own or comment.node_id in view.answered:
+            if comment.author == self.own:
                 continue
-            # Only a comment that asks for something is looked at again.
-            if markers.find(markers.ASK, comment.body) is not None or markers.command(comment.body):
+            data = markers.find(markers.ASK, comment.body)
+            asks = data is not None or markers.command(comment.body) is not None
+            # Only a comment that asks for something and has no answer, or
+            # one the checkpoint would hold, is looked at again.
+            if (asks and comment.node_id not in view.answered) or self._hazards(view, comment, data):
                 self.input(number, comment.node_id)
         view = self._view(number)
-        if not issue.open and view.state is not None and view.state not in states.FINAL:
-            # Closed while the service was not looking: a stop like any other.
-            self._stop(view, f"closed:{number}", model.Actor(actor_class="person"), asked=False)
-        elif view.state in states.IN_PROGRESS and view.launch_pin is not None:
-            # A status or a Result pushed while the service was not looking.
-            repository = view.launch_pin.repository
-            self._status(view, repository)
-            view = self._view(number)
-            path = f"runs/{view.run_id}/result.yaml"
-            if self.ledger.size(repository, path) is not None:
-                self._result(view, repository, self.ledger.head(repository), view.run_id or "")
+        if self._rule_5(view):
+            return
+        if view.state not in states.IN_PROGRESS or view.launch_pin is None:
+            return
+        # A status or a Result pushed while the service was not looking.
+        repository = view.launch_pin.repository
+        self._status(view, repository)
+        view = self._view(number)
+        path = f"runs/{view.run_id}/result.yaml"
+        if self.ledger.size(repository, path) is None:
+            return
+        verdict = self._verdict(repository, view.run_id or "")
+        if verdict is not None and verdict.verdict != "sent-back":
+            # The run has its verdict and the reply that said so is gone.
+            self._verdict_again(view, repository)
+            return
+        if verdict is not None:
+            now_there = self.ledger.read(repository, path)
+            if now_there is not None and _sha(now_there) == verdict.result.sha256:
+                return  # the Result that was sent back: the runner has not answered yet
+        self._result(view, repository, self.ledger.head(repository), view.run_id or "")
 
     # ------------------------------------------------------------------
     # Small things
     # ------------------------------------------------------------------
 
     def _view(self, number: int) -> View:
-        return read(self.ledger.issue(number), self.own)
+        return read(self._as_written(self.ledger.issue(number)), self.own)
 
     def repository(self, number: int) -> str:
         return f"{self.settings.organization}/r-{number:04d}"
@@ -186,14 +221,18 @@ class Blackboard:
         enacted: bool = True,
         summary: str | None = None,
         acceptance: model.Acceptance | None = None,
+        seq: int | None = None,
+        aside: set[str] | frozenset[str] = frozenset(),
         **fields: Any,
     ) -> None:
-        """Write one reply, and leave the status label as the reply's state."""
+        """Write one reply, and leave the status label as the reply's state.
+        A reply takes the next number, or the place of one that was deleted."""
+        place = seq or view.next_seq
         event = model.Event(
             kind="Event",
             contract_version=CONTRACT_VERSION,
-            id=f"ev-{view.number:04d}-{len(view.replies) + 1:03d}",
-            seq=len(view.replies) + 1,
+            id=f"ev-{view.number:04d}-{place:03d}",
+            seq=place,
             event_kind=kind,
             record=model.IssueRef(repository=self.ledger_name, number=view.number),
             asked_by=who,
@@ -207,7 +246,13 @@ class Blackboard:
             event=event,
             **{name: value for name, value in fields.items() if value is not None},
         )
-        self.ledger.reply(view.number, replies.compose(reply, summary=summary, acceptance=acceptance))
+        text = replies.compose(reply, summary=summary, acceptance=acceptance)
+        if summary and set(hazard.check({"reply": text})) - aside:
+            # The checkpoint, before a reply is written: what a reply would
+            # quote is left out when it matches.
+            text = replies.compose(reply, acceptance=acceptance)
+            self.note("reply-quote-withheld", request={"repository": self.ledger_name, "number": view.number})
+        self.ledger.reply(view.number, text)
         if enacted and reply.state:
             self.ledger.set_status(view.number, f"status:{reply.state}")
         self.note(
@@ -237,14 +282,28 @@ class Blackboard:
         self._say(view, kind, answers=answers, who=who, enacted=False, operation=operation, failed_checks=checks)
 
     def _brief_of(self, view: View) -> model.Brief | None:
-        """The accepted Brief, read again from the input that carries it."""
+        """The accepted Brief, read again from the input that carries it.
+        When that input is no longer on the issue, the Brief the current run
+        was launched with, as pinned."""
+        context = Context(classes=self.classes)
         source = view.source(view.brief_source) if view.brief_source else None
-        if source is None or source.edited_by_another:
+        if source is not None:
+            if source.edited_by_another:
+                return None
+            data = (markers.find(markers.ASK, source.body) or {}).get("brief")
+            if data is None:
+                return None
+            failed = validate(data, kind="Brief", context=context).failed
+            if self._allowed(failed, self._set_aside(view, source.node_id)):
+                return None
+            return model.Brief.model_validate(data)
+        pin = view.launch_pin
+        if pin is None:
             return None
-        data = (markers.find(markers.ASK, source.body) or {}).get("brief")
-        if data is None or not validate(data, kind="Brief", context=Context(classes=self.classes)).ok:
+        raw = self.ledger.read(pin.repository, pin.files[0].path, pin.commit)
+        if raw is None or _sha(raw) != pin.files[0].sha256 or not validate(raw, kind="Brief", context=context).ok:
             return None
-        return model.Brief.model_validate(data)
+        return model.Brief.model_validate(yaml.safe_load(raw))
 
     # ------------------------------------------------------------------
     # An issue or a comment on the ledger
@@ -255,10 +314,16 @@ class Blackboard:
         view = self._view(number)
         issue = view.issue
         source: Issue | Comment | None = issue if node_id in (None, issue.node_id) else view.source(node_id)
-        if source is None or source.author == self.own or source.node_id in view.answered:
+        if source is None or source.author == self.own:
+            return
+        data = markers.find(markers.ASK, source.body)
+        # The hazard checkpoint comes first: an input that matches is
+        # contained and is not handled, whatever it asks.
+        if not self._checkpoint(view, source, data):
+            return
+        if source.node_id in view.answered:
             return
         is_issue = source is issue
-        data = markers.find(markers.ASK, source.body)
         word = markers.command(source.body) if data is None else None
         if data is None and word is None and not is_issue:
             return  # a plain comment asks for nothing in this slice
@@ -266,9 +331,25 @@ class Blackboard:
         if source.edited_by_another:
             self._refuse(view, source.node_id, who, None, "input.edited-by-another")
             return
+        aside = self._set_aside(view, source.node_id)
+        stated = data.get("operation") if data is not None else _COMMANDS[word] if word else None
+        named = stated if stated in _OPERATIONS else None
+
+        incident = incident_of(issue, self.own)
+        if not is_issue and (incident is not None or named in _ABOUT_HAZARD):
+            failed = self._allowed(validate(data, kind="Ask").failed, aside) if data is not None else []
+            if failed:
+                self._refuse(view, source.node_id, who, named, failed)
+            elif incident is not None:
+                self._answer_incident(view, incident, source, who, named)
+            elif named == "report_hazard":
+                self._report(view, source, who, model.Ask.model_validate(data))
+            else:
+                self._refuse(view, source.node_id, who, named, "incident.answer-on-its-issue")
+            return
 
         if view.state is None:
-            self._file(view, data if is_issue else None)
+            self._file(view, data if is_issue else None, self._set_aside(view, issue.node_id))
             if is_issue:
                 return
             view = self._view(number)
@@ -278,19 +359,17 @@ class Blackboard:
             return
 
         if data is not None:
-            report = validate(data, kind="Ask", context=Context(classes=self.classes))
-            if not report.ok:
-                operation = data.get("operation") if data.get("operation") in _COMMANDS.values() else None
-                kind = "brief-refused" if data.get("operation") == "file_brief" else "request-refused"
-                self._refuse(view, source.node_id, who, operation, report.failed, kind)
+            failed = self._allowed(validate(data, kind="Ask", context=Context(classes=self.classes)).failed, aside)
+            if failed:
+                kind = "brief-refused" if stated == "file_brief" else "request-refused"
+                self._refuse(view, source.node_id, who, named, failed, kind)
                 return
-            ask = model.Ask.model_validate(data)
-            operation = ask.operation
+            operation = model.Ask.model_validate(data).operation
         else:
-            ask, operation = None, _COMMANDS[word or ""]
+            operation = _COMMANDS[word or ""]
 
         if operation == "file_brief":
-            self._brief(view, source.node_id, who, (data or {}).get("brief"))
+            self._brief(view, source.node_id, who, (data or {}).get("brief"), aside)
         elif operation in ("approve_launch", "retry"):
             self._go(view, source.node_id, who, operation)
         elif operation == "cancel_run":
@@ -298,7 +377,7 @@ class Blackboard:
         else:
             self._refuse(view, source.node_id, who, operation, "input.not-asked-this-way")
 
-    def _file(self, view: View, data: dict[str, Any] | None) -> None:
+    def _file(self, view: View, data: dict[str, Any] | None, aside: set[str]) -> None:
         issue = view.issue
         who = self._who(issue.author)
         failed = identity_failures({"title": issue.title, "body": markers.without(issue.body)})
@@ -306,19 +385,22 @@ class Blackboard:
             failed += validate(data, kind="Ask").failed
             if data.get("operation") != "submit_request":
                 failed.append(Failed("input.not-asked-this-way", "operation"))
+        failed = self._allowed(failed, aside)
         if failed:
             self._refuse(view, issue.node_id, who, "submit_request", sorted(set(failed)))
             return
         self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed")
 
-    def _brief(self, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None) -> None:
+    def _brief(
+        self, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None, aside: set[str]
+    ) -> None:
         if data is None:
             self._refuse(view, answers, who, "file_brief", "brief.missing", "brief-refused")
             return
         # Checked as a Brief in its own right: against the classes that can be launched.
-        report = validate(data, kind="Brief", context=Context(classes=self.classes))
-        if not report.ok:
-            self._refuse(view, answers, who, "file_brief", report.failed, "brief-refused")
+        failed = self._allowed(validate(data, kind="Brief", context=Context(classes=self.classes)).failed, aside)
+        if failed:
+            self._refuse(view, answers, who, "file_brief", failed, "brief-refused")
             return
         request = model.Brief.model_validate(data).request
         if (request.repository, request.number) != (self.ledger_name, view.number):
@@ -468,9 +550,16 @@ class Blackboard:
     # ------------------------------------------------------------------
 
     def closed(self, number: int, actor: str) -> None:
-        """An issue was closed. Closing is a stop."""
-        if actor != self.own:
-            self._stop(self._view(number), f"closed:{number}", self._who(actor), asked=False)
+        """An issue was closed. Closing a request is a stop. Closing an
+        incident is not an answer to it."""
+        if actor == self.own:
+            return
+        view = self._view(number)
+        incident = incident_of(view.issue, self.own)
+        if incident is not None:
+            self._incident_closed(view, incident, self._who(actor))
+        else:
+            self._stop(view, f"closed:{number}", self._who(actor), asked=False)
 
     def _stop(self, view: View, answers: str, who: model.Actor, *, asked: bool) -> None:
         cell = states.cell(view.state or "filed", "stop")
@@ -549,7 +638,20 @@ class Blackboard:
         else:
             self._check(view, repository, commit, answers, who)
 
-    def _check(self, view: View, repository: str, commit: str, answers: str, who: model.Actor) -> None:
+    def _check(
+        self,
+        view: View,
+        repository: str,
+        commit: str,
+        answers: str,
+        who: model.Actor,
+        *,
+        aside: set[str] | frozenset[str] = frozenset(),
+        ended: bool = False,
+    ) -> None:
+        """Check a pushed Result. `aside` holds the hazard checks a person
+        set aside by dismissing its incident; `ended` says the runner is no
+        longer there to answer."""
         run_id = view.run_id or ""
         path, manifest_path = f"runs/{run_id}/result.yaml", f"runs/{run_id}/manifest.yaml"
         size = self.ledger.size(repository, path, commit)
@@ -569,7 +671,7 @@ class Blackboard:
         pinned = view.launch_pin.files[0] if view.launch_pin else None
         context = Context(classes=self.classes, brief=pinned, read_file=at_commit)
         report = validate(raw, kind="Result", context=context)
-        failed = list(report.failed)
+        failed = [f for f in report.failed if f.check not in aside]
         result = model.Result.model_validate(yaml.safe_load(raw)) if not _form(failed) else None
         if result is not None and result.run_id != run_id:
             failed.append(Failed("result.for-another-run", "run_id"))
@@ -578,7 +680,7 @@ class Blackboard:
             failed.append(Failed("manifest.missing"))
         else:
             manifest_report = validate(raw_manifest, kind="Manifest", context=context)
-            failed += manifest_report.failed
+            failed += [f for f in manifest_report.failed if f.check not in aside]
             if not _form(manifest_report.failed):
                 listed = {entry["path"] for entry in yaml.safe_load(raw_manifest)["files"]}
                 if path not in listed:
@@ -597,8 +699,9 @@ class Blackboard:
                 failed.append(Failed("conformance"))
 
         definition = self.classes.get(result.runner_class) if result is not None else None
-        can_answer = bool(definition and definition.can_answer_sent_back)
-        if any(f.check.startswith("identity.") for f in failed):
+        can_answer = bool(definition and definition.can_answer_sent_back) and not ended
+        matched = hazard.among(failed)
+        if matched:
             which = "hazard"
         elif not failed:
             which = "passes"
@@ -608,7 +711,8 @@ class Blackboard:
 
         failed = sorted(set(failed))
         checks = [model.CheckResult(name=f.check, passed=False, where=f.where or None) for f in failed]
-        checks += [model.CheckResult(name=name, passed=True) for name in _passed(failed, reading)]
+        checks += [model.CheckResult(name=name, passed=True) for name in _passed(failed, reading)
+                   if not (aside and name.startswith("hazard."))]
         verdict = {"passes": "accepted", "fails-first": "sent-back"}.get(which, "rejected")
         outcome = {"accepted": "done", "sent-back": None}.get(verdict, "failed")
         acceptance = model.Acceptance(
@@ -667,17 +771,21 @@ class Blackboard:
             )
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",
                       state="done", run_id=run_id, outcome="done", pin=pin,
-                      summary=result.summary if result else None, acceptance=acceptance)
+                      summary=result.summary if result else None, acceptance=acceptance, aside=aside)
         elif which == "fails-first":
             self._say(view, "result-sent-back", answers=answers, who=who, operation="submit_result",
                       state="running", run_id=run_id, sent_back=True, failed_checks=failed_checks)
         else:
-            contained = which == "hazard"
+            note = None
+            if which == "hazard":
+                # Contained: the incident is opened first, so that the reply
+                # can name it.
+                item = model.ItemRef(item_kind="result", run_id=run_id, commit=commit)
+                note = self._open_incident(view, item, matched, "hazard-check", self._who(self.own))
+                self.ledger.set_label(view.number, "contained", True)
             self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result",
                       state="failed", run_id=run_id, outcome="failed", cause=after.cause,
-                      failed_checks=failed_checks, contained=True if contained else None)
-            if contained:
-                self.ledger.set_label(view.number, "contained", True)
+                      failed_checks=failed_checks, incident=note, contained=True if note else None)
 
     # ------------------------------------------------------------------
     # A run that ended with no accepted result

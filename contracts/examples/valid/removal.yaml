@@ -1,0 +1,14 @@
+# What a removal leaves: that something was removed, when, by whom, and
+# under which check. Never what.
+kind: Removal
+contract_version: "0.1"
+incident: {repository: example-org/ledger, number: 14}
+record: {repository: example-org/ledger, number: 12}
+item: {item_kind: result, run_id: r-0012-01, commit: cccccccccccccccccccccccccccccccccccccccc}
+confirmed_by: {actor_class: person, account: a-researcher}
+removed_at: "2026-12-08T19:30:00Z"
+checks: [identity.date-of-birth]
+cleared: [repository-history-rewritten, tags-made-again, replies-posted-again, workflow-logs-deleted]
+left_for_a_person: [old-commits, model-provider]
+replaced:
+  - {old: cccccccccccccccccccccccccccccccccccccccc, new: dddddddddddddddddddddddddddddddddddddddd}

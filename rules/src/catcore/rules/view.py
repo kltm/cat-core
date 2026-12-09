@@ -3,11 +3,13 @@
 The service keeps nothing between events. What it knows of a request it
 reads from the blackboard's own replies on the issue, each of which ends in
 a marker: the state, the current run, whether that run's Result was sent
-back, whether the blackboard already started it again by itself, and which
-comment holds the accepted Brief.
+back, whether the blackboard already started it again by itself, which
+comment holds the accepted Brief, and the incidents about items on it.
 
 A reply counts only when the blackboard's own account wrote it. A marker in
-anyone else's comment is text.
+anyone else's comment is text. Replies are read in the order of their
+numbers, not of their place on the issue, so that one posted again after a
+removal or a repair stands where the first one stood.
 """
 from __future__ import annotations
 
@@ -19,15 +21,26 @@ from .ledger import Comment, Issue
 
 
 @dataclass
+class RunFacts:
+    """What the replies say of one run."""
+
+    launch: model.Pin | None = None
+    acceptance: model.Pin | None = None
+    outcome: str | None = None
+    #: What the run returned was taken out by a removal.
+    removed: bool = False
+
+
+@dataclass
 class View:
     issue: Issue
-    #: The blackboard's replies, in order, each with its marker.
+    #: The blackboard's replies, in the order of their numbers, each with its marker.
     replies: list[tuple[Comment, model.Reply]] = field(default_factory=list)
     #: None until the blackboard has answered the issue at all.
     state: str | None = None
     #: The current run, or the last one.
     run_id: str | None = None
-    #: How many launches have been recorded.
+    #: How many runs the issue names.
     launches: int = 0
     #: The current run's Result was sent back once.
     sent_back: bool = False
@@ -39,7 +52,16 @@ class View:
     launch_pin: model.Pin | None = None
     #: The inputs that already have a reply.
     answered: set[str] = field(default_factory=set)
+    #: The issue holds an item under containment.
     contained: bool = False
+    #: Each run the replies name.
+    runs: dict[str, RunFacts] = field(default_factory=dict)
+    #: The incidents about items on this issue, by the item's key.
+    incidents: dict[str, model.IncidentNote] = field(default_factory=dict)
+    #: The numbers below the highest at which no reply stands: one was deleted.
+    gaps: list[int] = field(default_factory=list)
+    #: The number the next reply takes.
+    next_seq: int = 1
 
     @property
     def number(self) -> int:
@@ -63,33 +85,84 @@ def reply_of(comment: Comment, own_login: str) -> model.Reply | None:
     return model.Reply.model_validate(data)
 
 
+def incident_of(issue: Issue, own_login: str) -> model.Incident | None:
+    """The incident an issue is, when the blackboard opened it as one."""
+    if issue.author != own_login:
+        return None
+    data = markers.find(markers.INCIDENT, issue.body)
+    if data is None or not validate(data, kind="Incident").ok:
+        return None
+    return model.Incident.model_validate(data)
+
+
+def _count(run_id: str) -> int:
+    """A run's place among its request's runs: the number its id ends in."""
+    tail = run_id.rsplit("-", 1)[-1]
+    return int(tail) if tail.isdigit() else 0
+
+
+def under_containment(note: model.IncidentNote) -> bool:
+    """Whether an incident still holds its item under containment. An
+    output changed over and over is an incident and holds nothing."""
+    return note.status in ("open", "removed") and not note.item.startswith("output:")
+
+
 def read(issue: Issue, own_login: str) -> View:
     """The request's state, from the blackboard's replies in order."""
     view = View(issue=issue)
-    for comment in issue.comments:
-        reply = reply_of(comment, own_login)
-        if reply is None:
-            continue
+    found = [(comment, reply) for comment in issue.comments if (reply := reply_of(comment, own_login))]
+    found.sort(key=lambda pair: pair[1].event.seq)  # stable: equal numbers keep their place
+    seqs = {reply.event.seq for _, reply in found}
+    top = max(seqs, default=0)
+    view.next_seq = top + 1
+    view.gaps = [n for n in range(1, top) if n not in seqs]
+    flagged: bool | None = None
+
+    for comment, reply in found:
         view.replies.append((comment, reply))
         view.answered.add(reply.answers)
+        if reply.repair is not None and reply.repair.not_enacted:
+            view.answered.add(reply.repair.not_enacted)
+        if reply.incident is not None:
+            view.incidents[reply.incident.item] = reply.incident
         if reply.contained is not None:
-            view.contained = reply.contained
+            flagged = reply.contained
         if not reply.enacted:
             continue
         if reply.brief_source:
             view.brief_source = reply.brief_source
+        kind = reply.event.event_kind
+        if reply.run_id:
+            if reply.run_id not in view.runs:
+                view.runs[reply.run_id] = RunFacts()
+                if view.run_id is None or _count(reply.run_id) > _count(view.run_id):
+                    # A new run: what was true of the last one no longer is.
+                    view.run_id = reply.run_id
+                    view.sent_back = False
+                    view.launch_pin = None
+                    view.automatic = False
+            facts = view.runs[reply.run_id]
+            current = reply.run_id == view.run_id
+            if reply.pin is not None and reply.pin.purpose == "launch":
+                facts.launch = reply.pin
+                if current:
+                    view.launch_pin = reply.pin
+            elif reply.pin is not None and reply.pin.purpose == "acceptance":
+                facts.acceptance = reply.pin
+            if reply.outcome:
+                facts.outcome = reply.outcome
+            if reply.removed:
+                facts.removed = True
+            if current and kind == "launch-recorded" and reply.pin is None:
+                view.automatic = bool(reply.automatic)
+            if current and kind == "result-sent-back":
+                view.sent_back = True
         if reply.state:
             view.state = reply.state
-        kind = reply.event.event_kind
-        if kind == "launch-recorded" and reply.pin is None:
-            # A new run: what was true of the last one no longer is.
-            view.launches += 1
-            view.run_id = reply.run_id
-            view.sent_back = False
-            view.launch_pin = None
-            view.automatic = bool(reply.automatic)
-        elif kind == "launch-recorded" and reply.run_id == view.run_id:
-            view.launch_pin = reply.pin
-        elif kind == "result-sent-back" and reply.run_id == view.run_id:
-            view.sent_back = True
+
+    view.launches = len(view.runs)
+    if view.incidents:
+        view.contained = any(under_containment(note) for note in view.incidents.values())
+    else:
+        view.contained = bool(flagged)
     return view

@@ -1,0 +1,23 @@
+# The reply on the issue that holds a contained item.
+kind: Reply
+contract_version: "0.1"
+operation: report_hazard
+enacted: true
+answers: "hazard:IC_kwDOexample"
+contained: true
+incident:
+  issue: 14
+  item: IC_kwDOexample
+  item_kind: comment
+  reason: hazard-check
+  status: open
+  checks: [identity.date-of-birth]
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-0012-007
+  seq: 7
+  event_kind: incident-opened
+  record: {repository: example-org/ledger, number: 12}
+  asked_by: {actor_class: blackboard, account: "example-blackboard[bot]"}
+  time: "2026-12-08T19:00:01Z"

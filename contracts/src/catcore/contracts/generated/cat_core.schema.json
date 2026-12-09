@@ -189,6 +189,14 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "item": {
+                    "description": "For a hazard report, the comment on this issue that is reported, by its id. Absent, with no run named, for the issue itself.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "kind": {
                     "description": "The class of this structure.",
                     "enum": [
@@ -213,6 +221,14 @@
                         {
                             "type": "null"
                         }
+                    ]
+                },
+                "run_id": {
+                    "description": "For a hazard report, the run whose result is reported.",
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
                     ]
                 }
             },
@@ -536,7 +552,12 @@
                 "launch-recorded",
                 "result-sent-back",
                 "request-refused",
-                "no-change"
+                "no-change",
+                "incident-opened",
+                "incident-dismissed",
+                "removal-started",
+                "content-removed",
+                "incident-closed"
             ],
             "title": "EventKind",
             "type": "string"
@@ -694,6 +715,149 @@
             "title": "Host",
             "type": "object"
         },
+        "Incident": {
+            "additionalProperties": false,
+            "description": "An item under containment, for a person to answer. It names the check or the directive and where the item is, never the content.",
+            "properties": {
+                "checks": {
+                    "items": {
+                        "pattern": "^[a-z][a-z0-9.:_/-]*(?!\\n)$",
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "directive": {
+                    "description": "The name of the hazard directive, where one applied.",
+                    "pattern": "^[a-z][a-z0-9.:_/-]*(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "item": {
+                    "$ref": "#/$defs/ItemRef"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Incident"
+                    ],
+                    "type": "string"
+                },
+                "opened_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "reason": {
+                    "$ref": "#/$defs/IncidentReason"
+                },
+                "record": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "reported_by": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "reported_in": {
+                    "description": "The comment that reported it, by its id.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "record",
+                "item",
+                "reason",
+                "reported_by",
+                "opened_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Incident",
+            "type": "object"
+        },
+        "IncidentNote": {
+            "additionalProperties": false,
+            "description": "On the issue that holds the item: which incident, about what, and how it stands.",
+            "properties": {
+                "checks": {
+                    "description": "The checks that matched. A dismissal exempts the item from these.",
+                    "items": {
+                        "pattern": "^[a-z][a-z0-9.:_/-]*(?!\\n)$",
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "issue": {
+                    "description": "The incident's own issue on the ledger.",
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "item": {
+                    "description": "The item's key.",
+                    "pattern": "^[A-Za-z0-9_=:-]{1,200}(?!\\n)$",
+                    "type": "string"
+                },
+                "item_kind": {
+                    "$ref": "#/$defs/ItemKind"
+                },
+                "reason": {
+                    "$ref": "#/$defs/IncidentReason"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "status": {
+                    "$ref": "#/$defs/IncidentStatus"
+                }
+            },
+            "required": [
+                "issue",
+                "item",
+                "item_kind",
+                "reason",
+                "status"
+            ],
+            "title": "IncidentNote",
+            "type": "object"
+        },
+        "IncidentReason": {
+            "description": "",
+            "enum": [
+                "hazard-check",
+                "reported",
+                "repeated-change"
+            ],
+            "title": "IncidentReason",
+            "type": "string"
+        },
+        "IncidentStatus": {
+            "description": "",
+            "enum": [
+                "open",
+                "dismissed",
+                "removed",
+                "closed"
+            ],
+            "title": "IncidentStatus",
+            "type": "string"
+        },
         "IntentRef": {
             "additionalProperties": false,
             "description": "",
@@ -733,6 +897,63 @@
                 "number"
             ],
             "title": "IssueRef",
+            "type": "object"
+        },
+        "ItemKind": {
+            "description": "The kinds of thing an incident can be about.",
+            "enum": [
+                "issue",
+                "comment",
+                "result",
+                "output"
+            ],
+            "title": "ItemKind",
+            "type": "string"
+        },
+        "ItemRef": {
+            "additionalProperties": false,
+            "description": "The thing an incident is about, named by where it is and never by what it says.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "item_kind": {
+                    "$ref": "#/$defs/ItemKind"
+                },
+                "node_id": {
+                    "description": "The issue or the comment, by its id on GitHub.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "output": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/RepairedOutput"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "item_kind"
+            ],
+            "title": "ItemRef",
             "type": "object"
         },
         "KitLeftOff": {
@@ -1092,7 +1313,10 @@
                 "approve_launch",
                 "submit_result",
                 "cancel_run",
-                "retry"
+                "retry",
+                "report_hazard",
+                "remove_content",
+                "dismiss_incident"
             ],
             "title": "Operation",
             "type": "string"
@@ -1132,6 +1356,13 @@
                         "Pin"
                     ],
                     "type": "string"
+                },
+                "lost": {
+                    "description": "The commit is no longer in the repository; the references do not resolve.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 },
                 "purpose": {
                     "$ref": "#/$defs/PinPurpose"
@@ -1317,6 +1548,241 @@
             "title": "Record",
             "type": "object"
         },
+        "Removal": {
+            "additionalProperties": false,
+            "description": "The stub a removal leaves: that something was removed, when, by whom, and under which check or directive. Never what.",
+            "properties": {
+                "checks": {
+                    "items": {
+                        "pattern": "^[a-z][a-z0-9.:_/-]*(?!\\n)$",
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "cleared": {
+                    "items": {
+                        "$ref": "#/$defs/RemovalCleared"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "confirmed_by": {
+                    "$ref": "#/$defs/Actor"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "directive": {
+                    "pattern": "^[a-z][a-z0-9.:_/-]*(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "incident": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "item": {
+                    "$ref": "#/$defs/ItemRef"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Removal"
+                    ],
+                    "type": "string"
+                },
+                "left_for_a_person": {
+                    "items": {
+                        "$ref": "#/$defs/RemovalLeft"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "record": {
+                    "$ref": "#/$defs/IssueRef"
+                },
+                "removed_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "replaced": {
+                    "description": "The commits a rewrite replaced, each with the commit that stands in its place. The old ones are what GitHub Support is asked to remove.",
+                    "items": {
+                        "$ref": "#/$defs/Replaced"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "incident",
+                "record",
+                "item",
+                "confirmed_by",
+                "removed_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Removal",
+            "type": "object"
+        },
+        "RemovalCleared": {
+            "description": "What code cleared in a removal.",
+            "enum": [
+                "comment-deleted",
+                "issue-text-replaced",
+                "repository-history-rewritten",
+                "tags-made-again",
+                "replies-posted-again",
+                "workflow-logs-deleted",
+                "log-lines-cleared"
+            ],
+            "title": "RemovalCleared",
+            "type": "string"
+        },
+        "RemovalLeft": {
+            "description": "What a removal leaves for a person, because code cannot reach it.",
+            "enum": [
+                "issue-edit-history",
+                "old-commits",
+                "notification-emails",
+                "model-provider"
+            ],
+            "title": "RemovalLeft",
+            "type": "string"
+        },
+        "Repair": {
+            "additionalProperties": false,
+            "description": "What the blackboard put back, and the coherency rule that required it.",
+            "properties": {
+                "changed_by": {
+                    "description": "The account that made the change, where GitHub's history names it.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "comment": {
+                    "description": "The reply that was repaired, by its id.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "found": {
+                    "description": "The labels found, for a label that was repaired.",
+                    "items": {
+                        "pattern": "^[a-z][a-z0-9:-]{0,60}(?!\\n)$",
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Repair"
+                    ],
+                    "type": "string"
+                },
+                "not_enacted": {
+                    "description": "An input whose reply was deleted. It is not enacted a second time.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "output": {
+                    "$ref": "#/$defs/RepairedOutput"
+                },
+                "restored": {
+                    "description": "The label, or the tag, that was put back.",
+                    "pattern": "^[a-z][a-z0-9:/-]{0,80}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "rule": {
+                    "maximum": 7,
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "seq": {
+                    "description": "The place of a reply that was deleted.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "rule",
+                "output",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Repair",
+            "type": "object"
+        },
+        "RepairedOutput": {
+            "description": "The outputs of the blackboard that a repair can put back.",
+            "enum": [
+                "status-label",
+                "containment-label",
+                "kind-label",
+                "reply-edited",
+                "reply-deleted",
+                "launch-pin",
+                "run-outcome",
+                "tag",
+                "pin-lost",
+                "comment-collapsed",
+                "incident-reopened"
+            ],
+            "title": "RepairedOutput",
+            "type": "string"
+        },
+        "Replaced": {
+            "additionalProperties": false,
+            "description": "A commit a rewrite replaced, and the one that stands in its place.",
+            "properties": {
+                "new": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": "string"
+                },
+                "old": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "old",
+                "new"
+            ],
+            "title": "Replaced",
+            "type": "object"
+        },
         "Reply": {
             "additionalProperties": false,
             "description": "The marker at the end of each of the blackboard's replies: the same facts as the readable part, as fixed fields for code.",
@@ -1375,6 +1841,16 @@
                         "null"
                     ]
                 },
+                "incident": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IncidentNote"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "kind": {
                     "description": "The class of this structure.",
                     "enum": [
@@ -1407,6 +1883,33 @@
                     "anyOf": [
                         {
                             "$ref": "#/$defs/Pin"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "removal": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Removal"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "removed": {
+                    "description": "What this reply quoted and referred to was taken out by a removal.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "repair": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Repair"
                         },
                         {
                             "type": "null"

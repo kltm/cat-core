@@ -209,6 +209,12 @@ enums:
       submit_result:
       cancel_run:
       retry:
+      report_hazard:
+        description: Name an item as hazardous; it is contained and an incident opened.
+      remove_content:
+        description: A person confirms the removal of a contained item.
+      dismiss_incident:
+        description: A person says a contained item is not hazardous.
 
   EventKind:
     description: What the blackboard tells cat happened.
@@ -231,6 +237,100 @@ enums:
         description: An input was refused; the reply names the failed checks.
       no-change:
         description: An input that asked for what already holds.
+      incident-opened:
+        description: An item was contained, and an incident opened for a person to answer.
+      incident-dismissed:
+        description: A person said the item is not hazardous; containment was lifted.
+      removal-started:
+        description: >-
+          A confirmed removal is rewriting a repository; the reply records
+          which commit replaces which, so that it can be finished after a stop.
+      content-removed:
+        description: A person confirmed a removal; a stub says that something was removed.
+      incident-closed:
+        description: What a removal left for a person is done.
+
+  ItemKind:
+    description: The kinds of thing an incident can be about.
+    permissible_values:
+      issue:
+        description: An issue's title and body.
+      comment:
+      result:
+        description: What a run pushed, at one commit.
+      output:
+        description: One of the blackboard's own outputs, changed over and over.
+
+  IncidentReason:
+    permissible_values:
+      hazard-check:
+        description: A check at the blackboard's hazard checkpoint matched.
+      reported:
+        description: A person, or cat, reported the item.
+      repeated-change:
+        description: An output of the blackboard was changed by hand again and again.
+
+  IncidentStatus:
+    permissible_values:
+      open:
+        description: Contained, and waiting for a person.
+      dismissed:
+        description: A person said it is not hazardous.
+      removed:
+        description: A person confirmed the removal; steps are left for a person.
+      closed:
+        description: Removed, and nothing is left for a person.
+
+  RepairedOutput:
+    description: The outputs of the blackboard that a repair can put back.
+    permissible_values:
+      status-label:
+      containment-label:
+      kind-label:
+      reply-edited:
+        description: A reply edited by someone else; its own text was put back.
+      reply-deleted:
+        description: A reply deleted from the issue.
+      launch-pin:
+        description: A launched run's pin, written again from the repository.
+      run-outcome:
+        description: How a run ended, written again from the repository.
+      tag:
+        description: A deleted tag, made again.
+      pin-lost:
+        description: A pinned commit that is gone; its references are marked as lost.
+      comment-collapsed:
+        description: A contained comment that was shown again; it was collapsed again.
+      incident-reopened:
+        description: An incident closed before a person answered it.
+
+  RemovalCleared:
+    description: What code cleared in a removal.
+    permissible_values:
+      comment-deleted:
+      issue-text-replaced:
+      repository-history-rewritten:
+      tags-made-again:
+      replies-posted-again:
+      workflow-logs-deleted:
+      log-lines-cleared:
+
+  RemovalLeft:
+    description: What a removal leaves for a person, because code cannot reach it.
+    permissible_values:
+      issue-edit-history:
+        description: >-
+          The issue's earlier title and text stay in its history. Deleting
+          the issue removes them; an organization's admin can, where the
+          organization allows it.
+      old-commits:
+        description: >-
+          The rewritten commits stay reachable by their ids until GitHub
+          Support removes them on request.
+      notification-emails:
+        description: The e-mail GitHub already sent to people watching the issue.
+      model-provider:
+        description: What a model provider retains of what it was sent.
 
 # ---------------------------------------------------------------------------
 # Slots shared by every structure that stands alone
@@ -613,6 +713,9 @@ classes:
       repository: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       commit: {required: true, pattern: "^[0-9a-f]{40}(?!\\n)$"}
       tag:
+      lost:
+        description: The commit is no longer in the repository; the references do not resolve.
+        range: boolean
       purpose: {range: PinPurpose, required: true}
       run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
       files: {range: FileRef, multivalued: true, inlined_as_list: true, required: true}
@@ -679,7 +782,131 @@ classes:
       cause: {range: FailureCause}
       pin: {range: Pin}
       sent_back: {range: boolean}
+      incident: {range: IncidentNote}
+      repair: {range: Repair}
+      removal: {range: Removal}
+      removed:
+        description: >-
+          What this reply quoted and referred to was taken out by a removal.
+        range: boolean
       event: {range: Event, required: true}
+
+  ItemRef:
+    description: >-
+      The thing an incident is about, named by where it is and never by
+      what it says.
+    attributes:
+      item_kind: {range: ItemKind, required: true}
+      node_id:
+        description: The issue or the comment, by its id on GitHub.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      commit: {pattern: "^[0-9a-f]{40}(?!\\n)$"}
+      output: {range: RepairedOutput}
+
+  IncidentNote:
+    description: >-
+      On the issue that holds the item: which incident, about what, and how
+      it stands.
+    attributes:
+      issue:
+        description: The incident's own issue on the ledger.
+        range: integer
+        required: true
+        minimum_value: 1
+      item:
+        description: The item's key.
+        required: true
+        pattern: "^[A-Za-z0-9_=:-]{1,200}(?!\\n)$"
+      item_kind: {range: ItemKind, required: true}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      reason: {range: IncidentReason, required: true}
+      status: {range: IncidentStatus, required: true}
+      checks:
+        description: The checks that matched. A dismissal exempts the item from these.
+        multivalued: true
+        pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"
+
+  Incident:
+    is_a: Record
+    description: >-
+      An item under containment, for a person to answer. It names the check
+      or the directive and where the item is, never the content.
+    attributes:
+      record: {range: IssueRef, required: true}
+      item: {range: ItemRef, required: true}
+      reason: {range: IncidentReason, required: true}
+      checks:
+        multivalued: true
+        pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"
+      directive:
+        description: The name of the hazard directive, where one applied.
+        pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"
+      reported_by: {range: Actor, required: true}
+      reported_in:
+        description: The comment that reported it, by its id.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      opened_at: {range: datetime, required: true}
+
+  Removal:
+    is_a: Record
+    description: >-
+      The stub a removal leaves: that something was removed, when, by whom,
+      and under which check or directive. Never what.
+    attributes:
+      incident: {range: IssueRef, required: true}
+      record: {range: IssueRef, required: true}
+      item: {range: ItemRef, required: true}
+      confirmed_by: {range: Actor, required: true}
+      removed_at: {range: datetime, required: true}
+      checks:
+        multivalued: true
+        pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"
+      directive: {pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"}
+      cleared: {range: RemovalCleared, multivalued: true}
+      left_for_a_person: {range: RemovalLeft, multivalued: true}
+      replaced:
+        description: >-
+          The commits a rewrite replaced, each with the commit that stands
+          in its place. The old ones are what GitHub Support is asked to
+          remove.
+        range: Replaced
+        multivalued: true
+        inlined_as_list: true
+
+  Replaced:
+    description: A commit a rewrite replaced, and the one that stands in its place.
+    attributes:
+      old: {required: true, pattern: "^[0-9a-f]{40}(?!\\n)$"}
+      new: {required: true, pattern: "^[0-9a-f]{40}(?!\\n)$"}
+
+  Repair:
+    is_a: Record
+    description: >-
+      What the blackboard put back, and the coherency rule that required it.
+    attributes:
+      rule: {range: integer, required: true, minimum_value: 1, maximum_value: 7}
+      output: {range: RepairedOutput, required: true}
+      found:
+        description: The labels found, for a label that was repaired.
+        multivalued: true
+        pattern: "^[a-z][a-z0-9:-]{0,60}(?!\\n)$"
+      restored:
+        description: The label, or the tag, that was put back.
+        pattern: "^[a-z][a-z0-9:/-]{0,80}(?!\\n)$"
+      comment:
+        description: The reply that was repaired, by its id.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      seq:
+        description: The place of a reply that was deleted.
+        range: integer
+        minimum_value: 1
+      not_enacted:
+        description: >-
+          An input whose reply was deleted. It is not enacted a second time.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      changed_by:
+        description: The account that made the change, where GitHub's history names it.
 
   Ask:
     is_a: Record
@@ -691,6 +918,14 @@ classes:
       request: {range: Request}
       brief: {range: Brief}
       reason:
+      item:
+        description: >-
+          For a hazard report, the comment on this issue that is reported,
+          by its id. Absent, with no run named, for the issue itself.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      run_id:
+        description: For a hazard report, the run whose result is reported.
+        pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
 
   LogEntry:
     is_a: Record

@@ -9,11 +9,15 @@ Every step of handling one input carries that input's id.
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Any
 
 from catcore.contracts import log
+
+#: What stands in a line in place of an input that was removed.
+REMOVED = {"removed": True}
 
 
 class Journal:
@@ -37,3 +41,31 @@ class Journal:
             with self._lock, self._path.open("a", encoding="utf-8") as fh:
                 fh.write(line + "\n")
         return entry
+
+    def forget(self, node_id: str) -> int:
+        """Clear the raw input from every line that holds this issue or
+        comment, by its id; how many lines. For a removal: the line stays,
+        and says that its input was removed."""
+        if self._path is None or not self._path.exists() or not node_id:
+            return 0
+        cleared = 0
+        with self._lock:
+            lines = self._path.read_text(encoding="utf-8").splitlines()
+            kept: list[str] = []
+            for line in lines:
+                if node_id in line:
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:
+                        entry = None
+                    attributes = entry.get("attributes") if isinstance(entry, dict) else None
+                    if isinstance(attributes, dict) and "input" in attributes and attributes["input"] != REMOVED:
+                        attributes["input"] = REMOVED
+                        line = json.dumps(entry, sort_keys=True, default=str)
+                        cleared += 1
+                kept.append(line)
+            if cleared:
+                partial = self._path.with_name(self._path.name + ".partial")
+                partial.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+                os.replace(partial, self._path)
+        return cleared

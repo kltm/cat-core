@@ -4,6 +4,9 @@ A marker is an HTML comment at the end of an issue's body or of a comment:
 
     <!-- cat:ask {"kind": "Ask", ...} -->       what its writer asks for
     <!-- cat:reply {"kind": "Reply", ...} -->   what the blackboard did
+    <!-- cat:incident {"kind": "Incident", ...} -->   an item under containment,
+                                                in the body of the issue the
+                                                blackboard opens for it
 
 The text above a marker is for people. Inside a marker `<`, `>`, and `&` are
 written as JSON escapes, so the marker's end cannot occur within it.
@@ -21,9 +24,11 @@ from pydantic import BaseModel
 
 ASK = "cat:ask"
 REPLY = "cat:reply"
+INCIDENT = "cat:incident"
 
-#: The commands that need no marker: a line that is one of these.
-COMMANDS = ("/go", "/stop", "/retry")
+#: The commands that need no marker: a line that is one of these. The last
+#: two answer an incident, on the incident's own issue.
+COMMANDS = ("/go", "/stop", "/retry", "/dismiss", "/remove")
 
 _MARKER = re.compile(r"<!--\s*(cat:[a-z]+)\s+(\{.*?\})\s*-->", re.DOTALL)
 _FENCE = re.compile(r"^(```|~~~)")
@@ -76,13 +81,14 @@ def without(text: str) -> str:
 def command(text: str) -> str | None:
     """The command a text gives in its own words, or None. A command is a
     line by itself, plain or as inline code. When a text gives several, a
-    stop is the one that counts."""
+    stop is the one that counts; of the two answers to an incident, the one
+    that destroys nothing."""
     seen = set()
     for line in own_words(text).splitlines():
         word = line.strip().strip("`").strip()
         if word in COMMANDS:
             seen.add(word)
-    for word in ("/stop", "/retry", "/go"):
+    for word in ("/stop", "/retry", "/go", "/dismiss", "/remove"):
         if word in seen:
             return word
     return None

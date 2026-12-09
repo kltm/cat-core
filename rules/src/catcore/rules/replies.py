@@ -16,6 +16,9 @@ _OPERATIONS = {
     "submit_result": "the result",
     "cancel_run": "the stop",
     "retry": "the retry",
+    "report_hazard": "the hazard report",
+    "remove_content": "the removal",
+    "dismiss_incident": "the dismissal",
 }
 
 #: What each named refusal means, in a sentence.
@@ -39,7 +42,180 @@ REFUSALS = {
     "result.for-another-run": "The pushed result names another run.",
     "result.not-readable": "The pushed result could not be read.",
     "input.edited-by-another": "The input was last edited by someone other than its author.",
+    "incident.answer-on-its-issue": "An incident is answered on its own issue, with `/remove` or `/dismiss`.",
+    "incident.not-a-person": "Only a person confirms a removal or dismisses an incident.",
+    "incident.already-answered": "The incident was already answered.",
+    "incident.nothing-to-remove": "This incident holds no content. `/dismiss` closes it.",
+    "hazard.no-such-item": "The report names an item that is not on this issue.",
+    "hazard.report-the-run": "A reply of the blackboard's quotes a run's result: report the run, by its id.",
+    "hazard.not-for-a-runner": "A runner does not report through the ledger.",
+    "hazard.already-contained": "The item is already under containment.",
 }
+
+#: What code cleared in a removal, and what it leaves for a person.
+CLEARED = {
+    "comment-deleted": "The comment was deleted, and its edit history with it.",
+    "issue-text-replaced": "The issue's title and text were replaced.",
+    "repository-history-rewritten": "The request's repository was rewritten so that no commit on its branch holds the run's files.",
+    "tags-made-again": "The tags that named replaced commits were made again.",
+    "replies-posted-again": "The replies that pinned replaced commits, or quoted the result, were deleted and posted again.",
+    "workflow-logs-deleted": "The logs GitHub kept of the run's job were deleted.",
+    "log-lines-cleared": "The lines of the blackboard's own log that held the input were cleared.",
+}
+LEFT = {
+    "issue-edit-history": "The issue's earlier title and text stay in its edit history. Deleting the issue removes them; an organization's admin can do that where the organization allows it.",
+    "old-commits": "The replaced commits stay reachable by their ids until GitHub Support removes them. Ask Support, naming the repository and these commits.",
+    "notification-emails": "GitHub already sent the text by e-mail to the people watching the issue.",
+    "model-provider": "What the model's provider retains of what it was sent.",
+}
+
+REMOVED_TITLE = "[removed]"
+REMOVED_BODY = "This issue's title and text were removed. The blackboard's reply below says when, and by whom."
+
+_ITEMS = {"issue": "this issue's title or text", "comment": "a comment on this issue", "output": "an output of the blackboard"}
+
+
+def _item(note: model.IncidentNote) -> str:
+    if note.item_kind == "result":
+        return f"the result of run `{note.run_id}`" if note.run_id else "a run's result"
+    return _ITEMS[note.item_kind]
+
+
+def _named(names: list[str] | None) -> str:
+    return ", ".join(f"`{name}`" for name in names or [])
+
+
+def _listed(names: list[str] | None, sentences: dict[str, str]) -> str:
+    return "\n".join(f"- {sentences[name]}" for name in names or [])
+
+
+def _incident(reply: model.Reply) -> list[str]:
+    """A reply about an incident: on the issue that holds the item, or on
+    the incident's own issue."""
+    note = reply.incident
+    assert note is not None
+    kind = reply.event.event_kind
+    here = reply.event.record.number == note.issue
+    what = _item(note)
+    about = f"incident #{note.issue}"
+    if kind == "incident-opened" and note.reason == "repeated-change":
+        return ["**An output of the blackboard on this issue is being changed over and over.**",
+                f"It is put back at most once in a set interval. {about.capitalize()} is open for a person."]
+    if kind == "incident-opened":
+        why = (f"matched at the hazard checkpoint ({_named(note.checks)})" if note.reason == "hazard-check"
+               else "was reported as hazardous")
+        return [f"**Contained.** {what.capitalize()} {why}.",
+                "It is not acted on, and it is not to be relayed, published, or quoted. Nothing has been removed.",
+                f"{about.capitalize()}: a person answers there, with `/remove` or `/dismiss`."]
+    if kind == "incident-dismissed" and note.reason == "repeated-change":
+        return ["**Dismissed.**"]
+    if kind == "incident-dismissed" and here:
+        return ["**Dismissed.** A person said the item is not hazardous. Containment is lifted, and the item is handled as if it had just arrived."]
+    if kind == "incident-dismissed":
+        return [f"**Containment lifted** for {what}: {about} was dismissed. It is handled as if it had just arrived."]
+    if kind == "content-removed":
+        removal = reply.removal
+        when = reply.event.time.strftime("%Y-%m-%d")
+        who = f" by @{reply.event.asked_by.account}" if reply.event.asked_by.account else ""
+        under = f", under {_named(note.checks)}" if note.checks else ""
+        stub = f"Something was removed from this record on {when}{who}{under}. What it was is not recorded."
+        if not here:
+            return [f"**Removed.** {stub}", f"{about.capitalize()} lists what was cleared, and what is left for a person."]
+        parts = [f"**Removed.** {stub}"]
+        if removal is not None and removal.cleared:
+            parts.append("Cleared by code:\n" + _listed(removal.cleared, CLEARED))
+        if removal is not None and removal.left_for_a_person:
+            parts.append("Left for a person:\n" + _listed(removal.left_for_a_person, LEFT))
+            if removal.replaced:
+                parts.append("The replaced commits: " + ", ".join(f"`{pair.old}`" for pair in removal.replaced) + ".")
+            parts.append("Close this issue when those are done.")
+        else:
+            parts.append("Nothing is left for a person.")
+        return parts
+    if here:
+        return ["**Closed.** What the removal left for a person is done."]
+    return [f"**{about.capitalize()} is closed.**"]
+
+
+def _repair(reply: model.Reply) -> list[str]:
+    repair = reply.repair
+    assert repair is not None
+    by = f" by @{repair.changed_by}" if repair.changed_by else ""
+    rule = f"(Coherency rule {repair.rule}.)"
+    run = f"`{reply.run_id}`" if reply.run_id else "a run"
+    output = repair.output
+    if output == "status-label":
+        found = f" It carried {_named(repair.found)}." if repair.found else " It carried none."
+        return [f"**Repaired: the status label.** It was changed by hand{by}.{found} It is `{repair.restored}` again.",
+                f"A request's state is in the blackboard's replies, not in its labels. {rule}"]
+    if output == "containment-label":
+        how = "It is on again" if repair.restored else "It is off again"
+        return [f"**Repaired: the containment label.** It was changed by hand{by}. {how}: it is on exactly while an incident holds an item of this issue. {rule}"]
+    if output == "kind-label":
+        return [f"**Repaired: the label `{repair.restored}`** was taken off{by}; it is on again. {rule}"]
+    if output == "reply-edited":
+        return [f"**Repaired: a reply of the blackboard's.** It was edited{by}; its own text is put back. {rule}"]
+    if output == "reply-deleted":
+        parts = [f"**Repaired: a reply of the blackboard's was deleted** (its number {repair.seq}). {rule}"]
+        if repair.not_enacted:
+            parts.append("It answered an input that is still on the issue. That input is not enacted a second time; ask again if it is still wanted.")
+        return parts
+    if output == "launch-pin":
+        parts = [f"**Repaired: the pin of run {run}'s launch** was deleted; it is written again from the repository. {rule}"]
+        if reply.pin is not None:
+            parts.append(_references(reply.pin))
+        return parts
+    if output == "run-outcome":
+        cause = f", cause `{reply.cause}`. {causes.SENTENCES[reply.cause]}" if reply.cause else "."
+        return [f"**Repaired: how run {run} ended** was deleted. {rule}",
+                f"As far as the repository says, it ended `{reply.outcome}`{cause}"]
+    if output == "tag":
+        return [f"**Repaired: the tag `{repair.restored}`** was deleted; it is made again. {rule}"]
+    if output == "pin-lost":
+        return [f"**A pinned commit is gone.** The references of a reply here are marked as lost. {rule}"]
+    if output == "comment-collapsed":
+        return [f"**Repaired: a contained comment** was shown again; it is collapsed again. {rule}"]
+    return [f"**Reopened.** An incident is answered with `/remove` or `/dismiss`; closing it does not lift containment. {rule}"]
+
+
+def incident_title(incident: model.Incident) -> str:
+    number = incident.record.number
+    if incident.reason == "repeated-change":
+        return f"Incident: an output of the blackboard on #{number} is being changed repeatedly"
+    return f"Incident: an item on #{number} is under containment"
+
+
+def incident_body(incident: model.Incident) -> str:
+    """The body of the issue the blackboard opens for an incident."""
+    number = incident.record.number
+    item = incident.item
+    since = incident.opened_at.strftime("%Y-%m-%d %H:%M UTC")
+    if incident.reason == "repeated-change":
+        parts = [
+            f"**An output of the blackboard on #{number} is being changed over and over.**",
+            f"- What: `{item.output}`\n- Since: {since}",
+            ("The blackboard puts the output back at most once in a set interval, and says so on that issue each time. "
+            "If something automatic is changing it, that is the thing to stop."),
+            "A person closes this incident with `/dismiss`, on a line by itself.",
+        ]
+    else:
+        what = {"issue": f"the title or text of #{number}", "comment": f"a comment on #{number}",
+                "result": f"the result of run `{item.run_id}`, in the repository of #{number}"}[item.item_kind]
+        why = (f"it matched at the hazard checkpoint: {_named(incident.checks)}" if incident.reason == "hazard-check"
+               else "it was reported as hazardous")
+        parts = [
+            f"**An item on #{number} is under containment.**",
+            f"- What: {what}\n- Why: {why}\n- Since: {since}",
+            ("The issue is labelled `contained`, and a contained comment is collapsed. The item can still be read "
+            "by the group, and nothing has been removed. It is not to be relayed, published, or quoted."),
+            ("A person answers here, with one of these on a line by itself:\n"
+            "- `/remove` confirms the removal. The content is cleared from every place code can reach, a stub says "
+            "that something was removed, and what code cannot clear is listed here for a person.\n"
+            "- `/dismiss` says the item is not hazardous. Containment is lifted and the item is handled as if it "
+            "had just arrived."),
+            "This record names where the item is and never what it says.",
+        ]
+    return "\n\n".join(parts) + "\n\n" + markers.encode(markers.INCIDENT, incident)
 
 
 def _checks(items: list[model.CheckResult] | None) -> str:
@@ -58,6 +234,9 @@ def _link(pin: model.Pin, path: str, label: str) -> str:
 
 
 def _references(pin: model.Pin) -> str:
+    if pin.lost:
+        return (f"The references of this reply are lost: commit `{pin.commit[:12]}` is no longer in "
+                f"`{pin.repository}`.")
     run = f"https://github.com/{pin.repository}/tree/{pin.commit}/runs/{pin.run_id}"
     lines = [f"Pinned at commit `{pin.commit[:12]}` of `{pin.repository}`:"]
     lines += [f"- {_link(pin, entry.path, entry.path)}" for entry in pin.files]
@@ -76,7 +255,16 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
     run = f"`{reply.run_id}`" if reply.run_id else "the run"
     parts: list[str] = []
 
-    if not reply.enacted:
+    if reply.enacted and kind == "repair-made":
+        parts += _repair(reply)
+    elif reply.enacted and kind == "removal-started":
+        count = len(reply.removal.replaced or []) if reply.removal is not None else 0
+        parts.append(f"**The removal is confirmed and under way.** {count} commit(s) of the request's repository "
+                     "are being replaced; which replaces which is recorded here, so that the removal can be "
+                     "finished if it is cut short.")
+    elif reply.enacted and reply.incident is not None and kind != "result-rejected":
+        parts += _incident(reply)
+    elif not reply.enacted:
         what = _OPERATIONS.get(reply.operation or "", "the input")
         parts.append(f"**Refused: {what}.** Nothing was changed.")
         parts.append(_checks(reply.failed_checks))
@@ -94,6 +282,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(_references(reply.pin))
     elif kind == "run-started":
         parts.append(f"**Run {run} has reported that it started.**")
+    elif kind == "result-accepted" and reply.removed:
+        parts.append(f"**Run {run} is done: its result was accepted.**")
+        parts.append("What the result said was later removed from this record, on a person's confirmation.")
     elif kind == "result-accepted":
         parts.append(f"**Run {run} is done: its result was accepted.**")
         if summary:
@@ -112,6 +303,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         if reply.cause:
             parts.append(f"Cause: `{reply.cause}`. {causes.SENTENCES[reply.cause]}")
         parts.append(_checks(reply.failed_checks))
+        if reply.incident is not None:
+            parts.append(f"The result is contained: it is not to be relayed, published, or quoted. "
+                         f"Incident #{reply.incident.issue}: a person answers there, with `/remove` or `/dismiss`.")
     elif kind == "run-cancelled":
         if reply.run_id and reply.outcome:
             parts.append(f"**Stopped.** Run {run} was cancelled.")

@@ -1,0 +1,8 @@
+# fails: removal.nothing-to-remove
+kind: Removal
+contract_version: "0.1"
+incident: {repository: example-org/ledger, number: 14}
+record: {repository: example-org/ledger, number: 12}
+item: {item_kind: output, output: status-label}
+confirmed_by: {actor_class: person, account: a-researcher}
+removed_at: "2026-12-08T19:30:00Z"

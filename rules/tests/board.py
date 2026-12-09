@@ -9,7 +9,14 @@ from datetime import UTC, datetime, timedelta
 import yaml
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.rules.arrivals import Arrival
-from catcore.rules.ledger import Comment, Issue, NotKnownYet, Revision, WorkflowRun
+from catcore.rules.ledger import (
+    Comment,
+    Issue,
+    LabelChange,
+    NotKnownYet,
+    Revision,
+    WorkflowRun,
+)
 
 OWN = "example-blackboard[bot]"
 ORG = "example-org"
@@ -25,7 +32,10 @@ class Repo:
     files: dict[str, dict[str, bytes]] = field(default_factory=lambda: {"main": {}})
     commits: dict[str, dict[str, bytes]] = field(default_factory=dict)
     order: list[str] = field(default_factory=list)
+    #: Each commit's parent.
+    parents: dict[str, str | None] = field(default_factory=dict)
     tags: dict[str, str] = field(default_factory=dict)
+    logs_deleted: list[str] = field(default_factory=list)
     runs: list[WorkflowRun] = field(default_factory=list)
 
 
@@ -38,6 +48,10 @@ class MemoryLedger:
     cancelled: list[tuple[str, int]] = field(default_factory=list)
     #: How many dispatches fail before GitHub "knows" the workflow.
     unknown_for: int = 0
+    #: GitHub's own history: every text a comment has had, and every label change.
+    history: dict[str, list[Revision]] = field(default_factory=dict)
+    label_log: dict[int, list[LabelChange]] = field(default_factory=dict)
+    deleted: list[int] = field(default_factory=list)
     _ids: int = 0
 
     # ----- helpers -------------------------------------------------------------
@@ -77,8 +91,48 @@ class MemoryLedger:
     def closes(self, number: int) -> None:
         self.issues[number] = replace(self.issues[number], open=False)
 
-    def labels_by_hand(self, number: int, labels: tuple[str, ...]) -> None:
+    def labels_by_hand(self, number: int, labels: tuple[str, ...], actor: str = "a-researcher") -> None:
+        before = set(self.issues[number].labels)
         self.issues[number] = replace(self.issues[number], labels=labels)
+        for name in sorted(before ^ set(labels)):
+            self._label_change(number, actor, name, name in labels)
+
+    def _label_change(self, number: int, actor: str, name: str, added: bool) -> None:
+        self.label_log.setdefault(number, []).append(LabelChange(at=self._stamp(), actor=actor, name=name, added=added))
+
+    def _find(self, node_id: str) -> tuple[int, Comment]:
+        for number, issue in self.issues.items():
+            for comment in issue.comments:
+                if comment.node_id == node_id:
+                    return number, comment
+        raise KeyError(node_id)
+
+    def _swap(self, number: int, node_id: str, **changes: object) -> None:
+        issue = self.issues[number]
+        comments = tuple(replace(c, **changes) if c.node_id == node_id else c for c in issue.comments)  # type: ignore[arg-type]
+        self.issues[number] = replace(issue, comments=comments)
+
+    def _edit(self, node_id: str, text: str, editor: str) -> None:
+        number, comment = self._find(node_id)
+        stamp = self._stamp()
+        kept = self.history.setdefault(node_id, [Revision(edited_at=comment.created_at, editor=comment.author,
+                                                          text=comment.body)])
+        kept.insert(0, Revision(edited_at=stamp, editor=editor, text=text))
+        self._swap(number, node_id, body=text, edited_at=stamp,
+                   edited_by_another="" if editor == comment.author else editor)
+
+    def edits_by_hand(self, node_id: str, text: str, editor: str = "a-maintainer") -> None:
+        """Someone with rights in GitHub edits a comment that is not theirs."""
+        self._edit(node_id, text, editor)
+
+    def deletes_by_hand(self, node_id: str) -> None:
+        number, _ = self._find(node_id)
+        issue = self.issues[number]
+        self.issues[number] = replace(issue, comments=tuple(c for c in issue.comments if c.node_id != node_id))
+
+    def shows_by_hand(self, node_id: str) -> None:
+        number, _ = self._find(node_id)
+        self._swap(number, node_id, hidden=False)
 
     def runner_writes(self, repository: str, files: dict[str, str | bytes], branch: str = "main") -> str:
         """A runner's push: the commit's id."""
@@ -100,22 +154,69 @@ class MemoryLedger:
         return self._comment(number, OWN, text)
 
     def rewrite(self, comment_id: int, text: str) -> None:
-        for number, issue in self.issues.items():
-            comments = tuple(replace(c, body=text) if c.id == comment_id else c for c in issue.comments)
-            self.issues[number] = replace(issue, comments=comments)
+        for issue in list(self.issues.values()):
+            for comment in issue.comments:
+                if comment.id == comment_id:
+                    self._edit(comment.node_id, text, OWN)
 
     def set_status(self, number: int, status: str | None) -> None:
         issue = self.issues[number]
+        before = {label for label in issue.labels if label.startswith("status:")}
         kept = tuple(label for label in issue.labels if not label.startswith("status:"))
         self.issues[number] = replace(issue, labels=(*kept, status) if status else kept)
+        for name in sorted(before ^ ({status} if status else set())):
+            self._label_change(number, OWN, name, name == status)
 
     def set_label(self, number: int, name: str, on: bool) -> None:
         issue = self.issues[number]
+        if (name in issue.labels) == on:
+            return
         kept = tuple(label for label in issue.labels if label != name)
         self.issues[number] = replace(issue, labels=(*kept, name) if on else kept)
+        self._label_change(number, OWN, name, on)
 
     def reopen(self, number: int) -> None:
         self.issues[number] = replace(self.issues[number], open=True)
+
+    def open_issue(self, title: str, body: str, labels: list[str]) -> int:
+        number = self.opens(title, body, author=OWN)
+        self.issues[number] = replace(self.issues[number], labels=tuple(labels))
+        return number
+
+    def close(self, number: int) -> None:
+        self.issues[number] = replace(self.issues[number], open=False)
+
+    def edit_issue(self, number: int, title: str, body: str) -> None:
+        issue = self.issues[number]
+        self.issues[number] = replace(issue, title=title, body=body,
+                                      edited_by_another="" if issue.author == OWN else OWN)
+
+    def body_by_hand(self, number: int, body: str, editor: str = "a-maintainer") -> None:
+        issue = self.issues[number]
+        kept = self.history.setdefault(issue.node_id, [Revision(edited_at=issue.created_at, editor=issue.author,
+                                                                text=issue.body)])
+        kept.insert(0, Revision(edited_at=self._stamp(), editor=editor, text=body))
+        self.issues[number] = replace(issue, body=body, edited_by_another="" if editor == issue.author else editor)
+
+    def hide(self, comment_node_id: str) -> None:
+        number, _ = self._find(comment_node_id)
+        self._swap(number, comment_node_id, hidden=True)
+
+    def show(self, comment_node_id: str) -> None:
+        number, _ = self._find(comment_node_id)
+        self._swap(number, comment_node_id, hidden=False)
+
+    def delete_comment(self, comment_id: int) -> None:
+        for number, issue in list(self.issues.items()):
+            if any(c.id == comment_id for c in issue.comments):
+                self.issues[number] = replace(issue, comments=tuple(c for c in issue.comments if c.id != comment_id))
+                self.deleted.append(comment_id)
+
+    def label_changes(self, number: int) -> list[LabelChange]:
+        return list(self.label_log.get(number, []))
+
+    def incidents(self) -> list[int]:
+        return [n for n, issue in self.issues.items() if issue.open and "kind:incident" in issue.labels]
 
     def in_progress(self) -> list[int]:
         wanted = {"status:launching", "status:running"}
@@ -138,8 +239,54 @@ class MemoryLedger:
         ident = sha(f"{repository}:{self._id()}")[:40]
         repo.commits[ident] = dict(tree)
         if branch == "main":
+            repo.parents[ident] = repo.order[-1] if repo.order else None
             repo.order.append(ident)
         return ident
+
+    def tag_commit(self, repository: str, name: str) -> str | None:
+        return self.repos[repository].tags.get(name)
+
+    def delete_tag(self, repository: str, name: str) -> None:
+        self.repos[repository].tags.pop(name, None)
+
+    def commit_exists(self, repository: str, commit: str) -> bool:
+        return repository in self.repos and commit in self.repos[repository].commits
+
+    def first_commit(self, repository: str, path: str) -> str | None:
+        repo = self.repos[repository]
+        return next((ident for ident in repo.order if path in repo.commits[ident]), None)
+
+    def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
+        repo = self.repos[repository]
+        replaced: dict[str, str] = {}
+        for old in repo.order:
+            tree = repo.commits[old]
+            parent = repo.parents[old]
+            if not any(path.startswith(tuple(prefixes)) for path in tree) and parent not in replaced:
+                continue
+            # The same content gives the same commit, as in git.
+            new = sha(f"rewritten:{old}:{sorted(prefixes)}")[:40]
+            repo.commits[new] = {p: c for p, c in tree.items() if not p.startswith(tuple(prefixes))}
+            repo.parents[new] = replaced.get(parent, parent) if parent else None
+            replaced[old] = new
+        return replaced
+
+    def move_branch(self, repository: str, commit: str) -> None:
+        repo = self.repos[repository]
+        order: list[str] = []
+        at: str | None = commit
+        while at is not None:
+            order.insert(0, at)
+            at = repo.parents[at]
+        # The commits the branch leaves stay reachable by their ids, as on GitHub.
+        repo.order = order
+        repo.files["main"] = dict(repo.commits[commit])
+
+    def delete_logs(self, repository: str, run_name: str) -> int:
+        repo = self.repos[repository]
+        found = [run for run in repo.runs if run.name == run_name]
+        repo.logs_deleted += [run.name for run in found]
+        return len(found)
 
     def commit(self, repository: str, files: dict[str, str], message: str) -> str:
         return self._commit(repository, dict(files))
@@ -203,7 +350,7 @@ class MemoryLedger:
         return []
 
     def revisions(self, comment_node_id: str) -> list[Revision]:
-        return []
+        return list(self.history.get(comment_node_id, []))
 
 
 # ----- structures a script or a runner would write ---------------------------------

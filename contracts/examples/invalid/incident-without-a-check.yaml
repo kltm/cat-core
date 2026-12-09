@@ -1,0 +1,8 @@
+# fails: incident.hazard-check-without-a-check
+kind: Incident
+contract_version: "0.1"
+record: {repository: example-org/ledger, number: 12}
+item: {item_kind: comment, node_id: IC_kwDOexample}
+reason: hazard-check
+reported_by: {actor_class: blackboard}
+opened_at: "2026-12-08T19:00:00Z"

@@ -76,9 +76,12 @@ def test_a_request_with_identity_data_is_not_filed_and_the_value_is_not_repeated
     number = ledger.opens("A question", "The participant's date of birth: 1901-01-01.")
     board.input(number)
     after = view(ledger, number)
-    assert after.state is None and not after.replies[-1][1].enacted
-    assert after.replies[-1][1].failed_checks[0].name == "identity.date-of-birth"
-    assert "1901" not in ledger.issue(number).comments[-1].body
+    assert after.state is None and after.contained
+    assert after.replies[-1][1].incident.checks == ["identity.date-of-birth"]
+    written = [c.body for c in ledger.issue(number).comments] + [
+        i.title + i.body for i in ledger.issues.values() if i.author == OWN
+    ]
+    assert written and not any("1901" in text for text in written)
 
 
 def test_no_more_runs_at_once_than_the_settings_allow() -> None:

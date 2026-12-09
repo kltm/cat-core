@@ -1,0 +1,286 @@
+"""The coherency rules: what was changed by hand is put back, and said."""
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+from catcore.contracts import markers
+from catcore.rules.arrivals import Arrival
+from catcore.rules.journal import Journal
+from catcore.rules.repair import CHECK_PINS_EVERY_S, REPAIR_INTERVAL_S
+from catcore.rules.view import incident_of
+
+from .board import LEDGER, OWN, MemoryLedger, ask, brief
+from .drive import BAD, push_result, push_status, say, to, view
+
+LONG_AGO = timedelta(days=1)
+
+
+def own(ledger: MemoryLedger, number: int) -> list:
+    return [c for c in ledger.issue(number).comments if c.author == OWN]
+
+
+def repairs(ledger: MemoryLedger, number: int) -> list:
+    return [r.repair for _, r in view(ledger, number).replies if r.repair is not None]
+
+
+def said(ledger: MemoryLedger, number: int) -> str:
+    return markers.without(own(ledger, number)[-1].body)
+
+
+# ----- rule 1: the status label ----------------------------------------------------
+
+
+def test_a_status_label_set_by_hand_is_put_back_and_the_repair_is_stated() -> None:
+    ledger, board, number = to("failed")
+    ledger.labels_by_hand(number, ("status:done",), actor="a-maintainer")
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:failed",)
+    made = repairs(ledger, number)[-1]
+    assert (made.rule, made.output, made.found, made.restored, made.changed_by) == (
+        1, "status-label", ["status:done"], "status:failed", "a-maintainer")
+    assert "changed by hand by @a-maintainer" in said(ledger, number)
+    assert view(ledger, number).state == "failed"
+
+
+def test_two_status_labels_are_one_too_many() -> None:
+    ledger, board, number = to("running")
+    ledger.labels_by_hand(number, ("status:running", "status:done"))
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:running",)
+
+
+def test_a_label_the_blackboard_did_not_finish_writing_is_finished_without_a_word() -> None:
+    ledger, board, number = to("briefed")
+    # The reply was written and the service stopped before the label was.
+    issue = ledger.issue(number)
+    ledger.issues[number] = issue.__class__(**{**issue.__dict__, "labels": ("status:filed",)})
+    before = len(own(ledger, number))
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:briefed",)
+    assert len(own(ledger, number)) == before
+
+
+def test_the_same_output_is_put_back_at_most_once_in_the_interval() -> None:
+    ledger, board, number = to("failed")
+    ledger.labels_by_hand(number, ("status:done",))
+    board._cohere(number)
+    ledger.labels_by_hand(number, ("status:done",))
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:done",)  # it waits
+    ledger.later(REPAIR_INTERVAL_S + 1)
+    board._cohere(number)
+    assert ledger.issue(number).labels == ("status:failed",)
+    assert len(repairs(ledger, number)) == 2
+
+
+def test_an_output_changed_again_and_again_is_raised_once_as_an_incident() -> None:
+    ledger, board, number = to("failed")
+    for _ in range(5):
+        ledger.labels_by_hand(number, ("status:done",), actor="some-automation[bot]")
+        board._cohere(number)
+        ledger.later(REPAIR_INTERVAL_S + 1)
+    assert ledger.issue(number).labels == ("status:failed",)
+    opened = ledger.incidents()
+    assert len(opened) == 1
+    incident = incident_of(ledger.issue(opened[0]), OWN)
+    assert (incident.reason, incident.item.output) == ("repeated-change", "status-label")
+    # It holds no content: the issue is not under containment, and there is nothing to remove.
+    assert not view(ledger, number).contained and "contained" not in ledger.issue(number).labels
+    say(ledger, board, opened[0], "/remove", "a-maintainer")
+    assert view(ledger, opened[0]).replies[-1][1].failed_checks[0].name == "incident.nothing-to-remove"
+    say(ledger, board, opened[0], "/dismiss", "a-maintainer")
+    assert not ledger.issue(opened[0]).open and ledger.incidents() == []
+
+
+# ----- rule 6: a reply reads as the blackboard wrote it -----------------------------
+
+
+def test_a_reply_edited_by_hand_is_not_state_and_is_put_back() -> None:
+    ledger, board, number = to("failed")
+    last = own(ledger, number)[-1]
+    forged = last.body.replace('"state":"failed"', '"state":"done"').replace("ended: `failed`", "ended well")
+    assert forged != last.body
+    ledger.edits_by_hand(last.node_id, forged, "a-maintainer")
+    # Read before any repair: the state is the one the blackboard wrote.
+    assert board._view(number).state == "failed"
+    board._cohere(number)
+    restored = next(c for c in ledger.issue(number).comments if c.node_id == last.node_id)
+    assert restored.body == last.body and not restored.edited_by_another
+    made = repairs(ledger, number)[-1]
+    assert (made.rule, made.output, made.comment, made.changed_by) == (6, "reply-edited", last.node_id, "a-maintainer")
+    assert "its own text is put back" in said(ledger, number)
+
+
+def test_a_reply_edited_to_ask_for_a_launch_launches_nothing() -> None:
+    ledger, board, number = to("failed")
+    last = own(ledger, number)[-1]
+    ledger.edits_by_hand(last.node_id, "/retry", "a-maintainer")
+    board.input(number, last.node_id)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).launches == 1
+
+
+# ----- rule 2: a reply that was deleted ----------------------------------------------
+
+
+def test_a_deleted_reply_leaves_a_place_that_is_filled_and_its_input_is_not_enacted_again() -> None:
+    ledger, board, number = to("launching")
+    stop = ledger.says(number, "/stop")
+    board.input(number, stop.node_id)
+    stopped = own(ledger, number)[-1]
+    say(ledger, board, number, "/retry")
+    push_status(ledger, board, number)
+    assert view(ledger, number).state == "running"
+    # The reply that answered the stop is deleted. The stop is an old input now.
+    ledger.deletes_by_hand(stopped.node_id)
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    assert after.state == "running" and after.run_id == "r-0001-02" and after.gaps == []
+    first, second = repairs(ledger, number)
+    assert (first.rule, first.output, first.not_enacted) == (2, "reply-deleted", stop.node_id)
+    assert any("not enacted a second time" in c.body for c in own(ledger, number))
+    # How the first run ended went with the reply: the repository has no verdict on it.
+    assert second.output == "run-outcome" and after.runs["r-0001-01"].outcome == "failed"
+    assert "not-recorded" in said(ledger, number)
+    job = next(run for run in ledger.repos[board.repository(number)].runs if run.name == "r-0001-02")
+    assert job.status != "completed"
+
+
+def test_the_last_reply_deleted_is_written_again_by_handling_its_input_again() -> None:
+    ledger, board, number = to("briefed")
+    say(ledger, board, number, "/stop")
+    assert view(ledger, number).state == "cancelled"
+    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "cancelled" and repairs(ledger, number) == []
+
+
+def test_a_deleted_acceptance_is_written_again_from_the_repository() -> None:
+    ledger, board, number = to("done")
+    before = view(ledger, number)
+    pin = before.runs["r-0001-01"].acceptance
+    commits = len(ledger.repos[board.repository(number)].order)
+    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    ledger.labels_by_hand(number, ("status:running",))  # as the replies now read
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    assert after.state == "done" and after.runs["r-0001-01"].acceptance == pin
+    # Nothing was checked or committed a second time.
+    assert len(ledger.repos[board.repository(number)].order) == commits
+
+
+def test_a_deleted_launch_pin_is_written_again_from_the_repository() -> None:
+    ledger, board, number = to("done")
+    pin = view(ledger, number).launch_pin
+    reply = next(c for c, r in view(ledger, number).replies if r.pin is not None and r.pin.purpose == "launch")
+    ledger.deletes_by_hand(reply.node_id)
+    board._cohere(number)
+    after = view(ledger, number)
+    assert after.state == "done" and after.runs["r-0001-01"].launch == pin
+    assert [made.output for made in repairs(ledger, number)] == ["reply-deleted", "launch-pin"]
+
+
+def test_a_run_whose_outcome_was_deleted_gets_it_again() -> None:
+    ledger, board, number = to("failed")
+    ended = next(c for c, r in view(ledger, number).replies if r.outcome == "failed")
+    say(ledger, board, number, "/retry")
+    ledger.deletes_by_hand(ended.node_id)
+    board._cohere(number)
+    after = view(ledger, number)
+    assert after.run_id == "r-0001-02" and after.state == "launching"
+    assert after.runs["r-0001-01"].outcome == "failed"
+
+
+def test_the_brief_of_the_last_launch_serves_when_its_comment_is_gone() -> None:
+    ledger, board, number = to("failed")
+    source = view(ledger, number).brief_source
+    ledger.deletes_by_hand(source)
+    say(ledger, board, number, "/retry")
+    assert view(ledger, number).run_id == "r-0001-02"
+
+
+# ----- rule 3: pins and tags ----------------------------------------------------------
+
+
+def test_a_deleted_tag_is_made_again() -> None:
+    ledger, board, number = to("done")
+    repository = board.repository(number)
+    kept = dict(ledger.repos[repository].tags)
+    ledger.repos[repository].tags.clear()
+    ledger.later(CHECK_PINS_EVERY_S + 1)
+    board._cohere(number)
+    assert ledger.repos[repository].tags == kept
+    assert repairs(ledger, number)[-1].output == "tag"
+
+
+def test_a_pin_whose_commit_is_gone_is_marked_as_lost_once() -> None:
+    ledger, board, number = to("done")
+    repository = board.repository(number)
+    pin = view(ledger, number).runs["r-0001-01"].acceptance
+    del ledger.repos[repository].commits[pin.commit]
+    ledger.later(CHECK_PINS_EVERY_S + 1)
+    board._cohere(number)
+    after = view(ledger, number)
+    assert after.runs["r-0001-01"].acceptance.lost and after.state == "done"
+    assert "are lost" in next(c.body for c, r in after.replies if r.pin is not None and r.pin.lost)
+    count = len(own(ledger, number))
+    ledger.later(CHECK_PINS_EVERY_S + 1)
+    board._cohere(number)
+    assert len(own(ledger, number)) == count
+
+
+# ----- found by reading ----------------------------------------------------------------
+
+
+def test_a_result_that_was_sent_back_is_not_judged_again_before_the_runner_answers() -> None:
+    ledger, board, number = to("running")
+    push_result(ledger, board, number, **BAD)
+    assert view(ledger, number).sent_back
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, number).state == "running"
+
+
+def test_every_reply_has_its_own_number() -> None:
+    ledger, board, number = to("done")
+    say(ledger, board, number, ask("file_brief", brief=brief(number)))
+    seqs = [r.event.seq for _, r in view(ledger, number).replies]
+    assert seqs == list(range(1, len(seqs) + 1))
+
+
+# ----- what arrives ----------------------------------------------------------------------
+
+
+def arrival(event: str, action: str, sender: str = "a-maintainer") -> Arrival:
+    return Arrival(event=event, action=action, repository=LEDGER, subject="", sender=sender,
+                   own=sender == OWN, at="")
+
+
+def test_a_label_or_a_reply_changed_by_hand_is_put_back_when_github_says_so() -> None:
+    ledger, board, number = to("failed")
+    ledger.labels_by_hand(number, ("status:done",))
+    board.handle(arrival("issues", "labeled"), {"issue": {"number": number}})
+    assert ledger.issue(number).labels == ("status:failed",)
+    last = own(ledger, number)[-2]
+    ledger.edits_by_hand(last.node_id, "Nothing happened here.")
+    board.handle(arrival("issue_comment", "edited"), {"issue": {"number": number}, "comment": {"node_id": last.node_id}})
+    assert next(c for c in ledger.issue(number).comments if c.node_id == last.node_id).body == last.body
+    gone = own(ledger, number)[0]
+    ledger.deletes_by_hand(gone.node_id)
+    board.handle(arrival("issue_comment", "deleted"), {"issue": {"number": number}})
+    assert view(ledger, number).gaps == []
+    # What the blackboard's own repairs cause is not acted on.
+    count = len(ledger.issue(number).comments)
+    board.handle(arrival("issues", "labeled", OWN), {"issue": {"number": number}})
+    assert len(ledger.issue(number).comments) == count
+
+
+def test_the_journal_forgets_an_input(tmp_path) -> None:
+    journal = Journal(tmp_path / "blackboard.jsonl")
+    journal.write("received", arrival={"subject": "comment 3/IC_9"}, input={"comment": {"node_id": "IC_9", "body": "x"}})
+    journal.write("received", arrival={"subject": "comment 3/IC_10"}, input={"comment": {"node_id": "IC_10", "body": "y"}})
+    journal.write("replied", answers="IC_9")
+    assert journal.forget("IC_9") == 1 and journal.forget("IC_9") == 0
+    lines = [json.loads(line) for line in (tmp_path / "blackboard.jsonl").read_text().splitlines()]
+    assert lines[0]["attributes"]["input"] == {"removed": True}
+    assert lines[1]["attributes"]["input"]["comment"]["body"] == "y" and len(lines) == 3

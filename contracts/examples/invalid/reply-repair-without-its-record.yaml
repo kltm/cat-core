@@ -1,0 +1,14 @@
+# fails: reply.repair-without-its-record
+kind: Reply
+contract_version: "0.1"
+enacted: true
+answers: "repair:9"
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-0012-009
+  seq: 9
+  event_kind: repair-made
+  record: {repository: example-org/ledger, number: 12}
+  asked_by: {actor_class: blackboard}
+  time: "2026-12-08T19:00:01Z"

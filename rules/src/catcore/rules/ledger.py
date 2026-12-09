@@ -33,6 +33,16 @@ class Revision:
 
 
 @dataclass(frozen=True)
+class LabelChange:
+    """A label put on an issue or taken off, from GitHub's own history."""
+
+    at: str
+    actor: str
+    name: str
+    added: bool
+
+
+@dataclass(frozen=True)
 class Comment:
     node_id: str
     id: int
@@ -41,6 +51,10 @@ class Comment:
     created_at: str
     #: Who last edited it, when that is not its author; otherwise empty.
     edited_by_another: str = ""
+    #: When it was last edited; empty for a comment never edited.
+    edited_at: str = ""
+    #: Collapsed ("hidden") in GitHub's view. Anyone can open it again.
+    hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -97,6 +111,30 @@ class Ledger(Protocol):
     def in_progress(self) -> list[int]:
         """The open issues whose status label says a run is in progress."""
 
+    def open_issue(self, title: str, body: str, labels: list[str]) -> int:
+        """Open an issue as the blackboard; its number."""
+
+    def close(self, number: int) -> None:
+        """Close an issue."""
+
+    def edit_issue(self, number: int, title: str, body: str) -> None:
+        """Replace an issue's title and body."""
+
+    def hide(self, comment_node_id: str) -> None:
+        """Collapse a comment. This can be undone, by anyone who can read it."""
+
+    def show(self, comment_node_id: str) -> None:
+        """Show a collapsed comment again."""
+
+    def delete_comment(self, comment_id: int) -> None:
+        """Delete a comment, and with it its edit history. Not undone."""
+
+    def label_changes(self, number: int) -> list[LabelChange]:
+        """Every label put on the issue or taken off, oldest first."""
+
+    def incidents(self) -> list[int]:
+        """The open issues that are incidents."""
+
     def changed(self, since: datetime) -> list[int]:
         """The issues changed since a time, open or closed, oldest change first."""
 
@@ -122,6 +160,32 @@ class Ledger(Protocol):
 
     def tag(self, repository: str, name: str, commit: str) -> None:
         """Name a commit, so that it stays listed."""
+
+    def tag_commit(self, repository: str, name: str) -> str | None:
+        """The commit a tag names, or None when the tag is not there."""
+
+    def delete_tag(self, repository: str, name: str) -> None:
+        """Take a tag away. One that is not there is left alone."""
+
+    def commit_exists(self, repository: str, commit: str) -> bool:
+        """Whether the repository still has the commit."""
+
+    def first_commit(self, repository: str, path: str) -> str | None:
+        """The oldest commit of the default branch that touched a path."""
+
+    def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
+        """Make the commits of a default branch on which no file is under
+        these directories, and move nothing: the replaced commits, old id to
+        new, oldest first. Empty when no commit holds such a file."""
+
+    def move_branch(self, repository: str, commit: str) -> None:
+        """Make the default branch end at this commit, whatever it ended at.
+        The commits it leaves stay reachable by their ids on GitHub until
+        its Support removes them. Not undone."""
+
+    def delete_logs(self, repository: str, run_name: str) -> int:
+        """Delete the logs GitHub keeps of the workflow runs with this
+        name; how many runs."""
 
     def runs(self, repository: str) -> list[WorkflowRun]:
         """The repository's workflow runs, newest first."""
@@ -159,13 +223,28 @@ _REVISIONS = """
 query($id: ID!) {
   node(id: $id) {
     ... on IssueComment {
-      userContentEdits(first: 100) { nodes { editedAt diff editor { login } } }
+      userContentEdits(first: 100) { nodes { editedAt diff editor { login __typename } } }
+    }
+    ... on Issue {
+      userContentEdits(first: 100) { nodes { editedAt diff editor { login __typename } } }
     }
   }
 }
 """
 
 _ISSUE_EVENTS = {"closed", "reopened", "labeled", "unlabeled"}
+
+_HIDE = """
+mutation($id: ID!) {
+  minimizeComment(input: {subjectId: $id, classifier: OFF_TOPIC}) { minimizedComment { isMinimized } }
+}
+"""
+
+_SHOW = """
+mutation($id: ID!) {
+  unminimizeComment(input: {subjectId: $id}) { unminimizedComment { isMinimized } }
+}
+"""
 
 _ISSUE = """
 query($owner: String!, $name: String!, $number: Int!, $after: String) {
@@ -177,7 +256,10 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
       labels(first: 100) { nodes { name } }
       comments(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { id databaseId body createdAt author { login __typename } editor { login __typename } }
+        nodes {
+          id databaseId body createdAt lastEditedAt isMinimized
+          author { login __typename } editor { login __typename }
+        }
       }
     }
   }
@@ -329,7 +411,7 @@ class GitHubLedger:
         return [
             Revision(
                 edited_at=str(node.get("editedAt") or ""),
-                editor=str((node.get("editor") or {}).get("login") or ""),
+                editor=_actor(node.get("editor")),
                 text=str(node.get("diff") or ""),
             )
             for node in edits.get("nodes") or []
@@ -358,6 +440,8 @@ class GitHubLedger:
                         body=node["body"],
                         created_at=node["createdAt"],
                         edited_by_another=editor if editor and editor != author else "",
+                        edited_at=node.get("lastEditedAt") or "",
+                        hidden=bool(node.get("isMinimized")),
                     )
                 )
             if not page["pageInfo"]["hasNextPage"]:
@@ -422,7 +506,131 @@ class GitHubLedger:
         issues = repo.get_issues(state="all", since=since, sort="updated", direction="asc")
         return [i.number for i in issues if i.pull_request is None]
 
+    def open_issue(self, title: str, body: str, labels: list[str]) -> int:
+        return self._github.get_repo(self._ledger).create_issue(title=title, body=body, labels=labels).number
+
+    def close(self, number: int) -> None:
+        self._issue(number).edit(state="closed")
+
+    def edit_issue(self, number: int, title: str, body: str) -> None:
+        self._issue(number).edit(title=title, body=body)
+
+    def hide(self, comment_node_id: str) -> None:
+        self._github.requester.graphql_query(_HIDE, {"id": comment_node_id})
+
+    def show(self, comment_node_id: str) -> None:
+        self._github.requester.graphql_query(_SHOW, {"id": comment_node_id})
+
+    def delete_comment(self, comment_id: int) -> None:
+        from github import GithubException
+
+        repo = self._github.get_repo(self._ledger)
+        try:
+            repo.requester.requestJsonAndCheck("DELETE", f"{repo.url}/issues/comments/{comment_id}")
+        except GithubException as err:
+            if err.status != 404:  # already gone
+                raise
+
+    def label_changes(self, number: int) -> list[LabelChange]:
+        out = [
+            LabelChange(at=_iso(event.created_at), actor=event.actor.login if event.actor else "",
+                        name=event.label.name, added=event.event == "labeled")
+            for event in self._issue(number).get_events()
+            if event.event in ("labeled", "unlabeled") and event.label is not None
+        ]
+        return sorted(out, key=lambda change: change.at)
+
+    def incidents(self) -> list[int]:
+        repo = self._github.get_repo(self._ledger)
+        return sorted(i.number for i in repo.get_issues(state="open", labels=["kind:incident"])
+                      if i.pull_request is None)
+
     # ----- a request's repository -------------------------------------------------
+
+    def tag_commit(self, repository: str, name: str) -> str | None:
+        from github import GithubException
+
+        try:
+            return self._github.get_repo(repository).get_git_ref(f"tags/{name}").object.sha
+        except GithubException as err:
+            if err.status == 404:
+                return None
+            raise
+
+    def delete_tag(self, repository: str, name: str) -> None:
+        from github import GithubException
+
+        try:
+            self._github.get_repo(repository).get_git_ref(f"tags/{name}").delete()
+        except GithubException as err:
+            if err.status not in (404, 422):
+                raise
+
+    def commit_exists(self, repository: str, commit: str) -> bool:
+        from github import GithubException
+
+        try:
+            self._github.get_repo(repository).get_git_commit(commit)
+        except GithubException as err:
+            if err.status in (404, 409, 422):
+                return False
+            raise
+        return True
+
+    def first_commit(self, repository: str, path: str) -> str | None:
+        repo = self._github.get_repo(repository)
+        found = None
+        for commit in repo.get_commits(sha=repo.default_branch, path=path):
+            found = commit.sha  # newest first: the last one seen is the oldest
+        return found
+
+    def plan_rewrite(self, repository: str, prefixes: list[str]) -> dict[str, str]:
+        from github import InputGitAuthor, InputGitTreeElement
+
+        repo = self._github.get_repo(repository)
+        commits = list(repo.get_commits(sha=repo.default_branch))
+        commits.reverse()  # oldest first
+        under = tuple(prefix.rstrip("/") + "/" for prefix in prefixes)
+        replaced: dict[str, str] = {}
+
+        def stamp(who: Any) -> InputGitAuthor:
+            return InputGitAuthor(who.name, who.email, who.date.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+        for commit in commits:
+            git = commit.commit
+            held = [entry for entry in repo.get_git_tree(git.tree.sha, recursive=True).tree
+                    if entry.type == "blob" and entry.path.startswith(under)]
+            if not held and not any(parent.sha in replaced for parent in git.parents):
+                continue
+            tree = git.tree
+            if held:
+                # A file given with no object id is taken out of the tree.
+                gone = [InputGitTreeElement(entry.path, entry.mode, "blob", sha=None) for entry in held]
+                tree = repo.create_git_tree(gone, git.tree)
+            parents = [repo.get_git_commit(replaced.get(parent.sha, parent.sha)) for parent in git.parents]
+            made = repo.create_git_commit(git.message, tree, parents, stamp(git.author), stamp(git.committer))
+            replaced[commit.sha] = made.sha
+        return replaced
+
+    def move_branch(self, repository: str, commit: str) -> None:
+        repo = self._github.get_repo(repository)
+        repo.get_git_ref(f"heads/{repo.default_branch}").edit(commit, force=True)
+
+    def delete_logs(self, repository: str, run_name: str) -> int:
+        from github import GithubException
+
+        repo = self._github.get_repo(repository)
+        done = 0
+        for run in repo.get_workflow_runs():
+            if run.display_title != run_name:
+                continue
+            try:
+                repo.requester.requestJsonAndCheck("DELETE", f"{run.url}/logs")
+                done += 1
+            except GithubException as err:
+                if err.status not in (404, 410):  # no logs, or already gone
+                    raise
+        return done
 
     def repository_exists(self, repository: str) -> bool:
         from github import UnknownObjectException

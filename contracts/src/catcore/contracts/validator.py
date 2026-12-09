@@ -55,6 +55,9 @@ KINDS: dict[str, type[BaseModel]] = {
         model.RunnerClassDefinition,
         model.Settings,
         model.LogEntry,
+        model.Incident,
+        model.Removal,
+        model.Repair,
     )
 }
 
@@ -392,6 +395,53 @@ def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
     _outcome_and_cause(reply, "reply", report)
     if not reply.enacted and not reply.failed_checks:
         report.failed.append(Failed("reply.refused-without-a-failed-check", "failed_checks"))
+
+
+#: The event kinds whose reply carries the note of an incident.
+_ABOUT_AN_INCIDENT = frozenset({"incident-opened", "incident-dismissed", "content-removed", "incident-closed"})
+
+
+@_check("Reply")
+def _reply_carries_its_record(reply: model.Reply, ctx: Context, report: Report) -> None:
+    kind = reply.event.event_kind
+    if kind == "repair-made" and reply.repair is None:
+        report.failed.append(Failed("reply.repair-without-its-record", "repair"))
+    if kind in _ABOUT_AN_INCIDENT and reply.incident is None:
+        report.failed.append(Failed("reply.incident-without-its-note", "incident"))
+
+
+def item_key(item: model.ItemRef) -> str | None:
+    """The one name an item goes by on its issue, or None when the item
+    does not say enough to have one."""
+    kind = item.item_kind
+    if kind in ("issue", "comment"):
+        return item.node_id or None
+    if kind == "result":
+        return f"result:{item.run_id}" if item.run_id else None
+    if kind == "output" and item.output:
+        return f"output:{item.output}" + (f":{item.node_id}" if item.node_id else "")
+    return None
+
+
+def _item(item: model.ItemRef, name: str, report: Report) -> None:
+    if item_key(item) is None:
+        report.failed.append(Failed(f"{name}.item-incomplete", "item"))
+
+
+@_check("Incident")
+def _incident(incident: model.Incident, ctx: Context, report: Report) -> None:
+    _item(incident.item, "incident", report)
+    if incident.reason == "hazard-check" and not incident.checks:
+        report.failed.append(Failed("incident.hazard-check-without-a-check", "checks"))
+    if (incident.reason == "repeated-change") != (incident.item.item_kind == "output"):
+        report.failed.append(Failed("incident.reason-and-item-disagree", "reason"))
+
+
+@_check("Removal")
+def _removal(removal: model.Removal, ctx: Context, report: Report) -> None:
+    _item(removal.item, "removal", report)
+    if removal.item.item_kind == "output":
+        report.failed.append(Failed("removal.nothing-to-remove", "item"))
 
 
 @_check("StatusRecord")

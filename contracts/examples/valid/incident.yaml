@@ -1,0 +1,12 @@
+# An item under containment: a comment on request 12 matched the identity
+# guard. The incident names the check and where the comment is, never what
+# it says. It is the hidden marker in the body of the issue the blackboard
+# opens for it.
+kind: Incident
+contract_version: "0.1"
+record: {repository: example-org/ledger, number: 12}
+item: {item_kind: comment, node_id: IC_kwDOexample}
+reason: hazard-check
+checks: [identity.date-of-birth]
+reported_by: {actor_class: blackboard, account: "example-blackboard[bot]"}
+opened_at: "2026-12-08T19:00:00Z"

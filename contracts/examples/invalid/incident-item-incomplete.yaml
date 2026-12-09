@@ -1,0 +1,9 @@
+# fails: incident.item-incomplete
+# A result is named by its run; this names none.
+kind: Incident
+contract_version: "0.1"
+record: {repository: example-org/ledger, number: 12}
+item: {item_kind: result}
+reason: reported
+reported_by: {actor_class: person, account: a-researcher}
+opened_at: "2026-12-08T19:00:00Z"

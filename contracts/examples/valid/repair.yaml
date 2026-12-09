@@ -1,0 +1,8 @@
+# A status label set by hand was put back to the one the record gives.
+kind: Repair
+contract_version: "0.1"
+rule: 1
+output: status-label
+found: ["status:done"]
+restored: "status:failed"
+changed_by: a-researcher
