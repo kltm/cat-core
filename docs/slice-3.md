@@ -6,8 +6,8 @@ it builds from.
 
 | Stage | Builds | Ends when | State |
 |---|---|---|---|
-| A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, 2026-12-09 (below). Not deployed |
-| B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Built, and shown with no network; the reading tried against the installation's model and the quiet mark against GitHub (below). Not deployed |
+| A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
+| B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Not started |
 | D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
@@ -132,6 +132,22 @@ the reading now takes it as asking for nothing. And the trial's own harness
 showed a run in progress whatever state it was told, which made "go ahead"
 read as nothing; a check that shows the model something other than what the
 service shows it says nothing about the service.
+
+**Live** (2026-12-09 UTC, at `v0.1.0-rc9`, on test requests 14 and 15; each
+comment was plain words, with no command and no typed input)
+
+| A person wrote | What the blackboard did | Within |
+|---|---|---|
+| "Looks right to me, go ahead." on a request with a Brief | Recorded the launch and started the runner; the reply says "Read from plain words, as the go-ahead" | 5 s |
+| "Thanks, watching this one." during the run | Put its mark on the comment and said nothing | 12 s or less |
+| "Maybe redo it, or mark it as wrong? Not sure which." | "Not clear what is asked. Nothing was done", naming what could not be told | 9 s |
+| "This result is not good enough: ..." | Recorded a disputed assessment by that person, without repeating the reason | 18 s |
+| "Could you run it again?" | Launched a second run, whose `earlier.yaml` holds the first run's outcome and the dispute with its reason; the run was accepted | 5 s to the launch's record |
+| "Please stop this run." while a run was in progress | Cancelled the run; its job ended as cancelled | 5 s |
+| "The record is wrong here: ... it should be recorded as failed." | Corrected the outcome from `cancelled` to `failed`, after the fact, naming who corrected it | 13 s |
+
+On its first start the service read the three plain comments that earlier
+tests had left on the ledger, each as asking for nothing, and marked them.
 
 Choices beyond the plan:
 
