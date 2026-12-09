@@ -147,7 +147,7 @@ def create_app(
             board[0].sweep(datetime.now(UTC) - timedelta(seconds=LOOK_BACK_ON_TICK_S))  # type: ignore[union-attr]
             state.rounds += 1
         except Exception as err:  # noqa: BLE001 -- the next round tries again
-            record("round-failed", error=type(err).__name__)
+            record("round-failed", error=type(err).__name__, detail=str(err)[:300])
 
     def work() -> None:
         state.worker_alive = True
@@ -175,7 +175,8 @@ def create_app(
                         board[0].handle(arrival, payload)
                     except Exception as err:  # noqa: BLE001 -- the timer goes over it again
                         state.failed += 1
-                        record("handling-failed", delivery=arrival.delivery, error=type(err).__name__)
+                        record("handling-failed", delivery=arrival.delivery, error=type(err).__name__,
+                               detail=str(err)[:300])
                         continue
                 state.handled += 1
         finally:

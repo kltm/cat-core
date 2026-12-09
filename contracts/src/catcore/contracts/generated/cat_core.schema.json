@@ -799,6 +799,10 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "engine": {
+                    "description": "What does the work, as the class's definition names it.",
+                    "type": "string"
+                },
                 "image_digest": {
                     "pattern": "^sha256:[0-9a-f]{64}(?!\\n)$",
                     "type": "string"
@@ -839,6 +843,7 @@
                 "brief",
                 "runner_class",
                 "class_version",
+                "engine",
                 "image_digest",
                 "runtime",
                 "results_policy",

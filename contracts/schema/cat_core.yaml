@@ -674,6 +674,9 @@ classes:
       brief: {range: FileRef, required: true}
       runner_class: {required: true}
       class_version: {required: true}
+      engine:
+        description: What does the work, as the class's definition names it.
+        required: true
       image_digest: {required: true, pattern: "^sha256:[0-9a-f]{64}(?!\\n)$"}
       runtime: {range: Runtime, required: true}
       results_policy: {range: ResultsPolicy, required: true}

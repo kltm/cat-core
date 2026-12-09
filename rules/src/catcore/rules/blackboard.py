@@ -131,7 +131,10 @@ class Blackboard:
         if issue.author != self.own and issue.node_id not in view.answered:
             self.input(number)
         for comment in issue.comments:
-            if comment.author != self.own and comment.node_id not in view.answered:
+            if comment.author == self.own or comment.node_id in view.answered:
+                continue
+            # Only a comment that asks for something is looked at again.
+            if markers.find(markers.ASK, comment.body) is not None or markers.command(comment.body):
                 self.input(number, comment.node_id)
         view = self._view(number)
         if not issue.open and view.state is not None and view.state not in states.FINAL:
@@ -381,6 +384,7 @@ class Blackboard:
             brief=model.FileRef(path=brief_path, sha256=_sha(brief_text)),
             runner_class=definition.name,
             class_version=definition.version,
+            engine=definition.engine,
             image_digest=core.image_digest,
             runtime="actions-job",
             results_policy=self.settings.results_policy,

@@ -55,6 +55,8 @@ def test_setup_creates_the_installation_and_a_second_run_changes_nothing() -> No
     org = FakeOrganization()
     did = setup.setup(SETTINGS, org)
     assert "created the repository cat-operations" in did and "created the repository ledger" in did
+    assert "created the repository runner-templates" in did
+    assert validate(org.files[("runner-templates", "classes/Researcher.yaml")], kind="RunnerClassDefinition").ok
     assert set(org.repositories["ledger"].labels) == {label["name"] for label in setup.labels()}
     assert validate(org.files[("cat-operations", "settings.yaml")], kind="Settings").ok
     assert ("ledger", ".github/ISSUE_TEMPLATE/request.yml") in org.files
@@ -94,6 +96,7 @@ def test_check_lists_what_differs_in_the_organization() -> None:
     assert check.organization(SETTINGS, org) == [
         "the repository cat-operations does not exist",
         "the repository ledger does not exist",
+        "the repository runner-templates does not exist",
         "the organization allows only its own actions and reusable workflows",
     ]
     org = FakeOrganization()
@@ -313,3 +316,14 @@ def test_a_delivery_is_accepted_when_any_attempt_at_it_was() -> None:
     assert [a["id"] for a in check.unaccepted(attempts)] == [4]
     facts = json.loads(json.dumps(GOOD_APP)) | {"deliveries": attempts}
     assert check.app(SETTINGS, facts) == ["1 of the App's last 3 deliveries were not accepted"]
+
+
+def test_a_class_the_group_edited_is_not_written_over_and_a_broken_one_is_reported() -> None:
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org, extra_classes={"Careless.yaml": "kind: RunnerClassDefinition\n"})
+    assert ("runner-templates", "classes/Careless.yaml") in org.files
+    org.files[("runner-templates", "classes/Researcher.yaml")] = "edited by the group"
+    assert setup.setup(SETTINGS, org) == []
+    assert org.files[("runner-templates", "classes/Researcher.yaml")] == "edited by the group"
+    assert check.organization(SETTINGS, org) == [
+        "runner-templates/classes/Researcher.yaml is not a valid class definition"]

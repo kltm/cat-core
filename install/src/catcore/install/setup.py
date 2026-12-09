@@ -14,6 +14,7 @@ from catcore.contracts import dump, model
 from .organization import Organization
 
 OPERATIONS = "cat-operations"
+TEMPLATES = "runner-templates"
 
 
 def _root() -> Path:
@@ -41,6 +42,19 @@ def operations_files(settings: model.Settings) -> dict[str, str]:
     return files
 
 
+def templates_files(extra_classes: dict[str, str] | None = None) -> dict[str, str]:
+    """What `runner-templates` starts with: the default classes, and any the
+    installation adds of its own. A class the group has edited since is not
+    written over: only a file that is missing is written."""
+    root = _root() / "skeleton" / TEMPLATES
+    files = {"README.md": (root / "README.md").read_text()}
+    for path in sorted((root / "classes").glob("*.yaml")):
+        files[f"classes/{path.name}"] = path.read_text()
+    for name, text in (extra_classes or {}).items():
+        files[f"classes/{name}"] = text
+    return files
+
+
 def workflow_pattern(settings: model.Settings) -> str:
     core = settings.core
     return f"{core.owner}/{core.repository}/.github/workflows/*@*"
@@ -59,7 +73,13 @@ def _ensure_files(org: Organization, repository: str, files: dict[str, str], did
             did.append(f"wrote {repository}/{path}")
 
 
-def setup(settings: model.Settings, org: Organization, *, note: str = "") -> list[str]:
+def setup(
+    settings: model.Settings,
+    org: Organization,
+    *,
+    note: str = "",
+    extra_classes: dict[str, str] | None = None,
+) -> list[str]:
     """Create the installation's repositories and what they hold. Returns
     what was done; an empty list means nothing differed. `note` is added to
     the description of each repository it creates (an installation on trial
@@ -79,6 +99,12 @@ def setup(settings: model.Settings, org: Organization, *, note: str = "") -> lis
             org.set_label(settings.ledger, label["name"], label["color"], label["description"])
             did.append(f"set the label {label['name']}")
     _ensure_files(org, settings.ledger, ledger_files(), did)
+
+    _ensure_repository(org, TEMPLATES, "The runner classes this installation can launch" + note, did)
+    for path, content in templates_files(extra_classes).items():
+        if org.read_file(TEMPLATES, path) is None:
+            org.write_file(TEMPLATES, path, content, f"setup: {path}")
+            did.append(f"wrote {TEMPLATES}/{path}")
 
     policy = org.actions_policy()
     pattern = workflow_pattern(settings)

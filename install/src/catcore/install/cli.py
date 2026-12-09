@@ -71,10 +71,13 @@ def redeliver(
 def setup(
     settings: SettingsFile,
     note: Annotated[str, typer.Option(help="Added to the description of each repository created.")] = "",
+    classes: Annotated[Path | None, typer.Option(
+        help="A directory of class definitions of the installation's own, added to runner-templates.")] = None,
 ) -> None:
     """Create the installation's repositories and what they hold."""
     conf = _settings(settings)
-    did = setup_module.setup(conf, GitHubOrganization(conf.organization), note=note)
+    extra = {p.name: p.read_text() for p in sorted(classes.glob("*.yaml"))} if classes else None
+    did = setup_module.setup(conf, GitHubOrganization(conf.organization), note=note, extra_classes=extra)
     for line in did:
         typer.echo(line)
     typer.echo(f"{len(did)} change(s)" if did else "nothing differed")

@@ -11,6 +11,7 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "cat-core-blackboard",
     "cat-core-contracts",
     "cat-core-install",
     "cat-core-rules",
@@ -96,6 +97,17 @@ wheels = [
 ]
 
 [[package]]
+name = "cat-core-blackboard"
+version = "0.1.0"
+source = { editable = "blackboard" }
+dependencies = [
+    { name = "cat-core-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "cat-core-contracts", editable = "contracts" }]
+
+[[package]]
 name = "cat-core-contracts"
 version = "0.1.0"
 source = { editable = "contracts" }
@@ -164,6 +176,7 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "cat-core-blackboard" },
     { name = "cat-core-contracts" },
     { name = "cat-core-install" },
     { name = "cat-core-rules" },
@@ -178,6 +191,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "cat-core-blackboard", editable = "blackboard" },
     { name = "cat-core-contracts", editable = "contracts" },
     { name = "cat-core-install", editable = "install" },
     { name = "cat-core-rules", editable = "rules" },

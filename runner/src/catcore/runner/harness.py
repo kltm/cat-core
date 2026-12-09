@@ -1,0 +1,200 @@
+"""The harness: one run of work, from its envelope to the blackboard's verdict.
+
+The same steps on every runtime. Read the envelope and the Brief the
+blackboard placed in this repository; report status; let the engine work;
+write the Result, the pages as read, a log, and a manifest of every file;
+check the Result with the validator the blackboard will use; push them as one
+commit; then wait for the verdict to appear in this repository, and answer
+once if the Result was sent back.
+
+The harness writes to its own repository and nowhere else.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import yaml
+from catcore.contracts import CONTRACT_VERSION, Context, causes, model, validate
+
+from . import engines, status
+from .github import Repository
+
+#: The process's exit when the blackboard rejected the Result, and when no
+#: verdict came within the run's time.
+EXIT_REJECTED = 3
+EXIT_NO_VERDICT = 4
+
+
+def _sha(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclass
+class Run:
+    run_id: str
+    repository: Repository
+    publish: Callable[[dict[str, Any]], bool]
+    read_page: engines.Fetch = engines.fetch
+    sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
+    poll_s: float = 10.0
+
+    def __post_init__(self) -> None:
+        self.record = status.started(self.run_id, "actions-job")
+        self.log: list[dict[str, Any]] = []
+        self.began = self.clock()
+
+    # ----- status and log ----------------------------------------------------
+
+    def _status(self, *, phase: str | None = None, state: str | None = None) -> None:
+        at = _stamp()
+        self.record["seq"] += 1
+        self.record["updated_at"] = at
+        if phase:
+            self.record["phase"], self.record["phase_started_at"] = phase, at
+        if state:
+            self.record["state"] = state
+        self.publish(self.record)
+
+    def _note(self, step: str, **fields: Any) -> None:
+        self.log.append({"time": _stamp(), "run": self.run_id, "step": step, **fields})
+
+    # ----- the run -----------------------------------------------------------
+
+    def go(self) -> int:
+        self.publish(self.record)
+        loaded = self._load()
+        if loaded is None:
+            self._status(state="failed")
+            return causes.EXIT_CODES["setup"]
+        envelope, brief = loaded
+        run_dir = envelope.paths.result.rsplit("/", 1)[0]
+        self._status(phase="working")
+        self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
+
+        try:
+            engine = engines.Engine(envelope.engine, sleep=self.sleep)
+            work = engine.work(brief, self.read_page, run_dir)
+        except engines.EngineFailure as failure:
+            return self._failed(envelope, run_dir, failure.cause)
+
+        commit = self._push(envelope, run_dir, work, attempts=1)
+        if commit is None:
+            self._status(state="failed")
+            return causes.EXIT_CODES["unknown"]
+        verdict = self._wait(envelope, commit)
+        if verdict is not None and verdict.verdict == "sent-back":
+            failed = [check.name for check in verdict.checks if not check.passed]
+            self._note("sent-back", failed=failed)
+            self._status(phase="answering")
+            try:
+                work = engine.answer(brief, self.read_page, run_dir, failed)
+            except engines.EngineFailure as failure:
+                return self._failed(envelope, run_dir, failure.cause)
+            commit = self._push(envelope, run_dir, work, attempts=2)
+            verdict = self._wait(envelope, commit) if commit else None
+
+        if verdict is None:
+            self._status(state="failed")
+            return EXIT_NO_VERDICT
+        accepted = verdict.verdict == "accepted"
+        self._status(phase="done", state="finished" if accepted else "failed")
+        return 0 if accepted else EXIT_REJECTED
+
+    def _load(self) -> tuple[model.LaunchEnvelope, model.Brief] | None:
+        raw = self.repository.read(f"brief/{self.run_id}/envelope.yaml")
+        if raw is None or not validate(raw, kind="LaunchEnvelope").ok:
+            return None
+        envelope = model.LaunchEnvelope.model_validate(yaml.safe_load(raw))
+        raw_brief = self.repository.read(envelope.brief.path)
+        if raw_brief is None or _sha(raw_brief) != envelope.brief.sha256 or envelope.run_id != self.run_id:
+            return None
+        if not validate(raw_brief, kind="Brief").ok:
+            return None
+        return envelope, model.Brief.model_validate(yaml.safe_load(raw_brief))
+
+    def _result(self, envelope: model.LaunchEnvelope, **parts: Any) -> dict[str, Any]:
+        return {
+            "kind": "Result",
+            "contract_version": CONTRACT_VERSION,
+            "run_id": self.run_id,
+            "brief": {"path": envelope.brief.path, "sha256": envelope.brief.sha256},
+            "runner_class": envelope.runner_class,
+            "engine": envelope.engine,
+            "image_digest": envelope.image_digest,
+            **parts,
+            "spent": {"seconds": int(self.clock() - self.began)},
+        }
+
+    def _files(self, envelope: model.LaunchEnvelope, run_dir: str, result: dict[str, Any],
+               extra: dict[str, bytes]) -> dict[str, bytes]:
+        """Everything the run leaves, with the manifest that lists it."""
+        files = {f"{run_dir}/{name}": content for name, content in extra.items()}
+        files[envelope.paths.result] = yaml.safe_dump(result, sort_keys=False).encode()
+        files[f"{run_dir}/logs/run.jsonl"] = "".join(json.dumps(e, sort_keys=True) + "\n" for e in self.log).encode()
+        roles = {envelope.paths.result: "result", f"{run_dir}/logs/run.jsonl": "log"}
+        manifest = {
+            "kind": "Manifest",
+            "contract_version": CONTRACT_VERSION,
+            "run_id": self.run_id,
+            "files": [
+                {"path": path, "sha256": _sha(content), "bytes": len(content),
+                 "role": roles.get(path, "source" if "/sources/" in path else "other")}
+                for path, content in sorted(files.items())
+            ],
+        }
+        files[envelope.paths.manifest] = yaml.safe_dump(manifest, sort_keys=False).encode()
+        return files
+
+    def _push(self, envelope: model.LaunchEnvelope, run_dir: str, work: engines.Work, *, attempts: int) -> str | None:
+        result = self._result(envelope, summary=work.summary, statements=work.statements, read=work.read,
+                              validation_attempts=attempts)
+        # The same validator the blackboard runs. What it finds is written to
+        # the log; the Result is pushed either way, and the blackboard decides.
+        report = validate(result, kind="Result", context=Context(brief=envelope.brief))
+        self._note("validated", ok=report.ok, failed=report.names())
+        files = self._files(envelope, run_dir, result, work.files)
+        self._status(phase="pushing")
+        commit = self.repository.commit(files, f"Result of {self.run_id}")
+        self._note("pushed", commit=commit)
+        return commit
+
+    def _failed(self, envelope: model.LaunchEnvelope, run_dir: str, cause: str) -> int:
+        """The engine could not do the work: say so, with the cause."""
+        code = causes.EXIT_CODES.get(cause, causes.EXIT_CODES["unknown"])
+        cause = cause if cause in causes.EXIT_CODES else "unknown"
+        self._note("failed", cause=cause)
+        result = self._result(envelope, failure={"cause": cause, "exit_code": code,
+                                                 "failed_after_s": int(self.clock() - self.began)})
+        self.repository.commit(self._files(envelope, run_dir, result, {}), f"Run {self.run_id} could not finish")
+        self._status(state="failed")
+        return code
+
+    def _wait(self, envelope: model.LaunchEnvelope, commit: str) -> model.Acceptance | None:
+        """Wait for the blackboard's verdict on this push, up to the run's
+        own time limit."""
+        self._status(phase="waiting")
+        limit = envelope.limits.time_s or 3600
+        polls = 0
+        while self.clock() - self.began < limit:
+            raw = self.repository.read(envelope.paths.verdict)
+            if raw is not None and validate(raw, kind="Acceptance").ok:
+                verdict = model.Acceptance.model_validate(yaml.safe_load(raw))
+                if verdict.result_commit == commit:
+                    self._note("verdict", verdict=verdict.verdict)
+                    return verdict
+            self.sleep(self.poll_s)
+            polls += 1
+            if polls % 6 == 0:
+                self._status()
+        return None

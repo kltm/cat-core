@@ -1,8 +1,9 @@
 """`cat-runner`: the harness's command.
 
-    cat-runner start --run-id r-0012-01      # report that the run started
+    cat-runner run --run-id r-0012-01        # do the run's work, to the verdict
+    cat-runner start --run-id r-0012-01      # only report that the run started
 
-In this first form that is all it does. It reads the repository from
+It reads the repository from
 GITHUB_REPOSITORY and the token from GITHUB_TOKEN, as a job on GitHub gives
 them.
 """
@@ -29,9 +30,32 @@ def _start(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run(args: argparse.Namespace) -> int:
+    from .github import GitHubRepository
+    from .harness import Run
+
+    repository = args.repository or os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if not repository or not token:
+        print("cat-runner: GITHUB_REPOSITORY and GITHUB_TOKEN are needed", file=sys.stderr)
+        return 15
+    api = status.github_api(token)
+    code = Run(
+        run_id=args.run_id,
+        repository=GitHubRepository(api, repository),
+        publish=lambda record: status.publish(api, repository, record),
+    ).go()
+    print(f"cat-runner: run {args.run_id} ended with exit code {code}")
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cat-runner")
     sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="do the run's work, push its Result, and wait for the verdict")
+    run.add_argument("--run-id", required=True)
+    run.add_argument("--repository", help="owner/name (default: GITHUB_REPOSITORY)")
+    run.set_defaults(fn=_run)
     start = sub.add_parser("start", help="report that the run started")
     start.add_argument("--run-id", required=True)
     start.add_argument("--runtime", default="actions-job")

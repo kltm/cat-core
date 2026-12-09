@@ -1,0 +1,18 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Researcher
+version: "1"
+description: >-
+  An answer from sources, as claims that each carry a receipt: the source,
+  the exact text quoted from it, and when it was read.
+# The engine that uses no model: it reads each page the Brief allows and
+# reports the page's first sentence, quoted exactly. It is here so that the
+# whole path of a run can be used before a model is in it.
+engine: first-sentence
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 1800}
+returns:
+  - {name: claims with receipts, check: result.finding-without-receipt}

@@ -35,7 +35,7 @@ def fetch(url: str) -> tuple[int, Any]:
 
 def organization(settings: model.Settings, org: Organization) -> list[str]:
     out: list[str] = []
-    for name in (setup.OPERATIONS, settings.ledger):
+    for name in (setup.OPERATIONS, settings.ledger, setup.TEMPLATES):
         repo = org.repository(name)
         if repo is None:
             out.append(f"the repository {name} does not exist")
@@ -56,6 +56,15 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
             out.append(f"{setup.OPERATIONS}/settings.yaml is not a valid Settings")
         elif kept != setup.operations_files(settings)["settings.yaml"]:
             out.append(f"{setup.OPERATIONS}/settings.yaml differs from the settings given")
+    if org.repository(setup.TEMPLATES) is not None:
+        for path in setup.templates_files():
+            if not path.startswith("classes/"):
+                continue
+            kept = org.read_file(setup.TEMPLATES, path)
+            if kept is None:
+                out.append(f"{setup.TEMPLATES} has no {path}")
+            elif not validate(kept, kind="RunnerClassDefinition").ok:
+                out.append(f"{setup.TEMPLATES}/{path} is not a valid class definition")
     policy = org.actions_policy()
     allowed = policy.get("allowed_actions")
     pattern = setup.workflow_pattern(settings)
