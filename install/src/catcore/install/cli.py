@@ -211,7 +211,8 @@ def check(
             (cat_credentials / "app-key.pem").read_text(),
             conf.organization,
         )
-        differences += check_module.app(conf, facts, role="cat")
+        differences += check_module.app(conf, facts, role="cat",
+                                        since="" if skip_host else check_module.cat_started(conf))
         token, secret = cat_credentials / "slack-bot-token", cat_credentials / "slack-signing-secret"
         if token.exists():
             differences += check_module.slack_token(

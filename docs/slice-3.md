@@ -10,7 +10,7 @@ it builds from.
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
 | D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. D2 and D3 not started |
-| E | The same, live | Each line of "What the slice must show" is shown | Not started |
+| E | The same, live | Each line of "What the slice must show" is shown | Started 2026-12-09: cat is installed on the installation's host at `v0.1.0-rc12` and answers at its public address (below). Lines 1 and 5 wait for a person in Slack |
 
 ## Stage A, as built (2026-12-09)
 
@@ -412,9 +412,35 @@ service around it, and nothing of parts 2 and 3.
 Tried against GitHub as cat's own App, reading only: the group's classes
 with what each is for, an accepted Result at its pin, and a search.
 
-Not yet: `update` writes and prints only the blackboard's files; the
-installation's runbook says nothing of cat. Both wait for cat's first live
-start.
+Not yet: `update` writes and prints only the blackboard's files, and the
+installation's runbook says nothing of cat. cat's first install was put
+together by hand (`operations/setup-findings.md`, section 2).
+
+## Stage E, so far (2026-12-09)
+
+- **The Slack app** was created by a person from the manifest, in the
+  installation's workspace. Slack accepts its token and reports the
+  manifest's six scopes and no others.
+- **Release `v0.1.0-rc12`.** Before the host was touched, cat was installed
+  from the tag on the operator's machine with the host script's own lines,
+  started with the real credentials, and asked eight things: its health; to
+  each of its two addresses an unsigned request (refused), a wrongly signed
+  one (refused), and a rightly signed one (taken; Slack's question about the
+  address answered with its challenge); and a rightly signed request an
+  hour old (refused).
+- **On the host:** the blackboard was updated to the release and listed
+  what arrived while it was stopped; cat was installed under its own user
+  and started; one block was added to the web server's file, which was
+  validated and reloaded. The same eight things were then asked at cat's
+  public address, with the same answers. The service that was already on
+  the host and the blackboard answered throughout.
+- **`check`** with both Apps' directories says nothing differs. For cat's
+  App it counts only what GitHub sent since cat's service started: cat asks
+  the blackboard, on start, for what was said meanwhile, and fifty
+  deliveries from before anything served the address would otherwise have
+  been listed until fifty newer ones arrived.
+- **Not shown yet:** a real event from Slack, and a real delivery from
+  GitHub to cat. Both come with the slice's first line.
 
 ## What the slice needs from a person
 

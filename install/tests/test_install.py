@@ -519,6 +519,20 @@ def test_check_of_cats_app_and_of_cats_service() -> None:
     wide = {**good, "installation": {**good["installation"], "events": ["issues"]}}
     assert check.app(SETTINGS, wide, role="cat") == ["cat's App: the App is not told of issue_comment events"]
 
+    # What GitHub sent before cat's service started is not counted: cat asks
+    # the blackboard, on start, for what was said meanwhile.
+    early = {"guid": "a", "status_code": 404, "delivered_at": "2026-01-01T10:00:00Z"}
+    late = {"guid": "b", "status_code": 502, "delivered_at": "2026-01-01T12:00:00.250Z"}
+    taken = {"guid": "c", "status_code": 202, "delivered_at": "2026-01-01T12:00:01Z"}
+    started = "2026-01-01T11:00:00Z"
+    assert check.app(SETTINGS, {**good, "deliveries": [early, taken]}, role="cat", since=started) == []
+    assert check.app(SETTINGS, {**good, "deliveries": [early, taken]}, role="cat") == [
+        "cat's App: 1 of the App's last 2 deliveries were not accepted"]
+    assert check.app(SETTINGS, {**good, "deliveries": [early, late, taken]}, role="cat", since=started) == [
+        "cat's App: 1 of the App's 2 deliveries since cat started were not accepted"]
+    assert check.cat_started(SETTINGS, lambda url: (200, {"started_at": started})) == started
+    assert check.cat_started(SETTINGS, lambda url: (404, None)) == ""
+
     inventory = setup.inventory(SETTINGS)
     held = ["app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key"]
 

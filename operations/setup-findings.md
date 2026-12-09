@@ -61,8 +61,29 @@ not done by hand.
   token, compares its scopes with the manifest's, and lists a signing
   secret file that holds a token. That the signing secret is this app's
   own is shown only by Slack's first signed request.
+- **cat's first install was put together by hand.** `host --role cat`
+  writes the unit, the script, and the web server's lines, and nothing says
+  what to do with them: a staging directory was made on the host (readable
+  by the admin user only), nine files were copied to it (the unit, the
+  script, the settings, the App's id, and five secrets, two of the nine
+  through links on the operator's machine), their checksums compared, and
+  the script run. The web server's block was merged by hand a second time,
+  the same way as the blackboard's. cat's five credentials were added to
+  the inventory by hand, from the installer's own list. `update` knows
+  nothing of cat. **Proposal:** when the settings name cat, `update` writes
+  cat's files and prints cat's commands beside the blackboard's, and
+  `setup` adds cat's credentials to an inventory that lacks them.
+- **cat was started on the operator's machine before the host was
+  touched:** the host script's own install lines, run against the tagged
+  release in an empty environment, then the service started with the real
+  credentials and asked eight things (its health; an unsigned request, a
+  wrongly signed one, and a rightly signed one to each of its two
+  addresses; a rightly signed request an hour old). The same eight were
+  then asked at the public address. Both were scripts written for the
+  occasion. **Proposal:** `check` asks the refusals (it needs no secret
+  for them), so that a service that accepts an unsigned request is listed.
 
-**For every release** (eleven times)
+**For every release** (twelve times)
 
 1. Tag the release, and wait for the runner's image to be built.
 2. Read the image's digest out of the build's log.
@@ -215,6 +236,12 @@ Each of these gave a confident wrong answer for a while.
   prints, and the second ran into an error in collecting the tests, so both
   reported every change the same way. It is judged by the exit code now,
   after a run with nothing changed.
+- **`check` listed fifty deliveries to cat's App as not accepted, on the
+  day cat was installed and working.** They were sent while nothing served
+  the address, and would have been listed until fifty newer ones arrived.
+  For cat's App it now counts what was sent since cat's service started.
+  The other way round, "nothing differs" on that day rested on no delivery
+  at all since the start.
 - **Tests against the ledger held in memory.** It agrees with the code, not
   with GitHub. Each call the adapter makes is now tried once against GitHub
   (`cat-blackboard try`) before it is relied on, and a fault of this kind

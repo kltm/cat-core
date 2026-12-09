@@ -113,10 +113,13 @@ def credentials(settings: model.Settings, org: Organization, health: dict[str, A
     return out
 
 
-def app(settings: model.Settings, facts: dict[str, Any], role: str = "blackboard") -> list[str]:
+def app(settings: model.Settings, facts: dict[str, Any], role: str = "blackboard", since: str = "") -> list[str]:
     """`facts` is what GitHub says of an App: its installation on the
     organization, its webhook's address, and its last deliveries. With the
-    role `cat` it is checked as cat's own App, and each line says so."""
+    role `cat` it is checked as cat's own App, and each line says so.
+    `since` is when cat's service started: cat asks the blackboard on start
+    for what was said while it was not running, so a delivery from before
+    then is not one it still needs."""
     cat = role == "cat"
     out: list[str] = []
     installation = facts.get("installation")
@@ -137,15 +140,26 @@ def app(settings: model.Settings, facts: dict[str, Any], role: str = "blackboard
                        else manifest.webhook_url(settings))
             if facts.get("webhook_url") != address:
                 out.append("the App's webhook address differs from the settings")
-        refused = unaccepted(facts.get("deliveries") or [])
+        deliveries = [d for d in facts.get("deliveries") or []
+                      if not since or str(d.get("delivered_at") or "")[:19] >= since[:19]]
+        refused = unaccepted(deliveries)
         if refused:
-            sent = len({d.get("guid") for d in facts["deliveries"]})
-            out.append(f"{len(refused)} of the App's last {sent} deliveries were not accepted")
+            sent = len({d.get("guid") for d in deliveries})
+            which = f"{sent} deliveries since cat started" if since else f"last {sent} deliveries"
+            out.append(f"{len(refused)} of the App's {which} were not accepted")
     return [f"cat's App: {line}" for line in out] if cat else out
 
 
 #: Where cat answers about itself, on the installation's host.
 CAT_HEALTH_PATH = "/cat/health"
+
+
+def cat_started(settings: model.Settings, get: Fetch = fetch) -> str:
+    """When cat's service started, by its own account; empty when it gave none."""
+    if settings.host is None:
+        return ""
+    status, body = get(f"https://{settings.host.address}{CAT_HEALTH_PATH}")
+    return str(body.get("started_at") or "") if status == 200 and isinstance(body, dict) else ""
 
 
 def cat_host(settings: model.Settings, get: Fetch = fetch, settings_sha256: str = "",
