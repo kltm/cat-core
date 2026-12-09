@@ -307,6 +307,11 @@ model, and the blackboard's own code answering on the ledger held in memory
   number. Code gives who is asked for and the link to their message, cat's
   account, and the time. A refusal reaches the model as the failed checks
   by name; a ledger that cannot be reached, as that fact and no text.
+- **cat reads a result as the blackboard pinned it.** Its first judgement
+  is from the blackboard's reply. When that is not enough it reads the
+  Result itself: the file the acceptance pin names, at the pinned commit,
+  and only when its content is what the pin says. It records a view of its
+  own only of a result it has read.
 - **Nothing goes onto the ledger from a direct message,** and nothing is
   carried for a person in a turn that no person started. cat's own
   assessment of a result, offered beside a person's, is the one thing it
@@ -323,6 +328,17 @@ model, and the blackboard's own code answering on the ledger held in memory
 - **cat's log** is the shared one. A turn writes one line: what started it,
   whether it said something, its steps and tokens, and what it read and
   wrote, by request.
+
+**Tried once with the installation's model** (2026-12-09; the Slack and the
+ledger still held in memory, so nothing was written anywhere): the model
+searched the ledger, filed the request with a Brief, showed the Brief and
+asked for the go-ahead, launched on "yes, go ahead", and after the result
+said what was found with the passage quoted behind it, gave its view and
+the options, and recorded its own `accepted`; a person's disagreement was
+then recorded as that person's, beside it. The first try had no way to
+read the result itself, and the model disputed a result because the
+blackboard's summary of it was short; reading the pinned Result was added
+for that.
 
 Found while testing, and fixed: an event's fixed notice was posted again
 when the service stopped between posting and marking the event handled; an

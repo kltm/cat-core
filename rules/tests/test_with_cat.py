@@ -98,6 +98,7 @@ def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
     # The run reports, and its Result is accepted. cat hears of it from the blackboard.
     world.model.steps += [
         calls("read_request", number=number),
+        calls("read_result", number=number),
         calls("assess", number=number, value="accepted", reason="Each pathway has a quoted passage.", mine=True),
         ("The result is back: two pathways, each with a quoted passage. I read it as well supported. "
          "Do you want it run again with a wider search, or is this enough?"),
@@ -106,8 +107,11 @@ def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
     push_result(world.ledger, world.board, number)
     world.events(number)
     assert world.slack.posts[-1][:2] == (CHANNEL, thread) and world.posted()[-1].startswith("The result is back")
+    # cat read the result the blackboard pinned: a finding, and the passage quoted behind it.
+    read = json.loads(world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history[-4].text)
+    assert read["run"] == "r-0001-01" and read["statements"][0]["receipts"][0]["quote"]
     # The model was given the event as data, with what the blackboard said of the result.
-    _, said, offered = world.model.stepped[-3]
+    _, said, offered = world.model.stepped[-4]
     assert "An event from the blackboard, as data" in said[-1].text and '"event": "result-accepted"' in said[-1].text
     assert "go_ahead" in offered
     # cat's own assessment is on the request, as cat's and nobody else's.
@@ -137,6 +141,22 @@ def test_cat_carries_a_word_only_for_a_person_and_never_from_a_direct_message() 
     history = world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history
     assert json.loads(history[-2].text) == {"refused": "no-person-asked"}
     assert world.client.read(number).launches == 1
+
+
+def test_a_result_is_read_only_as_the_blackboard_pinned_it() -> None:
+    world, number, _ = asks_and_approves()
+    assert world.client.result(number) is None  # nothing accepted yet
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    assert world.client.result(number)["run_id"] == "r-0001-01"
+    # The runner's repository changes afterwards: the pinned commit is what is read.
+    repository = world.board.repository(number)
+    world.ledger.runner_writes(repository, {"runs/r-0001-01/result.yaml": "summary: something else\n"})
+    assert world.client.result(number)["run_id"] == "r-0001-01"
+    assert world.client.result(number, "r-0001-07") is None
+    # A file at the pinned commit that is not the one the pin names is not given.
+    world.ledger.read = lambda repository, path, ref=None: b"summary: something else\n"
+    assert world.client.result(number) is None
 
 
 def test_a_refusal_reaches_the_model_as_its_failed_checks() -> None:

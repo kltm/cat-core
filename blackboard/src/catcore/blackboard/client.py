@@ -15,11 +15,13 @@ client is told which account that is.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
+import yaml
 from catcore.contracts import model
 
 from . import compose
@@ -102,6 +104,24 @@ class Client:
         """A request as the blackboard's replies give it: its state, its
         runs with their outcomes and pins, the assessments, the incidents."""
         return read(self.ledger.issue(number), self.blackboard)
+
+    def result(self, number: int, run_id: str | None = None) -> dict[str, Any] | None:
+        """A run's Result as the blackboard accepted it: the file its pin
+        vouches for, read at the pinned commit. None when the run has no
+        accepted Result, when what it returned was removed, and when the
+        file is not what the pin names."""
+        view = self.read(number)
+        facts = view.runs.get(run_id or view.run_id or "")
+        pin = facts.acceptance if facts is not None and not facts.removed else None
+        named = next((one for one in (pin.files if pin is not None else []) if one.path.endswith("/result.yaml")),
+                     None)
+        if pin is None or named is None:
+            return None
+        content = self.ledger.read(pin.repository, named.path, pin.commit)
+        if content is None or hashlib.sha256(content).hexdigest() != named.sha256:
+            return None
+        made = yaml.safe_load(content)
+        return made if isinstance(made, dict) else None
 
     def answer_to(self, number: int, node_id: str) -> model.Reply | None:
         """The blackboard's answer to one input, by the input's id: enacted,
