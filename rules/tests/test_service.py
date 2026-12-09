@@ -18,7 +18,9 @@ HEALTH = "/blackboard/health"
 
 
 def entries(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines()]
+    """The journal's lines, each as its step and what the step said."""
+    lines = [json.loads(line) for line in path.read_text().splitlines()]
+    return [{"step": line["body"], "trace_id": line["trace_id"], **line.get("attributes", {})} for line in lines]
 
 
 def wait_for(condition, timeout: float = 5.0) -> None:
@@ -296,3 +298,33 @@ def test_a_handling_that_raises_is_counted_and_the_worker_goes_on(journal_path: 
         assert client.get(HEALTH).json()["worker_alive"] is True
     failed = [e for e in entries(journal_path) if e["step"] == "handling-failed"]
     assert [e["error"] for e in failed] == ["RuntimeError", "RuntimeError"]
+
+
+def test_every_line_of_the_journal_is_a_log_entry_and_one_input_keeps_one_id(journal_path: Path) -> None:
+    from catcore.contracts import validate
+    from catcore.rules.blackboard import Blackboard
+
+    from .board import LEDGER, MemoryLedger
+    from .drive import RESEARCHER, SETTINGS
+
+    ledger = MemoryLedger()
+    journal = Journal(journal_path)
+
+    def board(given):
+        return Blackboard(given, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+                          note=journal.write)
+
+    app = create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=lambda: ledger, journal=journal,
+                     look_back_s=3600, retry_s=0.05, board_factory=board, tick_s=30)
+    with TestClient(app) as client:
+        wait_for(lambda: client.get(HEALTH).json()["recovered"])
+        number = ledger.opens("A question")
+        payload = {"action": "opened", "issue": {"number": number}, "repository": {"full_name": LEDGER},
+                   "sender": {"login": "a-researcher"}}
+        post(client, "issues", payload, delivery="0a1b2c3d-0000-4000-8000-000000000001")
+        wait_for(lambda: client.get(HEALTH).json()["handled"] == 1)
+    for line in journal_path.read_text().splitlines():
+        assert validate(line, kind="LogEntry").ok
+    of_the_input = [e for e in entries(journal_path) if e["trace_id"] == "0a1b2c3d-0000-4000-8000-000000000001"]
+    assert [e["step"] for e in of_the_input] == ["received", "replied"]
+    assert of_the_input[1]["event"] == "request-filed" and of_the_input[1]["state"] == "filed"

@@ -210,6 +210,17 @@ class Blackboard:
         self.ledger.reply(view.number, replies.compose(reply, summary=summary, acceptance=acceptance))
         if enacted and reply.state:
             self.ledger.set_status(view.number, f"status:{reply.state}")
+        self.note(
+            "replied",
+            request={"repository": self.ledger_name, "number": view.number},
+            run_id=reply.run_id,
+            event=kind,
+            operation=reply.operation,
+            enacted=enacted,
+            state=reply.state,
+            answers=answers,
+            failed=[c.name for c in reply.failed_checks or []] or None,
+        )
 
     def _refuse(
         self,
@@ -420,7 +431,16 @@ class Blackboard:
         commit = self.ledger.commit(repository, changed, f"Launch {run_id}") if changed else self.ledger.head(repository)
         if not any(run.name == run_id for run in self.ledger.runs(repository)):
             branch = self.ledger.default_branch(repository)
-            dispatch_when_known(self.ledger, repository, WORKFLOW_FILE, branch, {"run_id": run_id}, sleep=self.sleep)
+            attempts = dispatch_when_known(
+                self.ledger, repository, WORKFLOW_FILE, branch, {"run_id": run_id}, sleep=self.sleep
+            )
+            self.note(
+                "dispatched",
+                request={"repository": self.ledger_name, "number": view.number},
+                run_id=run_id,
+                commit=commit,
+                attempts=attempts,
+            )
         pin = model.Pin(
             kind="Pin",
             contract_version=CONTRACT_VERSION,
@@ -617,6 +637,16 @@ class Blackboard:
                     if original is not None:
                         files[entry.path] = original.decode()
         verdict_commit = self.ledger.commit(repository, files, f"Verdict on {run_id}: {verdict}")
+        self.note(
+            "checked",
+            request={"repository": self.ledger_name, "number": view.number},
+            run_id=run_id,
+            verdict=verdict,
+            passed=[c.name for c in checks if c.passed],
+            failed=[c.name for c in checks if not c.passed],
+            result_commit=commit,
+            verdict_commit=verdict_commit,
+        )
 
         failed_checks = [c for c in checks if not c.passed] or None
         if which == "passes":

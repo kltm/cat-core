@@ -7,7 +7,7 @@
     report.failed                  # [Failed(check="...", where="...")]
     report.not_run                 # checks that needed a Context
 """
-from . import causes, identity, markers, states
+from . import causes, identity, log, markers, states
 from .generated import model
 from .validator import (
     CONTRACT_VERSION,
@@ -36,6 +36,7 @@ __all__ = [
     "dump",
     "identity",
     "identity_failures",
+    "log",
     "markers",
     "model",
     "parse",

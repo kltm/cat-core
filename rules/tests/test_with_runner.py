@@ -82,7 +82,7 @@ def test_a_result_sent_back_is_answered_once_and_then_accepted() -> None:
     after = view(ledger, number)
     kinds = [reply.event.event_kind for _, reply in after.replies]
     assert kinds[-2:] == ["result-sent-back", "result-accepted"] and after.state == "done"
-    assert any(entry["step"] == "sent-back" for entry in run.log)
+    assert any(entry["body"] == "sent-back" for entry in run.log)
 
 
 def test_a_runner_that_cannot_do_the_work_says_so_and_ends_with_the_causes_code() -> None:
@@ -208,3 +208,15 @@ def test_the_reader_needs_a_model() -> None:
     ledger, _, number, run = launched("reader")
     assert run.go() == 15
     assert view(ledger, number).replies[-1][1].cause == "setup"
+
+
+def test_the_runners_log_is_in_the_shared_form_and_carries_the_runs_id() -> None:
+    import json
+
+    ledger, board, number, run = launched("first-sentence")
+    assert run.go() == 0
+    lines = ledger.read(board.repository(number), "runs/r-0001-01/logs/run.jsonl").decode().splitlines()
+    assert lines and all(validate(line, kind="LogEntry").ok for line in lines)
+    first = json.loads(lines[0])
+    assert (first["service"], first["trace_id"], first["run_id"], first["body"]) == (
+        "runner", "r-0001-01", "r-0001-01", "started")

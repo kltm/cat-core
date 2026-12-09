@@ -143,6 +143,7 @@ def create_app(
         return True
 
     def round_of_the_timer() -> None:
+        journal.begin()
         try:
             board[0].sweep(datetime.now(UTC) - timedelta(seconds=LOOK_BACK_ON_TICK_S))  # type: ignore[union-attr]
             state.rounds += 1
@@ -167,6 +168,8 @@ def create_app(
                 arrival, payload = item
                 if arrival.sender == own_login[0] and not arrival.own:
                     arrival = Arrival(**{**arrival.as_dict(), "own": True})
+                # Every step of handling this input carries its delivery's id.
+                journal.begin(arrival.delivery)
                 if not record("received", arrival=arrival.as_dict(), input=payload):
                     continue
                 state.recent.append(arrival)

@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import yaml
-from catcore.contracts import CONTRACT_VERSION, Context, causes, model, validate
+from catcore.contracts import CONTRACT_VERSION, Context, causes, log, model, validate
 
 from . import engines, status
 from .github import Repository
@@ -69,7 +69,8 @@ class Run:
         self.publish(self.record)
 
     def _note(self, step: str, **fields: Any) -> None:
-        self.log.append({"time": _stamp(), "run": self.run_id, "step": step, **fields})
+        # The run's id ties its lines together, and to the blackboard's.
+        self.log.append(log.entry("runner", step, trace=self.run_id, run_id=self.run_id, **fields))
 
     # ----- the run -----------------------------------------------------------
 

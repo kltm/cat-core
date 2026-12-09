@@ -77,10 +77,11 @@ def _listed(args: argparse.Namespace) -> int:
         return 1
     for line in lines:
         entry = json.loads(line)
-        if entry["step"] == "started":
+        step = entry.get("body") or entry.get("step")
+        if step == "started":
             last = []
-        elif entry["step"] == "found-on-start":
-            last.append(entry["arrival"])
+        elif step == "found-on-start":
+            last.append((entry.get("attributes") or entry)["arrival"])
     for arrival in last:
         own = "  (own)" if arrival["own"] else ""
         print(f"{arrival['at']}  {arrival['repository']}  {arrival['event']}"

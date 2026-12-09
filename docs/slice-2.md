@@ -8,7 +8,7 @@ in something that runs.
 | A | The state table as data; the typed input and the reply as markers; the blackboard's handling of every input, against a ledger that is faked | A test walks every input in every state and none ends outside the table; the main path runs end to end with no network | Shown: the 56 cells of the table and the five outcomes of a checked Result each have a test, against a ledger held in memory |
 | B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Shown live, 2026-12-08 (below) |
 | C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Not started |
-| D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Not started. Needs a model credential for the blackboard on its host |
+| D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Shown live, 2026-12-08 (below) |
 | E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | Not started |
 
 ## Stage B, live (2026-12-08; 2026-12-09 UTC)
@@ -51,6 +51,27 @@ recorded launch and completed it; one job ran.
 | The dispatch, to the runner's first status | 26 to 50 seconds: the job starts and pulls the image |
 | A job ended from outside, to its outcome on the issue | 9 seconds |
 | Actions time for one run | 52 seconds for a run accepted at once; about 2 minutes for one sent back, which waits and works twice. GitHub bills each job by the whole minute |
+
+## Stage D, live (2026-12-08; 2026-12-09 UTC)
+
+At `v0.1.0-rc4`, with the installation's own model: the blackboard holds its
+own copy of the key in its own file, and a runner's job is given the
+organization secret the settings name.
+
+| Request | What was seen |
+|---|---|
+| 6, class Researcher, engine `reader` | The task asked what three words mean, as one public page states them. The run fetched the page, asked the model once (1,271 tokens in, 734 out, 14 seconds of work), and returned **three findings, each with quotations that are in the page exactly**. The blackboard's checks by code passed, and then its **conformance reading** (same model, prompt version 1): "addresses-the-brief", with the passages it relied on. Accepted; the reply names `conformance` among the checks passed. One minute fifty-one seconds from the issue to the accepted result; the job took 66 seconds |
+
+Not yet seen live: a quotation the model gets wrong and is asked for again;
+a reading that fails; a model that cannot be asked. Each has a test with a
+scripted model.
+
+**The log.** Every line the blackboard and a runner write is a `LogEntry`
+(the names follow OpenTelemetry's model of a log record), written with the
+standard library. The blackboard writes a line when an input arrives (with
+the raw input), when it checks a Result, when it dispatches, and for each
+reply; the lines of one input carry that delivery's id, and a runner's lines
+carry its run's id.
 
 ## Choices the code makes
 
@@ -114,6 +135,21 @@ Where one changes the plan it is recorded there too.
   leaves its receipts out until it is sent back, the other waits before it
   works so that a run can be ended from outside.
 - A Brief names the pages a run may read in `limits.may_read`.
+
+**The model**
+
+- One package, one interface, one kind of failure whose cause is from the
+  fixed list. OpenAI models on Azure are the one provider so far.
+- **The conformance reading** is one call, made only when every check by
+  code has passed. The model is shown the Brief's task and the Result's
+  summary, statements, and quotations, as material; it answers with reasons
+  from the fixed list. When it cannot be asked, nothing is decided: the
+  Result stays unanswered and the timer takes it up again each minute. A
+  model that stays out leaves the run to end without a verdict.
+- **The `reader` engine** is given only the pages the Brief names; it does
+  not search or follow links. A quotation that is not in its page exactly is
+  asked for again, up to three times; a claim that still has none is
+  reported as an idea, and the Result says so.
 
 **Runner classes**
 
