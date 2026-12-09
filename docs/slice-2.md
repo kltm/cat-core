@@ -294,6 +294,19 @@ as before.
   two minutes could have kept it there, and then nothing would have found a
   silent run, a lost webhook, or a repair that was waiting its turn. The
   round now comes by the clock. This fault was in the service from stage B.
+- **In `v0.1.0-rc8`:** with the round coming by the clock, how long it took
+  showed: timed against the live ledger, about 70 seconds, during which
+  nothing else was answered (a request run at rc7 waited 76 seconds for its
+  verdict). It read each issue three or four times, re-checked every issue
+  changed in the last hour on every round, and its listings made one more
+  call to GitHub for each issue listed. Now one handling reads an issue once
+  and again only after the blackboard has written; the round leaves alone an
+  issue on which nothing was written since a pass that found nothing to do
+  (a run in progress is always looked at, and so is an issue with a repair
+  waiting its turn or a pin due to be read); and the listings make one call.
+  A round with nothing to do takes about 2 seconds. On the host the count of
+  rounds then rose once a minute, and a request run at rc8 had its verdict
+  in 18 seconds.
 
 **Found by reading, and fixed**
 
@@ -340,11 +353,12 @@ What the figures say:
 - **Every step waits on the one worker.** A go-ahead took a median of 16
   seconds to be recorded and a Result 38 seconds to get its verdict, where
   a reply to a lone comment takes 2 to 4. The worker also does the timer's
-  round, each minute, over every issue changed in the last hour, and a
-  launch holds it for about half a minute. With six requests inside the
-  hour that round is the larger part of the wait. Stage C adds reads to
-  each round. This is the first thing to change if the wait matters: the
-  round can leave alone an issue with nothing new on it.
+  round, and a launch holds it for about half a minute. The round was the
+  larger part of the wait, and was changed in `v0.1.0-rc8` (above, under
+  what was found live). The request run at rc8: 4 seconds to its filing, 27
+  for the launch, 22 to the runner's first report, 18 for the verdict. The
+  script files the issue, the Brief, and the go-ahead at once, so the second
+  and third wait for the first: 11 and 18 seconds.
 - **A run's shortest cost is one minute of Actions time,** and a run that
   is sent back costs the wait for the verdict twice.
 - The sample is small, and all of it is test requests filed by script.
