@@ -7,10 +7,10 @@ is the same for every engine.
 `first-sentence` uses no model. It reads each page the Brief allows and
 reports the page's first sentence as a finding, quoted exactly. It exists so
 that the whole path of a run (launch, receipts, the Result, the verdict) can
-be tried before any model is in it. `careless` and `slow` are for trying the
-blackboard: the first leaves its receipts out until its Result is sent back,
-and the second waits before it works, so that a run can be ended from
-outside.
+be tried before any model is in it. `careless`, `stubborn`, and `slow` are
+for trying the blackboard: the first leaves its receipts out until its Result
+is sent back, the second leaves them out even then, and the third waits
+before it works, so that a run can be ended from outside.
 """
 from __future__ import annotations
 
@@ -145,7 +145,7 @@ class Engine:
     once, knowing the checks its Result failed."""
 
     def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep) -> None:
-        if name not in ("first-sentence", "careless", "slow"):
+        if name not in ("first-sentence", "careless", "stubborn", "slow"):
             raise EngineFailure("setup")
         self.name = name
         self._sleep = sleep
@@ -153,7 +153,7 @@ class Engine:
     def work(self, brief: model.Brief, read_page: Fetch, run_dir: str) -> Work:
         if self.name == "slow":
             self._sleep(600)
-        return first_sentence(brief, read_page, run_dir, receipts=self.name != "careless")
+        return first_sentence(brief, read_page, run_dir, receipts=self.name not in ("careless", "stubborn"))
 
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
-        return first_sentence(brief, read_page, run_dir)
+        return first_sentence(brief, read_page, run_dir, receipts=self.name != "stubborn")

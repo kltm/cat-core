@@ -139,3 +139,19 @@ def test_a_class_that_cannot_answer_fails_at_the_first_failed_check() -> None:
 def test_make_is_a_fresh_ledger() -> None:
     ledger, _ = make()
     assert ledger.issues == {}
+
+
+def test_a_quotation_that_is_not_in_its_source_is_a_failed_check() -> None:
+    ledger, board, number = to("running")
+    repository = board.repository(number)
+    from .board import result_files
+
+    files = result_files(ledger, repository, "r-0001-01")
+    files["runs/r-0001-01/result.yaml"] = files["runs/r-0001-01/result.yaml"].replace(
+        "selectively inhibits Kv1.3 channels", "cures every known disease")
+    commit = ledger.runner_writes(repository, files)
+    board.pushed(repository, "refs/heads/main", commit, list(files))
+    last = view(ledger, number).replies[-1][1]
+    assert last.event.event_kind == "result-sent-back"
+    names = [c.name for c in last.failed_checks]
+    assert "receipt.quote-not-in-source" in names

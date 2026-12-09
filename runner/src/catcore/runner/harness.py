@@ -159,9 +159,11 @@ class Run:
     def _push(self, envelope: model.LaunchEnvelope, run_dir: str, work: engines.Work, *, attempts: int) -> str | None:
         result = self._result(envelope, summary=work.summary, statements=work.statements, read=work.read,
                               validation_attempts=attempts)
-        # The same validator the blackboard runs. What it finds is written to
-        # the log; the Result is pushed either way, and the blackboard decides.
-        report = validate(result, kind="Result", context=Context(brief=envelope.brief))
+        # The same validator the blackboard runs, on the files about to be
+        # pushed. What it finds is written to the log; the Result is pushed
+        # either way, and the blackboard decides.
+        kept = {f"{run_dir}/{name}": content for name, content in work.files.items()}
+        report = validate(result, kind="Result", context=Context(brief=envelope.brief, read_file=kept.get))
         self._note("validated", ok=report.ok, failed=report.names())
         files = self._files(envelope, run_dir, result, work.files)
         self._status(phase="pushing")

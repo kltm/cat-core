@@ -310,10 +310,10 @@ def _result(result: model.Result, ctx: Context, report: Report) -> None:
         if statement.label == "finding" and not statement.receipts:
             report.failed.append(Failed("result.finding-without-receipt", f"statements[{i}]"))
         for j, receipt in enumerate(statement.receipts or []):
+            where = f"statements[{i}].receipts[{j}]"
             if receipt.reference not in read:
-                report.failed.append(
-                    Failed("receipt.source-not-in-read-record", f"statements[{i}].receipts[{j}]")
-                )
+                report.failed.append(Failed("receipt.source-not-in-read-record", where))
+            _quoted_in_its_source(receipt, where, ctx, report)
     failure = result.failure
     if failure is not None:
         if failure.cause not in causes.RUNNER_REPORTABLE:
@@ -328,6 +328,26 @@ def _result(result: model.Result, ctx: Context, report: Report) -> None:
         report.not_run.append("result.class-not-known")
     elif result.runner_class not in ctx.classes:
         report.failed.append(Failed("result.class-not-known", "runner_class"))
+
+
+def _quoted_in_its_source(receipt: model.Receipt, where: str, ctx: Context, report: Report) -> None:
+    """The quotation is in the source as the run read it: the kept copy is
+    the one the receipt names, by its checksum, and holds the quoted text
+    exactly."""
+    names = ("receipt.source-not-kept", "receipt.source-differs", "receipt.quote-not-in-source")
+    if ctx.read_file is None:
+        report.not_run += [name for name in names if name not in report.not_run]
+        return
+    if receipt.source is None or unsafe_path(receipt.source.path):
+        report.failed.append(Failed(names[0], where))
+        return
+    kept = ctx.read_file(receipt.source.path)
+    if kept is None:
+        report.failed.append(Failed(names[0], where))
+    elif hashlib.sha256(kept).hexdigest() != receipt.source.sha256:
+        report.failed.append(Failed(names[1], where))
+    elif receipt.quote not in kept.decode("utf-8", errors="replace"):
+        report.failed.append(Failed(names[2], where))
 
 
 @_check("Manifest")

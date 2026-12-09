@@ -95,7 +95,7 @@ def test_a_result_must_answer_the_pinned_brief() -> None:
     pinned = model.FileRef(**result["brief"])
     ctx = Context(brief=pinned, classes=classes())
     report = validate(result, context=ctx)
-    assert report.ok and report.not_run == []
+    assert report.ok and "result.answers-another-brief" not in report.not_run
     other = model.FileRef(path=pinned.path, sha256="0" * 64)
     assert validate(result, context=Context(brief=other, classes=classes())).names() == [
         "result.answers-another-brief"
@@ -279,3 +279,28 @@ def test_a_time_with_no_zone_is_read_as_utc_and_nothing_is_raised() -> None:
     assert validate(status).ok
     status["updated_at"] = "2026-12-07T17:00:00"
     assert validate(status).names() == ["status.updated-before-started"]
+
+
+# ----- a receipt against the page as the run read it --------------------------
+
+
+def test_a_quotation_is_checked_against_the_kept_copy_of_its_source() -> None:
+    result = load("result.yaml")
+    receipt = result["statements"][0]["receipts"][0]
+    page = b"We found that crotamine selectively inhibits Kv1.3 channels in these cells."
+    receipt["source"]["sha256"] = hashlib.sha256(page).hexdigest()
+    files = {receipt["source"]["path"]: page}
+    ctx = Context(read_file=files.get)
+    where = "statements[0].receipts[0]"
+    assert not [f for f in validate(result, context=ctx).failed if f.check.startswith("receipt.")]
+
+    receipt["quote"] = "crotamine cures everything"
+    assert Failed("receipt.quote-not-in-source", where) in validate(result, context=ctx).failed
+    files[receipt["source"]["path"]] = page + b" Changed since."
+    assert Failed("receipt.source-differs", where) in validate(result, context=ctx).failed
+    files.clear()
+    assert Failed("receipt.source-not-kept", where) in validate(result, context=ctx).failed
+    del receipt["source"]
+    assert Failed("receipt.source-not-kept", where) in validate(result, context=ctx).failed
+    # With no files to read, the three checks are named as not run.
+    assert "receipt.quote-not-in-source" in validate(result).not_run

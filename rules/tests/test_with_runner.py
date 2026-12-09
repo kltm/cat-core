@@ -117,3 +117,15 @@ def test_no_verdict_within_the_runs_time() -> None:
     ledger, _, number, run = launched("first-sentence", deliver=False)
     assert run.go() == EXIT_NO_VERDICT
     assert view(ledger, number).state in ("launching", "running")
+
+
+def test_a_result_sent_back_and_not_mended_is_recorded_as_failed_with_its_checks() -> None:
+    ledger, _, number, run = launched("stubborn")
+    from catcore.runner.harness import EXIT_REJECTED
+
+    assert run.go() == EXIT_REJECTED
+    after = view(ledger, number)
+    last = after.replies[-1][1]
+    assert (after.state, last.outcome, last.cause) == ("failed", "failed", "result-rejected")
+    assert [c.name for c in last.failed_checks] == ["result.finding-without-receipt"]
+    assert after.launches == 1

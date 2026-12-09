@@ -1,0 +1,14 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Stubborn
+version: "1"
+description: >-
+  For trying the blackboard, not for work. Its Result leaves its receipts
+  out, and still does after it is sent back. It shows a Result being sent
+  back once and then recorded as failed, with the failed checks named.
+engine: stubborn
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 900}
