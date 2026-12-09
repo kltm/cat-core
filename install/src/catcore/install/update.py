@@ -32,30 +32,36 @@ class Plan:
     host_release: str | None
     #: The requests with a run in progress.
     running: list[int] = field(default_factory=list)
+    #: The host holds other settings than the ones given. None when that
+    #: cannot be told.
+    settings_differ: bool | None = None
 
     @property
     def host_differs(self) -> bool:
-        return self.host_release != self.release
+        return self.host_release != self.release or bool(self.settings_differ)
 
 
-def look(settings: model.Settings, org: Organization, get: Any = check_module.fetch) -> Plan:
-    """What an update would meet: the release on the host, and the runs out."""
-    host_release = None
-    if settings.host is not None:
-        prefix = settings.host.webhook_path.rsplit("/", 1)[0]
-        status, body = get(f"https://{settings.host.address}{prefix}/health")
-        if status == 200 and isinstance(body, dict):
-            host_release = str(body.get("release") or "") or None
-    return Plan(release=settings.core.tag, host_release=host_release, running=org.in_progress(settings.ledger))
+def look(settings: model.Settings, org: Organization, get: Any = check_module.fetch,
+         settings_sha256: str = "") -> Plan:
+    """What an update would meet: the release and the settings on the
+    host, and the runs out."""
+    host_release, differ = None, None
+    body = check_module.health(settings, get)
+    if body is not None:
+        host_release = str(body.get("release") or "") or None
+        if settings_sha256 and body.get("settings_sha256"):
+            differ = body["settings_sha256"] != settings_sha256
+    return Plan(release=settings.core.tag, host_release=host_release, running=org.in_progress(settings.ledger),
+                settings_differ=differ)
 
 
 def update(settings: model.Settings, org: Organization, *, wait: bool = True, refresh_classes: bool = False,
-           get: Any = check_module.fetch) -> tuple[Plan, list[str] | None]:
+           get: Any = check_module.fetch, settings_sha256: str = "") -> tuple[Plan, list[str] | None]:
     """Look, and unless runs are out and the update is to wait for them,
     bring the organization to what this release sets up. Returns the plan,
     and what was changed, or None when nothing was done because runs are
     out."""
-    plan = look(settings, org, get)
+    plan = look(settings, org, get, settings_sha256)
     if plan.running and wait:
         return plan, None
     return plan, setup_module.setup(settings, org, refresh_classes=refresh_classes)

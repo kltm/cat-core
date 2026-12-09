@@ -422,3 +422,18 @@ def test_the_inventory_of_credentials_is_written_once_and_checked() -> None:
     assert check.credentials(SETTINGS, org, health, today=date(2027, 1, 5)) == ["slack-token expired on 2026-12-20"]
     # Without the service's answer the host's files are not judged.
     assert check.credentials(SETTINGS, org, None, today=date(2026, 11, 1)) == []
+
+
+def test_a_host_that_holds_other_settings_is_listed_and_updated() -> None:
+    from catcore.install import update
+
+    def health(url: str) -> tuple[int, Any]:
+        return 200, {"ok": True, "release": SETTINGS.core.tag, "recovered": True, "settings_sha256": "a" * 64}
+
+    assert check.host(SETTINGS, health, settings_sha256="a" * 64) == []
+    assert check.host(SETTINGS, health, settings_sha256="b" * 64) == ["the host's settings are not the settings given"]
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    same, _ = update.update(SETTINGS, org, get=health, settings_sha256="a" * 64)
+    other, _ = update.update(SETTINGS, org, get=health, settings_sha256="b" * 64)
+    assert (same.host_differs, other.host_differs, other.settings_differ) == (False, True, True)

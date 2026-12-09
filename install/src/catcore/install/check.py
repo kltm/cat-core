@@ -161,7 +161,9 @@ def health(settings: model.Settings, get: Fetch = fetch) -> dict[str, Any] | Non
     return body if status == 200 and isinstance(body, dict) else None
 
 
-def host(settings: model.Settings, get: Fetch = fetch) -> list[str]:
+def host(settings: model.Settings, get: Fetch = fetch, settings_sha256: str = "") -> list[str]:
+    """`settings_sha256` is the checksum of the settings file given; with
+    it, a host that holds other settings is listed."""
     if settings.host is None:
         return ["the settings name no host"]
     prefix = settings.host.webhook_path.rsplit("/", 1)[0]
@@ -171,6 +173,8 @@ def host(settings: model.Settings, get: Fetch = fetch) -> list[str]:
     out = []
     if body.get("release") and body["release"] != settings.core.tag:
         out.append(f"the host runs {body['release']}; the settings name {settings.core.tag}")
+    if settings_sha256 and body.get("settings_sha256") and body["settings_sha256"] != settings_sha256:
+        out.append("the host's settings are not the settings given")
     if not body.get("recovered"):
         out.append("the service has not listed what arrived while it was stopped"
                    + (f" ({body.get('recovery_error')})" if body.get("recovery_error") else ""))

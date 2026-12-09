@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import webbrowser
 from pathlib import Path
 from typing import Annotated
@@ -26,6 +27,10 @@ app_commands = typer.Typer(no_args_is_help=True, help="The blackboard's GitHub A
 app.add_typer(app_commands, name="app")
 
 SettingsFile = Annotated[Path, typer.Option("--settings", exists=True, dir_okay=False)]
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _settings(path: Path) -> model.Settings:
@@ -116,7 +121,7 @@ def update(
     organization now, and the files and commands for the host."""
     conf = _settings(settings)
     plan, did = update_module.update(conf, GitHubOrganization(conf.organization), wait=not no_wait,
-                                     refresh_classes=refresh_classes)
+                                     refresh_classes=refresh_classes, settings_sha256=_sha(settings))
     typer.echo(f"the settings name {plan.release}; the host runs {plan.host_release or 'a release it does not state'}")
     if plan.running:
         listed = ", ".join(f"#{number}" for number in plan.running)
@@ -136,8 +141,10 @@ def update(
             (out / name).chmod(0o755)
     typer.echo(f"wrote the host's files to {out}")
     if not plan.host_differs:
-        typer.echo("the host already runs this release")
+        typer.echo("the host already runs this release, with these settings")
         return
+    if plan.settings_differ:
+        typer.echo("the host holds other settings than these")
     files = " ".join(str(path) for path in written if path.name != "Caddyfile.lines")
     reach = f"-i {key} " if key else ""
     where = ssh or "USER@HOST"
@@ -170,7 +177,7 @@ def check(
     if skip_host:
         typer.echo("not checked: the host (--skip-host)")
     else:
-        differences += check_module.host(conf)
+        differences += check_module.host(conf, settings_sha256=_sha(settings))
     for line in differences:
         typer.echo(f"differs: {line}")
     typer.echo(f"{len(differences)} difference(s)" if differences else "nothing differs")

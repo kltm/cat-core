@@ -102,6 +102,7 @@ def create_app(
     tick_s: float = TICK_S,
     release: str = "",
     credentials: tuple[str, ...] = (),
+    settings_sha256: str = "",
 ) -> FastAPI:
     """`ledger_factory` is called by the worker, so that a ledger that cannot
     be reached at start does not stop the service from receiving.
@@ -261,6 +262,9 @@ def create_app(
         return {
             "ok": state.worker_alive and state.lost == 0,
             "release": release,
+            # So that an installation's check can tell whether the host has
+            # the settings it was given. A checksum says nothing of them.
+            "settings_sha256": settings_sha256,
             # By name, for the installation's check against its inventory.
             "credentials": list(credentials),
             "enacts": "nothing" if board_factory is None else "the state table",

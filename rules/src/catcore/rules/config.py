@@ -13,6 +13,7 @@ when that is not set.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,6 +45,8 @@ class Config:
     directive: model.HazardDirective | None = None
     #: The credential files the directory holds, by name.
     credentials: tuple[str, ...] = ()
+    #: The checksum of the settings file as it stands on this host.
+    settings_sha256: str = ""
 
     @property
     def ledger(self) -> str:
@@ -80,6 +83,7 @@ def load(directory: str | Path | None = None) -> Config:
         except ValueError as err:
             raise ConfigError(f"{directory / named}: {err}") from None
     return Config(
+        settings_sha256=hashlib.sha256((directory / "settings.yaml").read_bytes()).hexdigest(),
         credentials=tuple(name for name in CREDENTIAL_FILES if (directory / name).exists()),
         directive=directive,  # type: ignore[arg-type]
         settings=settings,  # type: ignore[arg-type]
