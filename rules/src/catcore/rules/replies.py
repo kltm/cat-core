@@ -58,7 +58,7 @@ CLEARED = {
     "comment-deleted": "The comment was deleted, and its edit history with it.",
     "issue-text-replaced": "The issue's title and text were replaced.",
     "repository-history-rewritten": "The request's repository was rewritten so that no commit on its branch holds the run's files.",
-    "tags-made-again": "The tags that named replaced commits were made again.",
+    "tags-made-again": "The removed result's tag was deleted, and each tag that named a replaced commit was made again.",
     "replies-posted-again": "The replies that pinned replaced commits, or quoted the result, were deleted and posted again.",
     "workflow-logs-deleted": "The logs GitHub kept of the run's job were deleted.",
     "log-lines-cleared": "The lines of the blackboard's own log that held the input were cleared.",

@@ -189,6 +189,16 @@ def _try_rewrite(args: argparse.Namespace) -> int:
     return 0 if all(checks.values()) else 1
 
 
+def _forget(args: argparse.Namespace) -> int:
+    """Clear from the service's log the raw input of every line that names
+    an issue or a comment. For a removal's leftovers. Run it while the
+    service is stopped: the log is rewritten as a whole."""
+    cfg = config_module.load(args.config)
+    cleared = Journal(cfg.journal).forget(args.node_id)
+    print(f"{cleared} line(s) cleared")
+    return 0
+
+
 def _measure(args: argparse.Namespace) -> int:
     """How long each step took on the ledger's issues, and what each run
     cost in Actions time."""
@@ -235,6 +245,10 @@ def main(argv: list[str] | None = None) -> int:
 
     listed = sub.add_parser("listed", help="what the last start found had arrived while stopped")
     listed.set_defaults(fn=_listed)
+
+    forget = sub.add_parser("forget", help="clear an issue's or a comment's text from the service's log")
+    forget.add_argument("node_id")
+    forget.set_defaults(fn=_forget)
 
     measured = sub.add_parser("measure", help="how long each step took, and the Actions time each run used")
     measured.add_argument("--days", type=int, default=7, help="issues changed in this many days")

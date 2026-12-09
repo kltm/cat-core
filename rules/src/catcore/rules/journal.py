@@ -26,6 +26,10 @@ class Journal:
         self._lock = threading.Lock()
         #: The id the steps being written belong to: one input, or one round.
         self.trace = log.trace_id()
+        #: The issues and comments whose input was removed. GitHub sends an
+        #: event for the removal itself (a comment deleted, an issue's text
+        #: replaced), and that event carries the text that was removed.
+        self._forgotten: set[str] = set()
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -35,6 +39,10 @@ class Journal:
 
     def write(self, step: str, *, request: dict[str, Any] | None = None, run_id: str | None = None,
               **fields: Any) -> dict[str, Any]:
+        if "input" in fields and self._forgotten:
+            held = json.dumps(fields["input"], default=str)
+            if any(node_id in held for node_id in self._forgotten):
+                fields["input"] = REMOVED
         entry = log.entry("blackboard", step, trace=self.trace, request=request, run_id=run_id, **fields)
         if self._path is not None:
             line = json.dumps(entry, sort_keys=True, default=str)
@@ -45,8 +53,12 @@ class Journal:
     def forget(self, node_id: str) -> int:
         """Clear the raw input from every line that holds this issue or
         comment, by its id; how many lines. For a removal: the line stays,
-        and says that its input was removed."""
-        if self._path is None or not self._path.exists() or not node_id:
+        and says that its input was removed. No later line keeps the input
+        of an event that names it."""
+        if not node_id:
+            return 0
+        self._forgotten.add(node_id)
+        if self._path is None or not self._path.exists():
             return 0
         cleared = 0
         with self._lock:

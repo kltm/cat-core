@@ -264,6 +264,28 @@ Left as they are:
 - A launch handled twice within seconds could be dispatched twice, because
   GitHub does not list a run at once. Nothing in the service does that.
 
+**Stage C, live** (2026-12-08; 2026-12-09 UTC), at `v0.1.0-rc5`, on test
+issues
+
+| What was done by hand, as a person | What the blackboard did | Within |
+|---|---|---|
+| A status label changed from `failed` to `done` | Put it back, and said so, naming the rule and the account | 8 s, and 12 s for the reply |
+| A reply edited, its marker changed to say `done` | Put its own text back exactly, and said so; the state never changed | 6 s, and 10 s |
+| A reply deleted | Filled its place with a reply saying one was deleted | 6 s |
+| A comment posted with a planted date of birth | Collapsed the comment, labelled the issue, opened an incident that names the check and not the text, and said so | 7 s to the incident, 14 s to the reply |
+| `/dismiss` on that incident | Closed it, showed the comment again, took the label off | 15 s |
+| A second planted comment, and `/remove` on its incident | Deleted the comment, cleared its lines from the log, left a stub on the issue, and listed what is left for a person; when a person closed the incident, took the label off | 16 s |
+| An accepted run reported as hazardous, and `/remove` | Rewrote the request's repository (2 commits replaced; no commit on the branch holds the run's files), deleted the run's tag and its job's logs, posted the "accepted" reply again in its place without the summary, and listed the replaced commits for the request to GitHub Support | 35 s |
+
+A request filed after the update ran from the issue to an accepted result
+as before.
+
+**Found live, and fixed in `v0.1.0-rc6`:** GitHub answers a deletion with an
+event that carries the deleted text, and the service wrote that event to
+its log seconds after the removal had cleared the log. The log now keeps no
+input of a later event that names what it was told to forget, and
+`cat-blackboard forget` clears a line by hand.
+
 **Found by reading, and fixed**
 
 - The timer checked a Result that had been sent back a second time, when

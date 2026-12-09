@@ -405,3 +405,14 @@ def test_a_label_changed_by_hand_long_ago_is_not_blamed_for_a_write_cut_short() 
     ledger.issues[number] = issue.__class__(**{**issue.__dict__, "labels": ("status:briefed",)})  # cut short
     board._cohere(number)
     assert ledger.issue(number).labels == ("status:launching",) and len(own(ledger, number)) == before
+
+
+def test_the_journal_keeps_no_later_input_that_names_what_it_forgot(tmp_path) -> None:
+    """GitHub answers a deletion with an event that carries the deleted text."""
+    journal = Journal(tmp_path / "blackboard.jsonl")
+    journal.write("received", input={"action": "created", "comment": {"node_id": "IC_9", "body": "x"}})
+    assert journal.forget("IC_9") == 1
+    journal.write("received", input={"action": "deleted", "comment": {"node_id": "IC_9", "body": "x"}})
+    journal.write("received", input={"action": "created", "comment": {"node_id": "IC_10", "body": "y"}})
+    lines = [json.loads(line) for line in (tmp_path / "blackboard.jsonl").read_text().splitlines()]
+    assert [line["attributes"]["input"] == {"removed": True} for line in lines] == [True, True, False]
