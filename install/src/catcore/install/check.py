@@ -86,10 +86,26 @@ def app(settings: model.Settings, facts: dict[str, Any]) -> list[str]:
             out.append(f"the App is not told of {event} events")
     if settings.host is not None and facts.get("webhook_url") != manifest.webhook_url(settings):
         out.append("the App's webhook address differs from the settings")
-    refused = [d for d in facts.get("deliveries") or [] if not 200 <= int(d.get("status_code") or 0) < 300]
+    refused = unaccepted(facts.get("deliveries") or [])
     if refused:
-        out.append(f"{len(refused)} of the App's last {len(facts['deliveries'])} deliveries were not accepted")
+        sent = len({d.get("guid") for d in facts["deliveries"]})
+        out.append(f"{len(refused)} of the App's last {sent} deliveries were not accepted")
     return out
+
+
+def unaccepted(deliveries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The deliveries the service never accepted. GitHub lists each attempt
+    at a delivery, all with one `guid`; a delivery is accepted when any of
+    its attempts was. For each one that was not, its latest attempt."""
+    latest: dict[str, dict[str, Any]] = {}
+    accepted: set[str] = set()
+    for attempt in deliveries:
+        guid = str(attempt.get("guid"))
+        if 200 <= int(attempt.get("status_code") or 0) < 300:
+            accepted.add(guid)
+        if guid not in latest or str(attempt.get("delivered_at")) > str(latest[guid].get("delivered_at")):
+            latest[guid] = attempt
+    return [attempt for guid, attempt in latest.items() if guid not in accepted]
 
 
 def host(settings: model.Settings, get: Fetch = fetch) -> list[str]:
@@ -120,6 +136,19 @@ def app_facts(app_id: str, private_key: str, organization_name: str) -> dict[str
     requester = integration.requester
     _, hook = requester.requestJsonAndCheck("GET", "/app/hook/config")
     facts["webhook_url"] = hook.get("url")
-    _, deliveries = requester.requestJsonAndCheck("GET", "/app/hook/deliveries", parameters={"per_page": 20})
+    _, deliveries = requester.requestJsonAndCheck("GET", "/app/hook/deliveries", parameters={"per_page": 50})
     facts["deliveries"] = list(deliveries)
     return facts
+
+
+def redeliver(app_id: str, private_key: str) -> int:
+    """Ask GitHub to send again each recent delivery the service never
+    accepted (it was stopped, or not yet installed). Returns how many."""
+    from github import Auth, GithubIntegration
+
+    requester = GithubIntegration(auth=Auth.AppAuth(app_id, private_key)).requester
+    _, deliveries = requester.requestJsonAndCheck("GET", "/app/hook/deliveries", parameters={"per_page": 100})
+    again = unaccepted(list(deliveries))
+    for attempt in again:
+        requester.requestJsonAndCheck("POST", f"/app/hook/deliveries/{attempt['id']}/attempts")
+    return len(again)

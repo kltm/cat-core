@@ -56,6 +56,17 @@ def register(
     typer.echo(f"Install it on all repositories of the organization at:\n  {done['install_at']}")
 
 
+@app_commands.command("redeliver")
+def redeliver(
+    credentials: Annotated[Path, typer.Option(help="The App's directory.")],
+) -> None:
+    """Ask GitHub to send again each recent delivery the service did not accept."""
+    count = check_module.redeliver(
+        (credentials / "app-id").read_text().strip(), (credentials / "app-key.pem").read_text()
+    )
+    typer.echo(f"asked GitHub to send {count} delivery(ies) again")
+
+
 @app.command()
 def setup(
     settings: SettingsFile,

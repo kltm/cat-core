@@ -1,21 +1,44 @@
 # Slice 1: what it must show, and what has been shown
 
 The first slice ends when each line below has been observed. "Local" means
-the test suite, with no network. "Live" means in a test organization, with
-the blackboard's App registered and the service running on a host; none of
-the live lines has been run yet.
+the test suite, with no network. "Live" means in an organization on GitHub,
+with the blackboard's App registered and installed and the service running
+on a host. The live lines were run on 2026-12-08 (2026-12-09 UTC) at the
+release candidate `v0.1.0-rc1`, in the organization of the first group to
+try the system, beside its present system.
 
-| # | What | Where it is shown | State |
+| # | What | State | What was seen |
 |---|---|---|---|
-| 1 | The validator passes and fails the right examples | Local: `contracts/tests` (15 examples that pass, 25 that fail as each says) | Shown |
-| 2 | An issue event reaches the service | Live: open an issue on the ledger; `cat-blackboard listed` or the journal | Not run |
-| 3 | A push to a request repository reaches the service | Live: `cat-blackboard try dispatch`, whose run writes a status record | Not run |
-| 4 | A push to a repository created after the App was installed reaches it too | Live: the same; the repository is new | Not run |
-| 5 | An event sent while the service was stopped is listed when it starts, an issue closed meanwhile included | Live: stop the service, comment and close, start it, `cat-blackboard listed` | Not run |
-| 6 | A private repository created seconds earlier is sent a dispatch that GitHub accepts after the wait, and runs the reusable workflow and the image | Live: `cat-blackboard try dispatch` prints the attempts and the seconds | Not run |
-| 7 | Whether the App receives the events its own writes cause | Live: the journal's entries marked `own` after step 6 | Not run |
-| 8 | The App creates a repository with the permissions it was given | Live: step 6 | Not run |
-| 9 | The earlier text of an edited comment is read back | Live: edit a comment; `cat-blackboard try revisions NODE_ID` | Not run |
+| 1 | The validator passes and fails the right examples | Shown, local | 15 examples that pass, 25 that fail as each says |
+| 2 | An issue event reaches the service | Not run | Needs an issue opened by a person on the ledger |
+| 3 | A push to a request repository reaches the service | Shown | The run's two pushes to `run-status` (the branch, then the status record), by `github-actions[bot]`, were received 2 and 4 seconds after the job wrote them |
+| 4 | A push to a repository created after the App was installed reaches it too | Shown | The repository was created by the App after its installation. GitHub sent `installation_repositories added` for it within a second, and every later event of that repository arrived |
+| 5 | An event sent while the service was stopped is listed when it starts, an issue closed meanwhile included | In part | On its first start the service listed 19 pushes of the week before, across the organization's other repositories. Not yet run: a stop, a comment and a closing on the ledger, and a start |
+| 6 | A private repository created seconds earlier is sent a dispatch that GitHub accepts after the wait, and runs the reusable workflow and the image | Shown | The dispatch was accepted at the first attempt, 3.8 seconds after the commit that added the workflow: no wait was needed this once. The job called the reusable workflow at the pinned commit, pulled the image by digest, and ended in 23 seconds |
+| 7 | Whether the App receives the events its own writes cause | Shown: it does | Its own first commit came back as a `push`, marked `own`. **The run it dispatched came back as three `workflow_run` events whose sender is the App**, so they are marked `own` too (below) |
+| 8 | The App creates a repository with the permissions it was given | Shown | A private repository, its first commit holding a workflow file, and a dispatch: administration, contents, workflows, and actions were each used |
+| 9 | The earlier text of an edited comment is read back | Not run | Needs a comment by a person on the ledger, edited |
+
+Also seen:
+
+- **`setup` and `check` against a real organization.** `setup` made the two
+  repositories, the labels, and the form; a second run changed nothing.
+  `check` first reported that the App was not installed, then that two
+  deliveries had not been accepted (GitHub had sent them before the service
+  was there), and after `cat-install app redeliver` that nothing differs.
+- **The App's registration from a manifest** worked from a page that is a
+  private file and is not served.
+- **An unsigned request to the webhook's address** is answered 401, and any
+  other path under the prefix 404.
+
+## What line 7 means for the next slice
+
+"The service takes no action on an event its own account caused" cannot be
+decided by the sender alone. GitHub names as the sender of a `workflow_run`
+event whoever started the run, and the blackboard starts every run: so the
+news that a run it dispatched has ended arrives marked as its own. Slice 2
+has to decide by the kind of event: its own comments, labels, and pushes are
+not acted on; a `workflow_run` event is read whoever its sender is.
 
 ## What the live lines need
 

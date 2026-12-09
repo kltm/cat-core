@@ -115,7 +115,7 @@ GOOD_APP = {
         "events": list(manifest.EVENTS),
     },
     "webhook_url": "https://cat.example.org/blackboard/webhook",
-    "deliveries": [{"status_code": 202}, {"status_code": 202}],
+    "deliveries": [{"guid": "a", "status_code": 202}, {"guid": "b", "status_code": 202}],
 }
 
 
@@ -127,7 +127,7 @@ def test_check_of_the_app() -> None:
     worse["installation"]["permissions"]["administration"] = "read"
     worse["installation"]["events"].remove("push")
     worse["webhook_url"] = "https://elsewhere.example.org/hook"
-    worse["deliveries"].append({"status_code": 502})
+    worse["deliveries"].append({"guid": "c", "status_code": 502})
     assert check.app(SETTINGS, worse) == [
         "the App is installed on selected repositories, not on all",
         "the App's permission administration is read, not write",
@@ -299,3 +299,17 @@ def test_a_note_is_added_to_the_description_of_what_setup_creates() -> None:
     setup.setup(SETTINGS, org, note="on trial")
     assert org.descriptions["ledger"] == "The ledger: requests, and the blackboard's replies (on trial)"
     assert org.descriptions["cat-operations"].endswith("(on trial)")
+
+
+def test_a_delivery_is_accepted_when_any_attempt_at_it_was() -> None:
+    attempts = [
+        {"id": 3, "guid": "x", "status_code": 202, "delivered_at": "2026-12-09T02:00:00Z", "redelivery": True},
+        {"id": 1, "guid": "x", "status_code": 404, "delivered_at": "2026-12-09T01:00:00Z"},
+        {"id": 2, "guid": "y", "status_code": 404, "delivered_at": "2026-12-09T01:00:00Z"},
+        {"id": 4, "guid": "y", "status_code": 502, "delivered_at": "2026-12-09T01:30:00Z", "redelivery": True},
+        {"id": 5, "guid": "z", "status_code": 202, "delivered_at": "2026-12-09T01:40:00Z"},
+    ]
+    # Only y was never accepted, and it is named by its latest attempt.
+    assert [a["id"] for a in check.unaccepted(attempts)] == [4]
+    facts = json.loads(json.dumps(GOOD_APP)) | {"deliveries": attempts}
+    assert check.app(SETTINGS, facts) == ["1 of the App's last 3 deliveries were not accepted"]
