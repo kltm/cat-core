@@ -62,7 +62,7 @@ def steps(ledger: Ledger, view: View) -> list[tuple[str, float]]:
         at = _at(comment.created_at)
         kind = reply.event.event_kind
         run = reply.run_id or ""
-        source = written.get(reply.answers)
+        source = written.get(reply.answers) or written.get(reply.answers.removeprefix("hazard:"))
         if kind == "launch-recorded" and reply.pin is None:
             recorded[run] = at
             if source:

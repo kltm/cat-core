@@ -7,9 +7,9 @@ in something that runs.
 |---|---|---|---|
 | A | The state table as data; the typed input and the reply as markers; the blackboard's handling of every input, against a ledger that is faked | A test walks every input in every state and none ends outside the table; the main path runs end to end with no network | Shown: the 56 cells of the table and the five outcomes of a checked Result each have a test, against a ledger held in memory |
 | B | The ledger on GitHub; the launch for real (repository, Brief, envelope, workflow, pin); a runner that reads its envelope, writes a Result with receipts from a public page with no model, waits for the verdict, and answers once; acceptance by the checks that need no model; the timer; recovery | Live: a request filed by script produces an accepted Result and a reply a person can follow; a Result that fails a check is sent back once; a run killed from outside gets its outcome; a launch recorded before a stop is completed once | Shown live, 2026-12-08 (below) |
-| C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Built, and shown with no network (below). Not yet deployed or seen live |
+| C | The coherency rules and the mechanical repairs; the hazard checkpoint, containment, the incident, removal and dismissal | Live: a label set by hand and a reply edited by hand are repaired, with the repair stated; a planted test string is contained and an incident recorded | Shown live, 2026-12-08 (below) |
 | D | The shared model package; the conformance reading; the Researcher's engine with a model; the log's format | Live: a Researcher run with a model returns claims with receipts that are checked | Shown live, 2026-12-08 (below) |
-| E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | The measuring is built and was run on the six live requests (below). Lines 6, 7, and 8 are shown with no network only |
+| E | The measurements, and whatever of the end conditions is left | Each line of "What the slice must show" is shown | The measuring is built and was run on the live requests (below). Every line is shown live but line 6, which is shown with no network: it needs the service stopped between two of its own writes |
 
 ## Stage B, live (2026-12-08; 2026-12-09 UTC)
 
@@ -280,11 +280,20 @@ issues
 A request filed after the update ran from the issue to an accepted result
 as before.
 
-**Found live, and fixed in `v0.1.0-rc6`:** GitHub answers a deletion with an
-event that carries the deleted text, and the service wrote that event to
-its log seconds after the removal had cleared the log. The log now keeps no
-input of a later event that names what it was told to forget, and
-`cat-blackboard forget` clears a line by hand.
+**Found live, and fixed**
+
+- **In `v0.1.0-rc6`:** GitHub answers a deletion with an event that carries
+  the deleted text, and the service wrote that event to its log seconds
+  after the removal had cleared the log. The log now keeps no input of a
+  later event that names what it was told to forget, and `cat-blackboard
+  forget` clears a line by hand. Shown live afterwards: a third planted
+  comment was removed, and no line of the log that names it held its text.
+- **In `v0.1.0-rc7`:** the timer's round ran only after a full interval with
+  nothing arriving. While the live checks kept events coming, the service's
+  count of rounds stayed at zero for five minutes. Runs that report every
+  two minutes could have kept it there, and then nothing would have found a
+  silent run, a lost webhook, or a repair that was waiting its turn. The
+  round now comes by the clock. This fault was in the service from stage B.
 
 **Found by reading, and fixed**
 
@@ -311,6 +320,7 @@ nothing on the host. Over the six requests of stages B and D:
 | A launch's record, to the runner being handed over | 5 | 27 s | 6 min 52 s (request 2: the fault of stage B, and the restart) |
 | The runner handed over, to its first report | 5 | 24 s | 50 s |
 | A pushed Result, to its verdict | 6 | 38 s | 52 s |
+| An answer to an incident, to its enactment (after stage C) | 4 | 12 s | 36 s (a result's removal) |
 
 | Run | Ended | Seconds | Whole minutes |
 |---|---|---|---|

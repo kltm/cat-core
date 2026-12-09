@@ -328,3 +328,27 @@ def test_every_line_of_the_journal_is_a_log_entry_and_one_input_keeps_one_id(jou
     of_the_input = [e for e in entries(journal_path) if e["trace_id"] == "0a1b2c3d-0000-4000-8000-000000000001"]
     assert [e["step"] for e in of_the_input] == ["received", "replied"]
     assert of_the_input[1]["event"] == "request-filed" and of_the_input[1]["state"] == "filed"
+
+
+def test_the_timers_round_comes_while_events_keep_arriving(journal_path: Path) -> None:
+    """Found live: a round that waited for a quiet interval did not come
+    while events arrived closer together than the interval."""
+    rounds: list[float] = []
+
+    class Counts:
+        def handle(self, arrival, payload):
+            time.sleep(0.02)
+
+        def sweep(self, since):
+            rounds.append(time.monotonic())
+
+    app = create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=FakeLedger,
+                     journal=Journal(journal_path), board_factory=lambda _: Counts(), tick_s=0.1)
+    payload = {"action": "opened", "issue": {"number": 1}, "repository": {"full_name": "example-org/ledger"},
+               "sender": {"login": "a-researcher"}}
+    with TestClient(app) as client:
+        wait_for(lambda: client.get(HEALTH).json()["recovered"])
+        start, before = time.monotonic(), len(rounds)
+        while time.monotonic() - start < 0.6:
+            post(client, "issues", payload)  # never 0.1 s of quiet
+        assert len(rounds) - before >= 3

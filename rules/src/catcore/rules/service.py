@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import time
 from collections import deque
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -59,6 +60,10 @@ class Board(Protocol):
     def handle(self, arrival: Arrival, payload: dict[str, Any]) -> None: ...
 
     def sweep(self, since: datetime) -> None: ...
+
+
+#: What the worker holds when nothing arrived before the timer's round was due.
+NOTHING: Any = object()
 
 
 def health_path(webhook_path: str) -> str:
@@ -157,11 +162,19 @@ def create_app(
             while not list_what_was_missed():
                 if stop.wait(retry_s):
                     return
+            # The timer's round comes by the clock, whatever arrives: a round
+            # that waited for a quiet minute would never come while events did.
+            due = time.monotonic() + tick_s
             while True:
+                acting = board[0] is not None
                 try:
-                    item = inbox.get(timeout=tick_s if board[0] is not None else None)
+                    item = inbox.get(timeout=max(0.0, due - time.monotonic()) if acting else None)
                 except queue.Empty:
+                    item = NOTHING
+                if acting and time.monotonic() >= due:
                     round_of_the_timer()
+                    due = time.monotonic() + tick_s
+                if item is NOTHING:
                     continue
                 if item is None:
                     return
