@@ -370,7 +370,8 @@ service around it, and nothing of parts 2 and 3.
   health. Each sender is checked by its signature before anything is read.
   What arrives goes into the queue and is answered at once; two workers
   handle the queue. On start it takes up what was in hand and asks what the
-  blackboard said meanwhile. Until it can start (the ledger or Slack not
+  blackboard said meanwhile; a cat with nothing kept asks from when it
+  starts, and tells of nothing from before. Until it can start (the ledger or Slack not
   reached) it refuses what arrives, so that the sender sends it again, and
   its health says why.
 - **From GitHub it takes one thing:** a new comment on the ledger that the
@@ -472,6 +473,13 @@ together by hand (`operations/setup-findings.md`, section 2).
   the event's turn names the run; the id for the steps of one input is kept
   for each thread, since cat has two workers. To be shown at the next
   release.
+- **A thread was told twice, by the operator's trial.** Before the next
+  release went to the host, cat was started on the operator's machine with
+  the real credentials and nothing kept. It asked the ledger for the last
+  hour, found request 20's result, and told the person's thread again. It
+  wrote nothing on the ledger. A cat with nothing kept now asks from when
+  it starts. `v0.1.0-rc13` was tagged before this was found and was not
+  installed.
 
 ## What the slice needs from a person
 

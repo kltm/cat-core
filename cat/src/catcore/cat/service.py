@@ -15,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from catcore.blackboard import signature
@@ -33,8 +33,6 @@ MAX_BODY = 5 * 1024 * 1024
 IDLE_S = 2.0
 #: How often the runner classes are read again; the group may change them.
 CLASSES_S = 600.0
-#: How far back cat asks on its first start, with nothing kept to start from.
-LOOK_BACK_S = 3600
 
 
 @dataclass
@@ -66,7 +64,14 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
             try:
                 cat = cat_factory()
                 cat.slack.own_id()  # asked once, here, and kept
-                since = cat.store.fact("heard") or (datetime.now(UTC) - timedelta(seconds=LOOK_BACK_S)).isoformat()
+                # A cat with nothing kept has told nobody anything: what the
+                # blackboard said before it first started is not its to tell.
+                # A second cat with the same accounts would otherwise tell
+                # every thread again.
+                since = cat.store.fact("heard")
+                if not since:
+                    since = datetime.fromtimestamp(now(), UTC).isoformat()
+                    cat.store.note("heard", since)
                 cat.starts(datetime.fromisoformat(since))
                 held[0], state.ready, state.start_error = cat, True, ""
                 return cat

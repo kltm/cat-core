@@ -427,6 +427,34 @@ def test_the_blackboards_reply_reaches_cat_by_githubs_webhook_and_only_from_the_
     assert len(world.slack.posts) == before + 1
 
 
+def test_a_cat_with_nothing_kept_tells_of_nothing_from_before_it_started() -> None:
+    import time
+
+    from catcore.cat.service import HEALTH, create_app
+    from fastapi.testclient import TestClient
+
+    world, number, _ = asks_and_approves()
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    # A second cat with the same accounts and an empty store: a first
+    # install, or a trial beside the one that runs.
+    model = Scripted(steps=["Told a second time."])
+    fresh = Cat(world.client, world.slack, model, Store(), account=CAT, ledger=LEDGER, classes=("Researcher",),
+                group="Example Lab", answered=world.answered, now=world.ledger.now)
+    posts = len(world.slack.posts)
+    app = create_app(cat_factory=lambda: fresh, webhook_secret=b"w", signing_secret=b"s", ledger=LEDGER,
+                     now=lambda: world.ledger.now().timestamp())
+    with TestClient(app) as client:
+        end = time.monotonic() + 5
+        while time.monotonic() < end and not client.get(HEALTH).json()["ready"]:
+            time.sleep(0.05)
+        time.sleep(0.5)
+        assert client.get(HEALTH).json()["ready"]
+    assert len(world.slack.posts) == posts and model.stepped == []
+    # From here on it asks from when it started.
+    assert fresh.store.fact("heard")
+
+
 def test_the_service_takes_in_on_start_what_the_blackboard_said_while_it_was_stopped() -> None:
     import time
 

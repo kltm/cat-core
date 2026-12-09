@@ -187,6 +187,25 @@ then does what `update` does.
   test of cat's path filed its request with no person named, so it could
   not have shown this.
 
+**In cat, on its first day live**
+
+- **A trial of cat on the operator's machine told a person's thread a
+  second time.** Started with the real credentials and nothing kept, it
+  asked the ledger for the last hour, found a result that the running cat
+  had told the thread eleven minutes before, and told it again. Before the
+  first release that was tried this way, the operator had looked that the
+  ledger had been quiet for that hour; before the second, not. A cat with
+  nothing kept now tells of nothing from before it started: what happened
+  before then is not its to tell, on a first install as much as in a
+  trial. **Proposal:** a start that reaches GitHub, Slack, and the model
+  and ends without working the queue, so that no trial can act.
+- cat told the person to say `/go`, the blackboard's word for a go-ahead.
+  Slack takes a message that begins with "/" as a command of its own.
+- cat's log named a request only inside the list of what a turn wrote,
+  while the blackboard's and the runner's lines carry it in a field of
+  its own; and its two workers shared one id for "the steps of one
+  input".
+
 **In cat, found before it ran anywhere**
 
 - A scripted model shows the code and nothing of a model. Tried once with
