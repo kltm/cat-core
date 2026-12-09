@@ -439,8 +439,39 @@ together by hand (`operations/setup-findings.md`, section 2).
   the blackboard, on start, for what was said meanwhile, and fifty
   deliveries from before anything served the address would otherwise have
   been listed until fifty newer ones arrived.
-- **Not shown yet:** a real event from Slack, and a real delivery from
-  GitHub to cat. Both come with the slice's first line.
+- **The slice's first line, shown live** (request 20 of the first
+  installation's ledger, 2026-12-09). A person mentioned cat in a channel
+  with a question that named a page. cat searched the ledger, filed the
+  request for the person (by name, with the link to their message) with a
+  Brief for one runner class, and showed the Brief (26 seconds). The person
+  said "yes, go ahead"; cat carried it and said the run was launched (12
+  seconds). The run was handed to its runtime, reported that it started,
+  and its Result was accepted 65 seconds after the launch was recorded. cat
+  heard of it through its own webhook, read the pinned Result, and told the
+  thread what was found, with the quoted sentence, how well supported it
+  was, and its own view (7 seconds after the blackboard's reply). Two
+  minutes from the question to the result in context. Read at the receiving
+  end: the thread in Slack, and the ledger's issue.
+- **Real senders:** Slack's events were taken, and GitHub made twenty
+  deliveries to cat after its start, all accepted.
+- **What the run showed wrong in cat,** changed after it and not yet on the
+  host:
+  - cat told the person to say `/go`, the blackboard's word for it. Slack
+    takes a message that begins with "/" as a command of its own. The
+    prompt now asks for the go-ahead in plain words.
+  - cat named the request by its number with no link. Its tools now give a
+    request's address, and the prompt asks for the number as a link.
+  - cat gave its own view of the result and did not ask for the person's,
+    which its prompt asks for. Not changed: one run.
+- **The slice's fifth line, in part.** The blackboard's lines (eight) and
+  the runner's (two) carried the request and the run in the log's shared
+  fields, and so did cat's turn that the result started. cat's two turns
+  that a person started named the request only inside the list of what the
+  turn wrote, and no run. cat now writes a line for each input it writes,
+  under the request, with the id that the blackboard's reply answers, and
+  the event's turn names the run; the id for the steps of one input is kept
+  for each thread, since cat has two workers. To be shown at the next
+  release.
 
 ## What the slice needs from a person
 
