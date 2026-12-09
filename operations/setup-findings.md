@@ -44,6 +44,13 @@ not done by hand.
   ends by listing the repositories it created, as the list to clear.
 - **A staging directory on the host** was chosen by hand and is now what
   `update` prints.
+- **cat's App was registered before cat existed,** because the blackboard
+  has to know cat's account to tell what cat asks from what a person asks.
+  Its webhook address is served by nothing until cat is installed, so
+  GitHub records every delivery to it as failed: about fifty in the first
+  ten minutes of use. Nothing reads them yet. **Proposal:** `check` says of
+  each App whether its webhook address is served, so that deliveries to an
+  address not yet served are told apart from a service that is down.
 
 **For every release** (eleven times)
 
@@ -77,6 +84,10 @@ then does what `update` does.
 - **Trying the model from the workstation** needed the installation's model
   key there: a link to it was added to the workstation's directory of the
   blackboard's credentials.
+- **cat's side was tried before cat existed** by a script that writes
+  through the client as cat's own App: a request, a Brief, a go-ahead for a
+  named person, an assessment, a retry, and two answer records. It was
+  kept in a scratch directory, as the filing script was.
 - **Test issues, test incidents, and a trial repository** were left on the
   ledger and in the organization. Nothing removes them.
 
@@ -138,6 +149,9 @@ then does what `update` does.
 - Recovery on start takes about a minute and a half with a week to look
   back over, and the service answers nothing new until it is done. A first
   read of its health came before that and looked like a failure.
+- The reply to a request that cat filed for a person named cat alone. The
+  test of cat's path filed its request with no person named, so it could
+  not have shown this.
 
 ## 4. Going back is not a plain undo
 

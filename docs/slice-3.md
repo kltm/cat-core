@@ -8,7 +8,7 @@ it builds from.
 |---|---|---|---|
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
-| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | The update is shown live, 2026-12-09 UTC (below). cat's own account, and what is shown as cat, wait for a person to register cat's App |
+| C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
 | D | cat: a turn started by a person's message or by an event; the queue with people first; the summon gate and thread restraint; the corpus, the index, and the kit reader, carried; the drive, web search, the browser, timed tasks; the notebook; the decision record; the three levels of recording an answer; the mini-meeting; telling people of an incident | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | Not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Not started |
 
@@ -226,6 +226,39 @@ Found live, and fixed: `check` stopped on the real organization, because
 the call that lists the organization's secrets used a name the adapter does
 not have. The test used the fake organization, which has no such name to
 get wrong.
+
+**Live as cat** (2026-12-09, at `v0.1.0-rc11`, whose settings name cat's
+account; a script wrote through the client as cat's own App)
+
+- **A request, a Brief, and a go-ahead for a named person** (request 17).
+  Each was enacted. The reply to the go-ahead names cat's account, the
+  person it asked for, and the link to that person's message. Run
+  `r-0017-01` was accepted.
+- **cat's assessment beside a person's.** cat recorded `accepted` with its
+  reason; a person then disputed the result in plain words. Both stand on
+  the request, each under its own assessor.
+- **A retry for a named person, and what the next run was told.** Run
+  `r-0017-02` was given `brief/r-0017-02/earlier.yaml`, which holds both
+  assessments of the first run with their reasons, and was accepted. This
+  is the slice's fourth line from the blackboard's side, with cat's account
+  as the differing assessor.
+- **An answer record** (18): labelled `kind:answer`, closed, and said to be
+  recorded. **A later one that replaces it** (19) and says the corpus had no
+  source: labelled `corpus:gap` as well, and the earlier record was labelled
+  `superseded` with a reply that points to the later one.
+- **What was said since a time** listed all of the above in order, across
+  the three issues.
+- **`check` after it:** nothing differs. The service had handled every
+  delivery it received and lost none.
+
+Found live, and fixed after the release that ran: the reply to a request
+that cat files for a person named cat alone. It now names the person and
+their message, as a go-ahead does, and only when cat's own account filed
+the request.
+
+Seen live, and left as it is: cat's App has a webhook address that nothing
+serves until cat exists, so GitHub records each of its deliveries as failed.
+Nothing reads those deliveries yet.
 
 ## What the slice needs from a person
 

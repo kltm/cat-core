@@ -60,6 +60,28 @@ def test_a_refusal_comes_back_as_its_failed_checks() -> None:
     assert not answer.enacted and [check.name for check in answer.failed_checks] == ["launch.no-brief"]
 
 
+REQUEST = {"kind": "Request", "contract_version": "0.1", "title": "Which pathways does crotamine act on?",
+           "ask": "Which cellular pathways is crotamine known to act on?",
+           "asker": {"actor_class": "cat", "account": CAT, "person": "Ana Lopez", "message": ANA["message"]}}
+
+
+def test_a_request_cat_files_for_a_person_names_the_person() -> None:
+    _ledger, board, client = cat_and_board()
+    number = client.submit_request(REQUEST["title"], "Asked in a channel.", request=REQUEST)
+    board.input(number)
+    by = client.events(number)[0].event.asked_by
+    assert (by.actor_class, by.account, by.person, str(by.message)) == ("cat", CAT, "Ana Lopez", ANA["message"])
+
+
+def test_only_cat_names_the_person_a_request_is_for() -> None:
+    ledger, board = make()
+    person = Client(As(ledger, "a-researcher"), blackboard=OWN)
+    number = person.submit_request(REQUEST["title"], "Asked.", request=REQUEST)
+    board.input(number)
+    by = person.events(number)[0].event.asked_by
+    assert (by.actor_class, by.account, by.person) == ("person", "a-researcher", None)
+
+
 def test_an_input_that_fails_its_form_is_not_written() -> None:
     ledger, _, client = cat_and_board()
     number = client.submit_request("A question", "Asked by someone.")

@@ -522,6 +522,11 @@ class Blackboard(Repairs, Containment, Results, Plain):
         if failed:
             self._refuse(view, issue.node_id, who, "submit_request", sorted(set(failed)))
             return
+        asker = ((data or {}).get("request") or {}).get("asker") or {}
+        if who.actor_class == "cat" and asker.get("person"):
+            # cat files for a person: who that is, and where they said so.
+            who = model.Actor(actor_class="cat", account=who.account, person=asker["person"],
+                              message=asker.get("message"))
         self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed")
 
     def _brief(
