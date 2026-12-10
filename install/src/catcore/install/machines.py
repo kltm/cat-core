@@ -16,8 +16,16 @@ they run (`job_workflow_ref`), and the cloud is told to trust the name of
 cat-core's machines workflow at one ref. That ref is a branch of cat-core
 that moves only when the machines workflow changes, so that a release
 does not need a change in the cloud's directory.
+
+The workflow chooses for itself everything that is done with the cloud's
+rights: a machine's name and its network's (from the number GitHub gives
+this organization), the request's repository (from the run's id), and the
+image it runs (cat-core's own). What these lines give it is which run, the
+resource group, the machine's size, and which release's image.
 """
 from __future__ import annotations
+
+from typing import Any
 
 from catcore.contracts import model
 
@@ -32,6 +40,9 @@ SIGN_IN = ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID")
 #: In `cat-operations` alone: the App a run's token is minted from.
 APP_ID = "CAT_BLACKBOARD_APP_ID"
 APP_KEY = "CAT_BLACKBOARD_APP_KEY"
+#: Who says what a job is named, and for whom, as the cloud's directory is told them.
+ISSUER = "https://token.actions.githubusercontent.com"
+AUDIENCE = "api://AzureADTokenExchange"
 
 
 def image(settings: model.Settings) -> str:
@@ -49,6 +60,16 @@ def subject(settings: model.Settings, repository_prefix: str) -> str:
             f".github/workflows/machines.yml@refs/heads/{REF}")
 
 
+def trust(settings: model.Settings, named: dict[str, Any]) -> dict[str, str]:
+    """What the cloud's directory must be told to trust for this
+    installation's run machines, from how GitHub names the repository's jobs
+    (`cloud_name`). Raises ValueError while the repository's jobs are not
+    named by the workflow they run: a name given then would be the wrong one."""
+    if named.get("use_default", True) or list(named.get("include_claim_keys") or []) != SUBJECT_KEYS:
+        raise ValueError("the repository's jobs are not named to the cloud by the workflow they run")
+    return {"issuer": ISSUER, "subject": subject(settings, str(named["sub_claim_prefix"])), "audience": AUDIENCE}
+
+
 def calling_lines(settings: model.Settings) -> str:
     """The workflow file for `cat-operations`. Raises ValueError for
     settings that name no cloud."""
@@ -60,7 +81,7 @@ def calling_lines(settings: model.Settings) -> str:
 # made here by hand is written over. It handles run machines: the
 # blackboard dispatches it, and it signs in to the cloud through GitHub.
 name: machines
-run-name: ${{{{ inputs.use }}}} ${{{{ inputs.run_id }}}}
+run-name: ${{{{ inputs.run_id && format('{{0}} {{1}}', inputs.use, inputs.run_id) || inputs.use }}}}
 on:
   workflow_dispatch:
     inputs:
@@ -71,9 +92,6 @@ on:
       run_id:
         type: string
         default: ""
-      repository:
-        type: string
-        default: ""
       search:
         description: yes when the run's class searches the web
         type: string
@@ -81,22 +99,15 @@ on:
 permissions:
   id-token: write
   contents: read
-concurrency:
-  group: machines-${{{{ inputs.use }}}}-${{{{ inputs.run_id }}}}
 jobs:
   machines:
     uses: {core.owner}/{core.repository}/.github/workflows/machines.yml@{REF}
     with:
       use: ${{{{ inputs.use }}}}
       run_id: ${{{{ inputs.run_id }}}}
-      repository: ${{{{ inputs.repository }}}}
       image: {image(settings)}
       resource_group: {cloud.resource_group}
-      location: {cloud.location}
-      network: {cloud.network}
       machine_size: {cloud.machine_size}
-      machine_prefix: {cloud.machine_prefix}
-      tag: {cloud.tag}
       client_id: ${{{{ vars.{SIGN_IN[0]} }}}}
       tenant_id: ${{{{ vars.{SIGN_IN[1]} }}}}
       subscription_id: ${{{{ vars.{SIGN_IN[2]} }}}}

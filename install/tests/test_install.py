@@ -802,11 +802,35 @@ def test_an_installation_with_a_cloud_gets_the_lines_that_handle_its_run_machine
     assert machines.subject(SETTINGS, org.cloud_name("cat-operations")["sub_claim_prefix"]) == (
         "repo:example-org@1/cat-operations@2:job_workflow_ref:example-owner/cat-core/"
         ".github/workflows/machines.yml@refs/heads/machines")
+    # What the cloud's directory is to be told, said whole; and not said while the jobs are named otherwise.
+    assert machines.trust(SETTINGS, org.cloud_name("cat-operations")) == {
+        "issuer": "https://token.actions.githubusercontent.com",
+        "subject": ("repo:example-org@1/cat-operations@2:job_workflow_ref:example-owner/cat-core/"
+                    ".github/workflows/machines.yml@refs/heads/machines"),
+        "audience": "api://AzureADTokenExchange"}
+    import pytest
+
+    for named in ({"use_default": True, "sub_claim_prefix": "repo:example-org@1/cat-operations@2"},
+                  {"use_default": True, "include_claim_keys": ["repo", "job_workflow_ref"],
+                   "sub_claim_prefix": "repo:example-org@1/cat-operations@2"},
+                  {"use_default": False, "include_claim_keys": ["repo"],
+                   "sub_claim_prefix": "repo:example-org@1/cat-operations@2"}):
+        with pytest.raises(ValueError):
+            machines.trust(SETTINGS, named)
     assert made["permissions"] == {"id-token": "write", "contents": "read"}
-    assert made["run-name"] == "${{ inputs.use }} ${{ inputs.run_id }}"
-    assert sorted(made[True]["workflow_dispatch"]["inputs"]) == ["repository", "run_id", "search", "use"]
+    # A run of these lines is named by its use and its run, and a list by its use alone.
+    assert made["run-name"] == "${{ inputs.run_id && format('{0} {1}', inputs.use, inputs.run_id) || inputs.use }}"
+    assert sorted(made[True]["workflow_dispatch"]["inputs"]) == ["run_id", "search", "use"]
     # The cloud's settings are written in; the sign-in's ids and every key are named, never written.
-    assert job["with"]["resource_group"] == "example-runs" and job["with"]["machine_prefix"] == "example"
+    # Nothing that names a machine, its network, or a repository is given: the workflow makes those.
+    assert job["with"]["resource_group"] == "example-runs" and job["with"]["machine_size"] == "Standard_D2als_v7"
+    assert sorted(job["with"]) == sorted([
+        "use", "run_id", "image", "resource_group", "machine_size", "client_id", "tenant_id", "subscription_id",
+        "app_id", "model_provider", "model_endpoint", "model_deployment", "model_api_version", "search_provider"])
+    called = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/machines.yml").read_text())
+    takes = called[True]["workflow_call"]
+    assert set(job["with"]) <= set(takes["inputs"]) and set(job["secrets"]) <= set(takes["secrets"])
+    assert {name for name, given in takes["inputs"].items() if given.get("required")} <= set(job["with"])
     assert job["with"]["image"] == "ghcr.io/example-owner/cat-core-runner@" + SETTINGS.core.image_digest
     assert job["with"]["client_id"] == "${{ vars.AZURE_CLIENT_ID }}"
     assert job["with"]["app_id"] == "${{ vars.CAT_BLACKBOARD_APP_ID }}"
@@ -844,30 +868,73 @@ def test_check_names_each_thing_the_machines_workflow_lacks() -> None:
     assert check.organization(SETTINGS, org)[0] == "cat-operations has no .github/workflows/machines.yml"
 
 
-def test_the_reusable_workflow_for_machines_holds_a_token_to_a_requests_repository() -> None:
-    made = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/machines.yml").read_text())
-    steps = {step["name"]: step for step in made["jobs"]["machines"]["steps"]}
-    token = steps["A token for the request's repository alone"]
-    assert token["if"] == "inputs.use == 'create'"
-    assert token["with"]["repositories"] == "${{ steps.asked.outputs.name }}"
-    assert token["with"]["permission-contents"] == "write" and token["with"]["owner"] == "${{ github.repository_owner }}"
-    # A machine's name is made by the workflow's own lines, from a prefix and a run's id held to their
-    # forms: the cloud trusts this workflow, so nothing its caller names may choose what a command acts on.
-    named = steps["Name the machine"]["run"]
-    assert 'echo "machine=cat-$PREFIX-$RUN_ID"' in named and "^r-[0-9]{4,9}-[0-9]{2}$" in named
-    assert "docker" not in named and "^[a-z][a-z0-9]{0,11}$" in steps["Hold what was asked to its forms"]["run"]
+def test_the_reusable_workflow_for_machines_chooses_for_itself_what_is_done_with_the_clouds_rights() -> None:
+    import re
+
     from catcore.runner import machine as runner_machine
 
+    made = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/machines.yml").read_text())
+    job = made["jobs"]["machines"]
+    steps = {step["name"]: step for step in job["steps"]}
+    # Nothing that names a machine, a network, or a repository is taken from the caller.
+    assert not {"repository", "network", "location", "machine_prefix", "tag"} & set(made[True]["workflow_call"]["inputs"])
+    assert job["env"]["OWNER_ID"] == "${{ github.repository_owner_id }}"
+    assert "^[0-9]{1,12}$" in steps["Hold what was asked to its forms"]["run"]
+    # The machine, its network, and the request's repository are made by the workflow's own lines, from
+    # the number GitHub gives the calling organization and a run's id held to its form.
+    named = steps["Name the machine, its network, and the request's repository"]["run"]
+    assert 'echo "machine=cat-o$OWNER_ID-$RUN_ID"' in named and "^r-[0-9]{4,9}-[0-9]{2}$" in named
+    assert 'echo "repository=${RUN_ID%-*}"' in named and 'echo "network=cat-o$OWNER_ID-runs"' in named
+    assert "docker" not in named
+    # As the runner's own code names a machine and reads it back.
+    assert runner_machine.name("4242", "r-0012-01") == "cat-o4242-r-0012-01"
+    token = steps["A token for the request's repository alone"]
+    assert token["if"] == "inputs.use == 'create'"
+    assert token["with"]["repositories"] == "${{ steps.named.outputs.repository }}"
+    assert token["with"]["permission-contents"] == "write" and token["with"]["owner"] == "${{ github.repository_owner }}"
     assert steps["Look inside the machine"]["env"]["LOOK"] == runner_machine.LOOK
     for name in ("Create the machine, and start the run on it", "Look inside the machine", "Delete the machine"):
         # Every command of the cloud's tool that acts on a machine is given the name made above.
         assert steps[name]["env"]["MACHINE"] == "${{ steps.named.outputs.machine }}"
-        assert '--name "$MACHINE"' in steps[name]["run"] and "--name $" not in steps[name]["run"].replace('--name "$MACHINE"', "").replace('--name "$NETWORK"', "")
-    asked = steps["Name the request's repository"]["run"]
-    assert '[ "$owner" != "$GITHUB_REPOSITORY_OWNER" ]' in asked and "^r-[0-9]{4,9}$" in asked
-    create = steps["Create the machine, and start the run on it"]["run"]
-    assert '--public-ip-address ""' in create and "--nsg-rule NONE" in create
-    assert "--os-disk-delete-option Delete --nic-delete-option Delete" in create
-    # The start data, which holds the token and the model's key, is removed once the machine is asked for.
-    assert create.index("--custom-data") < create.index('rm -f -- "$RUNNER_TEMP/made/start.yaml"')
+        rest = steps[name]["run"].replace('--name "$MACHINE"', "").replace('--name "$NETWORK"', "")
+        rest = rest.replace('--name "$RG"', "").replace("--name refuse-all-in", "").replace("--query name", "")
+        assert '--name "$MACHINE"' in steps[name]["run"] and "--name" not in rest
+    # The image is held to this repository's own before anything is signed in to, and is pulled then.
+    order = [step["name"] for step in job["steps"]]
+    held = "Say how this job is named to the cloud, and hold the image to this repository's own"
+    assert order.index(held) < order.index("Sign in to the cloud")
+    assert 'case "$IMAGE" in "$own@sha256:"*) ;;' in steps[held]["run"] and "job_workflow_ref" in steps[held]["run"]
+    # Each time the image is run it has no network and can write one directory, and is not run otherwise.
+    for step in job["steps"]:
+        script = step.get("run", "")
+        runs = re.findall(r"docker run[^\n]*", script)
+        # The image's own command is its entry point: the word is not given a second time.
+        assert len(runs) == (1 if "own() {" in script else 0) and '"$IMAGE" cat-runner' not in script
+        assert ('"$IMAGE" machine ' in script) == bool(runs)
+        for run in runs:
+            assert run.startswith(
+                "docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL "
+                '--security-opt no-new-privileges --user "$(id -u):$(id -g)" -v "$made:/made" '
+                '--entrypoint cat-runner "$@"')
+    create = steps["Create the machine, and start the run on it"]
+    assert create["env"]["NETWORK"] == "${{ steps.named.outputs.network }}"
+    assert create["env"]["REPOSITORY"] == "${{ github.repository_owner }}/${{ steps.named.outputs.repository }}"
+    script = create["run"]
+    # No public address and no rule set of its own; the network's one rule refuses every connection in,
+    # and is there before the network is.
+    assert '--public-ip-address ""' in script and '--nsg ""' in script and "--nsg-rule" not in script
+    assert "--priority 100 --direction Inbound --access Deny --protocol '*'" in script
+    assert script.index("az network nsg rule create") < script.index("az network vnet create") < script.index("az vm create")
+    assert '--nsg "$NETWORK"' in script and "--os-disk-delete-option Delete --nic-delete-option Delete" in script
+    # Where it is made is the resource group's own place.
+    assert 'location="$(az group show --name "$RG" --query location -o tsv)"' in script and "LOCATION" not in script
+    # The start data, which holds the token and the keys, is removed however the step ends, and is given
+    # to the cloud only if it is a plain file.
+    assert "trap 'rm -f -- \"$made/start.yaml\"' EXIT" in script
+    assert script.index('plain "$made/start.yaml"') < script.index("az vm create")
+    assert "[ -f \"$1\" ] && [ ! -L \"$1\" ]" in script
+    # The report is left only if it is a plain file.
+    assert steps["Leave the report"]["if"] == "always() && steps.report.outputs.plain == 'yes'"
+    assert '[ -f "$f" ] && [ ! -L "$f" ]' in steps["Hold the report to a plain file"]["run"]
+    assert job["concurrency"] == {"group": "machines-${{ inputs.run_id || inputs.use }}", "cancel-in-progress": False}
     assert made["permissions"] == {"id-token": "write", "contents": "read"}

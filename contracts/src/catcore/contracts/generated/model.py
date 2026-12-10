@@ -1498,7 +1498,7 @@ class CoreRelease(ConfiguredBaseModel):
                        'CoreRelease',
                        'Pin',
                        'Kept']} })
-    tag: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin', 'Cloud']} })
+    tag: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
 
     @field_validator('owner')
@@ -1985,7 +1985,7 @@ class Pin(Record):
                        'Pin',
                        'Kept']} })
     commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
-    tag: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin', 'Cloud']} })
+    tag: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     lost: Optional[bool] = Field(default=None, description="""The commit is no longer in the repository; the references do not resolve.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Pin']} })
     purpose: PinPurpose = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Pin', 'Credential']} })
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
@@ -3321,17 +3321,13 @@ class ServiceAt(ConfiguredBaseModel):
 
 class Cloud(ConfiguredBaseModel):
     """
-    Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right.
+    Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right. What names a machine and its network is not here either: the workflow makes both from the number GitHub gives the organization, so that no installation can name another's.
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     provider: CloudProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'Cloud', 'WebSearch']} })
     resource_group: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Cloud']} })
-    location: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Cloud']} })
-    network: str = Field(default=..., description="""The virtual network the machines join. They have no public address.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Cloud']} })
     machine_size: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Cloud']} })
-    machine_prefix: str = Field(default=..., description="""What this installation's machines are named by, after `cat-`: so that two installations in one resource group never touch each other's, and no machine is taken for another system's.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Cloud']} })
-    tag: str = Field(default=..., description="""The value of the tag every machine of this installation carries.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin', 'Cloud']} })
 
     @field_validator('resource_group')
     def pattern_resource_group(cls, v):
@@ -3346,32 +3342,6 @@ class Cloud(ConfiguredBaseModel):
             raise ValueError(err_msg)
         return v
 
-    @field_validator('location')
-    def pattern_location(cls, v):
-        pattern=re.compile(r"^[a-z0-9]{2,30}(?!\n)$")
-        if isinstance(v, list):
-            for element in v:
-                if isinstance(element, str) and not pattern.search(element):
-                    err_msg = f"Invalid location format: {element}"
-                    raise ValueError(err_msg)
-        elif isinstance(v, str) and not pattern.search(v):
-            err_msg = f"Invalid location format: {v}"
-            raise ValueError(err_msg)
-        return v
-
-    @field_validator('network')
-    def pattern_network(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9._-]{1,64}(?!\n)$")
-        if isinstance(v, list):
-            for element in v:
-                if isinstance(element, str) and not pattern.search(element):
-                    err_msg = f"Invalid network format: {element}"
-                    raise ValueError(err_msg)
-        elif isinstance(v, str) and not pattern.search(v):
-            err_msg = f"Invalid network format: {v}"
-            raise ValueError(err_msg)
-        return v
-
     @field_validator('machine_size')
     def pattern_machine_size(cls, v):
         pattern=re.compile(r"^[A-Za-z0-9_]{1,40}(?!\n)$")
@@ -3382,32 +3352,6 @@ class Cloud(ConfiguredBaseModel):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid machine_size format: {v}"
-            raise ValueError(err_msg)
-        return v
-
-    @field_validator('machine_prefix')
-    def pattern_machine_prefix(cls, v):
-        pattern=re.compile(r"^[a-z][a-z0-9]{0,11}(?!\n)$")
-        if isinstance(v, list):
-            for element in v:
-                if isinstance(element, str) and not pattern.search(element):
-                    err_msg = f"Invalid machine_prefix format: {element}"
-                    raise ValueError(err_msg)
-        elif isinstance(v, str) and not pattern.search(v):
-            err_msg = f"Invalid machine_prefix format: {v}"
-            raise ValueError(err_msg)
-        return v
-
-    @field_validator('tag')
-    def pattern_tag(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9._-]{1,60}(?!\n)$")
-        if isinstance(v, list):
-            for element in v:
-                if isinstance(element, str) and not pattern.search(element):
-                    err_msg = f"Invalid tag format: {element}"
-                    raise ValueError(err_msg)
-        elif isinstance(v, str) and not pattern.search(v):
-            err_msg = f"Invalid tag format: {v}"
             raise ValueError(err_msg)
         return v
 
@@ -3456,7 +3400,7 @@ class MachineNote(ConfiguredBaseModel):
 
     @field_validator('name')
     def pattern_name(cls, v):
-        pattern=re.compile(r"^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\n)$")
+        pattern=re.compile(r"^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):
@@ -3530,7 +3474,7 @@ class MachineReport(Record):
 
     @field_validator('machine')
     def pattern_machine(cls, v):
-        pattern=re.compile(r"^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\n)$")
+        pattern=re.compile(r"^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):

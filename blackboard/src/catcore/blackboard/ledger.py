@@ -16,6 +16,9 @@ from typing import Any, Protocol
 
 from .arrivals import Arrival
 
+#: The most a file a workflow run left may be, and the archive it is in, to be read as a report.
+LEFT_MAX_BYTES = 1_000_000
+
 
 class NotKnownYet(Exception):
     """GitHub does not know the thing yet (a workflow committed seconds ago)."""
@@ -215,6 +218,11 @@ class Ledger(Protocol):
 
     def cancel(self, repository: str, run: int) -> None:
         """Ask GitHub to end a workflow run."""
+
+    def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        """One file a workflow run left when it ended, from what it kept
+        under this artifact's name; None when the run left none, or one
+        too large to be a report."""
 
     def commit_time(self, repository: str, commit: str) -> str | None:
         """When a commit was made, or None when it is not there."""
@@ -820,6 +828,29 @@ class GitHubLedger:
 
     def cancel(self, repository: str, run: int) -> None:
         self._repo(repository).get_workflow_run(run).cancel()
+
+    def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        import io
+        import zipfile
+
+        repo = self._repo(repository)
+        _, listed = repo.requester.requestJsonAndCheck("GET", f"{repo.url}/actions/runs/{run}/artifacts")
+        for one in (listed or {}).get("artifacts") or []:
+            if one.get("name") != artifact or one.get("expired") or int(one.get("size_in_bytes") or 0) > LEFT_MAX_BYTES:
+                continue
+            # GitHub answers with another address to fetch the archive from; the App's token is not sent there.
+            _, _, pieces = repo.requester.getStream(f"{repo.url}/actions/artifacts/{one['id']}/zip", chunk_size=65536)
+            packed = bytearray()
+            for piece in pieces:
+                packed += piece
+                if len(packed) > LEFT_MAX_BYTES:
+                    return None
+            with zipfile.ZipFile(io.BytesIO(bytes(packed))) as archive:
+                inside = next((info for info in archive.infolist() if info.filename == name), None)
+                if inside is None or inside.file_size > LEFT_MAX_BYTES:
+                    return None
+                return archive.read(inside)
+        return None
 
     def commit_time(self, repository: str, commit: str) -> str | None:
         from github import GithubException

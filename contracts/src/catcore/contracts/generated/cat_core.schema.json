@@ -680,24 +680,10 @@
         },
         "Cloud": {
             "additionalProperties": false,
-            "description": "Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right.",
+            "description": "Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right. What names a machine and its network is not here either: the workflow makes both from the number GitHub gives the organization, so that no installation can name another's.",
             "properties": {
-                "location": {
-                    "pattern": "^[a-z0-9]{2,30}(?!\\n)$",
-                    "type": "string"
-                },
-                "machine_prefix": {
-                    "description": "What this installation's machines are named by, after `cat-`: so that two installations in one resource group never touch each other's, and no machine is taken for another system's.",
-                    "pattern": "^[a-z][a-z0-9]{0,11}(?!\\n)$",
-                    "type": "string"
-                },
                 "machine_size": {
                     "pattern": "^[A-Za-z0-9_]{1,40}(?!\\n)$",
-                    "type": "string"
-                },
-                "network": {
-                    "description": "The virtual network the machines join. They have no public address.",
-                    "pattern": "^[A-Za-z0-9._-]{1,64}(?!\\n)$",
                     "type": "string"
                 },
                 "provider": {
@@ -706,21 +692,12 @@
                 "resource_group": {
                     "pattern": "^[A-Za-z0-9._()-]{1,90}(?!\\n)$",
                     "type": "string"
-                },
-                "tag": {
-                    "description": "The value of the tag every machine of this installation carries.",
-                    "pattern": "^[A-Za-z0-9._-]{1,60}(?!\\n)$",
-                    "type": "string"
                 }
             },
             "required": [
                 "provider",
                 "resource_group",
-                "location",
-                "network",
-                "machine_size",
-                "machine_prefix",
-                "tag"
+                "machine_size"
             ],
             "title": "Cloud",
             "type": "object"
@@ -2182,7 +2159,7 @@
                     ]
                 },
                 "name": {
-                    "pattern": "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
+                    "pattern": "^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
                     "type": "string"
                 },
                 "power": {
@@ -2243,7 +2220,7 @@
                     "type": "string"
                 },
                 "machine": {
-                    "pattern": "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
+                    "pattern": "^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
                     "type": [
                         "string",
                         "null"

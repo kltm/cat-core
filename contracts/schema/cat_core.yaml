@@ -1462,32 +1462,18 @@ classes:
       Where an installation's run machines are made. No credential is
       here: the workflow that makes them signs in through GitHub, with the
       sign-in's ids kept as organization variables, and the installation's
-      host holds no cloud right.
+      host holds no cloud right. What names a machine and its network is
+      not here either: the workflow makes both from the number GitHub
+      gives the organization, so that no installation can name another's.
     attributes:
       provider: {range: CloudProvider, required: true}
       resource_group: {required: true, pattern: "^[A-Za-z0-9._()-]{1,90}(?!\\n)$"}
-      location: {required: true, pattern: "^[a-z0-9]{2,30}(?!\\n)$"}
-      network:
-        description: The virtual network the machines join. They have no public address.
-        required: true
-        pattern: "^[A-Za-z0-9._-]{1,64}(?!\\n)$"
       machine_size: {required: true, pattern: "^[A-Za-z0-9_]{1,40}(?!\\n)$"}
-      machine_prefix:
-        description: >-
-          What this installation's machines are named by, after `cat-`: so
-          that two installations in one resource group never touch each
-          other's, and no machine is taken for another system's.
-        required: true
-        pattern: "^[a-z][a-z0-9]{0,11}(?!\\n)$"
-      tag:
-        description: The value of the tag every machine of this installation carries.
-        required: true
-        pattern: "^[A-Za-z0-9._-]{1,60}(?!\\n)$"
 
   MachineNote:
     description: One machine of an installation, as the list of them names it.
     attributes:
-      name: {required: true, pattern: "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
+      name: {required: true, pattern: "^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
       run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
       created_at: {range: datetime}
       power: {range: MachinePower}
@@ -1501,7 +1487,7 @@ classes:
     attributes:
       use: {range: MachineUse, required: true}
       run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
-      machine: {pattern: "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
+      machine: {pattern: "^cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
       found:
         description: Whether the machine was there.
         range: boolean

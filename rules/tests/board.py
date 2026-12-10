@@ -5,6 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import yaml
 from catcore.contracts import CONTRACT_VERSION, markers
@@ -47,6 +48,8 @@ class MemoryLedger:
     issues: dict[int, Issue] = field(default_factory=dict)
     repos: dict[str, Repo] = field(default_factory=dict)
     dispatches: list[tuple[str, str, str, dict[str, str]]] = field(default_factory=list)
+    #: What workflow runs left when they ended.
+    left: dict[tuple[str, int, str, str], bytes] = field(default_factory=dict)
     cancelled: list[tuple[str, int]] = field(default_factory=list)
     #: How many dispatches fail before GitHub "knows" the workflow.
     unknown_for: int = 0
@@ -377,6 +380,17 @@ class MemoryLedger:
 
     def runs(self, repository: str) -> list[WorkflowRun]:
         return list(self.repos[repository].runs)
+
+    def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        return self.left.get((repository, run, artifact, name))
+
+    def ends(self, repository: str, run: int, conclusion: str = "success", report: dict[str, Any] | None = None) -> None:
+        """A workflow run completes, and leaves a machine report when one is given."""
+        repo = self.repos[repository]
+        repo.runs = [replace(r, status="completed", conclusion=conclusion) if r.id == run else r for r in repo.runs]
+        if report is not None:
+            self.left[(repository, run, "machine-report", "report.json")] = json.dumps(
+                {"kind": "MachineReport", "contract_version": "0.1", **report}).encode()
 
     def commit_time(self, repository: str, commit: str) -> str | None:
         return self.repos[repository].made.get(commit)

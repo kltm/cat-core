@@ -19,6 +19,7 @@ READS = frozenset({
     "own_login", "issue", "in_progress", "changed", "changed_at", "repository_exists", "read", "size", "head",
     "names", "runs", "default_branch", "revisions", "label_changes", "incidents", "tag_commit", "commit_exists",
     "first_commit", "last_commit", "commit_time", "run_timing", "changed_since", "pushed_since", "search",
+    "left_by",
 })
 
 

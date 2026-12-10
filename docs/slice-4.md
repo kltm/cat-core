@@ -540,7 +540,8 @@ Because this runtime handles a cloud sign-in and a token on a machine, its
 plan and code are put to an outside review before the first machine.
 
 **Built so far (2026-12-10), tried in tests only; no machine has been
-made:**
+made.** This is the first form, before the review below; "After the
+review" says what replaced it.
 
 - **The settings name the cloud** (`cloud`: the resource group, the
   location, the network, the machine's size, a prefix for machine names,
@@ -625,7 +626,79 @@ against the code before it was taken.
 | A key with a space at its end would be changed by trimming | First model | Not taken: a key read from a file ends in a line end far more often than a key ends in a space |
 | What a machine is given at its start can be read by any process on it through the cloud's metadata address | First model (not checked by it) | Not settled here. On a run machine the one process is the run's own, which is given the same things. It is looked at again with Builder, whose engine runs code a model wrote |
 
-**Not built yet:** the changes the review asks for, as above; the blackboard
-reading a look's report and acting on it, so a run on a machine that dies without a word is found only at its
-time limit; the sweep that deletes a machine no record accounts for; the
-Builder class and its engine.
+**After the review (2026-12-10), built and tried in tests and by running
+the workflow's own lines on a workstation; no machine has been made and
+nothing in the cloud has been changed:**
+
+- **The settings name less** (`cloud`: the provider, the resource group,
+  and the machine's size). The prefix, the tag, the network, and the
+  location are gone from them.
+- **A machine is `cat-o<number>-<run id>`**, where the number is the one
+  GitHub gives the calling organization (`github.repository_owner_id`). A
+  caller cannot choose it, so one installation cannot name another's
+  machines, and no other system's machine has such a name. Its tag is
+  `cat-core=o<number>`, and the list is of machines with that tag and such
+  a name.
+- **The network is `cat-o<number>-runs`**, made by the workflow the first
+  time a machine is, in the resource group's own place. A rule set is made
+  first and put on its one subnet: it refuses every connection in, from
+  the network's own machines too. A machine has no public address and no
+  rule set of its own. Two creations at once may both try to make the
+  network; the one that loses waits and finds it made.
+- **The request's repository is the run's own**: for the run `r-0041-02`
+  it is `r-0041` of the calling organization. It is not given.
+- **The image is held to this repository's own runner image.** The
+  workflow reads from its own sign-in token which workflow it is
+  (`job_workflow_ref`), and refuses an image that is not
+  `ghcr.io/<this repository>-runner` by digest. Each time the image is run
+  it has no network, cannot write anything but one directory, and has no
+  privilege; what it leaves there (the start data, the report) is used
+  only if it is a plain file.
+- **The start data is removed however the step ends** (a `trap`).
+- **Found by running the workflow's lines against a locally built
+  image:** the image's entry point is `cat-runner` itself, so the first
+  form, which wrote the word again, would have failed at its first use,
+  on the runner and on the machine. Both now name the entry point
+  themselves.
+- **The blackboard asks for a machine's deletion in every case a handling
+  ends**, also when the handling fails; for a run that ended before its
+  launch was pinned (the envelope in the request's repository says where
+  it ran); and before a run that is started again gets its machine. It
+  remembers what it asked while it runs, since a use asked for a moment
+  ago may not be listed yet.
+- **The sweep.** While there is reason (a machine was asked for or deleted
+  since the last list, the last list named a machine, or it could not be
+  read), the blackboard asks for a list at most every thirty minutes, and
+  six hours after one that failed. It reads the list's report from what
+  the workflow's run kept, and asks for the deletion of each machine whose
+  run is not the one in progress on its request. A machine made longer
+  ago than a run's time limit and half an hour is no run's, whatever can
+  be read. An installation whose runs are not on machines is never
+  listed.
+- **A run on a machine that says nothing is looked into.** Once its last
+  word (a reply about it, or its own status) is older than the settings'
+  silence limit, a look is asked for, at most every fifteen minutes. A
+  look made since that word that finds the machine gone, stopped, or
+  without the run's process ends the run as `not-recorded`, which is
+  started again once. A look that could not see inside decides nothing.
+- **`cat-install cloud-trust`** prints what the cloud's directory must be
+  told to trust (the issuer, the subject, and the audience), and refuses
+  while the repository's jobs are not yet named by the workflow they run.
+
+**The choices these make:**
+
+- A list costs a short run of the workflow. Lists are asked for only while
+  a machine may be left, so their number follows the number of runs on
+  machines, not the clock.
+- A machine that has stopped itself still costs money until it is deleted
+  (the cloud bills a stopped machine that is not deallocated), which is
+  why the deletion is asked for at once and the sweep is the second way.
+- The uses for one run wait for each other (one at a time), so a deletion
+  never runs beside the creation it follows. GitHub keeps one waiting use
+  for a run and drops an older waiting one; a dropped deletion is found
+  by the sweep.
+
+**Not built yet:** the Builder class and its engine. **Not shown live:**
+anything of this stage. The first live use is to be a list, which makes
+no machine: it shows the sign-in, how the job is named to the cloud, and
+the blackboard reading a report.

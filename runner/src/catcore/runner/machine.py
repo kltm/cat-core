@@ -21,10 +21,12 @@ from typing import Any
 import yaml
 from catcore.contracts import CONTRACT_VERSION, validate
 
-#: A machine's name: `cat-`, the installation's prefix, and the run's id.
-#: No other system's machines are named this way, and none is touched here.
-NAME = re.compile(r"cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}")
-PREFIX = re.compile(r"[a-z][a-z0-9]{0,11}")
+#: A machine's name: `cat-o`, the number GitHub gives the installation's
+#: organization, and the run's id. An installation cannot choose that
+#: number, so it cannot name another's machines; no other system's machines
+#: are named this way, and none is touched here.
+NAME = re.compile(r"cat-o[0-9]{1,12}-r-[0-9]{4,9}-[0-9]{2}")
+OWNER_ID = re.compile(r"[0-9]{1,12}")
 RUN_ID = re.compile(r"r-[0-9]{4,9}-[0-9]{2}")
 REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}")
 IMAGE = re.compile(r"ghcr\.io/[a-z0-9][a-z0-9._/-]{0,200}@sha256:[0-9a-f]{64}")
@@ -39,21 +41,21 @@ class NotAMachine(ValueError):
     """What was given cannot name or start a machine. Says which part, never its value."""
 
 
-def name(prefix: str, run_id: str) -> str:
+def name(owner_id: str, run_id: str) -> str:
     """The machine of a run. One run has one machine, named for it, so a
     launch that is repeated finds the machine it made."""
-    if not PREFIX.fullmatch(prefix or ""):
-        raise NotAMachine("prefix")
+    if not OWNER_ID.fullmatch(owner_id or ""):
+        raise NotAMachine("owner_id")
     if not RUN_ID.fullmatch(run_id or ""):
         raise NotAMachine("run_id")
-    return f"cat-{prefix}-{run_id}"
+    return f"cat-o{owner_id}-{run_id}"
 
 
-def run_of(machine: str, prefix: str) -> str | None:
+def run_of(machine: str, owner_id: str) -> str | None:
     """The run a machine of this installation is for; None for any other name."""
-    if not NAME.fullmatch(machine or "") or not machine.startswith(f"cat-{prefix}-r-"):
+    if not NAME.fullmatch(machine or "") or not machine.startswith(f"cat-o{owner_id}-r-"):
         return None
-    return machine[len(f"cat-{prefix}-"):]
+    return machine[len(f"cat-o{owner_id}-"):]
 
 
 _SCRIPT = """\
@@ -67,7 +69,7 @@ for attempt in 1 2 3 4 5; do
   docker pull "{image}" && break
   sleep 15
 done
-docker run --rm --name {container} --env-file /opt/cat/env "{image}" cat-runner run --run-id "{run_id}"
+docker run --rm --name {container} --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
 echo "$?" > /opt/cat/exit
 """
 
@@ -121,7 +123,9 @@ def looked(output: str) -> dict[str, Any]:
     two lines of fixed form and nothing else of it. A machine can print
     anything; only these are read."""
     found: dict[str, Any] = {}
-    for line in (output or "").replace("\\n", "\n").splitlines():
+    # The tool prints the machine's lines inside JSON, where a line end is
+    # written as two characters, of either kind.
+    for line in (output or "").replace("\\r", "\n").replace("\\n", "\n").splitlines():
         line = line.strip().strip('",')
         for key, form in _LOOKED.items():
             match = form.fullmatch(line)
@@ -135,7 +139,7 @@ _POWER = {"PowerState/running": "running", "PowerState/stopped": "stopped",
           "VM deallocated": "deallocated"}
 
 
-def listed(machines: Any, prefix: str) -> list[dict[str, Any]]:
+def listed(machines: Any, owner_id: str) -> list[dict[str, Any]]:
     """This installation's machines among what the cloud's tool lists: each
     with its run, when it was made, and whether it is running. A machine
     with another name is not this installation's and is left out."""
@@ -143,7 +147,7 @@ def listed(machines: Any, prefix: str) -> list[dict[str, Any]]:
     for one in machines if isinstance(machines, list) else []:
         if not isinstance(one, dict):
             continue
-        run = run_of(str(one.get("name") or ""), prefix)
+        run = run_of(str(one.get("name") or ""), owner_id)
         if run is None:
             continue
         note: dict[str, Any] = {"name": one["name"], "run_id": run,

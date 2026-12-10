@@ -15,7 +15,7 @@ import hashlib
 import re
 import time
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import yaml
@@ -54,6 +54,19 @@ HELD = "held"
 #: Where an installation's own workflows are, and the one that handles run machines.
 OPERATIONS = "cat-operations"
 MACHINES = "machines.yml"
+#: What a use of the machines' workflow leaves for the blackboard: the artifact, and the file in it.
+REPORT = ("machine-report", "report.json")
+#: How often an installation's machines are listed while any may be left, in seconds.
+SWEEP_EVERY_S = 1800
+#: After a list that could not be made or read, how long before another is asked for.
+SWEEP_AFTER_FAILURE_S = 6 * 3600
+#: A machine whose deletion was asked for this long before a list, or since it, is not asked for again by that list.
+SWEEP_GRACE_S = 600
+#: How often a run on a machine that says nothing is looked into.
+LOOK_EVERY_S = 900
+#: How long past a run's time limit a machine may be found before it is no run's, whatever can be read.
+PAST_ITS_TIME_S = 1800
+_RUN = re.compile(r"r-\d{4,9}-\d{2}")
 
 _COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
              "/dismiss": "dismiss_incident", "/remove": "remove_content"}
@@ -87,16 +100,14 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(method)
     def within(self: Blackboard, *args: Any, **kwargs: Any) -> Any:
         with self.ledger:
-            done = method(self, *args, **kwargs)
-            # What became of a part in this handling is told to its whole.
-            self._tell_wholes()
-            # A run that ended in this handling no longer needs its machine, if it had one.
-            while self._machines_done:
-                number, run_id = self._machines_done.pop(0)
-                try:
-                    self._machine_done(number, run_id)
-                except Exception as err:  # noqa: BLE001 -- the sweep deletes a machine this could not
-                    self.note("machine-not-deleted", issue=number, run_id=run_id, error=type(err).__name__)
+            try:
+                done = method(self, *args, **kwargs)
+                # What became of a part in this handling is told to its whole.
+                self._tell_wholes()
+            finally:
+                # A run that ended in this handling no longer needs its machine,
+                # if it had one, however the handling itself ended.
+                self._delete_machines()
             # A run that ended in this handling left room for a go-ahead that waited for it.
             if self._room_freed:
                 try:
@@ -156,6 +167,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         #: The runs that ended in the handling under way, each with its
         #: request: a run that was on a machine has the machine deleted.
         self._machines_done: list[tuple[int, str]] = []
+        #: What this service asked the machines' workflow for, and when: a
+        #: use asked for a moment ago may not be among the listed runs yet.
+        self._machines_asked: dict[str, datetime] = {}
+        #: The reports read, by the workflow run that left each, and the lists already acted on.
+        self._reports: dict[int, model.MachineReport] = {}
+        self._lists_swept: set[int] = set()
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -694,34 +711,175 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                 return None, "launch.service-not-set-up"
         return None, "launch.no-runtime"
 
-    def _machine(self, use: str, run_id: str, repository: str = "", *, search: bool = False) -> bool:
+    def _operations(self) -> str:
+        return f"{self.ledger_name.partition('/')[0]}/{OPERATIONS}"
+
+    def _machine(self, use: str, run_id: str = "", *, search: bool = False, since: datetime | None = None) -> bool:
         """Ask the installation's own workflow to do one thing with a run's
-        machine. The blackboard holds no cloud right: the workflow signs in.
-        Asked once for a run: a use that was already asked for is not asked
-        again. True when it was asked now."""
-        operations = f"{self.ledger_name.partition('/')[0]}/{OPERATIONS}"
+        machine, or to list the machines. The blackboard holds no cloud
+        right: the workflow signs in, and names the machine and the
+        request's repository itself, from the run's id.
+
+        Not asked while a use like it is under way. Not asked when one like
+        it was asked before, or, with `since`, at or after that moment.
+        True when it was asked now."""
+        operations = self._operations()
         named = f"{use} {run_id}".strip()
-        if any(run.name == named for run in self.ledger.runs(operations)):
+        like = [run for run in self.ledger.runs(operations) if run.name == named]
+        if any(run.status != "completed" for run in like):
+            return False
+        # The fifty newest runs are listed, and one asked for a moment ago may
+        # not be among them yet: what this service asked is remembered too.
+        asked = [_time(run.created_at) for run in like] + [at for at in (self._machines_asked.get(named),) if at]
+        if asked and (since is None or max(asked) >= since):
             return False
         attempts = dispatch_when_known(
             self.ledger, operations, MACHINES, self.ledger.default_branch(operations),
-            {"use": use, "run_id": run_id, "repository": repository, "search": "yes" if search else ""},
-            sleep=self.sleep)
+            {"use": use, "run_id": run_id, "search": "yes" if search else ""}, sleep=self.sleep)
+        self._machines_asked[named] = self.now()
         self.note("machine-asked", use=use, run_id=run_id or None, attempts=attempts)
         return True
+
+    def _on_machine(self, view: View, run_id: str) -> bool:
+        """Whether a run was started on a machine, as its launch's envelope
+        says: read at the launch's pin, or, for a run that ended before its
+        launch was pinned, as the request's repository holds it now. A
+        machine is asked for only after the envelope is committed, so a run
+        with no envelope has no machine."""
+        launch = view.runs[run_id].launch if run_id in view.runs else None
+        repository = launch.repository if launch is not None else self.repository(view.number)
+        if launch is None and not self.ledger.repository_exists(repository):
+            return False
+        raw = self.ledger.read(repository, f"brief/{run_id}/envelope.yaml", launch.commit if launch is not None else None)
+        if raw is None or not validate(raw, kind="LaunchEnvelope").ok:
+            return False
+        return bool(model.LaunchEnvelope.model_validate(yaml.safe_load(raw)).runtime == "cloud-vm")
 
     def _machine_done(self, number: int, run_id: str) -> None:
         """A run has ended: if it was on a machine, the machine is deleted.
         The handshake is over by then, whichever way the run ended."""
-        view = self._view(number)
-        launch = view.runs[run_id].launch if run_id in view.runs else None
-        if launch is None:
-            return
-        raw = self.ledger.read(launch.repository, f"brief/{run_id}/envelope.yaml", launch.commit)
-        if raw is None or not validate(raw, kind="LaunchEnvelope").ok:
-            return
-        if model.LaunchEnvelope.model_validate(yaml.safe_load(raw)).runtime == "cloud-vm":
+        if self.settings.cloud is not None and self._on_machine(self._view(number), run_id):
             self._machine("delete", run_id)
+
+    def _delete_machines(self) -> None:
+        """Ask for the deletion of the machine of each run that ended in
+        this handling. One that cannot be asked for is noted, and the sweep
+        deletes it."""
+        while self._machines_done:
+            number, run_id = self._machines_done.pop(0)
+            try:
+                self._machine_done(number, run_id)
+            except Exception as err:  # noqa: BLE001 -- the sweep deletes a machine this could not
+                self.note("machine-not-deleted", issue=number, run_id=run_id, error=type(err).__name__)
+
+    def _machine_report(self, run: int, use: str, run_id: str | None = None) -> model.MachineReport | None:
+        """What a use of the machines' workflow left when it ended, when
+        that is a report of this use and, where one is named, of this run."""
+        if run not in self._reports:
+            raw = self.ledger.left_by(self._operations(), run, *REPORT)
+            if raw is None or not validate(raw, kind="MachineReport").ok:
+                return None
+            self._reports[run] = model.MachineReport.model_validate(yaml.safe_load(raw))
+        report = self._reports[run]
+        return report if report.use == use and (run_id is None or report.run_id == run_id) else None
+
+    @_handling
+    def _sweep_machines(self) -> None:
+        """Have each machine deleted that no run in progress accounts for.
+
+        The installation's machines are listed by its workflow, and the
+        newest list is acted on once. Another is asked for only while there
+        is reason: a machine was asked for or deleted since the last list,
+        the last list named a machine, or it could not be read. An
+        installation whose runs are not on machines is never listed."""
+        if self.settings.cloud is None:
+            return
+        runs = self.ledger.runs(self._operations())
+        newest = next((run for run in runs if run.name == "list" and run.status == "completed"), None)
+        left: int | None = None
+        if newest is not None and newest.conclusion == "success":
+            report = self._machine_report(newest.id, "list")
+            if report is not None:
+                left = len(report.machines or [])
+                if newest.id not in self._lists_swept:
+                    self._machines_listed(report, _time(newest.created_at))
+                    self._lists_swept.add(newest.id)
+        acted = [_time(run.created_at) for run in runs if run.name.startswith(("create ", "delete "))]
+        acted += [at for named, at in self._machines_asked.items() if named.startswith(("create ", "delete "))]
+        if newest is None:
+            reason, every = bool(acted), SWEEP_EVERY_S
+        elif left is None:
+            reason, every = True, SWEEP_AFTER_FAILURE_S
+        else:
+            reason, every = left > 0 or any(at >= _time(newest.created_at) for at in acted), SWEEP_EVERY_S
+        if reason:
+            self._machine("list", since=self.now() - timedelta(seconds=every))
+
+    def _machines_listed(self, report: model.MachineReport, listed_at: datetime) -> None:
+        """Ask for the deletion of each listed machine that no run accounts for."""
+        for note in report.machines or []:
+            run_id = note.run_id or ""
+            if not _RUN.fullmatch(run_id) or not note.name.endswith(f"-{run_id}"):
+                continue
+            try:
+                if self._accounted_for(run_id, note.created_at):
+                    continue
+                # Its deletion may have been asked for as its run ended, moments before it was listed.
+                if self._machine("delete", run_id, since=listed_at - timedelta(seconds=SWEEP_GRACE_S)):
+                    self.note("machine-swept", run_id=run_id)
+            except Exception as err:  # noqa: BLE001 -- one machine never stops the rest; the next list names it again
+                self.note("machine-not-swept", run_id=run_id, error=type(err).__name__)
+
+    def _accounted_for(self, run_id: str, made_at: datetime | None) -> bool:
+        """Whether a machine is some run's: its run is the one in progress
+        on its request. A machine made longer ago than any run may take is
+        no run's, whatever can be read of its request."""
+        if made_at is not None:
+            if made_at.tzinfo is None:
+                made_at = made_at.replace(tzinfo=UTC)
+            if (self.now() - made_at).total_seconds() > self.settings.limits.run_time_s + PAST_ITS_TIME_S:
+                return False
+        repository = f"{self.settings.organization}/{run_id.rpartition('-')[0]}"
+        number = self.number_of(repository)
+        if number is None or not self.ledger.repository_exists(repository):
+            return False
+        view = self._view(number)
+        return view.run_id == run_id and view.state in states.IN_PROGRESS
+
+    def _look(self, view: View, last_at: datetime, silent_after: float) -> None:
+        """A run on a machine that has said nothing for a while: ask for a
+        look inside, and end the run when a look made since its last word
+        found the machine gone, stopped, or without the run's process. A
+        run that is started again for this gets a machine of its own."""
+        run_id = view.run_id or ""
+        now = self.now()
+        word = max(last_at, self._status_at(view) or last_at)
+        if (now - word).total_seconds() <= silent_after:
+            return
+        looked = next((run for run in self.ledger.runs(self._operations())
+                       if run.name == f"look {run_id}" and run.status == "completed" and _time(run.created_at) > word),
+                      None)
+        report = self._machine_report(looked.id, "look", run_id) if looked is not None and looked.conclusion == "success" else None
+        if report is not None and (report.found is False or report.power in ("stopped", "deallocated")
+                                   or report.script_alive is False):
+            self.note("machine-without-its-run", run_id=run_id, found=report.found,
+                      power=str(report.power) if report.power else None, script_alive=report.script_alive)
+            self._ended(view, "failed", "not-recorded", f"silent:{run_id}", self._who(self.own))
+            return
+        self._machine("look", run_id, since=now - timedelta(seconds=LOOK_EVERY_S))
+
+    def _status_at(self, view: View) -> datetime | None:
+        """When the run's own status was last written, as the status says."""
+        if view.launch_pin is None:
+            return None
+        raw = self.ledger.read(view.launch_pin.repository, f"status/{view.run_id}.json", "run-status")
+        if raw is None or not validate(raw, kind="StatusRecord").ok:
+            return None
+        record = model.StatusRecord.model_validate(yaml.safe_load(raw))
+        if record.run_id != view.run_id:
+            return None
+        at = record.updated_at
+        return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
     def _launch(
         self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool
@@ -819,7 +977,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                    if self.ledger.read(repository, path) != (content.encode() if isinstance(content, str) else content)}
         commit = self.ledger.commit(repository, changed, f"Launch {run_id}") if changed else self.ledger.head(repository)
         if runtime == "cloud-vm":
-            self._machine("create", run_id, repository, search=bool(definition.searches_the_web))
+            self._machine("create", run_id, search=bool(definition.searches_the_web))
         elif not any(run.name == run_id for run in self.ledger.runs(repository)):
             branch = self.ledger.default_branch(repository)
             attempts = dispatch_when_known(
@@ -1179,6 +1337,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         after = self._view(view.number)
         brief = self._brief_of(after)
         if after.state in ("failed", "timed-out") and brief is not None:
+            # The machine of the run that ended is asked to be deleted before the next run gets its own.
+            self._delete_machines()
             self._launch(after, brief, f"retry:{view.run_id}", self._who(self.own), "retry", automatic=True)
 
     def run_ended(self, repository: str) -> None:
@@ -1199,6 +1359,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._held_pass()
         except Exception as err:  # noqa: BLE001 -- a pass that could not be made is made at the next tick
             self.note("held-pass-failed", error=type(err).__name__, detail=str(err)[:300])
+        try:
+            self._sweep_machines()
+        except Exception as err:  # noqa: BLE001 -- a sweep that could not be made is made at the next tick
+            self.note("sweep-failed", error=type(err).__name__, detail=str(err)[:300])
 
     @_handling
     def _held_pass(self) -> None:
@@ -1257,6 +1421,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             else:
                 cause = {"cancelled": "killed", "success": "no-output"}.get(conclusion or "", "not-recorded")
                 self._ended(view, "failed", cause, f"silent:{view.run_id}", own)
+        elif not jobs and self.settings.cloud is not None and self._on_machine(view, view.run_id):
+            # No job to watch: a machine that died says nothing, and is found by looking inside.
+            self._look(view, last_at, silent_after)
 
 
 def _form(failed: list[Failed]) -> bool:

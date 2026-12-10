@@ -154,7 +154,7 @@ def _machine(args: argparse.Namespace) -> int:
 
     try:
         if args.what == "name":
-            print(machine.name(args.prefix, args.run_id))
+            print(machine.name(args.owner_id, args.run_id))
         elif args.what == "look-script":
             print(machine.LOOK)
         elif args.what == "start-data":
@@ -166,8 +166,8 @@ def _machine(args: argparse.Namespace) -> int:
             out.write_text(made)
         else:
             fields: dict = {"run_id": args.run_id or None}
-            if args.prefix and args.run_id:
-                fields["machine"] = machine.name(args.prefix, args.run_id)
+            if args.owner_id and args.run_id:
+                fields["machine"] = machine.name(args.owner_id, args.run_id)
             if args.found:
                 fields["found"] = args.found == "yes"
             if args.power:
@@ -175,7 +175,7 @@ def _machine(args: argparse.Namespace) -> int:
             if args.looked_file:
                 fields.update(machine.looked(Path(args.looked_file).read_text(errors="replace")))
             if args.listed_file:
-                fields["machines"] = machine.listed(json.loads(Path(args.listed_file).read_text()), args.prefix)
+                fields["machines"] = machine.listed(json.loads(Path(args.listed_file).read_text()), args.owner_id)
             Path(args.out).write_text(machine.report(args.use, **fields))
     except (machine.NotAMachine, OSError, ValueError) as err:
         # The part that was not usable is named; its value never is.
@@ -211,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     stop.set_defaults(fn=_stop_outside)
     made = sub.add_parser("machine", help="for the workflow that handles run machines")
     made.add_argument("what", choices=["name", "start-data", "look-script", "report"])
-    made.add_argument("--prefix", default="")
+    made.add_argument("--owner-id", default="", help="the number GitHub gives the calling organization")
     made.add_argument("--run-id", default="")
     made.add_argument("--repository", default="")
     made.add_argument("--image", default="")

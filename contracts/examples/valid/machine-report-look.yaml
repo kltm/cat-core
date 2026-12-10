@@ -3,7 +3,7 @@ kind: MachineReport
 contract_version: "0.1"
 use: look
 run_id: r-0012-01
-machine: cat-example-r-0012-01
+machine: cat-o4242-r-0012-01
 found: true
 power: running
 script_alive: false

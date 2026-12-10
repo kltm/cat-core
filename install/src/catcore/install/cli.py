@@ -5,6 +5,7 @@
     cat-install host --settings settings.yaml --out DIR [--role cat]
     cat-install slack manifest --settings settings.yaml --out FILE [--name NAME]
     cat-install check --settings settings.yaml [--credentials DIR] [--cat-credentials DIR]
+    cat-install cloud-trust --settings settings.yaml
 """
 from __future__ import annotations
 
@@ -214,6 +215,26 @@ def update(
                                                           if cats.settings_differ else ""))
             commands("cat's service", "cat-cat-stage", ("cat-cat.service", "install-cat.sh"), "install-cat.sh")
     typer.echo(f"then: cat-install check --settings {settings}")
+
+
+@app.command("cloud-trust")
+def cloud_trust(settings: SettingsFile) -> None:
+    """Print what the cloud's directory must be told to trust for this
+    installation's run machines. It reads the organization and changes
+    nothing; telling the cloud is done by a person signed in there."""
+    from . import machines
+
+    conf = _settings(settings)
+    if conf.cloud is None:
+        typer.echo("the settings name no cloud", err=True)
+        raise typer.Exit(2)
+    try:
+        said = machines.trust(conf, GitHubOrganization(conf.organization).cloud_name(setup_module.OPERATIONS))
+    except ValueError as err:
+        typer.echo(f"{err}: run `cat-install setup` first", err=True)
+        raise typer.Exit(1) from None
+    for name, value in said.items():
+        typer.echo(f"{name}: {value}")
 
 
 @app.command()
