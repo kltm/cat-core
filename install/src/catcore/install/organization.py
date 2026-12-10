@@ -28,6 +28,9 @@ class Organization(Protocol):
     def allow_reusable_workflows(self, pattern: str) -> None: ...
     def in_progress(self, repository: str) -> list[int]: ...
     def secret_names(self) -> list[str]: ...
+    def variable_names(self) -> list[str]: ...
+    def repository_secret_names(self, repository: str) -> list[str]: ...
+    def repository_variable_names(self, repository: str) -> list[str]: ...
     def deploy_keys(self, repository: str) -> list[str]: ...
     def add_deploy_key(self, repository: str, title: str, key: str) -> None: ...
 
@@ -88,6 +91,18 @@ class GitHubOrganization:
         """The names of the organization's Actions secrets. Never a value:
         GitHub does not give one back."""
         return sorted(secret.name for secret in self._org.get_secrets())
+
+    def variable_names(self) -> list[str]:
+        """The names of the organization's Actions variables."""
+        return sorted(variable.name for variable in self._org.get_variables())
+
+    def repository_secret_names(self, repository: str) -> list[str]:
+        """The names of one repository's own Actions secrets. Never a value."""
+        return sorted(secret.name for secret in self._repo(repository).get_secrets())
+
+    def repository_variable_names(self, repository: str) -> list[str]:
+        """The names of one repository's own Actions variables."""
+        return sorted(variable.name for variable in self._repo(repository).get_variables())
 
     def in_progress(self, repository: str) -> list[int]:
         """The ledger's open requests whose status says a run is in progress."""

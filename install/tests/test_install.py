@@ -58,6 +58,22 @@ class FakeOrganization:
     def secret_names(self) -> list[str]:
         return list(self.secrets)
 
+    #: The example settings name a cloud: these are what its machines' workflow needs beside it.
+    variables: list[str] = field(default_factory=lambda: ["AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_SUBSCRIPTION_ID"])
+    repository_secrets: dict[str, list[str]] = field(
+        default_factory=lambda: {"cat-operations": ["CAT_BLACKBOARD_APP_KEY"]})
+    repository_variables: dict[str, list[str]] = field(
+        default_factory=lambda: {"cat-operations": ["CAT_BLACKBOARD_APP_ID"]})
+
+    def variable_names(self) -> list[str]:
+        return list(self.variables)
+
+    def repository_secret_names(self, repository: str) -> list[str]:
+        return list(self.repository_secrets.get(repository, []))
+
+    def repository_variable_names(self, repository: str) -> list[str]:
+        return list(self.repository_variables.get(repository, []))
+
     keys: dict[str, list[str]] = field(default_factory=dict)
 
     def deploy_keys(self, repository: str) -> list[str]:
@@ -737,6 +753,7 @@ def test_check_says_when_the_organization_lacks_an_outside_services_key() -> Non
         "the organization has no secret WEB_SEARCH_KEY, the key of runs' web search"]
     # An installation that names no outside service and no web search is asked for no such secret.
     assert check.organization(SETTINGS.model_copy(update={"services": None, "web_search": None}), org) == [
+        "cat-operations/.github/workflows/machines.yml differs from what the settings give",
         "cat-operations/settings.yaml differs from the settings given"]
 
 
@@ -758,3 +775,69 @@ def test_cats_install_script_copies_what_cat_keeps_before_it_switches_the_releas
     assert f'--label "before-{SETTINGS.core.tag}"' in script
     # The script stops at the first command that fails, so a copy that cannot be made switches nothing.
     assert "set -euo pipefail" in script
+
+
+def test_an_installation_with_a_cloud_gets_the_lines_that_handle_its_run_machines() -> None:
+    from catcore.install import machines
+
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    lines = org.files[("cat-operations", machines.WORKFLOW)]
+    made = yaml.safe_load(lines)
+    job = made["jobs"]["machines"]
+    assert job["uses"] == "example-owner/cat-core/.github/workflows/machines.yml@v0.1.0"
+    assert made["permissions"] == {"id-token": "write", "contents": "read"}
+    assert made["run-name"] == "${{ inputs.use }} ${{ inputs.run_id }}"
+    assert sorted(made[True]["workflow_dispatch"]["inputs"]) == ["repository", "run_id", "search", "use"]
+    # The cloud's settings are written in; the sign-in's ids and every key are named, never written.
+    assert job["with"]["resource_group"] == "example-runs" and job["with"]["machine_prefix"] == "example"
+    assert job["with"]["image"] == "ghcr.io/example-owner/cat-core-runner@" + SETTINGS.core.image_digest
+    assert job["with"]["client_id"] == "${{ vars.AZURE_CLIENT_ID }}"
+    assert job["with"]["app_id"] == "${{ vars.CAT_BLACKBOARD_APP_ID }}"
+    assert job["with"]["search_provider"] == "${{ inputs.search == 'yes' && 'tavily' || '' }}"
+    assert job["secrets"] == {"app_key": "${{ secrets.CAT_BLACKBOARD_APP_KEY }}",
+                              "model_key": "${{ secrets.MODEL_API_KEY }}",
+                              "search_key": "${{ secrets.WEB_SEARCH_KEY }}"}
+    assert check.organization(SETTINGS, org) == []
+    # An installation with no cloud gets no such lines, and is asked for nothing of the kind.
+    plain = SETTINGS.model_copy(update={"cloud": None})
+    bare = FakeOrganization(variables=[], repository_secrets={}, repository_variables={})
+    setup.setup(plain, bare)
+    assert ("cat-operations", machines.WORKFLOW) not in bare.files and check.organization(plain, bare) == []
+    import pytest
+
+    with pytest.raises(ValueError):
+        machines.calling_lines(plain)
+
+
+def test_check_names_each_thing_the_machines_workflow_lacks() -> None:
+    from catcore.install import machines
+
+    org = FakeOrganization(variables=["AZURE_CLIENT_ID"], repository_secrets={}, repository_variables={})
+    setup.setup(SETTINGS, org)
+    org.files[("cat-operations", machines.WORKFLOW)] += "# changed by hand\n"
+    assert check.organization(SETTINGS, org) == [
+        "cat-operations/.github/workflows/machines.yml differs from what the settings give",
+        "the organization has no variable AZURE_TENANT_ID, an id of the cloud sign-in",
+        "the organization has no variable AZURE_SUBSCRIPTION_ID, an id of the cloud sign-in",
+        "cat-operations has no variable CAT_BLACKBOARD_APP_ID, the id of the App a run's token is minted from",
+        "cat-operations has no secret CAT_BLACKBOARD_APP_KEY, the key of the App a run's token is minted from"]
+    del org.files[("cat-operations", machines.WORKFLOW)]
+    assert check.organization(SETTINGS, org)[0] == "cat-operations has no .github/workflows/machines.yml"
+
+
+def test_the_reusable_workflow_for_machines_holds_a_token_to_a_requests_repository() -> None:
+    made = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/machines.yml").read_text())
+    steps = {step["name"]: step for step in made["jobs"]["machines"]["steps"]}
+    token = steps["A token for the request's repository alone"]
+    assert token["if"] == "inputs.use == 'create'"
+    assert token["with"]["repositories"] == "${{ steps.asked.outputs.name }}"
+    assert token["with"]["permission-contents"] == "write" and token["with"]["owner"] == "${{ github.repository_owner }}"
+    asked = steps["Name the request's repository"]["run"]
+    assert '[ "$owner" != "$GITHUB_REPOSITORY_OWNER" ]' in asked and "^r-[0-9]{4,9}$" in asked
+    create = steps["Create the machine, and start the run on it"]["run"]
+    assert '--public-ip-address ""' in create and "--nsg-rule NONE" in create
+    assert "--os-disk-delete-option Delete --nic-delete-option Delete" in create
+    # The start data, which holds the token and the model's key, is removed once the machine is asked for.
+    assert create.index("--custom-data") < create.index('rm -f -- "$RUNNER_TEMP/made/start.yaml"')
+    assert made["permissions"] == {"id-token": "write", "contents": "read"}

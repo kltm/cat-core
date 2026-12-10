@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 from catcore.contracts import model, validate
 
-from . import manifest, setup
+from . import machines, manifest, setup
 from .organization import Organization
 from .slack import SCOPES as SLACK_SCOPES
 
@@ -68,6 +68,20 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
                 for one in settings.services if one.key_secret not in secrets]
     if settings.web_search is not None and settings.web_search.key_secret not in set(org.secret_names()):
         out.append(f"the organization has no secret {settings.web_search.key_secret}, the key of runs' web search")
+    if settings.cloud is not None and org.repository(setup.OPERATIONS) is not None:
+        # What the lines that handle run machines need beside them.
+        kept = org.read_file(setup.OPERATIONS, machines.WORKFLOW)
+        if kept is None:
+            out.append(f"{setup.OPERATIONS} has no {machines.WORKFLOW}")
+        elif kept != machines.calling_lines(settings):
+            out.append(f"{setup.OPERATIONS}/{machines.WORKFLOW} differs from what the settings give")
+        variables = set(org.variable_names())
+        out += [f"the organization has no variable {name}, an id of the cloud sign-in"
+                for name in machines.SIGN_IN if name not in variables]
+        if machines.APP_ID not in set(org.repository_variable_names(setup.OPERATIONS)):
+            out.append(f"{setup.OPERATIONS} has no variable {machines.APP_ID}, the id of the App a run's token is minted from")
+        if machines.APP_KEY not in set(org.repository_secret_names(setup.OPERATIONS)):
+            out.append(f"{setup.OPERATIONS} has no secret {machines.APP_KEY}, the key of the App a run's token is minted from")
     if org.repository(setup.OPERATIONS) is not None:
         kept = org.read_file(setup.OPERATIONS, "settings.yaml")
         if kept is None:

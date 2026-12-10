@@ -1,0 +1,208 @@
+# The reusable workflow an installation's `cat-operations` calls to handle
+# run machines: create one for a run, look inside one that went quiet,
+# delete one, or list them. The blackboard dispatches the few lines that
+# call this; it holds no cloud right itself. This job signs in to the cloud
+# through GitHub, with ids the installation keeps as variables.
+#
+# Every name, the machine's start data, and the report each use leaves are
+# made by the runner image (`cat-runner machine ...`), which holds them to
+# their forms. The steps here are the cloud tool's own commands.
+name: machines
+on:
+  workflow_call:
+    inputs:
+      use:
+        description: create, look, delete, or list.
+        required: true
+        type: string
+      run_id:
+        description: The run the machine is for; empty for a list.
+        type: string
+        default: ""
+      repository:
+        description: The request's repository, as owner/name; for a create.
+        type: string
+        default: ""
+      image:
+        description: The runner image, named by digest.
+        required: true
+        type: string
+      resource_group: {required: true, type: string}
+      location: {required: true, type: string}
+      network: {required: true, type: string}
+      machine_size: {required: true, type: string}
+      machine_prefix: {required: true, type: string}
+      tag: {required: true, type: string}
+      client_id: {required: true, type: string}
+      tenant_id: {required: true, type: string}
+      subscription_id: {required: true, type: string}
+      app_id:
+        description: The id of the App a run's token is minted from; for a create.
+        type: string
+        default: ""
+      model_provider: {type: string, default: ""}
+      model_endpoint: {type: string, default: ""}
+      model_deployment: {type: string, default: ""}
+      model_api_version: {type: string, default: ""}
+      search_provider: {type: string, default: ""}
+    secrets:
+      app_key:
+        description: The key of the App a run's token is minted from; for a create.
+        required: false
+      model_key:
+        required: false
+      search_key:
+        required: false
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  machines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      USE: ${{ inputs.use }}
+      RUN_ID: ${{ inputs.run_id }}
+      REPOSITORY: ${{ inputs.repository }}
+      IMAGE: ${{ inputs.image }}
+      RG: ${{ inputs.resource_group }}
+      LOCATION: ${{ inputs.location }}
+      NETWORK: ${{ inputs.network }}
+      SIZE: ${{ inputs.machine_size }}
+      PREFIX: ${{ inputs.machine_prefix }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Make a place for this job's files
+        run: |
+          set -euo pipefail
+          install -d -m 0700 "$RUNNER_TEMP/made"
+          case "$USE" in create|look|delete|list) ;; *) echo "::error::not a use of this workflow"; exit 1 ;; esac
+      - name: Name the machine
+        id: named
+        if: inputs.use != 'list'
+        run: |
+          set -euo pipefail
+          machine="$(docker run --rm "$IMAGE" cat-runner machine name --prefix "$PREFIX" --run-id "$RUN_ID")"
+          echo "machine=$machine" >> "$GITHUB_OUTPUT"
+      # A token is minted for a request's repository of this organization
+      # and for nothing else, whatever this workflow was asked.
+      - name: Name the request's repository
+        id: asked
+        if: inputs.use == 'create'
+        run: |
+          set -euo pipefail
+          owner="${REPOSITORY%%/*}"
+          name="${REPOSITORY#*/}"
+          if [ "$owner" != "$GITHUB_REPOSITORY_OWNER" ] || ! [[ "$name" =~ ^r-[0-9]{4,9}$ ]]; then
+            echo "::error::not a request's repository of this organization"
+            exit 1
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Sign in to the cloud
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.client_id }}
+          tenant-id: ${{ inputs.tenant_id }}
+          subscription-id: ${{ inputs.subscription_id }}
+      # The machine uses the token after this job has ended, so it is not
+      # taken back at the job's end. It is for one repository, and lasts an hour.
+      - name: A token for the request's repository alone
+        id: token
+        if: inputs.use == 'create'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app_id }}
+          private-key: ${{ secrets.app_key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.asked.outputs.name }}
+          permission-contents: write
+          skip-token-revoke: true
+      - name: Create the machine, and start the run on it
+        if: inputs.use == 'create'
+        env:
+          MACHINE: ${{ steps.named.outputs.machine }}
+          MACHINE_TOKEN: ${{ steps.token.outputs.token }}
+          CAT_MODEL_PROVIDER: ${{ inputs.model_provider }}
+          CAT_MODEL_ENDPOINT: ${{ inputs.model_endpoint }}
+          CAT_MODEL_DEPLOYMENT: ${{ inputs.model_deployment }}
+          CAT_MODEL_API_VERSION: ${{ inputs.model_api_version }}
+          CAT_MODEL_KEY: ${{ secrets.model_key }}
+          CAT_SEARCH_PROVIDER: ${{ inputs.search_provider }}
+          CAT_SEARCH_KEY: ${{ inputs.search_provider != '' && secrets.search_key || '' }}
+        run: |
+          set -euo pipefail
+          if az vm show --resource-group "$RG" --name "$MACHINE" --query name -o tsv >/dev/null 2>&1; then
+            # A create that is repeated makes nothing: the run has its machine.
+            echo "The machine is already there."
+          else
+            docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" \
+              -e MACHINE_TOKEN -e CAT_MODEL_PROVIDER -e CAT_MODEL_ENDPOINT -e CAT_MODEL_DEPLOYMENT \
+              -e CAT_MODEL_API_VERSION -e CAT_MODEL_KEY -e CAT_SEARCH_PROVIDER -e CAT_SEARCH_KEY \
+              "$IMAGE" cat-runner machine start-data --run-id "$RUN_ID" --repository "$REPOSITORY" \
+              --image "$IMAGE" --out /made/start.yaml
+            if ! az network vnet show --resource-group "$RG" --name "$NETWORK" --query name -o tsv >/dev/null 2>&1; then
+              az network vnet create --resource-group "$RG" --name "$NETWORK" --location "$LOCATION" \
+                --address-prefix 10.43.0.0/16 --subnet-name default --subnet-prefix 10.43.0.0/24 >/dev/null
+            fi
+            # No public address and no rule that lets anything in: the machine
+            # only calls out. Its disk and its network interface go when it does.
+            az vm create --resource-group "$RG" --name "$MACHINE" --image Ubuntu2404 --size "$SIZE" \
+              --location "$LOCATION" --vnet-name "$NETWORK" --subnet default --public-ip-address "" \
+              --nsg-rule NONE --admin-username cat --generate-ssh-keys \
+              --os-disk-delete-option Delete --nic-delete-option Delete \
+              --custom-data "$RUNNER_TEMP/made/start.yaml" \
+              --tags "cat-core=$TAG" "run=$RUN_ID" "repository=$REPOSITORY" --no-wait
+            rm -f -- "$RUNNER_TEMP/made/start.yaml"
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" "$IMAGE" \
+            cat-runner machine report --use create --prefix "$PREFIX" --run-id "$RUN_ID" --found yes --out /made/report.json
+      - name: Look inside the machine
+        if: inputs.use == 'look'
+        env:
+          MACHINE: ${{ steps.named.outputs.machine }}
+        run: |
+          set -euo pipefail
+          found=no
+          power=""
+          if az vm show --resource-group "$RG" --name "$MACHINE" --query name -o tsv >/dev/null 2>&1; then
+            found=yes
+            power="$(az vm get-instance-view --resource-group "$RG" --name "$MACHINE" \
+              --query "instanceView.statuses[?starts_with(code, 'PowerState/')].code | [0]" -o tsv 2>/dev/null || true)"
+            script="$(docker run --rm "$IMAGE" cat-runner machine look-script)"
+            az vm run-command invoke --resource-group "$RG" --name "$MACHINE" --command-id RunShellScript \
+              --scripts "$script" > "$RUNNER_TEMP/made/looked.json" 2>/dev/null || true
+          fi
+          touch "$RUNNER_TEMP/made/looked.json"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" "$IMAGE" \
+            cat-runner machine report --use look --prefix "$PREFIX" --run-id "$RUN_ID" --found "$found" \
+            --power "$power" --looked-file /made/looked.json --out /made/report.json
+      - name: Delete the machine
+        if: inputs.use == 'delete'
+        env:
+          MACHINE: ${{ steps.named.outputs.machine }}
+        run: |
+          set -euo pipefail
+          found=no
+          if az vm show --resource-group "$RG" --name "$MACHINE" --query name -o tsv >/dev/null 2>&1; then
+            found=yes
+            az vm delete --resource-group "$RG" --name "$MACHINE" --yes >/dev/null
+          fi
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" "$IMAGE" \
+            cat-runner machine report --use delete --prefix "$PREFIX" --run-id "$RUN_ID" --found "$found" --out /made/report.json
+      - name: List this installation's machines
+        if: inputs.use == 'list'
+        run: |
+          set -euo pipefail
+          az vm list --resource-group "$RG" --show-details \
+            --query "[?tags.\"cat-core\"=='$TAG'].{name:name, powerState:powerState, timeCreated:timeCreated}" -o json \
+            > "$RUNNER_TEMP/made/listed.json"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" "$IMAGE" \
+            cat-runner machine report --use list --prefix "$PREFIX" --listed-file /made/listed.json --out /made/report.json
+      - name: Leave the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: machine-report
+          path: ${{ runner.temp }}/made/report.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 from catcore.contracts import CONTRACT_VERSION, dump, model
 
+from . import machines
 from .organization import Organization
 
 OPERATIONS = "cat-operations"
@@ -45,6 +46,9 @@ def operations_files(settings: model.Settings) -> dict[str, str]:
     skeleton = _root() / "skeleton"
     files = {p.name: p.read_text() for p in sorted(skeleton.glob("*.md"))}
     files["settings.yaml"] = dump(settings)
+    if settings.cloud is not None:
+        # An installation with a cloud has the few lines that handle its run machines.
+        files[machines.WORKFLOW] = machines.calling_lines(settings)
     return files
 
 
