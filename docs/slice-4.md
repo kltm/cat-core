@@ -31,8 +31,8 @@ installation lacks most, and by what the rest stands on:
 
 | # | Must show | Status |
 |---|---|---|
-| 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). Not shown for the classes of stage D |
-| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Shown in its letter on C-BRAIN (request 43): two machines made, each looked into when its run said nothing, each deleted with nothing left, by the blackboard alone; and a job of `cat-operations` that does not run the machines workflow is refused by the cloud. Not yet shown: a run on a machine that does its work (the machines had no way out to the Internet; fixed on `main`, awaiting the operator's word for the trusted branch) |
+| 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). A test class on a machine (request 44). Not shown for Builder, which is not built |
+| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Shown on C-BRAIN. Request 43: two machines made, each looked into when its run said nothing, each deleted with nothing left, by the blackboard alone. Request 44: a run on a machine started, did its work, was accepted, and its machine was deleted nine seconds later. A job of `cat-operations` that does not run the machines workflow is refused by the cloud |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
 
@@ -859,20 +859,36 @@ private subnets"); the earlier system's network is older and has one.
 Neither outside review, nor the author, nor any test asked how a machine
 with no address reaches anything.
 
-**The fix (on `main`, `d6f17ec`; not yet on the branch the cloud
-trusts):** the workflow gives the run machines' subnet the cloud's own way
-out for machines with no address, and then looks again, before any machine
-is made, for the subnet's rule set and for the rule that refuses every
-connection in. Microsoft recommends a NAT gateway instead, which costs
-money for as long as it exists whether or not a machine does; the way out
-taken here is the one the earlier system's sixty-nine runs on machines
-used. It is a choice the operator may overrule.
+**The fix (`d6f17ec`; on the branch the cloud trusts since 15:33 PST, on
+the operator's word):** the workflow gives the run machines' subnet the
+cloud's own way out for machines with no address, and then looks again,
+before any machine is made, for the subnet's rule set and for the rule
+that refuses every connection in. Microsoft recommends a NAT gateway
+instead, which costs money for as long as it exists whether or not a
+machine does; the way out taken here is the one the earlier system's
+sixty-nine runs on machines used. The operator (2026-12-10): "I am
+neutral as long as this works for now. Machines we start do need to be
+able to reach the web on their own."
 
-**So of what the slice must show, line 2 is shown in its letter** (a
-machine created, looked into, and deleted, with no cloud right on the
-host) **and not yet in its sense**: no run on a machine has done work.
+**A run on a machine that did its work (request 44, 15:33 to 15:38
+PST).** The same test class again:
 
-**Not built yet:** the Builder class and its engine. **Not shown live:** a
-run on a machine that starts, works, and is accepted; a machine deleted
-from outside in the middle of a run. Waiting on the operator: his word to
-move the branch `machines` to the fix.
+| When (PST) | What |
+|---|---|
+| 15:33:36 | The go-ahead; the launch recorded |
+| 15:33:57 | The machine asked for. The workflow gave the subnet its way out, found the rule still in place, and asked the cloud for the machine |
+| 15:36:25 | The run reported that it had started: the machine had installed the container tool, pulled the release's image by its digest, and started the run's process |
+| 15:36:46 | Its Result was accepted: form, receipts, manifest, the identity guard, and the conformance reading all passed |
+| 15:36:55 | The machine's deletion asked for, nine seconds later |
+| by 15:38 | No machine, disk, or interface left |
+
+So two minutes and fifty seconds from the go-ahead to a run at work on a
+machine of its own, and a machine for about four minutes in all.
+
+**Line 2 of what the slice must show is shown**: a run on a machine is
+created, looked into (request 43), and deleted, with no cloud right on the
+host; and a run on a machine did its work and was accepted (request 44).
+
+**Not built yet:** the Builder class and its engine. **Not shown live
+yet:** a machine deleted from outside in the middle of a run (request 45,
+under way as this is written).
