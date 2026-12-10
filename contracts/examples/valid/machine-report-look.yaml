@@ -1,0 +1,10 @@
+# Left by a look inside the machine of a run that went quiet.
+kind: MachineReport
+contract_version: "0.1"
+use: look
+run_id: r-0012-01
+machine: cat-example-r-0012-01
+found: true
+power: running
+script_alive: false
+start_state: done

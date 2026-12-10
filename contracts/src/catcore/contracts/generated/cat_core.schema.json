@@ -678,6 +678,61 @@
             "title": "CheckResult",
             "type": "object"
         },
+        "Cloud": {
+            "additionalProperties": false,
+            "description": "Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right.",
+            "properties": {
+                "location": {
+                    "pattern": "^[a-z0-9]{2,30}(?!\\n)$",
+                    "type": "string"
+                },
+                "machine_prefix": {
+                    "description": "What this installation's machines are named by, after `cat-`: so that two installations in one resource group never touch each other's, and no machine is taken for another system's.",
+                    "pattern": "^[a-z][a-z0-9]{0,11}(?!\\n)$",
+                    "type": "string"
+                },
+                "machine_size": {
+                    "pattern": "^[A-Za-z0-9_]{1,40}(?!\\n)$",
+                    "type": "string"
+                },
+                "network": {
+                    "description": "The virtual network the machines join. They have no public address.",
+                    "pattern": "^[A-Za-z0-9._-]{1,64}(?!\\n)$",
+                    "type": "string"
+                },
+                "provider": {
+                    "$ref": "#/$defs/CloudProvider"
+                },
+                "resource_group": {
+                    "pattern": "^[A-Za-z0-9._()-]{1,90}(?!\\n)$",
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "The value of the tag every machine of this installation carries.",
+                    "pattern": "^[A-Za-z0-9._-]{1,60}(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "provider",
+                "resource_group",
+                "location",
+                "network",
+                "machine_size",
+                "machine_prefix",
+                "tag"
+            ],
+            "title": "Cloud",
+            "type": "object"
+        },
+        "CloudProvider": {
+            "description": "",
+            "enum": [
+                "azure"
+            ],
+            "title": "CloudProvider",
+            "type": "string"
+        },
         "ConformanceReading": {
             "additionalProperties": false,
             "description": "A model's reading of whether a Result addresses its Brief. It names the model, the prompt, fixed reasons, and the passages relied on.",
@@ -2114,6 +2169,149 @@
             ],
             "title": "LogEntry",
             "type": "object"
+        },
+        "MachineNote": {
+            "additionalProperties": false,
+            "description": "One machine of an installation, as the list of them names it.",
+            "properties": {
+                "created_at": {
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "name": {
+                    "pattern": "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
+                    "type": "string"
+                },
+                "power": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/MachinePower"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "title": "MachineNote",
+            "type": "object"
+        },
+        "MachinePower": {
+            "description": "",
+            "enum": [
+                "running",
+                "stopped",
+                "deallocated",
+                "unknown"
+            ],
+            "title": "MachinePower",
+            "type": "string"
+        },
+        "MachineReport": {
+            "additionalProperties": false,
+            "description": "What one use of the machines' workflow found or did, left as a file for the blackboard to read when the workflow's run has ended. Fixed fields only: nothing a machine wrote is carried as text.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "found": {
+                    "description": "Whether the machine was there.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "MachineReport"
+                    ],
+                    "type": "string"
+                },
+                "machine": {
+                    "pattern": "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "machines": {
+                    "items": {
+                        "$ref": "#/$defs/MachineNote"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "power": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/MachinePower"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "script_alive": {
+                    "description": "For a look inside: whether the run's process is alive on the machine.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "start_state": {
+                    "description": "For a look inside: how the machine's own start ended, as one word.",
+                    "pattern": "^[a-z][a-z-]{0,29}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "use": {
+                    "$ref": "#/$defs/MachineUse"
+                }
+            },
+            "required": [
+                "use",
+                "kind",
+                "contract_version"
+            ],
+            "title": "MachineReport",
+            "type": "object"
+        },
+        "MachineUse": {
+            "description": "What the workflow that handles run machines is asked to do.",
+            "enum": [
+                "create",
+                "look",
+                "delete",
+                "list"
+            ],
+            "title": "MachineUse",
+            "type": "string"
         },
         "Manifest": {
             "additionalProperties": false,
@@ -3707,6 +3905,17 @@
                             "type": "null"
                         }
                     ]
+                },
+                "cloud": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Cloud"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Where run machines are made, for a class that runs on one. Absent where the installation has none."
                 },
                 "code_repositories": {
                     "items": {

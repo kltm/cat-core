@@ -127,6 +127,29 @@ enums:
     permissible_values:
       tavily:
 
+  CloudProvider:
+    permissible_values:
+      azure:
+
+  MachineUse:
+    description: What the workflow that handles run machines is asked to do.
+    permissible_values:
+      create:
+        description: Make the machine for one run, and start the run on it.
+      look:
+        description: Look inside the machine of a run that went quiet.
+      delete:
+        description: Delete a run's machine, with its disk and its network interface.
+      list:
+        description: List this installation's machines, for the sweep.
+
+  MachinePower:
+    permissible_values:
+      running:
+      stopped:
+      deallocated:
+      unknown:
+
   Runtime:
     permissible_values:
       actions-job:
@@ -1434,6 +1457,63 @@ classes:
           admits callers by that name.
         pattern: "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$"
 
+  Cloud:
+    description: >-
+      Where an installation's run machines are made. No credential is
+      here: the workflow that makes them signs in through GitHub, with the
+      sign-in's ids kept as organization variables, and the installation's
+      host holds no cloud right.
+    attributes:
+      provider: {range: CloudProvider, required: true}
+      resource_group: {required: true, pattern: "^[A-Za-z0-9._()-]{1,90}(?!\\n)$"}
+      location: {required: true, pattern: "^[a-z0-9]{2,30}(?!\\n)$"}
+      network:
+        description: The virtual network the machines join. They have no public address.
+        required: true
+        pattern: "^[A-Za-z0-9._-]{1,64}(?!\\n)$"
+      machine_size: {required: true, pattern: "^[A-Za-z0-9_]{1,40}(?!\\n)$"}
+      machine_prefix:
+        description: >-
+          What this installation's machines are named by, after `cat-`: so
+          that two installations in one resource group never touch each
+          other's, and no machine is taken for another system's.
+        required: true
+        pattern: "^[a-z][a-z0-9]{0,11}(?!\\n)$"
+      tag:
+        description: The value of the tag every machine of this installation carries.
+        required: true
+        pattern: "^[A-Za-z0-9._-]{1,60}(?!\\n)$"
+
+  MachineNote:
+    description: One machine of an installation, as the list of them names it.
+    attributes:
+      name: {required: true, pattern: "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      created_at: {range: datetime}
+      power: {range: MachinePower}
+
+  MachineReport:
+    is_a: Record
+    description: >-
+      What one use of the machines' workflow found or did, left as a file
+      for the blackboard to read when the workflow's run has ended. Fixed
+      fields only: nothing a machine wrote is carried as text.
+    attributes:
+      use: {range: MachineUse, required: true}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+      machine: {pattern: "^cat-[a-z][a-z0-9]{0,11}-r-[0-9]{4,9}-[0-9]{2}(?!\\n)$"}
+      found:
+        description: Whether the machine was there.
+        range: boolean
+      power: {range: MachinePower}
+      script_alive:
+        description: "For a look inside: whether the run's process is alive on the machine."
+        range: boolean
+      start_state:
+        description: "For a look inside: how the machine's own start ended, as one word."
+        pattern: "^[a-z][a-z-]{0,29}(?!\\n)$"
+      machines: {range: MachineNote, multivalued: true, inlined_as_list: true}
+
   WebSearch:
     description: >-
       A web search for runners' look-ups. No key is here: a run's job is
@@ -1578,6 +1658,11 @@ classes:
           The web search a run of a class that searches the web may use.
           Absent where runs have none.
         range: WebSearch
+      cloud:
+        description: >-
+          Where run machines are made, for a class that runs on one. Absent
+          where the installation has none.
+        range: Cloud
       look_back_s:
         description: >-
           How far back the blackboard reads on start when it has no reply

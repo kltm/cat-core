@@ -1,0 +1,7 @@
+# Left by a listing of an installation's machines, for the sweep.
+kind: MachineReport
+contract_version: "0.1"
+use: list
+machines:
+  - {name: cat-example-r-0012-01, run_id: r-0012-01, created_at: "2026-12-10T18:00:00Z", power: running}
+  - {name: cat-example-r-0009-02, run_id: r-0009-02, created_at: "2026-12-09T11:30:00Z", power: deallocated}

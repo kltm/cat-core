@@ -1,0 +1,7 @@
+# fails: form.pattern
+kind: MachineReport
+contract_version: "0.1"
+use: delete
+run_id: r-0012-01
+machine: q-0000012-something-vm
+found: true

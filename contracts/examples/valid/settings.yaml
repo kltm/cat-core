@@ -25,6 +25,14 @@ limits:
   silent_after_s: 600
 kit_repositories: [example-org/kits]
 web_search: {provider: tavily, key_secret: WEB_SEARCH_KEY}
+cloud:
+  provider: azure
+  resource_group: example-runs
+  location: eastus2
+  network: example-runs-vnet
+  machine_size: Standard_D2als_v7
+  machine_prefix: example
+  tag: example-cat
 services:
   - name: openscientist
     address: https://service.example.org/api/v1

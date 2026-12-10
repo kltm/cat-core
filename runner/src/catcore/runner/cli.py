@@ -3,6 +3,7 @@
     cat-runner run --run-id r-0012-01        # do the run's work, to the verdict
     cat-runner start --run-id r-0012-01      # only report that the run started
     cat-runner stop-outside --run-id r-0012-01   # after a person's stop: stop the outside job the run left
+    cat-runner machine name|start-data|look-script|report ...   # for the workflow that handles run machines
 
 It reads the repository from
 GITHUB_REPOSITORY and the token from GITHUB_TOKEN, as a job on GitHub gives
@@ -144,6 +145,46 @@ def _stop_outside(args: argparse.Namespace) -> int:
     return 0
 
 
+def _machine(args: argparse.Namespace) -> int:
+    """What the machines' workflow needs made of text: a machine's name,
+    its start data, the look's script, and the report a use leaves. The
+    token and the keys are read from the environment and written only into
+    the start data's file."""
+    from . import machine
+
+    try:
+        if args.what == "name":
+            print(machine.name(args.prefix, args.run_id))
+        elif args.what == "look-script":
+            print(machine.LOOK)
+        elif args.what == "start-data":
+            made = machine.start_data(run_id=args.run_id, repository=args.repository, image=args.image,
+                                      token=os.environ.get("MACHINE_TOKEN", "").strip(),
+                                      passed={key: os.environ.get(key, "").strip() for key in machine.PASSED})
+            out = Path(args.out)
+            out.touch(mode=0o600)
+            out.write_text(made)
+        else:
+            fields: dict = {"run_id": args.run_id or None}
+            if args.prefix and args.run_id:
+                fields["machine"] = machine.name(args.prefix, args.run_id)
+            if args.found:
+                fields["found"] = args.found == "yes"
+            if args.power:
+                fields["power"] = machine._POWER.get(args.power, "unknown")
+            if args.looked_file:
+                fields.update(machine.looked(Path(args.looked_file).read_text(errors="replace")))
+            if args.listed_file:
+                fields["machines"] = machine.listed(json.loads(Path(args.listed_file).read_text()), args.prefix)
+            Path(args.out).write_text(machine.report(args.use, **fields))
+    except (machine.NotAMachine, OSError, ValueError) as err:
+        # The part that was not usable is named; its value never is.
+        print(f"cat-runner: not usable for a machine: {err if isinstance(err, machine.NotAMachine) else type(err).__name__}",
+              file=sys.stderr)
+        return 2
+    return 0
+
+
 def _stopped_by_a_person(args: argparse.Namespace) -> bool:
     """Whether the blackboard recorded, in this run's repository, that a
     person stopped the run. False whenever that cannot be read."""
@@ -168,6 +209,19 @@ def main(argv: list[str] | None = None) -> int:
     stop.add_argument("--run-id", default="")
     stop.add_argument("--repository", help="owner/name (default: GITHUB_REPOSITORY)")
     stop.set_defaults(fn=_stop_outside)
+    made = sub.add_parser("machine", help="for the workflow that handles run machines")
+    made.add_argument("what", choices=["name", "start-data", "look-script", "report"])
+    made.add_argument("--prefix", default="")
+    made.add_argument("--run-id", default="")
+    made.add_argument("--repository", default="")
+    made.add_argument("--image", default="")
+    made.add_argument("--use", default="")
+    made.add_argument("--found", choices=["yes", "no"])
+    made.add_argument("--power", default="")
+    made.add_argument("--looked-file")
+    made.add_argument("--listed-file")
+    made.add_argument("--out", default="")
+    made.set_defaults(fn=_machine)
     start = sub.add_parser("start", help="report that the run started")
     start.add_argument("--run-id", required=True)
     start.add_argument("--runtime", default="actions-job")
