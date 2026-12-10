@@ -457,4 +457,59 @@ The live-check tools are now in this repository (`tests/live/as_cat.py`,
 each time in a scratch directory, which a restart of the workstation
 cleared.
 
-Stage D is planned when its turn comes.
+## Stage D, as planned: the VM runtime and Builder
+
+Started 2026-12-10 (kltm: "start stage D"). Nothing of it is built yet;
+this is what was found and what is to be built.
+
+**Found, by reading and by probes that change nothing:**
+
+- The runner image can be pulled with no credential (asked of the
+  registry as anyone), so a machine needs none for it.
+- C-BRAIN's cloud sign-in is the same registered application as the
+  installation its code was carried from, and it has no resource group of
+  its own named in its variables: its machines went into the other
+  group's resource group, told apart by a name prefix and a tag.
+- That resource group has a sweep, run by the earlier system, which
+  deletes machines whose names begin `q-` (after the prefix) and end
+  `-vm`. A machine named otherwise is not touched by it.
+- The sign-in trusts a repository and branch by exact name. The workflow
+  that creates machines will be in `cat-operations`, which the sign-in
+  does not yet name. Adding it is a change in the cloud's directory, made
+  by a person signed in there.
+- The workstation's own cloud sign-in had lapsed, so what the sign-in
+  already trusts and what it may do could not be read.
+- A token minted for a repository lasts an hour. A run on a machine is
+  held to under an hour until a machine can be given a new one.
+
+**To be built:**
+
+- **One workflow in `cat-operations`**, a few lines that call a reusable
+  workflow of this repository at the release's tag, with four uses: create
+  a machine for a run; look inside one that went quiet; delete one; list
+  the machines, disks, and network interfaces of this installation. The
+  blackboard dispatches it and holds no cloud right. Each use leaves a
+  small file of fixed fields, which the blackboard reads when the
+  workflow's run ends.
+- **A machine** is named for its run and tagged for its installation, has
+  no public address, and is given at its start: the run's id, the
+  request's repository, a token for that repository alone, the image by
+  digest, and the model's settings and key. It pulls the image, runs the
+  same harness as every runtime, and stops. The blackboard has it deleted
+  when the handshake has ended, and a sweep deletes one no record
+  accounts for.
+- **The token** is minted by the workflow from the blackboard App's key,
+  held as a secret of `cat-operations` (the plan's section 10, confirmed
+  "to start with").
+- **Builder**: a product and replayable tests of it, or a failure report.
+  Its engine is carried from the build agent of the system before the
+  rewrite, on the machine.
+
+**Needs from a person, for C-BRAIN:** a cloud sign-in on the workstation,
+to read what the sign-in trusts; then one addition there, naming
+`cat-operations`; and the blackboard App's key as a secret of
+`cat-operations`. A machine costs money while it runs: the operator is
+told before the first is created.
+
+Because this runtime handles a cloud sign-in and a token on a machine, its
+plan and code are put to an outside review before the first machine.
