@@ -315,6 +315,10 @@ Each of these gave a confident wrong answer for a while.
   was still found afterwards, in the installer's adapter, which has no such
   trial.
 
+**Proposal:** the installer's adapter gets the same kind of trial as the
+service's, and `check` is run against a real organization in the release's
+own tests where one is available.
+
 ## The outside service (slice 4, stage B; 2026-12-10)
 
 - **A release that adds a secret to the reusable workflow must be on the
@@ -346,7 +350,3 @@ Each of these gave a confident wrong answer for a while.
   the check has no limit on one run of the tests. A run that does not end
   is a change caught; it was ended by hand. The check should end a run
   after a set time itself.
-
-**Proposal:** the installer's adapter gets the same kind of trial as the
-service's, and `check` is run against a real organization in the release's
-own tests where one is available.
