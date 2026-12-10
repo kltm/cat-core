@@ -7,6 +7,7 @@ license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
     "PyGithub>=2.5",
+    "requests>=2.31",
 ]
 
 [project.scripts]

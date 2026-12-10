@@ -107,12 +107,14 @@ source = { editable = "blackboard" }
 dependencies = [
     { name = "cat-core-contracts" },
     { name = "pygithub" },
+    { name = "requests" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cat-core-contracts", editable = "contracts" },
     { name = "pygithub", specifier = ">=2.5" },
+    { name = "requests", specifier = ">=2.31" },
 ]
 
 [[package]]

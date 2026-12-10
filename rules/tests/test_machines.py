@@ -414,6 +414,28 @@ def test_a_list_that_could_not_be_made_or_read_is_asked_for_again_much_later() -
     ledger.later(SWEEP_EVERY_S + 60)
     board.tick()
     assert len(asked(ledger, "list")) == 2
+    # A list whose report cannot be fetched is one that could not be read: noted, and asked for again much later.
+    ledger.later(SWEEP_AFTER_FAILURE_S)
+    board.tick()
+    assert len(asked(ledger, "list")) == 3
+    ends(ledger, "list", machines=[])
+    noted: list[tuple[str, dict]] = []
+    board.note = lambda step, **fields: noted.append((step, fields))
+    truly = ledger.left_by
+
+    def unfetchable(repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        raise RuntimeError("HTTP 415")
+
+    ledger.left_by = unfetchable  # type: ignore[method-assign]
+    ledger.later(SWEEP_EVERY_S + 60)
+    board.tick()
+    assert ("list-not-read", {"error": "RuntimeError", "detail": "HTTP 415"}) in noted
+    assert not [step for step, _ in noted if step == "sweep-failed"] and len(asked(ledger, "list")) == 3
+    ledger.later(SWEEP_AFTER_FAILURE_S)
+    board.tick()
+    assert len(asked(ledger, "list")) == 4
+    ledger.left_by = truly  # type: ignore[method-assign]
+    ends(ledger, "list", machines=[])
     # The timer's round goes on though the sweep cannot be made.
     notes: list[tuple[str, dict]] = []
     board.note = lambda step, **fields: notes.append((step, fields))

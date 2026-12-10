@@ -427,4 +427,10 @@ own tests where one is available.
   for some minutes while the blackboard's waited for a person to run its
   install. `check` said so in one line. Each service's install is its own
   command for this reason.
+- **GitHub refuses a request for a run's kept archive that asks for a
+  file.** The library's own download call sends `Accept:
+  application/octet-stream`, and the answer is 415. Asked for as any other
+  answer, GitHub gives the address the archive is at, which is then fetched
+  with no credential. No test with a stand-in for GitHub could show this;
+  the first live list did, in the service's log, within a minute.
 

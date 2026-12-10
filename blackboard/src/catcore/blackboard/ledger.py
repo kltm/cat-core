@@ -327,6 +327,15 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
 """
 
 
+def _fetched(address: str) -> Any:
+    """The bytes at an address that needs no credential, in pieces."""
+    import requests
+
+    with requests.get(address, stream=True, timeout=60) as got:
+        got.raise_for_status()
+        yield from got.iter_content(65536)
+
+
 def _says_not_found(answer: Any) -> bool:
     """Whether GitHub's answer to a query says the thing asked for is not there."""
     errors = answer.get("errors") if isinstance(answer, dict) else None
@@ -886,10 +895,15 @@ class GitHubLedger:
         for one in (listed or {}).get("artifacts") or []:
             if one.get("name") != artifact or one.get("expired") or int(one.get("size_in_bytes") or 0) > LEFT_MAX_BYTES:
                 continue
-            # GitHub answers with another address to fetch the archive from; the App's token is not sent there.
-            _, _, pieces = repo.requester.getStream(f"{repo.url}/actions/artifacts/{one['id']}/zip", chunk_size=65536)
+            # GitHub answers with another address, good for a minute, to fetch the archive from. It is asked
+            # for as any other answer is (asked for as a file, GitHub refuses: seen 2026-12-10), and the
+            # App's token is not sent to that address.
+            status, headers, _ = repo.requester.requestJson("GET", f"{repo.url}/actions/artifacts/{one['id']}/zip")
+            where = {key.lower(): value for key, value in (headers or {}).items()}.get("location")
+            if status != 302 or not where:
+                raise RuntimeError(f"the archive a run of {repository} left: HTTP {status}")
             packed = bytearray()
-            for piece in pieces:
+            for piece in _fetched(where):
                 packed += piece
                 if len(packed) > LEFT_MAX_BYTES:
                     return None

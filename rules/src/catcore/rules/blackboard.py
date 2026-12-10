@@ -814,7 +814,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         newest = next((run for run in runs if run.name == "list" and run.status == "completed"), None)
         left: int | None = None
         if newest is not None and newest.conclusion == "success":
-            report = self._machine_report(newest.id, "list")
+            try:
+                report = self._machine_report(newest.id, "list")
+            except Exception as err:  # noqa: BLE001 -- a list that cannot be fetched is one that could not be read
+                self.note("list-not-read", error=type(err).__name__, detail=str(err)[:300])
+                report = None
             if report is not None:
                 left = len(report.machines or [])
                 if newest.id not in self._lists_swept:

@@ -20,16 +20,21 @@ def packed(files: dict[str, bytes]) -> bytes:
 class Requester:
     def __init__(self, artifacts: list[dict[str, Any]], archives: dict[int, bytes]) -> None:
         self.artifacts, self.archives, self.fetched = artifacts, archives, []
+        #: What GitHub answers when asked for an archive, when it is not where the archive is.
+        self.answers: tuple[int, dict, str] | None = None
 
     def requestJsonAndCheck(self, verb: str, url: str) -> tuple[dict, dict]:
         assert (verb, url) == ("GET", "https://api.example/repos/example-org/cat-operations/actions/runs/7/artifacts")
         return {}, {"artifacts": self.artifacts}
 
-    def getStream(self, url: str, chunk_size: int = 1) -> tuple[int, dict, Any]:
+    def requestJson(self, verb: str, url: str) -> tuple[int, dict, str]:
+        # As GitHub: asked for an artifact's archive, it answers with where the archive is, for a while.
         number = int(url.rsplit("/", 2)[1])
+        assert (verb, url) == ("GET", f"https://api.example/repos/example-org/cat-operations/actions/artifacts/{number}/zip")
         self.fetched.append(number)
-        content = self.archives[number]
-        return 200, {}, iter([content[i:i + chunk_size] for i in range(0, len(content), chunk_size)])
+        if self.answers is not None:
+            return self.answers
+        return 302, {"Location": f"https://archives.example/{number}?signed"}, ""
 
 
 class Repo:
@@ -39,11 +44,25 @@ class Repo:
         self.requester = requester
 
 
-def reads(artifacts: list[dict[str, Any]], archives: dict[int, bytes]) -> tuple[bytes | None, list[int]]:
+def reads(artifacts: list[dict[str, Any]], archives: dict[int, bytes],
+          answers: tuple[int, dict, str] | None = None) -> tuple[bytes | None, list[int]]:
     ledger = GitHubLedger.__new__(GitHubLedger)
     requester = Requester(artifacts, archives)
+    requester.answers = answers
     ledger._repos = {"example-org/cat-operations": Repo(requester)}
-    return ledger.left_by("example-org/cat-operations", 7, "machine-report", "report.json"), requester.fetched
+
+    def fetched(address: str) -> Any:
+        # The archive is fetched from where GitHub said, in pieces.
+        assert address.startswith("https://archives.example/") and address.endswith("?signed")
+        content = archives[int(address.split("/")[-1].split("?")[0])]
+        return iter([content[i:i + 65536] for i in range(0, len(content), 65536)])
+
+    kept = module._fetched
+    module._fetched = fetched  # type: ignore[assignment]
+    try:
+        return ledger.left_by("example-org/cat-operations", 7, "machine-report", "report.json"), requester.fetched
+    finally:
+        module._fetched = kept  # type: ignore[assignment]
 
 
 def test_the_file_is_read_out_of_the_artifact_of_that_name_and_no_other() -> None:
@@ -165,3 +184,16 @@ def test_an_issue_the_ledger_does_not_have_is_said_to_be_missing_and_not_unreada
     with pytest.raises(GithubException):
         issue_of(GithubException(502, {"message": "bad gateway"}, {}))
     assert not issubclass(GithubException, LookupError) and issubclass(module.NoSuchIssue, LookupError)
+
+
+def test_an_answer_that_is_not_where_the_archive_is_is_an_error_and_not_nothing_left() -> None:
+    import pytest
+
+    listed = [{"id": 9, "name": "machine-report", "size_in_bytes": 200, "expired": False}]
+    archives = {9: packed({"report.json": b"{}"})}
+    for answers in ((415, {}, ""), (302, {}, ""), (200, {"location": "https://archives.example/9?signed"}, "")):
+        with pytest.raises(RuntimeError):
+            reads(listed, archives, answers)
+    # The header's name is read whatever its letters' case.
+    assert reads(listed, archives, (302, {"location": "https://archives.example/9?signed"}, ""))[0] == b"{}"
+

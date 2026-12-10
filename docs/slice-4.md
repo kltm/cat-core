@@ -806,8 +806,21 @@ the administration permission, which an installation's token can carry).
 While that entry stands, the App's key is still a way to the cloud. Its
 removal is the operator's.
 
+**Shown live, once the operator had added the entry to the cloud's
+directory (2026-12-10, 14:50 PST):** a `list`, dispatched by hand. The job
+signed in to the cloud by the workflow's own name, listed the
+installation's machines (none), and left its report. **Found by it:** the
+blackboard could not fetch the report: GitHub answers 415 to a request
+for a run's archive that asks for a file, which is what the library's
+download call sends. The service's log said so within a minute
+(`sweep-failed`). Fixed in `v0.1.0-rc33`: the archive's address is asked
+for as any other answer and fetched with no credential, and a list whose
+report cannot be fetched is noted and asked for again later, like one
+that could not be read. The fixed adapter read the real report from
+GitHub: no machines.
+
 **Not built yet:** the Builder class and its engine. **Not shown live:**
-a sign-in, a list and the blackboard reading its report, a job of
+the blackboard's own service reading a list's report, a job of
 `cat-operations` that does not run the machines workflow being refused
 once the trust exists, and a machine made, looked into, and deleted.
 Waiting on the operator: the entry in the cloud's directory
