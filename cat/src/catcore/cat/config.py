@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from catcore.contracts import model, parse
@@ -30,7 +30,7 @@ DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
 #: The files of the directory that are credentials.
 CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
 #: A credential the directory may hold and cat can run without: the key of its web search.
-OPTIONAL_FILES = ("web-search-key", "notebook-key")
+OPTIONAL_FILES = ("web-search-key", "notebook-key", "notebook-app-key.pem")
 
 
 class ConfigError(Exception):
@@ -53,6 +53,9 @@ class Config:
     #: The key cat writes its notebook with, as a path: ssh reads it, and cat
     #: never does. None when the installation has given cat none.
     notebook_key: Path | None = None
+    #: The App cat writes its notebook with, where the organization allows
+    #: no such key: its id and its key. None when cat was given none.
+    notebook_app: tuple[str, str] | None = field(default=None, repr=False)
     #: The hazard directive in the wording for cat; empty when the installation has none.
     directive: str = ""
     #: The credential files the directory holds, by name.
@@ -116,6 +119,8 @@ def load(directory: str | Path | None = None) -> Config:
         directive=directive,
         web_search_key=_optional(directory, "web-search-key"),
         notebook_key=(directory / "notebook-key") if (directory / "notebook-key").exists() else None,
+        notebook_app=(_read(directory, "notebook-app-id"), _read(directory, "notebook-app-key.pem"))
+        if (directory / "notebook-app-key.pem").exists() else None,
         credentials=tuple(name for name in CREDENTIAL_FILES + OPTIONAL_FILES if (directory / name).exists()),
         settings_sha256=hashlib.sha256((directory / "settings.yaml").read_bytes()).hexdigest(),
     )

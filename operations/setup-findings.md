@@ -133,6 +133,21 @@ it is written by hand, as the web search's was. The Slack app's manifest
 gained a scope, so the app is saved and installed again in the workspace by
 a person; the token keeps its value.
 
+**An organization that allows no deploy keys** (2026-12-09). C-BRAIN's did
+not, and neither did the organization the work started in: it is how GitHub
+sets up a new organization (its page "Restricting deploy keys in your
+organization": "By default, new organizations are configured to disallow
+the creation of deploy keys in repositories"). `notebook-key` made the key
+file and then failed at giving it its right, with GitHub's own message. The
+plan had named a deploy key without this being known. Two ways on from
+there, both built: an owner turns deploy keys on for the organization
+(Settings, Member privileges, Deploy keys), which changes what every
+repository's admin may do; or the notebook is written by an App installed
+on that one repository (`app register --role notebook`), which changes no
+policy and needs no ssh from the host. **Proposal:** `notebook-key` reads
+the organization's setting first and says which way is open, before it
+makes a file.
+
 **At need**
 
 - **Going back to an earlier release** was a link moved by hand and a

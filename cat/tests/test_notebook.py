@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from catcore.cat import web
 from catcore.cat.arrivals import message_of
-from catcore.cat.notebook import Notebook, NotebookFailed
+from catcore.cat.notebook import AppNotebook, Notebook, NotebookFailed
 
 ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin", "HOME": "/nonexistent"}
 
@@ -157,3 +157,63 @@ def test_slack_lists_a_messages_files_and_gives_one_with_cats_token(monkeypatch)
     info["url_private"] = ""
     assert slack.download("F1", 100) is None and len(sent) == 1
     assert slack.download("F9", 100) is None
+
+
+# ----- written as an App, where an organization allows no key for one repository ----------
+
+
+class Store:
+    """As much of the ledger's adapter as the notebook asks of it."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.commits: list[tuple[str, dict, str]] = []
+        self.fail = False
+
+    def read(self, repository: str, path: str, ref: str | None = None) -> bytes | None:
+        return self.files.get(path)
+
+    def head(self, repository: str) -> str:
+        return f"{len(self.commits):040d}"
+
+    def commit(self, repository: str, files: dict, message: str) -> str:
+        if self.fail:
+            raise ConnectionError("no network")
+        self.files.update(files)
+        self.commits.append((repository, dict(files), message))
+        return self.head(repository)
+
+
+def test_the_notebook_written_as_an_app_commits_once_and_names_its_failures_by_step() -> None:
+    store = Store()
+    made = AppNotebook("example-org", "123", "not a key", ledger=store)
+    assert made.repository == "example-org/cat-notebook"
+    first = made.commit({"given/C1-1/brief.md": b"A brief.\n"}, "Given")
+    assert store.commits == [("example-org/cat-notebook", {"given/C1-1/brief.md": b"A brief.\n"}, "Given")]
+    # The same file again makes no commit, and the commit that holds it is named.
+    assert made.commit({"given/C1-1/brief.md": b"A brief.\n"}, "Given again") == first and len(store.commits) == 1
+    with pytest.raises(NotebookFailed) as failed:
+        made.commit({"../escape.md": b"x"}, "no")
+    assert failed.value.step == "path"
+    store.fail = True
+    with pytest.raises(NotebookFailed) as failed:
+        made.commit({"given/C1-2/notes.md": b"Notes.\n"}, "Given")
+    assert failed.value.step == "commit"
+    # An App that cannot be reached at all: said, and nothing raised but that.
+    with pytest.raises(NotebookFailed) as failed:
+        AppNotebook("example-org", "123", "not a key").commit({"a.md": b"A.\n"}, "A")
+    assert failed.value.step == "app"
+
+
+def test_cat_is_given_the_notebook_its_installation_has(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from catcore.cat.cli import _notebook
+
+    neither = SimpleNamespace(notebook_app=None, notebook_key=None, state=tmp_path / "cat.db")
+    assert _notebook(neither, "example-org") is None
+    with_key = SimpleNamespace(notebook_app=None, notebook_key=tmp_path / "notebook-key", state=tmp_path / "cat.db")
+    assert isinstance(_notebook(with_key, "example-org"), Notebook)
+    with_app = SimpleNamespace(notebook_app=("123", "a key"), notebook_key=tmp_path / "notebook-key",
+                               state=tmp_path / "cat.db")
+    assert isinstance(_notebook(with_app, "example-org"), AppNotebook)

@@ -672,7 +672,19 @@ only in tests unless a line below says otherwise.
   repository. On the host it is one more optional file of cat's
   (`notebook-key`); cat's health lists it. cat never reads the key: ssh is
   given its path.
-- **The writing is git over ssh,** from a clone under cat's own state
+- **Where an organization allows no such key, an App writes it.** GitHub
+  sets up a new organization with deploy keys turned off, and both
+  organizations this was tried against were so (found 2026-12-09, when the
+  key made for C-BRAIN's could not be given its right: "Deploy keys are
+  disabled for this repository"). GitHub's own advice there is an App. So
+  the notebook has a second way: an App that may write contents and nothing
+  else, installed on `cat-notebook` alone (`cat-install app register --role
+  notebook`), whose id and key cat holds as two more optional files
+  (`notebook-app-id`, `notebook-app-key.pem`). cat then commits through
+  GitHub's API as that App, with no git and no ssh. `check` says when that
+  App is installed on all repositories, may not write contents, or may do
+  more. With both an App and a key, the App is used.
+- **With a key, the writing is git over ssh,** from a clone under cat's own state
   directory. GitHub's host keys are taken from GitHub's API over TLS before
   the first fetch, and ssh refuses any other host. A commit that arrived
   meanwhile is built on, once. A failure names the step, never a program's

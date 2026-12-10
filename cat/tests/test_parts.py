@@ -177,3 +177,10 @@ def test_cat_runs_without_a_web_search_key_and_holds_one_when_it_is_there(tmp_pa
     made = config.load(tmp_path)
     assert made.notebook_key == tmp_path / "notebook-key" and made.credentials[-1] == "notebook-key"
     assert "a key cat does not read" not in repr(made)
+    # The App a notebook is written with, where the organization allows no key: its id and its key.
+    assert made.notebook_app is None
+    (tmp_path / "notebook-app-id").write_text("123\n")
+    (tmp_path / "notebook-app-key.pem").write_text("an App's key\n")
+    made = config.load(tmp_path)
+    assert made.notebook_app == ("123", "an App's key") and made.credentials[-1] == "notebook-app-key.pem"
+    assert "an App's key" not in repr(made)

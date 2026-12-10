@@ -521,8 +521,9 @@ def test_cats_files_for_the_host_are_its_own_and_touch_nothing_of_the_blackboard
     assert "cat-blackboard" not in script and "cat-blackboard" not in unit
     # The key of cat's web search is installed when it is brought and removed
     # from the staging directory after, and the script never asks for it.
-    assert script.count("web-search-key") == 2 and "model-key web-search-key notebook-key; do" in script
-    assert script.count("notebook-key") == 2
+    assert script.count("web-search-key") == 2
+    assert "model-key web-search-key notebook-key notebook-app-key.pem; do" in script
+    assert script.count("notebook-key") == 2 and script.count("notebook-app-id") == 1
     assert not any(("web-search-key" in line or "notebook-key" in line) and "missing" in line
                    for line in script.splitlines())
     assert 'then rm -f -- "${here:?}/${f:?}"' in script
@@ -682,3 +683,23 @@ def test_the_installation_and_cat_name_the_notebooks_key_alike() -> None:
     from catcore.install import notebook
 
     assert notebook.KEY_FILE in cat_config.OPTIONAL_FILES and notebook.KEY_FILE in host.CAT_OPTIONAL_SECRETS
+
+
+def test_the_notebooks_app_writes_contents_of_chosen_repositories_and_is_told_of_nothing() -> None:
+    made = manifest.manifest(SETTINGS, name="example-cat-notebook", redirect_url="http://127.0.0.1:1/registered",
+                             role="notebook")
+    assert made["default_permissions"] == {"contents": "write", "metadata": "read"}
+    assert made["default_events"] == [] and made["hook_attributes"]["active"] is False and made["public"] is False
+    assert "cat-notebook and on no other" in made["description"]
+    # The other two are as they were.
+    assert manifest.manifest(SETTINGS, name="x", redirect_url="http://127.0.0.1:1/registered")[
+        "default_permissions"] == manifest.PERMISSIONS
+    good = {"installation": {"repository_selection": "selected", "permissions": {"contents": "write",
+                                                                                 "metadata": "read"}}}
+    assert check.notebook_app(good) == []
+    assert check.notebook_app({"installation": None}) == ["the notebook's App is not installed on the organization"]
+    assert check.notebook_app({"installation": {"repository_selection": "all", "permissions": {
+        "contents": "read", "metadata": "read", "issues": "write"}}}) == [
+        "the notebook's App is installed on all repositories, not on cat-notebook alone",
+        "the notebook's App's permission contents is read, not write",
+        "the notebook's App may do more than write contents: issues"]

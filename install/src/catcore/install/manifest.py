@@ -43,6 +43,12 @@ EVENTS: tuple[str, ...] = ("issues", "issue_comment", "push", "workflow_run")
 #: notebook is written with a key for that one repository.
 CAT_PERMISSIONS: dict[str, str] = {"issues": "write", "contents": "read", "metadata": "read"}
 
+#: What the App of cat's notebook may do: write the contents of the one
+#: repository it is installed on. It is the other way to write the
+#: notebook, for an organization that does not allow deploy keys, which is
+#: how GitHub sets up a new organization.
+NOTEBOOK_PERMISSIONS: dict[str, str] = {"contents": "write", "metadata": "read"}
+
 #: What GitHub tells cat about: the ledger's issues and comments, among
 #: them the blackboard's replies, which carry its events.
 CAT_EVENTS: tuple[str, ...] = ("issues", "issue_comment")
@@ -60,11 +66,25 @@ def webhook_url(settings: model.Settings) -> str:
 
 
 def manifest(settings: model.Settings, *, name: str, redirect_url: str, role: str = "blackboard") -> dict[str, Any]:
-    """The App's description for GitHub: the blackboard's, or cat's."""
+    """The App's description for GitHub: the blackboard's, cat's, or the
+    one cat's notebook is written with."""
     core = settings.core
     cat = role == "cat"
     if settings.host is None:
         raise ValueError("the settings name no host")
+    if role == "notebook":
+        return {
+            "name": name,
+            "url": f"https://github.com/{core.owner}/{core.repository}",
+            "description": "What cat writes its notebook with, in this organization's CAT System installation. "
+                           "Install it on the repository cat-notebook and on no other.",
+            # It is told of nothing: the address is required, and is cat's own.
+            "hook_attributes": {"url": f"https://{settings.host.address}{CAT_WEBHOOK_PATH}", "active": False},
+            "redirect_url": redirect_url,
+            "public": False,
+            "default_permissions": dict(NOTEBOOK_PERMISSIONS),
+            "default_events": [],
+        }
     return {
         "name": name,
         "url": f"https://github.com/{core.owner}/{core.repository}",

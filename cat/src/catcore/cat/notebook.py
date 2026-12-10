@@ -106,3 +106,40 @@ class Notebook:
                 continue
             return self._git("head", "rev-parse", "HEAD")
         raise NotebookFailed("push")
+
+
+class AppNotebook:
+    """The notebook, written through GitHub's API as an App that is
+    installed on that one repository and may write its contents: for an
+    organization that allows no deploy keys. The same one thing is asked of
+    it: one commit holding these files, and its id."""
+
+    def __init__(self, organization: str, app_id: str, private_key: str, *, ledger: object = None) -> None:
+        self.repository = f"{organization}/{REPOSITORY}"
+        self._made = ledger
+        self._given = (app_id, private_key, organization)
+
+    def _ledger(self) -> object:
+        if self._made is None:
+            from catcore.blackboard.ledger import GitHubLedger
+
+            app_id, private_key, organization = self._given
+            self._made = GitHubLedger(app_id=app_id, private_key=private_key, organization=organization,
+                                      ledger=REPOSITORY)
+        return self._made
+
+    def commit(self, files: Mapping[str, bytes], message: str) -> str:
+        for path in files:
+            if path.startswith(("/", ".git")) or ".." in Path(path).parts:
+                raise NotebookFailed("path")
+        try:
+            ledger = self._ledger()
+        except Exception:  # noqa: BLE001 -- GitHub was not reached, or the App is not installed
+            raise NotebookFailed("app") from None
+        try:
+            same = all(ledger.read(self.repository, path) == content for path, content in files.items())  # type: ignore[attr-defined]
+            if same:
+                return str(ledger.head(self.repository))  # type: ignore[attr-defined]
+            return str(ledger.commit(self.repository, dict(files), message))  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 -- the store refused, or was not reached
+            raise NotebookFailed("commit") from None

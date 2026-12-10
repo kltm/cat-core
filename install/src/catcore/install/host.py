@@ -132,7 +132,9 @@ CAT_STATE = "/var/lib/cat-cat"
 CAT_SECRETS = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
 #: Secrets cat may hold and can run without: the key of its web search, and
 #: the key it writes its notebook with.
-CAT_OPTIONAL_SECRETS = ("web-search-key", "notebook-key")
+CAT_OPTIONAL_SECRETS = ("web-search-key", "notebook-key", "notebook-app-key.pem")
+#: A file cat may hold that is no secret: the id of the App its notebook is written with.
+CAT_OPTIONAL_PLAIN = ("notebook-app-id",)
 
 
 def cat_unit() -> str:
@@ -195,7 +197,8 @@ def cat_install_script(settings: model.Settings) -> str:
     needed = f"settings.yaml app-id cat-cat.service {directive}".strip()
     secrets = " ".join(CAT_SECRETS)
     optional = " ".join(CAT_OPTIONAL_SECRETS)
-    installed = f"settings.yaml app-id {secrets} {optional} {directive}".strip()
+    plain = " ".join(CAT_OPTIONAL_PLAIN)
+    installed = f"settings.yaml app-id {plain} {secrets} {optional} {directive}".strip()
     return f"""\
 #!/usr/bin/env bash
 # Installs cat's service at {core.tag}. Creates the user {CAT_USER}, writes

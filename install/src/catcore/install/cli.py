@@ -51,7 +51,7 @@ def register(
     settings: SettingsFile,
     credentials: Annotated[Path, typer.Option(help="The directory the App's id and secrets are written to.")],
     name: Annotated[str, typer.Option(help="The App's name on GitHub; it must be unused there.")],
-    role: Annotated[str, typer.Option(help="Whose App it is: blackboard, or cat.")] = "blackboard",
+    role: Annotated[str, typer.Option(help="Whose App it is: blackboard, cat, or notebook.")] = "blackboard",
     port: int = 8792,
 ) -> None:
     """Register the App. Opens the browser for one confirmation; writes the
@@ -65,7 +65,12 @@ def register(
         typer.echo(f"Nothing was registered: {err}", err=True)
         raise typer.Exit(1) from None
     typer.echo(f"Registered {done['slug']}. Its id and secrets are in {credentials}.")
-    typer.echo(f"Install it on all repositories of the organization at:\n  {done['install_at']}")
+    if role == "notebook":
+        typer.echo(f"Install it on the repository cat-notebook only, at:\n  {done['install_at']}")
+        typer.echo("Then give cat its id and key: in cat's directory of credentials, notebook-app-id and "
+                   "notebook-app-key.pem, as links to app-id and app-key.pem here.")
+    else:
+        typer.echo(f"Install it on all repositories of the organization at:\n  {done['install_at']}")
 
 
 @app_commands.command("redeliver")
@@ -253,6 +258,10 @@ def check(
         else:
             typer.echo("not checked: cat's Slack app (no slack-bot-token)")
         differences += notebook_module.differences(org, cat_credentials)
+        if (cat_credentials / "notebook-app-key.pem").exists():
+            differences += check_module.notebook_app(check_module.app_facts(
+                (cat_credentials / "notebook-app-id").read_text().strip(),
+                (cat_credentials / "notebook-app-key.pem").read_text(), conf.organization, hook=False))
         if not skip_host:
             differences += check_module.cat_host(
                 conf, settings_sha256=_sha(settings),

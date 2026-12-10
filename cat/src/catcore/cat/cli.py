@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import Any
 
 from . import config as config_module
 
@@ -25,6 +26,18 @@ def _places(organization: str, ledger: str) -> dict[str, str]:
             "runner_classes": f"{at}/{classes.REPOSITORY}", "installation": f"{at}/cat-operations"}
 
 
+def _notebook(cfg: Any, organization: str) -> Any:
+    """cat's notebook, by what the installation gave cat to write it with:
+    an App installed on that repository, or a key for it. None with neither."""
+    from .notebook import AppNotebook, Notebook
+
+    if cfg.notebook_app is not None:
+        return AppNotebook(organization, *cfg.notebook_app)
+    if cfg.notebook_key is not None:
+        return Notebook(organization, cfg.notebook_key, cfg.state.parent / "notebook")
+    return None
+
+
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
     from catcore.blackboard.client import Client
@@ -33,7 +46,6 @@ def _serve(args: argparse.Namespace) -> int:
     from catcore.model import make
 
     from .cat import Cat
-    from .notebook import Notebook
     from .service import create_app
     from .store import Store
     from .web import WebSlack
@@ -52,8 +64,7 @@ def _serve(args: argparse.Namespace) -> int:
                   group=settings.cat.group or organization, directive=cfg.directive,
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",
                   search=make_search(cfg.web_search_key) if cfg.web_search_key else None,
-                  notebook=Notebook(organization, cfg.notebook_key, cfg.state.parent / "notebook")
-                  if cfg.notebook_key is not None else None)
+                  notebook=_notebook(cfg, organization))
         cat.knows(_classes(cat, organization))
         try:
             cat.reads(client.documents(organization))

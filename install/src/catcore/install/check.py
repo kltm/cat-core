@@ -273,7 +273,25 @@ def host(settings: model.Settings, get: Fetch = fetch, settings_sha256: str = ""
     return out
 
 
-def app_facts(app_id: str, private_key: str, organization_name: str) -> dict[str, Any]:
+def notebook_app(facts: dict[str, Any]) -> list[str]:
+    """`facts` is what GitHub says of the App cat's notebook is written
+    with: it writes contents, on chosen repositories and not on all."""
+    installation = facts.get("installation")
+    if installation is None:
+        return ["the notebook's App is not installed on the organization"]
+    out = []
+    if installation.get("repository_selection") != "selected":
+        out.append("the notebook's App is installed on all repositories, not on cat-notebook alone")
+    have = installation.get("permissions") or {}
+    if have.get("contents") != "write":
+        out.append(f"the notebook's App's permission contents is {have.get('contents') or 'absent'}, not write")
+    more = sorted(set(have) - set(manifest.NOTEBOOK_PERMISSIONS))
+    if more:
+        out.append("the notebook's App may do more than write contents: " + ", ".join(more))
+    return out
+
+
+def app_facts(app_id: str, private_key: str, organization_name: str, *, hook: bool = True) -> dict[str, Any]:
     """Ask GitHub, as the App, about its installation, webhook, and deliveries."""
     from github import Auth, GithubIntegration, UnknownObjectException
 
@@ -284,6 +302,8 @@ def app_facts(app_id: str, private_key: str, organization_name: str) -> dict[str
         facts["installation"] = found.raw_data
     except UnknownObjectException:
         facts["installation"] = None
+    if not hook:
+        return facts
     requester = integration.requester
     _, hook = requester.requestJsonAndCheck("GET", "/app/hook/config")
     facts["webhook_url"] = hook.get("url")
