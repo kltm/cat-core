@@ -313,6 +313,13 @@ def _given(files: list[Any] | None, where: str, report: Report) -> None:
 @_check("Request")
 def _request(request: model.Request, ctx: Context, report: Report) -> None:
     _given(request.files, "files", report)
+    if request.after and request.part_of is None:
+        report.failed.append(Failed("request.after-without-a-whole", "after"))
+    for index in _repeats([str(number) for number in request.after or []]):
+        report.failed.append(Failed("request.after-repeated", f"after[{index}]"))
+    for index, number in enumerate(request.after or []):
+        if number < 1:
+            report.failed.append(Failed("request.after-not-a-number-of-the-ledger", f"after[{index}]"))
 
 
 @_check("Ask")
@@ -324,6 +331,8 @@ def _ask(ask: model.Ask, ctx: Context, report: Report) -> None:
     _given(ask.files, "files", report)
     if ask.request is not None:
         _given(ask.request.files, "request.files", report)
+        if ask.request.after and ask.request.part_of is None:
+            report.failed.append(Failed("request.after-without-a-whole", "request.after"))
 
 
 def _kept_files(files: list[model.KeptFile] | None, where: str, report: Report) -> None:
@@ -512,6 +521,8 @@ def _reply_carries_its_record(reply: model.Reply, ctx: Context, report: Report) 
         report.failed.append(Failed("reply.part-without-its-record", "part"))
     for index in _repeats([str(one.number) for one in reply.parts or []]):
         report.failed.append(Failed("reply.part-repeated", f"parts[{index}]"))
+    if kind == "launch-held" and reply.enacted and not reply.waits_for:
+        report.failed.append(Failed("reply.held-for-nothing", "waits_for"))
 
 
 def item_key(item: model.ItemRef) -> str | None:

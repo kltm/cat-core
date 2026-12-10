@@ -230,7 +230,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         self._cohere(number)
         view = self._view(number)
         issue = view.issue
-        # A part whose whole was not told, because the service stopped between the two.
+        # A part whose whole was not told, because the service stopped between the
+        # two; telling it also starts a part that was waiting for this one.
         self._parts_changed.add(number)
         if issue.author != self.own and (
             issue.node_id not in view.answered or self._hazards(view, issue, markers.find(markers.ASK, issue.body))
@@ -534,6 +535,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         whole = ((data or {}).get("request") or {}).get("part_of")
         if isinstance(whole, dict) and not failed:
             failed += self._part_failures(view, whole)
+            failed += self._after_failures(whole, ((data or {}).get("request") or {}).get("after") or [])
         failed = self._allowed(failed, aside)
         if failed:
             self._refuse(view, issue.node_id, who, "submit_request", sorted(set(failed)))
@@ -598,14 +600,24 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         if "actions-job" not in self.classes[brief.runner_class].runtimes:
             self._refuse(view, answers, who, operation, "launch.no-runtime")
             return
+        unmet = self._unmet(view)
+        if unmet:
+            # A part that comes after others: the go-ahead is kept, and
+            # enacted when they are done.
+            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for=unmet)
+            return
         others = [n for n in self.ledger.in_progress() if n != view.number]
         if len(others) >= self.settings.limits.runs_at_once:
             self._refuse(view, answers, who, operation, "launch.limit-runs-at-once")
             return
-        if self._kept_contents(view) is None:
-            self._refuse(view, answers, who, operation, "launch.given-files-lost")
+        # A part that comes after others, all done: it is given what each returned.
+        given = self._give_results(view, answers)
+        if given is None:
             return
-        self._launch(view, brief, answers, who, operation, automatic=False)
+        if self._kept_contents(given) is None:
+            self._refuse(given, answers, who, operation, "launch.given-files-lost")
+            return
+        self._launch(given, brief, answers, who, operation, automatic=False)
 
     def _launch(
         self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool

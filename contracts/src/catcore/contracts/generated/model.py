@@ -460,6 +460,10 @@ class EventKind(str, Enum):
     """
     A part of this request ended; the reply says where each part stands.
     """
+    launch_held = "launch-held"
+    """
+    A go-ahead for a part that comes after others: recorded, and enacted by the blackboard when those are done.
+    """
 
 
 class CredentialKind(str, Enum):
@@ -1403,6 +1407,7 @@ class Request(Record):
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
     files: Optional[list[GivenFile]] = Field(default=None, description="""What was given with the request: a document to carry out, and what belongs with it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
     part_of: Optional[IssueRef] = Field(default=None, description="""The request this one is a part of: a piece of work that takes several runs is one request, and each run's work is a request of its own that names it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
+    after: Optional[list[int]] = Field(default=None, description="""For a part: the parts of the same request it comes after, by number. It is launched only when each is done, and is then given what each returned.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     issue: Optional[IssueRef] = Field(default=None, description="""Where it is on the ledger, once filed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'IncidentNote']} })
     kind: Literal["Request"] = Field(default="Request", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -1914,6 +1919,7 @@ class Reply(Record):
     kept: Optional[Kept] = Field(default=None, description="""The files given with the request, as they are now kept.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     part: Optional[int] = Field(default=None, description="""The part of this request the reply is about, by its number.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     parts: Optional[list[PartNote]] = Field(default=None, description="""Every part of this request, and where each stands as of this reply.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    waits_for: Optional[list[int]] = Field(default=None, description="""For a go-ahead that is held: the parts that are not yet done, by number.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     event: Event = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     kind: Literal["Reply"] = Field(default="Reply", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })

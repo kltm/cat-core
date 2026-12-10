@@ -195,3 +195,151 @@ def test_every_refusal_about_parts_has_its_sentence() -> None:
 
     for check in ("request.part-of-another-ledger", "request.part-of-nothing", "request.part-of-a-part"):
         assert replies.REFUSALS[check]
+
+
+# ----- a part that comes after others -----------------------------------------------------
+
+
+def later(ledger: MemoryLedger, board: Blackboard, whole: int, *after: int) -> int:
+    number = part(ledger, board, whole, "A later part", after=list(after))
+    say(ledger, board, number, ask("file_brief", brief=brief(number)))
+    return number
+
+
+def test_a_go_ahead_for_a_part_that_comes_after_another_is_held_and_enacted_when_that_one_is_done() -> None:
+    import yaml
+
+    ledger, board = make()
+    whole, (one,) = whole_and(ledger, board)
+    two = later(ledger, board, whole, one)
+    go = ledger.says(two, "/go", "a-colleague")
+    board.input(two, go.node_id)
+    held = view(ledger, two)
+    last = held.replies[-1]
+    assert (held.state, held.launches, held.held, last[1].event.event_kind) == ("briefed", 0, go.node_id, "launch-held")
+    assert (last[1].waits_for, last[1].enacted) == ([one], True) and validate(last[1].model_dump(mode="json"), kind="Reply").ok
+    assert f"comes after #{one}" in last[0].body and ledger.dispatches == []
+
+    run(ledger, board, one)
+    after = view(ledger, two)
+    # Launched by the blackboard, in the name of the person who gave the go-ahead, with no input of theirs then.
+    assert (after.state, after.launches, after.held) == ("launching", 1, None)
+    recorded = next(reply for _, reply in after.replies if reply.event.event_kind == "launch-recorded")
+    assert (recorded.event.asked_by.account, recorded.operation, recorded.answers) == (
+        "a-colleague", "approve_launch", f"held:{go.node_id}")
+    # It was given what the part before it returned, as the blackboard vouched for it.
+    accepted = view(ledger, one).runs[f"r-{one:04d}-01"].acceptance
+    result = next(file for file in accepted.files if file.path.endswith("/result.yaml"))
+    (kept,) = after.kept.files
+    assert (kept.name, kept.sha256, kept.origin_version) == (f"result-of-{one}.yaml", result.sha256, f"r-{one:04d}-01")
+    envelope = yaml.safe_load(ledger.read(board.repository(two), f"brief/r-{two:04d}-01/envelope.yaml"))
+    assert [given["name"] for given in envelope["given"]] == [f"result-of-{one}.yaml"]
+    # Once: going over it again launches nothing more.
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, two).launches == 1
+
+
+def test_a_part_that_comes_after_parts_already_done_is_given_their_results_at_its_go_ahead() -> None:
+    ledger, board = make()
+    whole, (one,) = whole_and(ledger, board)
+    run(ledger, board, one)
+    two = later(ledger, board, whole, one)
+    say(ledger, board, two, "/go")
+    after = view(ledger, two)
+    assert after.state == "launching" and [file.name for file in after.kept.files] == [f"result-of-{one}.yaml"]
+    assert not any(reply.event.event_kind == "launch-held" for _, reply in after.replies)
+
+
+def test_a_part_waits_for_every_part_it_comes_after_and_for_one_that_failed() -> None:
+    ledger, board = make()
+    whole, (one, two) = whole_and(ledger, board, 2)
+    three = later(ledger, board, whole, one, two)
+    say(ledger, board, three, "/go")
+    assert view(ledger, three).replies[-1][1].waits_for == [one, two]
+    run(ledger, board, one)
+    assert view(ledger, three).state == "briefed"
+    # The second fails: the third stays where it is, and nothing is launched for it.
+    say(ledger, board, two, ask("file_brief", brief=brief(two)))
+    say(ledger, board, two, "/go")
+    give(ledger, board, two, "silent")
+    give(ledger, board, two, "silent")
+    assert view(ledger, two).state == "failed" and view(ledger, three).launches == 0
+    board.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, three).launches == 0  # a part that ended otherwise than done is still waited for
+    # Run again and done: the third starts.
+    say(ledger, board, two, "/retry")
+    push_status(ledger, board, two)
+    push_result(ledger, board, two)
+    after = view(ledger, three)
+    assert after.state == "launching" and sorted(file.name for file in after.kept.files) == [
+        f"result-of-{one}.yaml", f"result-of-{two}.yaml"]
+
+
+def test_a_held_go_ahead_does_not_outlast_a_stop_or_a_new_brief() -> None:
+    ledger, board = make()
+    whole, (one,) = whole_and(ledger, board)
+    stopped, changed = later(ledger, board, whole, one), later(ledger, board, whole, one)
+    for number in (stopped, changed):
+        say(ledger, board, number, "/go")
+    say(ledger, board, stopped, "/stop")
+    say(ledger, board, changed, ask("file_brief", brief=brief(changed, task="Another task.")))
+    run(ledger, board, one)
+    assert (view(ledger, stopped).state, view(ledger, stopped).launches) == ("cancelled", 0)
+    assert (view(ledger, changed).state, view(ledger, changed).launches, view(ledger, changed).held) == ("briefed", 0, None)
+    # The person agrees to the new Brief: it starts at once, the part before it being done.
+    say(ledger, board, changed, "/go")
+    assert view(ledger, changed).state == "launching"
+
+
+def test_what_a_part_cannot_come_after() -> None:
+    ledger, board = make()
+    whole, (one,) = whole_and(ledger, board)
+    other, (theirs,) = whole_and(ledger, board)
+    for named in ([theirs], [whole], [999], [one, theirs]):
+        number = ledger.opens("A part", ask("submit_request", request=request(
+            part_of={"repository": LEDGER, "number": whole}, after=named)))
+        board.input(number)
+        last = view(ledger, number).replies[-1][1]
+        assert (view(ledger, number).state, {c.name for c in last.failed_checks}) == (
+            None, {"request.after-not-a-part"}), named
+    assert sorted(view(ledger, whole).parts) == [one] and sorted(view(ledger, other).parts) == [theirs]
+
+
+def test_a_held_part_waits_while_as_many_runs_as_allowed_are_out_and_starts_at_a_later_pass() -> None:
+    ledger, board = make()
+    one_at_once = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
+    board.settings = one_at_once
+    whole, (one,) = whole_and(ledger, board)
+    two = later(ledger, board, whole, one)
+    say(ledger, board, two, "/go")
+    # The part before it ends while the service is not telling: its launch is missed.
+    board._tell_whole = lambda number: (_ for _ in ()).throw(ConnectionError("no network"))  # type: ignore[method-assign]
+    run(ledger, board, one)
+    # Meanwhile another request takes the one run allowed.
+    busy = ledger.opens("Something else")
+    board.input(busy)
+    say(ledger, board, busy, ask("file_brief", brief=brief(busy)))
+    say(ledger, board, busy, "/go")
+    assert view(ledger, busy).state == "launching"
+    notes: list[str] = []
+    again = Blackboard(ledger, one_at_once, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+                       note=lambda step, **_: notes.append(step))
+    again.sweep(ledger.now() - LONG_AGO)
+    assert view(ledger, two).launches == 0 and "held-launch-waits" in notes
+    push_status(ledger, again, busy)
+    push_result(ledger, again, busy)
+    again.sweep(ledger.now() - LONG_AGO)
+    assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)
+
+
+def test_a_held_part_whose_launch_was_missed_is_started_by_the_next_pass() -> None:
+    ledger, board = make()
+    whole, (one,) = whole_and(ledger, board)
+    two = later(ledger, board, whole, one)
+    say(ledger, board, two, "/go")
+    board._tell_whole = lambda number: (_ for _ in ()).throw(ConnectionError("no network"))  # type: ignore[method-assign]
+    run(ledger, board, one)
+    assert view(ledger, two).launches == 0
+    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+    again.sweep(ledger.now() - LONG_AGO)
+    assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)

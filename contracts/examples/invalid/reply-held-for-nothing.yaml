@@ -1,0 +1,16 @@
+# fails: reply.held-for-nothing
+kind: Reply
+contract_version: "0.1"
+enacted: true
+operation: approve_launch
+answers: IC_1
+state: briefed
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-0044-003
+  seq: 3
+  event_kind: launch-held
+  record: {repository: example-org/ledger, number: 44}
+  asked_by: {actor_class: person, account: a-researcher}
+  time: "2026-12-09T12:00:00Z"

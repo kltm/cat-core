@@ -85,14 +85,14 @@ class Given:
 
     def _keep(
         self: Blackboard, view: View, source: Issue | Comment, who: model.Actor, operation: str,
-        files: list[model.GivenFile], aside: set[str],
+        files: list[model.GivenFile], aside: set[str], answers: str | None = None,
     ) -> model.Kept | None:
         """Copy what was given into the request's repository. None when it
         was refused, contained, or could not be decided: the caller then
         says nothing more."""
         failed, contents = self._read_given(files)
         if failed:
-            self._refuse(view, source.node_id, who, operation, sorted(set(failed)))
+            self._refuse(view, answers or source.node_id, who, operation, sorted(set(failed)))
             return None
         texts = {name: text for name, content in contents.items() if (text := text_of(content)) is not None}
         found = set(hazard.check(texts)) - aside

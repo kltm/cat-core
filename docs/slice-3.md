@@ -724,10 +724,31 @@ Not shown live: a refusal of a part, a part that failed or was started
 again, the next pass writing a missed note, and cat filing a whole and its
 parts in a conversation.
 
-Not built, of a request in parts: an order among parts that code keeps (cat
-files a later part when the earlier one's result is in); a part started
-because another ended, with no person in the turn; an ending of the whole
-other than a run of its own or a stop.
+**A part that comes after others** (2026-12-09, later; tried only in tests
+unless a line below says otherwise). A person approves a whole plan once,
+and no later part needs a person in the turn when it starts:
+
+- **A part names the parts it comes after** (`Request.after`), each a part
+  of the same request and already filed, so no part comes after itself.
+- **A go-ahead for such a part is kept** when a part before it is not done
+  (`launch-held`: recorded, with the parts waited for, and nothing
+  launched). The blackboard enacts it when each is `done`, in the name of
+  the person who gave it, and no other way: a part that failed, was
+  stopped, or timed out is still waited for. A stop, or a new Brief, ends
+  the kept go-ahead: the person agreed to the Brief that was there.
+- **At its launch the part is given what each part before it returned,**
+  the accepted Result as `result-of-<number>.yaml`, kept and pinned like
+  any given file. This holds for a go-ahead given after they were done too.
+- **As many runs as the settings allow** makes a kept launch wait for a
+  later pass. A launch missed because the service stopped is made by the
+  next pass.
+- **Every launch still has a person's go-ahead on the ledger.** cat files
+  the plan's parts and carries the person's go-ahead for each in the turn
+  the person gave it (`file_part` with `after`); cat starts nothing later,
+  and gives no go-ahead in a turn no person started. Prompt version 8.
+
+Not built, of a request in parts: an ending of the whole other than a run
+of its own or a stop; a whole that says which of its parts wait on which.
 
 ## What the slice needs from a person
 

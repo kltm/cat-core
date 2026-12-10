@@ -285,6 +285,10 @@ enums:
         description: A request was filed as a part of this one.
       part-ended:
         description: A part of this request ended; the reply says where each part stands.
+      launch-held:
+        description: >-
+          A go-ahead for a part that comes after others: recorded, and
+          enacted by the blackboard when those are done.
 
   CredentialKind:
     description: Where a credential is kept.
@@ -703,6 +707,13 @@ classes:
           several runs is one request, and each run's work is a request of
           its own that names it.
         range: IssueRef
+      after:
+        description: >-
+          For a part: the parts of the same request it comes after, by
+          number. It is launched only when each is done, and is then given
+          what each returned.
+        range: integer
+        multivalued: true
       issue:
         description: Where it is on the ledger, once filed.
         range: IssueRef
@@ -962,6 +973,12 @@ classes:
         range: PartNote
         multivalued: true
         inlined_as_list: true
+      waits_for:
+        description: >-
+          For a go-ahead that is held: the parts that are not yet done, by
+          number.
+        range: integer
+        multivalued: true
       event: {range: Event, required: true}
 
   ReadOperation:

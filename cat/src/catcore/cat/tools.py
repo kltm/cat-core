@@ -19,7 +19,7 @@ from typing import Any
 from catcore.blackboard import NotValid
 from catcore.blackboard.client import Client
 from catcore.blackboard.ledger import Comment
-from catcore.blackboard.view import View, part_of
+from catcore.blackboard.view import View, after_of, part_of
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.contracts import model as contracts
 from catcore.model import Tool
@@ -272,8 +272,8 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
     return brief
 
 
-def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *,
-          whole: int | None = None) -> tuple[int, tuple[Comment, contracts.Reply] | None]:
+def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, whole: int | None = None,
+          after: list[int] | None = None) -> tuple[int, tuple[Comment, contracts.Reply] | None]:
     """File a request for the person who asked, with what is given with
     it. Its number, and the blackboard's answer."""
     person = ctx.person()
@@ -285,6 +285,8 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *,
         request["files"] = given
     if whole is not None:
         request["part_of"] = {"repository": ctx.ledger, "number": whole}
+    if whole is not None and after:
+        request["after"] = [int(number) for number in after]
     number = ctx.client.submit_request(title, ask, request=request)
     node_id = ctx.client.read(number).issue.node_id
     ctx.written(number, "submit_request", node_id)
@@ -360,20 +362,26 @@ def _from_the_whole(ctx: Context, whole: int, view: View, documents: list[str] |
 
 def file_part(ctx: Context, whole: int, title: str, ask: str, task: str, runner_class: str, context: str = "",
               may_read: list[str] | None = None, time_s: int = 900, documents: list[str] | None = None,
-              results_of: list[int] | None = None) -> dict[str, Any]:
+              results_of: list[int] | None = None, after: list[int] | None = None) -> dict[str, Any]:
     ctx.person()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
     view = ctx.client.read(whole)
     given = _from_the_whole(ctx, whole, view, documents, results_of)
-    number, filed = _file(ctx, title, ask, given, whole=whole)
-    return {"part_of": whole, **_with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)}
+    number, filed = _file(ctx, title, ask, given, whole=whole, after=after)
+    made = _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)
+    if after and "brief" in made:
+        made["next"] = ("Show the person the Brief in a few lines and ask whether to go ahead. Their go-ahead is "
+                        "kept until the parts this one comes after are done; the blackboard then starts it.")
+    return {"part_of": whole, "after": list(after or []) or None, **made}
 
 
 def read_whole(ctx: Context, number: int) -> dict[str, Any]:
     view = ctx.client.read(number)
     ctx.reads.append({"whole": number})
     parts = [{"number": part, "address": ctx.address(part), "title": one.issue.title, "state": one.state,
+              "comes_after": after_of(one.issue) or None,
+              "go_ahead_given_and_waiting": True if one.held is not None else None,
               "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in one.runs.items()}}
              for part, one in _parts(ctx, view)]
     ended = [one for one in parts if one["state"] in ("done", "failed", "cancelled", "timed-out")]
@@ -535,7 +543,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           documents={"type": "array", "items": {"type": "string"},
                      "description": "The files the whole keeps that this part's runner is to read, by name."},
           results_of={"type": "array", "items": {"type": "integer"},
-                      "description": "Earlier parts whose accepted results this part's runner is to read, by number."}),
+                      "description": "Earlier parts whose accepted results this part's runner is to read, by number."},
+          after={"type": "array", "items": {"type": "integer"},
+                 "description": "Parts this one comes after, by number: it starts only when each is done, and its "
+                                "runner is then given what each returned."}),
     _tool(read_whole, "Read where a request in parts stands: each part, its state, and how its runs ended.",
           ["number"], number=_NUMBER),
     _tool(give_documents, "Give a request the documents a person wants it to have, each read this turn: a "

@@ -86,6 +86,7 @@ REFUSALS = {
     "request.part-of-another-ledger": "The request names as its whole an issue that is not on this ledger.",
     "request.part-of-nothing": "The request names as its whole an issue that is not a request.",
     "request.part-of-a-part": "The request names as its whole a request that is itself a part. A part has no parts.",
+    "request.after-not-a-part": "The request is to come after an issue that is not a part of the same request.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
@@ -413,6 +414,10 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
             ended = about.state if about is not None else "ended"
             parts.append(f"**Part #{reply.part} ended: `{ended}`.**")
         parts.append(_parts(reply.parts or []))
+    elif kind == "launch-held":
+        named = ", ".join(f"#{number}" for number in reply.waits_for or [])
+        parts.append(f"**Go-ahead recorded.** This part comes after {named}. The blackboard starts it when each of "
+                     "those is done, and gives it what each returned.")
     elif kind == "files-kept":
         parts.append("**Kept what was given.** A run launched from here on is given these files.")
         if reply.removed:

@@ -1,0 +1,7 @@
+# fails: request.after-not-a-number-of-the-ledger, request.after-repeated, request.after-without-a-whole
+kind: Request
+contract_version: "0.1"
+title: A part
+ask: Carry out the second aim.
+asker: {actor_class: person, account: a-researcher}
+after: [43, 43, 0]

@@ -72,6 +72,10 @@ class View:
     kept: model.Kept | None = None
     #: The parts of this request, by number, each as the last reply about a part gave it.
     parts: dict[int, model.PartNote] = field(default_factory=dict)
+    #: A go-ahead that is held until the parts this one comes after are done:
+    #: the input that gave it, and who.
+    held: str | None = None
+    held_by: model.Actor | None = None
 
     @property
     def number(self) -> int:
@@ -113,6 +117,15 @@ def part_of(issue: Issue) -> model.IssueRef | None:
     if not isinstance(named, dict) or not validate(data, kind="Ask").ok:
         return None
     return model.IssueRef.model_validate(named)
+
+
+def after_of(issue: Issue) -> list[int]:
+    """The parts a part comes after, by number, when its own text says so
+    in a typed request."""
+    if part_of(issue) is None:
+        return []
+    named = (markers.find(markers.ASK, issue.body) or {}).get("request", {}).get("after") or []
+    return [number for number in named if isinstance(number, int)]
 
 
 def assessor(who: model.Actor) -> str:
@@ -171,6 +184,11 @@ def read(issue: Issue, own_login: str) -> View:
             view.kept = reply.kept
         for note in reply.parts or []:
             view.parts[note.number] = note
+        if reply.event.event_kind == "launch-held":
+            view.held, view.held_by = reply.answers, reply.event.asked_by
+        elif reply.event.event_kind in ("launch-recorded", "brief-accepted", "run-cancelled"):
+            # Launched, or no longer what the person agreed to.
+            view.held = view.held_by = None
         kind = reply.event.event_kind
         if reply.run_id:
             if reply.run_id not in view.runs:

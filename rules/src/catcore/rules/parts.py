@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from catcore.contracts import Failed, model, states
 
-from .view import View, part_of
+from .view import View, after_of, part_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -41,6 +41,81 @@ class Parts:
         if part_of(whole.issue) is not None:
             return [Failed("request.part-of-a-part", where)]
         return []
+
+    def _after_failures(self: Blackboard, whole: dict[str, Any], after: list[Any]) -> list[Failed]:
+        """Why a part cannot come after the parts it names: each is a
+        part of the same request, already filed. So no part comes after
+        itself, however long the way round."""
+        failed = []
+        for index, number in enumerate(after):
+            try:
+                earlier = self._view(number)
+            except Exception:  # noqa: BLE001 -- an issue that is not there
+                earlier = None
+            named = part_of(earlier.issue) if earlier is not None and earlier.state is not None else None
+            if named is None or (named.repository, named.number) != (whole.get("repository"), whole.get("number")):
+                failed.append(Failed("request.after-not-a-part", f"request.after[{index}]"))
+        return failed
+
+    def _unmet(self: Blackboard, view: View) -> list[int]:
+        """The parts this one comes after that are not done."""
+        return [number for number in after_of(view.issue) if self._view(number).state != "done"]
+
+    def _launch_held(self: Blackboard, number: int) -> None:
+        """Enact a go-ahead that was held, once every part this one comes
+        after is done: give it what each returned, and launch it in the name
+        of the person who gave the go-ahead. Safe to repeat."""
+        view = self._view(number)
+        if view.held is None or view.held_by is None or self._unmet(view):
+            return
+        brief = self._brief_of(view)
+        if states.cell(view.state or "filed", "go").effect != "move" or brief is None:
+            return
+        if len([n for n in self.ledger.in_progress() if n != number]) >= self.settings.limits.runs_at_once:
+            # As many runs as the settings allow: it is tried again at the next pass.
+            self._waiting = True
+            self.note("held-launch-waits", request={"repository": self.ledger_name, "number": number})
+            return
+        held, who = view.held, view.held_by
+        given = self._give_results(view, held)
+        if given is None or self._kept_contents(given) is None or f"held:{held}" in given.answered:
+            return
+        self._launch(given, brief, f"held:{held}", who, "approve_launch", automatic=False)
+
+    def _give_results(self: Blackboard, view: View, go: str) -> View | None:
+        """Give a part what each part it comes after returned, before it
+        is launched on the go-ahead `go`. The part as it then stands, or
+        None when a result could not be kept: nothing is launched then."""
+        given = f"given:{go}"
+        if given in view.answered or not after_of(view.issue):
+            return view
+        have = {one.name: one.sha256 for one in (view.kept.files if view.kept is not None else [])}
+        files = [one for one in self._results_of(after_of(view.issue)) if have.get(one.name) != one.sha256]
+        if not files:
+            return view
+        kept = self._keep(view, view.issue, self._who(self.own), "approve_launch", files, set(), answers=given)
+        if kept is None:
+            return None
+        self._say(view, "files-kept", answers=given, who=self._who(self.own), kept=kept)
+        return self._view(view.number)
+
+    def _results_of(self: Blackboard, numbers: list[int]) -> list[model.GivenFile]:
+        """The accepted result of each part named, as a file to give,
+        named where the blackboard vouched for it."""
+        files = []
+        for number in numbers:
+            earlier = self._view(number)
+            facts = earlier.runs.get(earlier.run_id or "")
+            pin = facts.acceptance if facts is not None and not facts.removed else None
+            result = next((one for one in (pin.files if pin is not None else [])
+                           if one.path.endswith("/result.yaml")), None)
+            if pin is None or pin.lost or result is None:
+                continue
+            files.append(model.GivenFile(
+                name=f"result-of-{number}.yaml", repository=pin.repository, commit=pin.commit, path=result.path,
+                sha256=result.sha256, origin=f"https://github.com/{self.ledger_name}/issues/{number}",
+                origin_version=earlier.run_id))
+        return files
 
     def _tell_wholes(self: Blackboard) -> None:
         """Tell each whole of what became of its parts in this handling."""
@@ -74,6 +149,10 @@ class Parts:
             self._say(whole, kind, answers=answers, who=self._who(self.own), part=number,
                       parts=sorted(notes, key=lambda note: note.number))
             whole = self._view(named.number)
+        if view.state == "done":
+            # A part that came after this one may now be all it waited for.
+            for other in sorted(set(whole.parts) - {number}):
+                self._launch_held(other)
 
     def _part_note(self: Blackboard, view: View) -> model.PartNote:
         return model.PartNote(number=view.number, state=view.state or "filed", run_id=view.run_id)

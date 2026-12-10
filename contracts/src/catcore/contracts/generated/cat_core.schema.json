@@ -1087,7 +1087,8 @@
                 "request-edited",
                 "files-kept",
                 "part-filed",
-                "part-ended"
+                "part-ended",
+                "launch-held"
             ],
             "title": "EventKind",
             "type": "string"
@@ -2947,6 +2948,16 @@
                         "integer",
                         "null"
                     ]
+                },
+                "waits_for": {
+                    "description": "For a go-ahead that is held: the parts that are not yet done, by number.",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
                 }
             },
             "required": [
@@ -2993,6 +3004,16 @@
             "additionalProperties": false,
             "description": "What a person, or another agent, asks for.",
             "properties": {
+                "after": {
+                    "description": "For a part: the parts of the same request it comes after, by number. It is launched only when each is done, and is then given what each returned.",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
                 "ask": {
                     "type": "string"
                 },
