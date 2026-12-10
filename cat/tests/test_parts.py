@@ -126,3 +126,48 @@ def test_the_model_is_told_the_group_its_classes_and_the_groups_directive() -> N
     plain = Cat(None, Memory(), Scripted(), Store(), account="a", ledger="o/l", classes=("Researcher",))
     assert "hazardous" not in plain.system.split("What you never do")[0] and "{" not in plain.system
 
+
+# ----- web search -----------------------------------------------------------------
+
+
+def test_a_web_search_gives_places_to_look_and_never_more_than_asked() -> None:
+    from catcore.cat import web_search
+
+    sent: list[tuple[str, dict]] = []
+
+    def post(key: str, body: dict) -> dict:
+        sent.append((key, body))
+        return {"results": [
+            {"title": "Crotamine", "url": "https://example.org/crotamine", "content": "x" * 2000, "score": 0.9},
+            {"title": "Not a page", "url": "javascript:alert(1)", "content": "no"},
+            "not a result",
+            {"title": "Second", "url": "http://example.org/second", "content": "Short."},
+        ]}
+
+    found = web_search.search("k-1", "  crotamine pathways ", domain="example.org", limit=50, post=post)
+    assert sent == [("k-1", {"query": "crotamine pathways", "max_results": web_search.MOST,
+                             "search_depth": "basic", "include_domains": ["example.org"]})]
+    # Only what has an address a person can open, and no more of a page than a few lines.
+    assert [one["address"] for one in found] == ["https://example.org/crotamine", "http://example.org/second"]
+    assert len(found[0]["quoted_by_the_search"]) == web_search.SNIPPET and set(found[0]) == {
+        "title", "address", "quoted_by_the_search"}
+    # No site named: none is sent. Nothing asked: nothing is sent at all.
+    web_search.make("k-1", post)("venoms")
+    assert "include_domains" not in sent[-1][1] and sent[-1][1]["max_results"] == 5
+    assert web_search.search("k-1", "   ", post=post) == [] and len(sent) == 2
+
+
+def test_cat_runs_without_a_web_search_key_and_holds_one_when_it_is_there(tmp_path) -> None:
+    from pathlib import Path
+
+    from catcore.cat import config
+
+    example = Path(__file__).resolve().parents[2] / "contracts/examples/valid/settings.yaml"
+    (tmp_path / "settings.yaml").write_text(example.read_text())
+    for name in ("app-id", *config.CREDENTIAL_FILES):
+        (tmp_path / name).write_text("x\n")
+    made = config.load(tmp_path)
+    assert made.web_search_key == "" and "web-search-key" not in made.credentials
+    (tmp_path / "web-search-key").write_text("k-1\n")
+    made = config.load(tmp_path)
+    assert made.web_search_key == "k-1" and made.credentials[-1] == "web-search-key"

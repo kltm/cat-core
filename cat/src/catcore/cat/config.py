@@ -10,6 +10,7 @@ service on the host:
     slack-bot-token        the token cat posts to Slack with
     slack-signing-secret   the secret Slack signs what it sends cat with
     model-key              the key of the model cat asks
+    web-search-key         the key of cat's web search; cat runs without it, and then has no web search
 
 The directory is named by CAT_CONFIG, and is /etc/cat-cat when that is not set.
 """
@@ -28,6 +29,8 @@ DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
 
 #: The files of the directory that are credentials.
 CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
+#: A credential the directory may hold and cat can run without: the key of its web search.
+OPTIONAL_FILES = ("web-search-key",)
 
 
 class ConfigError(Exception):
@@ -45,6 +48,8 @@ class Config:
     model_key: str
     log: Path
     state: Path
+    #: The key of cat's web search; empty when the installation has none.
+    web_search_key: str = ""
     #: The hazard directive in the wording for cat; empty when the installation has none.
     directive: str = ""
     #: The credential files the directory holds, by name.
@@ -70,6 +75,11 @@ def _read(directory: Path, name: str) -> str:
     if not text:
         raise ConfigError(f"{directory / name}: is empty")
     return text
+
+
+def _optional(directory: Path, name: str) -> str:
+    """A file cat can run without: its content, or nothing when it is not there."""
+    return _read(directory, name) if (directory / name).exists() else ""
 
 
 def load(directory: str | Path | None = None) -> Config:
@@ -101,6 +111,7 @@ def load(directory: str | Path | None = None) -> Config:
         log=Path(os.environ.get("CAT_LOG") or DEFAULT_LOG),
         state=Path(os.environ.get("CAT_STATE") or DEFAULT_STATE),
         directive=directive,
-        credentials=tuple(name for name in CREDENTIAL_FILES if (directory / name).exists()),
+        web_search_key=_optional(directory, "web-search-key"),
+        credentials=tuple(name for name in CREDENTIAL_FILES + OPTIONAL_FILES if (directory / name).exists()),
         settings_sha256=hashlib.sha256((directory / "settings.yaml").read_bytes()).hexdigest(),
     )

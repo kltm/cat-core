@@ -144,7 +144,7 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
                 out.text = (last.text.strip() + "\n\n" + limit_line(out.stopped, limits, used)).strip()
                 return out
             out.steps += 1
-            made = step(tools.offered(), [])
+            made = step(tools.offered(ctx), [])
             if not made.calls:
                 thread.question_steps = 0
                 out.text = made.text.strip()

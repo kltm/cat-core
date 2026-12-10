@@ -25,6 +25,7 @@ def _serve(args: argparse.Namespace) -> int:
     from .service import create_app
     from .store import Store
     from .web import WebSlack
+    from .web_search import make as make_search
 
     cfg = config_module.load(args.config)
     settings = cfg.settings
@@ -37,7 +38,8 @@ def _serve(args: argparse.Namespace) -> int:
         cat = Cat(client, WebSlack(cfg.slack_token), make(cfg.model, cfg.model_key, timeout_s=120, retries=1),
                   Store(cfg.state), account=settings.cat.account, ledger=cfg.ledger, classes={},
                   group=settings.cat.group or organization, directive=cfg.directive,
-                  log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles")
+                  log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",
+                  search=make_search(cfg.web_search_key) if cfg.web_search_key else None)
         cat.knows(_classes(cat, organization))
         try:
             cat.reads(client.documents(organization))

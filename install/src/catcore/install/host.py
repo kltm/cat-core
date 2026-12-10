@@ -130,6 +130,8 @@ CAT_LOG = "/var/log/cat-cat"
 CAT_STATE = "/var/lib/cat-cat"
 #: The files of cat's directory that are secrets.
 CAT_SECRETS = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
+#: A secret cat may hold and can run without: the key of its web search.
+CAT_OPTIONAL_SECRETS = ("web-search-key",)
 
 
 def cat_unit() -> str:
@@ -182,7 +184,8 @@ def cat_caddy() -> str:
 
 def cat_install_script(settings: model.Settings) -> str:
     """Run as root on the host, from a directory holding settings.yaml,
-    app-id, cat-cat.service, and cat's five secrets. It creates cat's user,
+    app-id, cat-cat.service, cat's five secrets, and, when the installation
+    has one, the key of cat's web search. It creates cat's user,
     installs the pinned release in a place of cat's own, and starts cat's
     service. Safe to run twice."""
     core = settings.core
@@ -190,7 +193,8 @@ def cat_install_script(settings: model.Settings) -> str:
     directive = settings.hazard_directive or ""
     needed = f"settings.yaml app-id cat-cat.service {directive}".strip()
     secrets = " ".join(CAT_SECRETS)
-    installed = f"settings.yaml app-id {secrets} {directive}".strip()
+    optional = " ".join(CAT_OPTIONAL_SECRETS)
+    installed = f"settings.yaml app-id {secrets} {optional} {directive}".strip()
     return f"""\
 #!/usr/bin/env bash
 # Installs cat's service at {core.tag}. Creates the user {CAT_USER}, writes
@@ -215,7 +219,7 @@ for f in {installed}; do
 done
 # The copies brought here to be installed are removed once the installed
 # ones are confirmed the same. The operator's own machine keeps the originals.
-for f in {secrets}; do
+for f in {secrets} {optional}; do
   if [ -e "$here/$f" ] && cmp -s "$here/$f" {CAT_CONFIG}/$f; then rm -f -- "${{here:?}}/${{f:?}}"; fi
 done
 install -d -m 0755 /opt/cat-core/cat

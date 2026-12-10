@@ -9,7 +9,7 @@ it builds from.
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
-| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. Reading the group's LAB and INTENT was added to the stage on 2026-12-09 and is built (below). D2 and D3 not started |
+| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. Reading the group's LAB and INTENT was added to the stage on 2026-12-09 and is built (below). Of D3, web search is built (below) and not on any host; the rest of D3, and D2, not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Shown, 2026-12-09, at `v0.1.0-rc14` (below): lines 1 and 5 through Slack; lines 2, 3, and 6 in stage B's and stage C's checks; line 4 with cat's own account through the client, not yet in a conversation in Slack |
 
 ## Stage A, as built (2026-12-09)
@@ -526,6 +526,36 @@ Not built: a rule in LAB binds nobody (cat reads it as context; what the
 system must hold to belongs in the hazard directive or in the limits);
 several LABs in one installation; RESOURCES and SOUL; and what a piece of
 work asked of cat is on the ledger when it is larger than one run.
+
+## Stage D, part 3: web search, as built (2026-12-09)
+
+The first of what is carried, because without it cat has no way to find the
+pages a Brief names for a runner to read.
+
+- **One search service,** asked with the installation's own key. Carried
+  from the system this one replaces, without its keyless fallback (a public
+  page read with no key, often refused from a host's address) and without
+  its second route through one institution's gateway.
+- **The key is a sixth file in cat's directory, `web-search-key`, and cat
+  runs without it.** With no key the tool is not offered to the model, the
+  prompt says nothing of searching, and a call is refused by name. The
+  host's install script installs the key when it is brought and never asks
+  for it; cat's health lists it among the credentials it holds.
+- **What a search gives is places to look:** a title, an address, and the
+  few lines the search engine quotes, at most eight, with the standing
+  "open web" and a note that nothing was read or checked. cat is told to
+  use it to choose the pages a Brief names, to prefer the publisher's own
+  page, a journal, or a database, and never to pass on what a result quotes
+  as a checked fact.
+- **Four searches a turn.** A search that fails says so by the kind of
+  failure; the key and the service's own text are never in it.
+- **The turn's line in the log** says what was searched for and how many
+  results came back.
+- **Tried once against the service itself:** three results for a real
+  question, and a wrong key refused as `http-401`.
+
+Not built: cat reading a page itself. A page is read by a runner, which
+quotes what it found; cat chooses the pages.
 
 ## What the slice needs from a person
 

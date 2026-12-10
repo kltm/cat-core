@@ -456,6 +456,10 @@ def test_cats_files_for_the_host_are_its_own_and_touch_nothing_of_the_blackboard
     assert "for f in app-key.pem webhook-secret slack-bot-token slack-signing-secret model-key; do" in script
     assert "install -m 0640 -o root -g cat-cat" in script
     assert "cat-blackboard" not in script and "cat-blackboard" not in unit
+    # The key of cat's web search is installed when it is brought and removed
+    # from the staging directory after, and the script never asks for it.
+    assert script.count("web-search-key") == 2 and "model-key web-search-key; do" in script
+    assert not any("web-search-key" in line and "missing" in line for line in script.splitlines())
     assert 'then rm -f -- "${here:?}/${f:?}"' in script
     # The blackboard's files are as they were.
     assert set(host.render(SETTINGS)) == {"cat-blackboard.service", "Caddyfile.lines", "install-blackboard.sh"}

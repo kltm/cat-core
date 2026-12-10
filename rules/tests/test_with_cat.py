@@ -41,7 +41,7 @@ class World:
     """cat, the blackboard, a ledger, and a Slack, with nothing between them
     but what each writes."""
 
-    def __init__(self, *steps: object, limits: Limits | None = None) -> None:
+    def __init__(self, *steps: object, limits: Limits | None = None, search: object = None) -> None:
         self.ledger, self.board = make()
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
         self.model = Scripted(steps=list(steps))
@@ -49,7 +49,7 @@ class World:
         self.log = Kept()
         self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
                        classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
-                       limits=limits, log=self.log)
+                       limits=limits, log=self.log, search=search)  # type: ignore[arg-type]
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):
@@ -211,6 +211,50 @@ def test_the_service_reads_the_groups_documents_again_while_it_runs(monkeypatch)
         while time.monotonic() < end and not world.cat.documents:
             time.sleep(0.05)
     assert world.cat.documents["LAB"].text == "We study venoms." and "We study venoms." in world.cat.system
+
+
+def test_cat_searches_the_web_only_where_the_installation_has_a_search() -> None:
+    from catcore.cat import tools
+    from catcore.cat.web_search import SearchFailed
+
+    # No search: the tool is not offered, the prompt says nothing of it, and a call is refused.
+    world = World(calls("web_search", query="crotamine pathways"), "I have no web search here.")
+    message = world.says(ANA, f"<@{world.slack.own_id()}> where would I read about crotamine?")
+    system, _, offered = world.model.stepped[0]
+    assert "web_search" not in offered and "Finding pages" not in system
+    refused = json.loads(world.cat.store.thread(message.key).history[-2].text)
+    assert refused == {"refused": "web-search-not-set-up"}
+
+    asked: list[tuple[str, str]] = []
+
+    def search(query: str, domain: str = "") -> list[dict[str, str]]:
+        asked.append((query, domain))
+        if query == "down":
+            raise SearchFailed("http-401")
+        return [{"title": "Crotamine", "address": "https://example.org/crotamine", "quoted_by_the_search": "A toxin."}]
+
+    world = World(calls("web_search", query="crotamine pathways", domain="example.org"),
+                  calls("web_search", query="down"),
+                  *[calls("web_search", query=f"again {n}") for n in range(3)],
+                  "One place to look: <https://example.org/crotamine|Crotamine>, from a web search.",
+                  search=search)
+    message = world.says(ANA, f"<@{world.slack.own_id()}> where would I read about crotamine?")
+    system, _, offered = world.model.stepped[0]
+    assert "web_search" in offered and "it has not been read" in system
+    history = world.cat.store.thread(message.key).history
+    results = [json.loads(one.text) for one in history if one.kind == "result"]
+    # What comes back says what it is: places to look on the open web, not read and not checked.
+    assert results[0]["standing"] == "open web" and results[0]["results"][0]["address"].endswith("/crotamine")
+    assert "Nothing here has been read or checked" in results[0]["note"] and asked[0] == (
+        "crotamine pathways", "example.org")
+    # A search that fails says so, by the kind of failure and nothing more.
+    assert results[1] == {"error": "web-search-failed", "reason": "http-401"}
+    # A turn may make so many and no more.
+    assert results[4] == {"refused": "web-search-limit", "searches_a_turn": tools.SEARCHES} and len(asked) == 4
+    # The turn's line in the log says what was searched for.
+    read = world.log.lines[-1]["attributes"]["read"]
+    assert read[0] == {"web_search": "crotamine pathways", "found": 1} and read[1] == {
+        "web_search": "down", "failed": "http-401"}
 
 
 def test_one_piece_of_work_is_found_in_cats_log_under_the_requests_own_name() -> None:

@@ -26,6 +26,7 @@ from . import gate, tools, turn
 from .prompt import system
 from .slack import Message, Slack, thread_key, where
 from .store import Entry, Item, Store, Thread
+from .web_search import Search
 
 #: The events after which cat holds a mini-meeting in the request's thread.
 MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-result", "outcome-corrected"})
@@ -44,11 +45,13 @@ class Cat:
                  log: Log | None = None, limits: turn.Limits | None = None,
                  answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
-                 documents: Mapping[str, Any] | None = None) -> None:
+                 documents: Mapping[str, Any] | None = None, search: Search | None = None) -> None:
         self.client, self.slack, self.model, self.store = client, slack, model, store
         self.account, self.ledger = account, ledger
         self._group, self._directive = group, directive
         self.documents: dict[str, Any] = dict(documents or {})
+        #: The installation's web search, when it has one.
+        self.search = search
         self.knows(classes)
         self.log = log or Log(None, "cat")
         self.limits = limits or turn.Limits()
@@ -62,14 +65,14 @@ class Cat:
         """The runner classes a Brief may name here, each with what it is
         for when that is known. The group may change them while cat runs."""
         self.classes = dict(classes) if isinstance(classes, Mapping) else dict.fromkeys(classes, "")
-        self.system = system(self._group, self.classes, self._directive, self.documents)
+        self.system = system(self._group, self.classes, self._directive, self.documents, self.search is not None)
 
     def reads(self, documents: Mapping[str, Any]) -> None:
         """The group's LAB and INTENT as they now stand, each at the commit
         it was read at. cat carries them as context on every turn; the
         group may change them while cat runs."""
         self.documents = dict(documents)
-        self.system = system(self._group, self.classes, self._directive, self.documents)
+        self.system = system(self._group, self.classes, self._directive, self.documents, self.search is not None)
 
     # ------------------------------------------------------------------
     # Arrivals
@@ -203,7 +206,7 @@ class Cat:
               run_id: str | None = None) -> None:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
-                            message=message, on_write=self._asked)
+                            message=message, on_write=self._asked, search=self.search)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
