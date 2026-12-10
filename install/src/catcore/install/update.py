@@ -55,6 +55,23 @@ def look(settings: model.Settings, org: Organization, get: Any = check_module.fe
                 settings_differ=differ)
 
 
+def look_at_cat(settings: model.Settings, get: Any = check_module.fetch, settings_sha256: str = "") -> Plan | None:
+    """What an update would meet of cat's own service, which runs beside
+    the blackboard's from a release of its own. None when the settings name
+    no cat. A cat that does not answer has no release: it is not installed,
+    or it is down."""
+    if settings.cat is None or settings.host is None:
+        return None
+    status, body = get(f"https://{settings.host.address}{check_module.CAT_HEALTH_PATH}")
+    if status != 200 or not isinstance(body, dict):
+        return Plan(release=settings.core.tag, host_release=None)
+    differ = None
+    if settings_sha256 and body.get("settings_sha256"):
+        differ = body["settings_sha256"] != settings_sha256
+    return Plan(release=settings.core.tag, host_release=str(body.get("release") or "") or None,
+                settings_differ=differ)
+
+
 def update(settings: model.Settings, org: Organization, *, wait: bool = True, refresh_classes: bool = False,
            get: Any = check_module.fetch, settings_sha256: str = "") -> tuple[Plan, list[str] | None]:
     """Look, and unless runs are out and the update is to wait for them,

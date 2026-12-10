@@ -425,6 +425,27 @@ def test_the_inventory_of_credentials_is_written_once_and_checked() -> None:
     assert check.credentials(SETTINGS, org, None, today=date(2026, 11, 1)) == []
 
 
+def test_an_update_looks_at_cats_service_too() -> None:
+    from catcore.install import update
+
+    def answers(**body: Any):
+        return lambda url: (200, {"ok": True, **body}) if url.endswith("/cat/health") else (404, None)
+
+    # cat at an older release, or with other settings, is to be updated; at this one, not.
+    old = update.look_at_cat(SETTINGS, answers(release="v0.0.9"))
+    assert old is not None and old.host_release == "v0.0.9" and old.host_differs
+    same = update.look_at_cat(SETTINGS, answers(release="v0.1.0", settings_sha256="a"), settings_sha256="a")
+    assert same is not None and not same.host_differs
+    other = update.look_at_cat(SETTINGS, answers(release="v0.1.0", settings_sha256="a"), settings_sha256="b")
+    assert other is not None and other.settings_differ and other.host_differs
+    # A cat that does not answer has no release: not installed, or down.
+    silent = update.look_at_cat(SETTINGS, lambda url: (404, None))
+    assert silent is not None and silent.host_release is None
+    # An installation whose settings name no cat has none to look at.
+    without = SETTINGS.model_copy(update={"cat": None})
+    assert update.look_at_cat(without, answers(release="v0.1.0")) is None
+
+
 def test_a_host_that_holds_other_settings_is_listed_and_updated() -> None:
     from catcore.install import update
 

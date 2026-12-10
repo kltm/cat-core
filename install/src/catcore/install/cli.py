@@ -159,23 +159,39 @@ def update(
         typer.echo(line)
     typer.echo(f"{len(did)} change(s) in the organization")
     out.mkdir(parents=True, exist_ok=True)
-    written = [out / name for name in host_module.render(conf)]
-    for name, content in host_module.render(conf).items():
+    cats = update_module.look_at_cat(conf, settings_sha256=_sha(settings))
+    rendered = {**host_module.render(conf), **(host_module.render_cat(conf) if cats is not None else {})}
+    for name, content in rendered.items():
         (out / name).write_text(content)
         if name.endswith(".sh"):
             (out / name).chmod(0o755)
     typer.echo(f"wrote the host's files to {out}")
-    if not plan.host_differs:
-        typer.echo("the host already runs this release, with these settings")
-        return
-    if plan.settings_differ:
-        typer.echo("the host holds other settings than these")
-    files = " ".join(str(path) for path in written if path.name != "Caddyfile.lines")
     reach = f"-i {key} " if key else ""
     where = ssh or "USER@HOST"
-    typer.echo("on the host, as a person (this restarts the blackboard's service and nothing else):")
-    typer.echo(f"  scp {reach}-q {files} {settings.resolve()} {where}:cat-blackboard-stage/")
-    typer.echo(f"  ssh {reach}{where} 'sudo bash ~/cat-blackboard-stage/install-blackboard.sh'")
+
+    def commands(what: str, stage: str, names: tuple[str, ...], script: str) -> None:
+        files = " ".join(str(out / name) for name in names)
+        typer.echo(f"on the host, as a person (this restarts {what} and nothing else):")
+        typer.echo(f"  scp {reach}-q {files} {settings.resolve()} {where}:{stage}/")
+        typer.echo(f"  ssh {reach}{where} 'sudo bash ~/{stage}/{script}'")
+
+    if not plan.host_differs:
+        typer.echo("the host already runs this release, with these settings")
+    else:
+        if plan.settings_differ:
+            typer.echo("the host holds other settings than these")
+        commands("the blackboard's service", "cat-blackboard-stage",
+                 ("cat-blackboard.service", "install-blackboard.sh"), "install-blackboard.sh")
+    if cats is not None:
+        if cats.host_release is None:
+            typer.echo("cat's service did not answer. If it is not installed yet, its first install also needs, in "
+                       "~/cat-cat-stage on the host, cat's App id and its secrets (`cat-install host --role cat`).")
+        elif not cats.host_differs:
+            typer.echo("cat already runs this release, with these settings")
+        else:
+            typer.echo(f"cat runs {cats.host_release}" + ("; it holds other settings than these"
+                                                          if cats.settings_differ else ""))
+            commands("cat's service", "cat-cat-stage", ("cat-cat.service", "install-cat.sh"), "install-cat.sh")
     typer.echo(f"then: cat-install check --settings {settings}")
 
 

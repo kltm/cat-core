@@ -72,10 +72,13 @@ not done by hand.
   through links on the operator's machine), their checksums compared, and
   the script run. The web server's block was merged by hand a second time,
   the same way as the blackboard's. cat's five credentials were added to
-  the inventory by hand, from the installer's own list. `update` knows
-  nothing of cat. **Proposal:** when the settings name cat, `update` writes
-  cat's files and prints cat's commands beside the blackboard's, and
-  `setup` adds cat's credentials to an inventory that lacks them.
+  the inventory by hand, from the installer's own list. `update` knew
+  nothing of cat, and for three releases cat's files were written, copied,
+  and installed by hand beside the blackboard's. `update` now looks at
+  cat's service, writes its files, and prints its commands when it is
+  behind. **Proposal, still open:** `update` or `host` says what a first
+  install of cat needs brought to the host, and `setup` adds cat's
+  credentials to an inventory that lacks them.
 - **cat was started on the operator's machine before the host was
   touched:** the host script's own install lines, run against the tagged
   release in an empty environment, then the service started with the real

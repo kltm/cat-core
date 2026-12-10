@@ -413,9 +413,12 @@ service around it, and nothing of parts 2 and 3.
 Tried against GitHub as cat's own App, reading only: the group's classes
 with what each is for, an accepted Result at its pin, and a search.
 
-Not yet: `update` writes and prints only the blackboard's files, and the
-installation's runbook says nothing of cat. cat's first install was put
-together by hand (`operations/setup-findings.md`, section 2).
+`update` looks at cat's service as it does at the blackboard's (the release
+it runs, the settings it holds), writes cat's files with the blackboard's,
+and prints cat's two commands when cat is behind (since 2026-12-09, after
+three releases in which cat's part was done by hand). Not yet: cat's first
+install, which was put together by hand (`operations/setup-findings.md`,
+section 2), and the installation's runbook, which says nothing of cat.
 
 ## Stage E, so far (2026-12-09)
 
