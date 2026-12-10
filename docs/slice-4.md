@@ -34,7 +34,7 @@ installation lacks most, and by what the rest stands on:
 | 1 | Each class passes its contract's examples on each runtime it supports | Not shown |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Not shown |
-| 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Not shown |
+| 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
 
 Line 4 is added here: the plan's row names kits among what is built and its
 "must show" column does not.
@@ -134,6 +134,20 @@ line says otherwise.
   which lists a directory at a commit (`cat-blackboard try kit` is written
   and was not run; the trial repository awaits the operator's scan). The
   live check below exercises the same call through the service.
+
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc24` (2026-12-09, request
+30, through the client as cat's own App for a named person). `setup` had
+made the organization's `kits` repository, with the example kit, and the
+settings list it. cat's reading found the kit; a Brief for the Researcher
+named it with no commit; the blackboard placed its `SKILL.md` in the
+request's repository at launch, named it in the envelope with the
+repository's newest commit, and listed it in the launch pin; the runner's
+summary begins with the words the example kit asks for; the Result names
+the kit and that commit; the Result was accepted. The listing of a kit's
+directory at a commit, the adapter's new call, ran for real in that launch.
+Not shown live: the hazard directive's kit (C-BRAIN's settings name no
+directive), a refusal, a class's own kit, and cat choosing a kit in a
+conversation.
 
 Not built in this stage: a draft kit of cat's own, and the question cat
 asks before using one; code in another repository that a kit points to;
