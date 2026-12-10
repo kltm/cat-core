@@ -31,7 +31,7 @@ HEALTH = "/cat/health"
 MAX_BODY = 5 * 1024 * 1024
 #: How long a worker waits for an arrival before it looks at the queue again.
 IDLE_S = 2.0
-#: How often the runner classes are read again; the group may change them.
+#: How often the runner classes and the group's documents are read again; the group may change them.
 CLASSES_S = 600.0
 
 
@@ -49,6 +49,7 @@ class State:
 def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing_secret: bytes, ledger: str,
                workers: int = 2, release: str = "", credentials: tuple[str, ...] = (),
                settings_sha256: str = "", classes: Callable[[Cat], tuple[str, ...]] | None = None,
+               documents: Callable[[Cat], Any] | None = None,
                now: Callable[[], float] = time.time) -> FastAPI:
     """`cat_factory` is called by the first worker, so that a ledger or a
     Slack that cannot be reached at start does not stop the service from
@@ -96,6 +97,11 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
                         cat.knows(classes(cat))
                     except Exception as err:  # noqa: BLE001 -- the classes cat has stay as they are
                         cat.log.write("classes not read", error_class=type(err).__name__)
+                    if documents is not None:
+                        try:
+                            cat.reads(documents(cat))
+                        except Exception as err:  # noqa: BLE001 -- the documents cat has stay as they are
+                            cat.log.write("documents not read", error_class=type(err).__name__)
                 if cat.works():
                     state.handled += 1
                 else:

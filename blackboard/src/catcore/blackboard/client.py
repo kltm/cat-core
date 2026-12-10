@@ -163,3 +163,10 @@ class Client:
         from .classes import load
 
         return load(self.ledger, organization)
+
+    def documents(self, organization: str) -> dict[str, Any]:
+        """The group's LAB and INTENT, as it wrote them, each at the commit
+        it was read at. Empty when the group has written none."""
+        from .documents import load
+
+        return load(self.ledger, organization)

@@ -39,12 +39,17 @@ def _serve(args: argparse.Namespace) -> int:
                   group=settings.cat.group or organization, directive=cfg.directive,
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles")
         cat.knows(_classes(cat, organization))
+        try:
+            cat.reads(client.documents(organization))
+        except Exception as err:  # noqa: BLE001 -- cat starts without them, and asks again later
+            cat.log.write("documents not read", error_class=type(err).__name__)
         return cat
 
     app = create_app(cat_factory=factory, webhook_secret=cfg.webhook_secret,
                      signing_secret=cfg.slack_signing_secret, ledger=cfg.ledger, workers=args.workers,
                      release=settings.core.tag, credentials=cfg.credentials, settings_sha256=cfg.settings_sha256,
-                     classes=lambda cat: _classes(cat, organization))
+                     classes=lambda cat: _classes(cat, organization),
+                     documents=lambda cat: cat.client.documents(organization))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 

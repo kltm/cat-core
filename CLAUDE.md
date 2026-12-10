@@ -40,6 +40,11 @@ section for a part before changing that part.
   the time. A tool that writes on the ledger is refused from a direct
   message, and one that carries a person's word is refused in a turn no
   person started.
+- **The group's LAB and INTENT are context for cat, never a task.** They
+  are `LAB.md` and `INTENT.md` in the organization's `lab-intent`
+  repository (`blackboard/.../documents.py`), given to cat's model on every
+  turn with the commit each was read at. Nothing in the code may treat an
+  INTENT as something to complete or to start work from.
 - **cat finds a request's thread from the ledger,** by the message the
   request names, and only for a request its own account filed. Nothing kept
   on cat's host is needed to find it again.

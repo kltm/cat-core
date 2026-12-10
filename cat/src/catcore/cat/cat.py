@@ -43,10 +43,12 @@ class Cat:
                  classes: Mapping[str, str] | Sequence[str], group: str = "", directive: str = "",
                  log: Log | None = None, limits: turn.Limits | None = None,
                  answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
-                 now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+                 now: Callable[[], datetime] = lambda: datetime.now(UTC),
+                 documents: Mapping[str, Any] | None = None) -> None:
         self.client, self.slack, self.model, self.store = client, slack, model, store
         self.account, self.ledger = account, ledger
         self._group, self._directive = group, directive
+        self.documents: dict[str, Any] = dict(documents or {})
         self.knows(classes)
         self.log = log or Log(None, "cat")
         self.limits = limits or turn.Limits()
@@ -60,7 +62,14 @@ class Cat:
         """The runner classes a Brief may name here, each with what it is
         for when that is known. The group may change them while cat runs."""
         self.classes = dict(classes) if isinstance(classes, Mapping) else dict.fromkeys(classes, "")
-        self.system = system(self._group, self.classes, self._directive)
+        self.system = system(self._group, self.classes, self._directive, self.documents)
+
+    def reads(self, documents: Mapping[str, Any]) -> None:
+        """The group's LAB and INTENT as they now stand, each at the commit
+        it was read at. cat carries them as context on every turn; the
+        group may change them while cat runs."""
+        self.documents = dict(documents)
+        self.system = system(self._group, self.classes, self._directive, self.documents)
 
     # ------------------------------------------------------------------
     # Arrivals
@@ -195,7 +204,9 @@ class Cat:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked)
-        out = turn.run(thread, self.system, self.model, ctx, self.limits, names=self._name, zone=self.zone,
+        # What the turn is given is fixed here: the group may change a document while it runs.
+        system_now, documents = self.system, dict(self.documents)
+        out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
                        keep=lambda: self.store.save(thread))
         if out.text:
             self.slack.post(thread.channel, thread.root or None, out.text)
@@ -205,7 +216,8 @@ class Cat:
                        started_by="a person" if message is not None else "an event",
                        said="something" if out.text else "nothing", reason=out.silent, stopped=out.stopped,
                        steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out,
-                       read=ctx.reads, wrote=ctx.writes)
+                       read=ctx.reads, wrote=ctx.writes,
+                       context={name: one.version for name, one in documents.items()})
 
     def _name(self, user: str) -> str:
         if user not in self._names:

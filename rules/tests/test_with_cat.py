@@ -12,7 +12,7 @@ from catcore.cat.turn import Limits
 from catcore.contracts.log import Log
 from catcore.model import Call, ModelError, Scripted, Step
 
-from .board import LEDGER, OWN, As
+from .board import LEDGER, ORG, OWN, As
 from .drive import make, push_result, push_status
 
 CAT = "example-cat[bot]"
@@ -138,6 +138,79 @@ def test_a_person_asks_approves_and_gets_the_result_in_context() -> None:
     world._seen[number] = 0
     world.events(number)
     assert len(world.slack.posts) == 3
+
+
+def test_cat_carries_the_groups_lab_and_intent_as_context_at_a_known_version() -> None:
+    from catcore.blackboard import documents
+
+    world = World("Noted.", "Noted again.", "And again.")
+    # A group that has written neither: cat is told nothing of them.
+    assert world.client.documents(ORG) == {}
+    world.says(ANA, f"<@{world.slack.own_id()}> hello")
+    assert "has written about itself" not in world.model.stepped[-1][0]
+    assert world.log.lines[-1]["attributes"]["context"] == {}
+
+    # The group writes them, in its own repository.
+    world.ledger.create_repository(documents.REPOSITORY)
+    repository = f"{ORG}/{documents.REPOSITORY}"
+    first = world.ledger.commit(repository, {
+        "LAB.md": "# Lab: Example Lab\n\nWe study venoms. PI: Ana Lopez. Set {x} is ours.\n",
+        "INTENT.md": "# Intent\n\nTo understand venom pathways well enough to save lives. [@Ana: confirm]\n",
+        "notes.md": "Not one of the two.",
+    }, "the group's documents")
+    held = world.client.documents(ORG)
+    assert set(held) == {"LAB", "INTENT"} and {one.version for one in held.values()} == {first}
+    assert not held["LAB"].cut
+    world.cat.reads(held)
+    world.says(ANA, f"<@{world.slack.own_id()}> hello again")
+    given = world.model.stepped[-1][0]
+    # Each is given whole, between its own marks, with the version it was read at; braces are the group's.
+    assert f"[LAB, as of version {first[:12]}]\n# Lab: Example Lab" in given and "Set {x} is ours." in given
+    assert "[end of INTENT]" in given and "Not one of the two." not in given
+    # The INTENT is context and never a task, and what the group left open is not cat's to fill.
+    assert "An INTENT is context and never a task." in given and "[@Name: fill in]" in given
+    assert given.index("has written about itself") < given.index("What you never do")
+    # What the turn was given is in its line of the log.
+    assert world.log.lines[-1]["attributes"]["context"] == {"LAB": first, "INTENT": first}
+
+    # The group changes one; cat reads again and is given the new text at the new version.
+    second = world.ledger.commit(repository, {"LAB.md": "# Lab: Example Lab\n\nWe study venoms and toxins.\n"},
+                                 "a change")
+    world.cat.reads(world.client.documents(ORG))
+    world.says(ANA, f"<@{world.slack.own_id()}> and again")
+    given = world.model.stepped[-1][0]
+    assert "venoms and toxins" in given and f"[INTENT, as of version {second[:12]}]" in given
+    assert world.log.lines[-1]["attributes"]["context"] == {"LAB": second, "INTENT": second}
+
+    # One of the two alone is given alone, and a long one is cut and said to be.
+    world.ledger.commit(repository, {"INTENT.md": "", "LAB.md": "word " * 10_000}, "one, and long")
+    held = world.client.documents(ORG)
+    assert set(held) == {"LAB"} and held["LAB"].cut and len(held["LAB"].text) <= documents.LIMIT
+    world.cat.reads(held)
+    assert "cut short: its beginning only" in world.cat.system and "[INTENT" not in world.cat.system
+    assert "Below is the group's LAB, as the group wrote it." in world.cat.system
+
+
+def test_the_service_reads_the_groups_documents_again_while_it_runs(monkeypatch) -> None:
+    import time
+
+    from catcore.blackboard import documents
+    from catcore.cat import service
+    from fastapi.testclient import TestClient
+
+    world = World()
+    monkeypatch.setattr(service, "CLASSES_S", 0.0)
+    world.ledger.create_repository(documents.REPOSITORY)
+    world.ledger.commit(f"{ORG}/{documents.REPOSITORY}", {"LAB.md": "We study venoms."}, "the group's LAB")
+    app = service.create_app(cat_factory=lambda: world.cat, webhook_secret=b"w", signing_secret=b"s", ledger=LEDGER,
+                             classes=lambda cat: tuple(cat.classes),
+                             documents=lambda cat: cat.client.documents(ORG))
+    assert world.cat.documents == {}
+    with TestClient(app):
+        end = time.monotonic() + 5
+        while time.monotonic() < end and not world.cat.documents:
+            time.sleep(0.05)
+    assert world.cat.documents["LAB"].text == "We study venoms." and "We study venoms." in world.cat.system
 
 
 def test_one_piece_of_work_is_found_in_cats_log_under_the_requests_own_name() -> None:

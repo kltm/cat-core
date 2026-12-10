@@ -9,7 +9,7 @@ it builds from.
 | A | The operations a person or cat asks about a result, typed: `record_assessment`, `correct_outcome`, `record_answer`. What people said of earlier runs given to the next run. Coherency rule 4 | With no network: each operation in each state has a test | Shown with no network, and live through stage B's checks (an assessment, a correction, what a later run is told). `record_answer` waits for cat's account |
 | B | Plain words: one model call reads a comment or an issue as operations and the reading is stated and enacted; a question when it cannot be read; a plain request to stop always works. The hazard directive: one file with three wordings, and the blackboard's reading of it at the checkpoint. The repairs that need a reading. `add_comment` and the quiet mark for an input that asked for nothing | Live on the ledger: a plain comment is read and enacted, a launch included; one that cannot be read gets a question; a plain "stop" ends a run | Shown live, 2026-12-09 UTC, at `v0.1.0-rc9` (below). The hazard directive's reading is shown with no network only: the installation has no directive yet |
 | C | The API from cat's side: the client library (read a request, list events, write each typed input), cat's own identity on the ledger, the log for cat in the shared form, the inventory of credentials, and `update` for settings and forms | The installation is updated from the slice 2 release while a run is out, and that run's Result is accepted | Shown live, 2026-12-09 UTC (below): the update, and cat's side as cat's own account |
-| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. D2 and D3 not started |
+| D | cat, with a Slack that is faked and a model that is scripted, in four parts (below): D1 the path from a person's message to a result in context; D2 the decision record, the notebook, the three levels of recording an answer, a request a person filed with no Brief; D3 what is carried: the corpus, the index, and the kit reader, the drive, web search, the browser, timed tasks; D4 the service: the adapter to Slack, the two addresses it listens at, and cat's part of `host` and `check` | With a Slack that is faked and a model that is scripted: a person asks, approves, and gets a result in context | D1 and D4 built and shown with no network (below); they are what the slice's first and fifth lines need live. Reading the group's LAB and INTENT was added to the stage on 2026-12-09 and is built (below). D2 and D3 not started |
 | E | The same, live | Each line of "What the slice must show" is shown | Shown, 2026-12-09, at `v0.1.0-rc14` (below): lines 1 and 5 through Slack; lines 2, 3, and 6 in stage B's and stage C's checks; line 4 with cat's own account through the client, not yet in a conversation in Slack |
 
 ## Stage A, as built (2026-12-09)
@@ -494,6 +494,38 @@ together by hand (`operations/setup-findings.md`, section 2).
   wrote nothing on the ledger. A cat with nothing kept now asks from when
   it starts. `v0.1.0-rc13` was tagged before this was found and was not
   installed.
+
+## Stage D: the group's LAB and INTENT, as built (2026-12-09)
+
+Not in the stage's first list; the plan has cat read them (its section 5).
+Built after the group's first drafts of both were read and split.
+
+- **Two documents, each one thing** (kltm, 2026-12-09). LAB says who the
+  group is, what it does, and where its things are. INTENT says what the
+  group is trying to do overall, and what it values and weighs. One piece
+  of work is neither: it is asked of cat, and cat reads it with both.
+- **Where they are:** `LAB.md` and `INTENT.md` at the top of the
+  organization's `lab-intent` repository, which the group writes. Neither
+  is required. `setup` does not make the repository yet.
+- **cat is given them on every turn,** each between its own marks, with
+  the commit it was read at, and no more than 24,000 characters of each (a
+  longer one is cut and said to be). They are read at start and again with
+  the runner classes, every ten minutes.
+- **What cat is told of them:** they are context, for writing a Brief that
+  fits the group, for saying how a result bears on what the group is doing,
+  and for judging how much attention a thing deserves. An INTENT is never a
+  task, and cat starts nothing because of one. A runner reads neither: what
+  it needs goes into the Brief in cat's words. A place the group marked as
+  not settled (`[@Name: fill in]`) is not known, and cat does not fill it.
+- **The log's line for a turn names the version of each** it was given.
+- **Tried against GitHub as cat's own App, reading only:** an organization
+  with no `lab-intent` gives none and no error; the head commit of a
+  repository and a file read at that commit; a file that is not there.
+
+Not built: a rule in LAB binds nobody (cat reads it as context; what the
+system must hold to belongs in the hazard directive or in the limits);
+several LABs in one installation; RESOURCES and SOUL; and what a piece of
+work asked of cat is on the ledger when it is larger than one run.
 
 ## What the slice needs from a person
 
