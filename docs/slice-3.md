@@ -704,6 +704,17 @@ only in tests unless a line below says otherwise.
 - **A person's message that has files says so to the model,** by their
   names.
 
+**Shown live, in a conversation** (C-BRAIN's Slack, 2026-12-09, 23:02 PST,
+`v0.1.0-rc23`): a person attached a Markdown brief of 6,473 bytes to a
+message and asked cat to carry it out. cat took the file (Slack gave it,
+with the new scope), committed it to `cat-notebook` as the notebook's App,
+searched the ledger, and filed request 29 for that person with the file
+given and no Brief; 16 seconds later the blackboard had read the file from
+the notebook, passed it through the checkpoint, made `r-0029`, kept the
+copy there byte for byte, and filed the request. cat answered in the
+thread, 32 seconds after the file reached the notebook. Not yet shown: the
+parts cat then proposes being filed and run, a PDF, and a refusal.
+
 Not built: a kind of file other than text and PDF; a file attached to an
 earlier message of the thread; a hazard directive read by a model before
 cat commits (the blackboard reads it when the file is given, and the copy
