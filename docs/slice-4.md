@@ -447,10 +447,16 @@ so the blackboard counted the run that had just ended and waited for the
 next one. The blackboard now leaves out a run it has itself just recorded
 as ended (in the next release).
 
+**The web search, shown live** at `v0.1.0-rc30` (request 40, the same
+day, after the operator put the search's key in an organization secret and
+the settings named it). The calling lines pass the search by its secret's
+name. For a question the literature would not answer, the plan was one
+web search; it found three pages; the answer's three findings each quote
+one of them; the Result was accepted, and the run took 16 seconds.
+
 Not shown live: a run picking up the job an earlier run left, a person's
 stop reaching the service, and the report given to a later part (each
-needs an outside job); the web search (the organization has no secret for
-it yet); a run that reaches its time.
+needs an outside job); a run that reaches its time.
 
 The live-check tools are now in this repository (`tests/live/as_cat.py`,
 `tests/live/probe_cat.py`, `tests/mutate.py`): they were written again
