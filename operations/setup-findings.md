@@ -393,3 +393,33 @@ own tests where one is available.
 - **The settings for a web search name a secret a person has to create:**
   the key is the operator's own, and the installer never handles its
   value. `check` says when the secret is missing.
+
+## Run machines (stage D of slice 4, 2026-12-10)
+
+- **Run the workflow's own lines before the first real use.** Two outside
+  reviews and every unit test passed over a line that could not have
+  worked: the runner image's entry point is the runner's command, and the
+  workflow and the machine's start script wrote the command's name after
+  the image's. Building the image on a workstation and running the
+  workflow's `docker run` lines against it found it in a minute. The
+  workflow's shell steps are now also run in the tests, with a stand-in
+  for the cloud's tool.
+- **Read what the cloud's sign-in already trusts before designing what it
+  should.** The application trusted a repository's branch by name, and the
+  blackboard's App can write to every repository of its organization. The
+  trust was put in the reusable workflow's own name instead. An entry
+  left by an earlier system keeps the old opening until it is removed.
+- **`cat-install cloud-trust` and a trial use give the same name, and the
+  trial is worth its minute:** dispatching one `look` for a run long ended,
+  before any trust exists, shows on GitHub's runner how the job is named
+  to the cloud and that the cloud refuses it. A `look` is used, not a
+  `list`: the blackboard takes a failed list as reason to ask for another.
+- **The directory's issuer has no trailing slash**, as the entries an
+  earlier system made show; the cloud tool's own help writes one.
+- **GitHub's reference does not say what leaving `use_immutable_subject`
+  out of a change does.** `setup` sets it outright.
+- **A variable set from a file may keep the file's line end.** The App's
+  id is given as `--body "$(cat FILE)"`, which drops it.
+- **The probe of a new release's cat needs cat ready**, which took twelve
+  seconds; six was too few, and one asking came back 503.
+

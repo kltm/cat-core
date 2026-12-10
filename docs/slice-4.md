@@ -727,7 +727,38 @@ something.
   for a run and drops an older waiting one; a dropped deletion is found
   by the sweep.
 
+**Released as `v0.1.0-rc31`, and on C-BRAIN's host since 2026-12-10,
+14:08 PST.** The installation's settings name the cloud; `setup` wrote the
+calling lines into its `cat-operations` and set how that repository's jobs
+are named to the cloud. No class of the installation names a machine, so
+no run changed. The branch `machines` of this repository was made at the
+release's commit. **Once a cloud's directory trusts that branch, a push to
+it changes what runs with the cloud's rights: it is moved only on the
+operator's word, and only when the machines workflow changes.**
+
+**Shown live so far (one trial use, before any trust exists):** a `look`
+for a run long ended, dispatched by hand. On GitHub's runner the form
+checks, the naming, the reading of the job's own token, the holding of the
+image to this repository's own, and the pull of the image all passed. The
+job was named to the cloud exactly as `cat-install cloud-trust` prints,
+with the organization's and the repository's numbers and the workflow's
+name and branch; and the cloud's directory refused the sign-in for that
+name, since nothing there trusts it yet. So a job of `cat-operations`
+cannot sign in today by the trust the earlier system left.
+
+**Found in the cloud, reading only, and not closed by this stage:** the
+sign-in's application still trusts the `main` branch of the earlier
+system's intake repository in the same organization. That repository is
+archived, and the blackboard's App may change every repository's settings
+(GitHub's reference: updating a repository, which un-archives one, needs
+the administration permission, which an installation's token can carry).
+While that entry stands, the App's key is still a way to the cloud. Its
+removal is the operator's.
+
 **Not built yet:** the Builder class and its engine. **Not shown live:**
-anything of this stage. The first live use is to be a list, which makes
-no machine: it shows the sign-in, how the job is named to the cloud, and
-the blackboard reading a report.
+a sign-in, a list and the blackboard reading its report, a job of
+`cat-operations` that does not run the machines workflow being refused
+once the trust exists, and a machine made, looked into, and deleted.
+Waiting on the operator: the entry in the cloud's directory
+(`operations/cloud-trust-azure.sh`), and the App's id and key as a
+variable and a secret of `cat-operations`.
