@@ -89,8 +89,10 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
             self._tell_wholes()
             # A run that ended in this handling left room for a go-ahead that waited for it.
             if self._room_freed:
-                self._room_freed = False
-                self._launch_waiting()
+                try:
+                    self._launch_waiting()
+                finally:
+                    self._room_freed.clear()
             return done
 
     return within
@@ -137,8 +139,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._pins_read: dict[int, datetime] = {}
         #: The requests filed or ended in this handling: each may be a part.
         self._parts_changed: set[int] = set()
-        #: Set when a run ended in the handling under way.
-        self._room_freed = False
+        #: The requests whose run ended in the handling under way. The
+        #: store's list of runs in progress may still name one for some
+        #: seconds (seen on GitHub, 2026-12-10), so it is not counted.
+        self._room_freed: set[int] = set()
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -364,7 +368,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if enacted and (kind == "request-filed" or reply.state in states.FINAL):
             self._parts_changed.add(view.number)
         if enacted and reply.state in states.FINAL:
-            self._room_freed = True
+            self._room_freed.add(view.number)
         # The label by which a go-ahead that is held is found again.
         if enacted and kind == "launch-held":
             self.ledger.set_label(view.number, HELD, True)

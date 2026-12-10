@@ -406,3 +406,24 @@ def test_a_retry_where_nothing_has_run_is_a_go_ahead_by_another_word() -> None:
     ledger, board, number = to("filed")
     say(ledger, board, number, "/retry")
     assert [check.name for check in view(ledger, number).replies[-1][1].failed_checks] == ["launch.no-brief"]
+
+
+def test_a_run_that_just_ended_is_not_counted_though_the_store_still_lists_it() -> None:
+    # Seen on GitHub: for some seconds after a run ends, the list of runs in progress still names it.
+    ledger, board = make()
+    board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
+    busy, waiting = (ledger.opens("A question") for _ in range(2))
+    for number in (busy, waiting):
+        board.input(number)
+        say(ledger, board, number, ask("file_brief", brief=brief(number)))
+        say(ledger, board, number, "/go")
+    assert ledger.held() == [waiting]
+    push_status(ledger, board, busy)
+    truly = type(ledger).in_progress
+    type(ledger).in_progress = lambda self: sorted({busy, *truly(self)})  # type: ignore[method-assign]
+    try:
+        push_result(ledger, board, busy)
+    finally:
+        type(ledger).in_progress = truly  # type: ignore[method-assign]
+    assert (view(ledger, busy).state, view(ledger, waiting).state, view(ledger, waiting).launches) == (
+        "done", "launching", 1)

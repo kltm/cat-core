@@ -3,6 +3,7 @@
     python tests/live/as_cat.py file --class Lightweight --task "..." [--latitude narrow] [--title "..."]
     python tests/live/as_cat.py watch N [SECONDS]     # where request N stands; waits for its end
     python tests/live/as_cat.py result N              # what came back
+    python tests/live/as_cat.py go N [N ...]          # go-aheads, one after another with no wait between
     python tests/live/as_cat.py stop N                # a stop, carried for the person
 
 `CAT_LIVE_CREDENTIALS` names cat's credential directory (its settings and
@@ -71,8 +72,10 @@ def file(client: Client, settings: Any, person: dict[str, str], args: argparse.N
         brief["limits"] = {"may_read": args.may_read}
     asked = client.file_brief(number, brief)
     print("brief:", said(answered(client, number, asked.node_id)))
-    asked = client.approve_launch(number, asked_for=person)
-    print("go-ahead:", said(answered(client, number, asked.node_id)))
+    if args.no_go:
+        return 0
+    asked = (client.retry if args.by_retry else client.approve_launch)(number, asked_for=person)
+    print("retry:" if args.by_retry else "go-ahead:", said(answered(client, number, asked.node_id)))
     return 0
 
 
@@ -132,6 +135,10 @@ def main(argv: list[str] | None = None) -> int:
     filing.add_argument("--latitude", default="narrow")
     filing.add_argument("--title", default="")
     filing.add_argument("--may-read", action="append", default=[])
+    filing.add_argument("--by-retry", action="store_true", help="start it with a retry in place of a go-ahead")
+    filing.add_argument("--no-go", action="store_true", help="file the request and its Brief, and give no go-ahead")
+    going = sub.add_parser("go", help="go-aheads for several requests, one after another with no wait between")
+    going.add_argument("numbers", type=int, nargs="+")
     for name in ("watch", "result", "stop"):
         one = sub.add_parser(name)
         one.add_argument("number", type=int)
@@ -141,6 +148,11 @@ def main(argv: list[str] | None = None) -> int:
     client, settings, person = installation()
     if args.command == "file":
         return file(client, settings, person, args)
+    if args.command == "go":
+        asked = [(number, client.approve_launch(number, asked_for=person)) for number in args.numbers]
+        for number, one in asked:
+            print(f"go-ahead for #{number}:", said(answered(client, number, one.node_id)))
+        return 0
     if args.command == "stop":
         asked = client.cancel_run(args.number, asked_for=person)
         print("stop:", said(answered(client, args.number, asked.node_id)))

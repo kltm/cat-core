@@ -72,7 +72,8 @@ class Parts:
         brief = self._brief_of(view)
         if states.cell(view.state or "filed", "go").effect != "move" or brief is None:
             return
-        if len([n for n in self.ledger.in_progress() if n != number]) >= self.settings.limits.runs_at_once:
+        others = [n for n in self.ledger.in_progress() if n != number and n not in self._room_freed]
+        if len(others) >= self.settings.limits.runs_at_once:
             # As many runs as the settings allow: it is tried again at the next pass.
             self._waiting = True
             self.note("held-launch-waits", request={"repository": self.ledger_name, "number": number})

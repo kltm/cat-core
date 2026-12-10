@@ -433,6 +433,25 @@ view**: files given, a Brief filed, or a removal confirmed while a run is
 in progress are refused and must be given again when it ends. The system
 could keep each and enact it then.
 
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc29` (2026-12-10, on the
+host since 11:15 PST; `update` set the label `held` and wrote the
+Lightweight class again as the release ships it). A request with a Brief
+and no run was started by a retry (request 35). With the installation's
+limit at two runs, three go-aheads given back to back started two runs and
+kept the third (request 39: the reply says nothing more is needed, the
+issue carries `held`); it was started 41 seconds after the first of the
+other two ended, and ran to an accepted result with no one touching it.
+**Found there:** it should have started when the first ended. For some
+seconds after a run ends, GitHub's list of issues by label still names it,
+so the blackboard counted the run that had just ended and waited for the
+next one. The blackboard now leaves out a run it has itself just recorded
+as ended (in the next release).
+
+Not shown live: a run picking up the job an earlier run left, a person's
+stop reaching the service, and the report given to a later part (each
+needs an outside job); the web search (the organization has no secret for
+it yet); a run that reaches its time.
+
 The live-check tools are now in this repository (`tests/live/as_cat.py`,
 `tests/live/probe_cat.py`, `tests/mutate.py`): they were written again
 each time in a scratch directory, which a restart of the workstation

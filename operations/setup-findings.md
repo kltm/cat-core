@@ -379,3 +379,17 @@ own tests where one is available.
 - **The copy is made with the release being installed, not the one
   running:** the earlier release has no command for it. So the first
   update that copies needs nothing of the release it replaces.
+
+## Automatic recovery and the web search (slice 4; 2026-12-10)
+
+- **GitHub's list of issues by label can lag by some seconds.** A run
+  ended, its status label was changed, and a listing made ten seconds
+  later in the same handling still named it as running. Anything decided
+  from such a list just after the blackboard's own write must allow for
+  what the blackboard itself has just done.
+- **A scratch directory does not outlast a restart of the workstation.**
+  The tools for live checks were kept there and were lost. They are in
+  the repository now.
+- **The settings for a web search name a secret a person has to create:**
+  the key is the operator's own, and the installer never handles its
+  value. `check` says when the secret is missing.
