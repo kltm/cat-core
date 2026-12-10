@@ -17,6 +17,7 @@ SENTENCES: dict[str, str] = {
     "quota": "The model service refused requests because its quota is used up.",
     "setup": "The agent could not be started (a missing package or setting).",
     "step-limit": "The agent used all the steps it is allowed without finishing.",
+    "outside-job-failed": "The outside service's job ended without a result.",
     "unknown": "The run recorded an error that is not on the list of known causes.",
     "did-not-start": "The launch was recorded and the runner never reported.",
     "killed": "The runner was ended from outside before it finished.",
@@ -36,6 +37,7 @@ EXIT_CODES: dict[str, int] = {
     "quota": 14,
     "setup": 15,
     "step-limit": 16,
+    "outside-job-failed": 17,
     "unknown": 19,
 }
 EXIT_MIN, EXIT_MAX = 10, 19

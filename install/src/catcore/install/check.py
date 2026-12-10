@@ -61,6 +61,11 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
         owner, _, name = listed.partition("/")
         if owner == settings.organization and org.repository(name) is None:
             out.append(f"the kit repository {name} does not exist")
+    if settings.services:
+        # A run at an outside service is given the service's key by the name of an organization secret.
+        secrets = set(org.secret_names())
+        out += [f"the organization has no secret {one.key_secret}, the key of the outside service {one.name}"
+                for one in settings.services if one.key_secret not in secrets]
     if org.repository(setup.OPERATIONS) is not None:
         kept = org.read_file(setup.OPERATIONS, "settings.yaml")
         if kept is None:

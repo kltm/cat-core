@@ -1,0 +1,22 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: OpenScientist
+version: "1"
+description: >-
+  A report from the outside service OpenScientist, which does the research
+  itself over many minutes and returns a long report with its own record
+  of how it got there. Nothing in the report is checked against sources by
+  this system. A run costs one job at the service, and can be launched only
+  where the installation's settings name the service.
+# The run sends the Brief's task to the service as text, waits while the
+# service works, and returns the service's report as the run's document.
+# The service takes no second instruction, so a Result that fails a check
+# is not sent back: the run ends as rejected.
+engine: openscientist
+runtimes: [external-service]
+latitudes: [open, narrow]
+requires_receipts: false
+can_answer_sent_back: false
+service: openscientist
+returns:
+  - {name: a report, check: result.deliverable-missing}

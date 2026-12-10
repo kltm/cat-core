@@ -52,7 +52,8 @@ class FakeOrganization:
     def in_progress(self, repository: str) -> list[int]:
         return list(self.running)
 
-    secrets: list[str] = field(default_factory=list)
+    #: The example settings name one outside service, whose key is this secret.
+    secrets: list[str] = field(default_factory=lambda: ["OUTSIDE_SERVICE_KEY"])
 
     def secret_names(self) -> list[str]:
         return list(self.secrets)
@@ -726,3 +727,19 @@ def test_setup_makes_the_kits_repository_with_an_example_that_is_a_valid_kit_and
     assert SETTINGS.kit_repositories == ["example-org/kits"]
     del org.repositories["kits"]
     assert "the kit repository kits does not exist" in check.organization(SETTINGS, org)
+
+
+def test_check_says_when_the_organization_lacks_an_outside_services_key() -> None:
+    org = FakeOrganization(secrets=[])
+    setup.setup(SETTINGS, org)
+    assert check.organization(SETTINGS, org) == [
+        "the organization has no secret OUTSIDE_SERVICE_KEY, the key of the outside service openscientist"]
+    # An installation that names no outside service is asked for no such secret.
+    assert check.organization(SETTINGS.model_copy(update={"services": None}), org) == [
+        "cat-operations/settings.yaml differs from the settings given"]
+
+
+def test_setup_gives_the_class_that_wraps_the_outside_service() -> None:
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    assert validate(org.files[("runner-templates", "classes/OpenScientist.yaml")], kind="RunnerClassDefinition").ok

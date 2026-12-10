@@ -1,0 +1,19 @@
+# fails: envelope.service-missing
+kind: LaunchEnvelope
+contract_version: "0.1"
+run_id: r-0012-01
+request: {repository: example-org/ledger, number: 12}
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: OpenScientist
+class_version: "1"
+engine: openscientist
+image_digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+runtime: external-service
+results_policy: {audience: org, delivery: files}
+limits: {time_s: 1800, spend_usd: 2.0}
+paths:
+  status_branch: run-status
+  status: status/r-0012-01.json
+  result: runs/r-0012-01/result.yaml
+  manifest: runs/r-0012-01/manifest.yaml
+  verdict: blackboard/r-0012-01/acceptance.yaml

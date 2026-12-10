@@ -150,6 +150,25 @@ class Client:
         made = yaml.safe_load(content)
         return made if isinstance(made, dict) else None
 
+    def returned_document(self, number: int, run_id: str | None = None) -> str | None:
+        """The document a run's accepted Result returns, as text: the file
+        the acceptance pin vouches for, read at the pinned commit. None
+        when the Result returns no document, and whenever `result` is None."""
+        found = self.result(number, run_id)
+        named = found.get("deliverable") if found is not None else None
+        if not isinstance(named, dict):
+            return None
+        # The Result is the one its pin vouches for, and names its document by checksum.
+        view = self.read(number)
+        pin = view.runs[run_id or view.run_id or ""].acceptance
+        content = self.ledger.read(pin.repository, str(named.get("path")), pin.commit)
+        if content is None or hashlib.sha256(content).hexdigest() != named.get("sha256"):
+            return None
+        try:
+            return content.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
     def answer_to(self, number: int, node_id: str) -> model.Reply | None:
         """The blackboard's answer to one input, by the input's id: enacted,
         or refused with its failed checks. None while there is none."""

@@ -33,6 +33,8 @@ REFUSALS = {
     "launch.already-done": "The request is done. `/retry` runs it again.",
     "launch.limit-runs-at-once": "As many runs are in progress as the settings allow at once.",
     "launch.no-runtime": "The Brief's class has no runtime this installation can start.",
+    "launch.service-not-set-up": "The Brief's class sends its work to an outside service this installation's "
+                                 "settings do not name.",
     "retry.nothing-ran": "Nothing has run yet, so there is nothing to run again.",
     "retry.run-in-progress": "A run is in progress.",
     "brief.run-in-progress": "A run is in progress; a Brief can be filed when it has ended.",
@@ -95,6 +97,12 @@ REFUSALS = {
     "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
     "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
     "result.kits-differ": "The result names other kits than the run was launched with.",
+    "result.deliverable-missing": "The document the result returns is not among the run's files, or a class "
+                                  "that returns a document returned none.",
+    "result.deliverable-not-as-named": "The document the result returns is not the file the result names.",
+    "result.deliverable-not-text": "The document the result returns is not text.",
+    "result.deliverable-too-large": "The document the result returns is larger than a document that is read.",
+    "manifest.returned-file-not-listed": "A file the result returns is not in the run's list of its files.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.

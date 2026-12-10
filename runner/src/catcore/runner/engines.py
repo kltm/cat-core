@@ -10,7 +10,9 @@ model, and gives every finding a quotation that is in its page exactly.
 `first-sentence` uses no model. It reads each page the Brief allows and
 reports the page's first sentence as a finding, quoted exactly. It exists so
 that the whole path of a run (launch, receipts, the Result, the verdict) can
-be tried before any model is in it. `careless`, `stubborn`, and `slow` are
+be tried before any model is in it. `openscientist` sends the task to an
+outside service and returns its report (`service.py`); it asks no model of
+its own. `careless`, `stubborn`, and `slow` are
 for trying the blackboard: the first leaves its receipts out until its Result
 is sent back, the second leaves them out even then, and the third waits
 before it works, so that a run can be ended from outside.
@@ -82,6 +84,10 @@ class Work:
     #: Files the run leaves, by their path under the run's directory.
     files: dict[str, bytes] = field(default_factory=dict)
     could_not: list[dict[str, str]] = field(default_factory=list)
+    #: Files among `files` that are what the run returns, each with what it is.
+    artifacts: list[dict[str, str]] = field(default_factory=list)
+    #: The one of them that is the document returned, when it is a document.
+    deliverable: str | None = None
     #: How many times the work was checked and mended before it was returned.
     attempts: int = 1
     model_calls: int = 0
@@ -323,7 +329,7 @@ class Engine:
     def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep, asked: Model | None = None,
                  earlier: list[dict[str, Any]] | None = None, given: list[Page] | None = None,
                  kits: list[Guide] | None = None) -> None:
-        if name not in ("reader", "first-sentence", "careless", "stubborn", "slow"):
+        if name not in ("reader", "first-sentence", "careless", "stubborn", "slow", "openscientist"):
             raise EngineFailure("setup")
         if name == "reader" and asked is None:
             raise EngineFailure("setup")
@@ -336,8 +342,15 @@ class Engine:
         self._given = given
         #: The kits of the run.
         self._kits = kits
+        #: The work of an engine that is an outside service's wrapper, as
+        #: the harness makes it for the run: (brief, given, kits) -> Work.
+        self.at_service: Callable[[model.Brief, list[Page] | None, list[Guide] | None], Work] | None = None
 
     def work(self, brief: model.Brief, read_page: Fetch, run_dir: str) -> Work:
+        if self.name == "openscientist":
+            if self.at_service is None:
+                raise EngineFailure("setup")
+            return self.at_service(brief, self._given, self._kits)
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, earlier=self._earlier,  # type: ignore[arg-type]
                           given=self._given, kits=self._kits)
@@ -347,6 +360,9 @@ class Engine:
                               given=self._given)
 
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
+        if self.name == "openscientist":
+            # The service takes no second instruction: its class cannot answer.
+            raise EngineFailure("outside-job-failed")
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, failed, self._earlier,  # type: ignore[arg-type]
                           self._given, self._kits)

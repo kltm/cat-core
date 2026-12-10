@@ -24,4 +24,9 @@ limits:
   answer_within_s: 300
   silent_after_s: 600
 kit_repositories: [example-org/kits]
+services:
+  - name: openscientist
+    address: https://service.example.org/api/v1
+    client_name: example-client/0.1
+    key_secret: OUTSIDE_SERVICE_KEY
 look_back_s: 604800

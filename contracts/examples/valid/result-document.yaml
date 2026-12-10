@@ -1,0 +1,19 @@
+kind: Result
+contract_version: "0.1"
+run_id: r-0012-01
+brief: {path: brief/r-0012-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: OpenScientist
+engine: openscientist
+image_digest: sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+summary: >-
+  The outside service openscientist returned a report of 18,204 characters,
+  with 2 file(s) of its own record of the work. Nothing in it was checked by
+  this run: it is the service's own account.
+artifacts:
+  - {path: runs/r-0012-01/report.md, description: "The report openscientist returned, as Markdown."}
+  - {path: runs/r-0012-01/report.html, description: The same report as a page.}
+  - {path: runs/r-0012-01/provenance/workflow.json}
+  - {path: runs/r-0012-01/provenance/figure-1.png}
+deliverable: {path: runs/r-0012-01/report.md, sha256: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2}
+spent: {seconds: 2140}
+validation_attempts: 1

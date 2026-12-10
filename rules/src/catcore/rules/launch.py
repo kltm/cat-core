@@ -19,7 +19,8 @@ WORKFLOW_FILE = "run.yml"
 
 
 def calling_workflow(
-    *, owner: str, repository: str, ref: str, image: str, model: contracts.ModelSettings | None = None
+    *, owner: str, repository: str, ref: str, image: str, model: contracts.ModelSettings | None = None,
+    service_key: str | None = None,
 ) -> str:
     """The few lines a request's repository holds: they call cat-core's
     reusable workflow at a pinned commit, which runs the image. Each run is
@@ -28,7 +29,10 @@ def calling_workflow(
 
     When the installation has a model, the lines pass its settings, and its
     key by the name of the organization secret that holds it: a secret does
-    not reach a called workflow unless the calling lines name it."""
+    not reach a called workflow unless the calling lines name it.
+
+    A run whose work is done at an outside service is passed that service's
+    key, by its secret's name, and no model: it asks none."""
     lines = f"""\
 name: run
 run-name: ${{{{ inputs.run_id }}}}
@@ -47,7 +51,12 @@ jobs:
       run_id: ${{{{ inputs.run_id }}}}
       image: {image}
 """
-    if model is not None:
+    if service_key is not None:
+        lines += f"""\
+    secrets:
+      service_key: ${{{{ secrets.{service_key} }}}}
+"""
+    elif model is not None:
         lines += f"""\
       model_provider: {model.provider}
       model_endpoint: {model.endpoint}

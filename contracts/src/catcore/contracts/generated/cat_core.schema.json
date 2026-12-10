@@ -1094,7 +1094,7 @@
             "type": "string"
         },
         "FailureCause": {
-            "description": "Why a run is `failed`. One fixed list. The first seven a runner can report about itself, each with a process exit code; the rest only the blackboard can find.",
+            "description": "Why a run is `failed`. One fixed list. The first nine a runner can report about itself, each with a process exit code; the rest only the blackboard can find.",
             "enum": [
                 "no-output",
                 "model-timeout",
@@ -1103,6 +1103,7 @@
                 "quota",
                 "setup",
                 "step-limit",
+                "outside-job-failed",
                 "unknown",
                 "did-not-start",
                 "killed",
@@ -1961,6 +1962,17 @@
                 },
                 "runtime": {
                     "$ref": "#/$defs/Runtime"
+                },
+                "service": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ServiceAt"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The outside service the run's work is sent to, when its runtime is one. Its key is not here: the job is given it by name."
                 }
             },
             "required": [
@@ -2240,6 +2252,40 @@
             ],
             "title": "Outcome",
             "type": "string"
+        },
+        "OutsideService": {
+            "additionalProperties": false,
+            "description": "An outside service an installation's runners may send work to. No key is here: a runner's job is given the organization secret named below.",
+            "properties": {
+                "address": {
+                    "pattern": "^https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]{0,200})?(?!\\n)$",
+                    "type": "string"
+                },
+                "client_name": {
+                    "description": "How a runner names itself to the service, when the service admits callers by that name.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "key_secret": {
+                    "description": "The organization secret that holds the service's key for runners' jobs.",
+                    "pattern": "^[A-Z][A-Z0-9_]{0,63}(?!\\n)$",
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "^[a-z][a-z0-9-]{0,31}(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "address",
+                "key_secret"
+            ],
+            "title": "OutsideService",
+            "type": "object"
         },
         "PartNote": {
             "additionalProperties": false,
@@ -3268,6 +3314,17 @@
                         "null"
                     ]
                 },
+                "deliverable": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FileRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The document the run returns, when what it returns is a document: one file of text among the run's files. It is read at the hazard checkpoint and by the conformance reading, as statements are."
+                },
                 "engine": {
                     "type": "string"
                 },
@@ -3485,6 +3542,14 @@
                     },
                     "type": "array"
                 },
+                "service": {
+                    "description": "The outside service the class wraps, by its name in the installation's settings. Such a class runs at that service and nowhere else, and cannot answer a Result that is sent back.",
+                    "pattern": "^[a-z][a-z0-9-]{0,31}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "version": {
                     "type": "string"
                 }
@@ -3522,6 +3587,34 @@
             ],
             "title": "Service",
             "type": "string"
+        },
+        "ServiceAt": {
+            "additionalProperties": false,
+            "description": "An outside service as a runner reaches it. No key is here.",
+            "properties": {
+                "address": {
+                    "pattern": "^https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]{0,200})?(?!\\n)$",
+                    "type": "string"
+                },
+                "client_name": {
+                    "description": "How the runner names itself to the service, when the service admits callers by that name.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "name": {
+                    "pattern": "^[a-z][a-z0-9-]{0,31}(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "address"
+            ],
+            "title": "ServiceAt",
+            "type": "object"
         },
         "Settings": {
             "additionalProperties": false,
@@ -3629,6 +3722,16 @@
                 },
                 "results_policy": {
                     "$ref": "#/$defs/ResultsPolicy"
+                },
+                "services": {
+                    "description": "The outside services runners may send work to.",
+                    "items": {
+                        "$ref": "#/$defs/OutsideService"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
                 }
             },
             "required": [

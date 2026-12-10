@@ -304,3 +304,55 @@ def test_a_quotation_is_checked_against_the_kept_copy_of_its_source() -> None:
     assert Failed("receipt.source-not-kept", where) in validate(result, context=ctx).failed
     # With no files to read, the three checks are named as not run.
     assert "receipt.quote-not-in-source" in validate(result).not_run
+
+
+def _returning(document: bytes, **changes: object) -> tuple[dict, dict[str, bytes]]:
+    result = load("result-document.yaml")
+    path = result["deliverable"]["path"]
+    result["deliverable"]["sha256"] = hashlib.sha256(document).hexdigest()
+    result.update(changes)
+    return result, {path: document}
+
+
+def test_a_document_a_result_returns_is_the_file_it_names_and_is_text() -> None:
+    result, files = _returning(b"# A report\n\nWhat is known of crotamine.\n")
+    assert validate(result, kind="Result", context=Context(read_file=files.get)).names() == []
+    # With no way to read the run's files, the checks are said not to have been run.
+    assert "result.deliverable-missing" in validate(result, kind="Result").not_run
+    assert validate(result, kind="Result", context=Context(read_file={}.get)).names() == ["result.deliverable-missing"]
+    changed = {path: content + b"more" for path, content in files.items()}
+    assert validate(result, kind="Result", context=Context(read_file=changed.get)).names() == [
+        "result.deliverable-not-as-named"]
+    for not_text in (b"\x00\x01binary", b"\xff\xfe not utf-8"):
+        result, files = _returning(not_text)
+        assert validate(result, kind="Result", context=Context(read_file=files.get)).names() == [
+            "result.deliverable-not-text"]
+
+
+def test_a_document_past_what_is_read_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from catcore.contracts import validator
+
+    monkeypatch.setattr(validator, "DELIVERABLE_MAX_BYTES", 20)
+    result, files = _returning(b"x" * 21)
+    assert validate(result, kind="Result", context=Context(read_file=files.get)).names() == [
+        "result.deliverable-too-large"]
+    result, files = _returning(b"x" * 20)
+    assert validate(result, kind="Result", context=Context(read_file=files.get)).ok
+
+
+def test_the_identity_guard_reads_a_returned_document() -> None:
+    result, files = _returning(b"The subject's social security number is 078-05-1120.\n")
+    report = validate(result, kind="Result", context=Context(read_file=files.get))
+    assert [(f.check, f.where) for f in report.failed] == [("identity.social-security-number", "deliverable")]
+
+
+def test_a_document_alone_is_something_returned() -> None:
+    result, files = _returning(b"# A report\n", artifacts=None)
+    del result["artifacts"]
+    assert validate(result, kind="Result", context=Context(read_file=files.get)).ok
+
+
+def test_settings_name_an_outside_service_once() -> None:
+    settings = load("settings.yaml")
+    settings["services"].append(dict(settings["services"][0]))
+    assert validate(settings, kind="Settings").names() == ["settings.service-repeated"]

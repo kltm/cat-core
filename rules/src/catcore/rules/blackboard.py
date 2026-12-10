@@ -31,6 +31,7 @@ from catcore.contracts import (
     states,
     validate,
 )
+from catcore.contracts.validator import deliverable_text
 
 from . import hazard, replies
 from .arrivals import Arrival
@@ -60,7 +61,10 @@ _REPOSITORY = re.compile(r"r-(\d{4,})")
 _RUN_PATH = re.compile(r"runs/([a-z0-9][a-z0-9-]{2,62})/.+")
 
 #: A reading of whether a Result addresses its Brief: (brief, result) -> reading.
-Conformance = Callable[[model.Brief, model.Result], model.ConformanceReading]
+#: (brief, result) or, for a Result that returns a document, (brief, result, the document's text).
+Conformance = Callable[..., model.ConformanceReading]
+#: How much of a returned document one reading against the hazard directive is shown.
+DIRECTIVE_PIECE = 20_000
 
 
 def _sha(content: bytes | str) -> str:
@@ -576,6 +580,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if without_kits:
             self._refuse(view, answers, who, "file_brief", without_kits, "brief-refused")
             return
+        if self._runtime(filed)[0] is None:
+            self._refuse(view, answers, who, "file_brief", self._runtime(filed)[1], "brief-refused")
+            return
         cell = states.cell(view.state or "filed", "brief")
         if cell.effect == "refuse":
             self._refuse(view, answers, who, "file_brief", cell.check or "", "brief-refused")
@@ -603,8 +610,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if brief is None:
             self._refuse(view, answers, who, operation, "launch.no-brief")
             return
-        if "actions-job" not in self.classes[brief.runner_class].runtimes:
-            self._refuse(view, answers, who, operation, "launch.no-runtime")
+        if self._runtime(brief)[0] is None:
+            self._refuse(view, answers, who, operation, self._runtime(brief)[1])
             return
         without_kits = self._kits(brief)[0]
         if without_kits:
@@ -628,6 +635,23 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._refuse(given, answers, who, operation, "launch.given-files-lost")
             return
         self._launch(given, brief, answers, who, operation, automatic=False)
+
+    def _service(self, definition: model.RunnerClassDefinition) -> model.OutsideService | None:
+        """The outside service a class wraps, as this installation's settings name it."""
+        return next((one for one in self.settings.services or [] if one.name == definition.service), None)
+
+    def _runtime(self, brief: model.Brief) -> tuple[str | None, str]:
+        """Where a run of this Brief's class is started here: the first of
+        the class's runtimes this installation can start. With none, why."""
+        definition = self.classes[brief.runner_class]
+        for runtime in definition.runtimes:
+            if runtime == "actions-job":
+                return "actions-job", ""
+            if runtime == "external-service":
+                if self._service(definition) is not None:
+                    return "external-service", ""
+                return None, "launch.service-not-set-up"
+        return None, "launch.no-runtime"
 
     def _launch(
         self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool
@@ -656,6 +680,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         run_id = view.run_id or ""
         repository = self.repository(view.number)
         definition = self.classes[brief.runner_class]
+        runtime = self._runtime(brief)[0]
+        if runtime is None:
+            # The class lost its runtime since the go-ahead (its service is
+            # no longer in the settings): the launch cannot be completed.
+            self._ended(view, "failed", "setup", f"launch:{run_id}", self._who(self.own))
+            return
+        outside = self._service(definition) if runtime == "external-service" else None
         core = self.settings.core
         brief_path, envelope_path = f"brief/{run_id}/brief.yaml", f"brief/{run_id}/envelope.yaml"
         brief_text = dump(brief)
@@ -673,7 +704,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             class_version=definition.version,
             engine=definition.engine,
             image_digest=core.image_digest,
-            runtime="actions-job",
+            runtime=runtime,
+            service=model.ServiceAt(name=outside.name, address=outside.address, client_name=outside.client_name)
+            if outside is not None else None,
             results_policy=self.settings.results_policy,
             limits=model.Limits(
                 time_s=min(limits.time_s or self.settings.limits.run_time_s, self.settings.limits.run_time_s),
@@ -702,7 +735,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             envelope_path: envelope_text,
             f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
                 owner=core.owner, repository=core.repository, ref=core.tag, image=image,
-                model=self.settings.model,
+                model=self.settings.model, service_key=outside.key_secret if outside is not None else None,
             ),
         }
         if earlier is not None:
@@ -896,6 +929,21 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                 listed = {entry["path"] for entry in yaml.safe_load(raw_manifest)["files"]}
                 if path not in listed:
                     failed.append(Failed("manifest.result-not-listed"))
+                # What a Result returns is among the files its manifest lists, so that each is there as named.
+                returned = [(f"artifacts[{i}]", one.path) for i, one in enumerate(result.artifacts or [])
+                            ] if result is not None else []
+                if result is not None and result.deliverable is not None:
+                    returned.append(("deliverable", result.deliverable.path))
+                failed += [Failed("manifest.returned-file-not-listed", where)
+                           for where, name in returned if name not in listed]
+        definition = self.classes.get(result.runner_class) if result is not None else None
+        if (result is not None and definition is not None and definition.service is not None
+                and result.deliverable is None and result.failure is None):
+            # A class that wraps an outside service returns that service's document.
+            failed.append(Failed("result.deliverable-missing", "deliverable"))
+        document = None
+        if result is not None and result.deliverable is not None and not failed:
+            document = deliverable_text(at_commit(result.deliverable.path) or b"")
 
         if result is not None and result.failure is not None and not failed:
             # The runner says it could not finish, with a cause from the list.
@@ -909,6 +957,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                 "statements": "\n".join(s.text for s in result.statements or []),
                 "quotations": "\n".join(r.quote for s in result.statements or [] for r in s.receipts or []),
             })
+            # A document returned is read whole, a piece at a time: a reading is shown so much of a text.
+            pieces = [document[at:at + DIRECTIVE_PIECE] for at in range(0, len(document or ""), DIRECTIVE_PIECE)]
+            while held is False and pieces:
+                held = self._directive_holds(view, {"document": pieces.pop(0)})
             if held is None:
                 return  # the model could not be asked: nothing is decided
             if held:
@@ -917,11 +969,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         reading = None
         brief = self._brief_of(view)
         if not failed and self.conformance is not None and result is not None and brief is not None:
-            reading = self.conformance(brief, result)
+            reading = (self.conformance(brief, result, document) if document is not None
+                       else self.conformance(brief, result))
             if not reading.passes:
                 failed.append(Failed("conformance"))
 
-        definition = self.classes.get(result.runner_class) if result is not None else None
         can_answer = bool(definition and definition.can_answer_sent_back) and not ended
         # Sent back before, by the replies or by the verdict the runner's
         # commit was made on top of.
@@ -994,6 +1046,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                     model.FileRef(path=path, sha256=_sha(raw)),
                     model.FileRef(path=manifest_path, sha256=_sha(raw_manifest or b"")),
                     model.FileRef(path=verdict_path, sha256=_sha(files[verdict_path])),
+                    *([result.deliverable] if result is not None and result.deliverable is not None else []),
                 ],
             )
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",

@@ -61,7 +61,7 @@ enums:
 
   FailureCause:
     description: >-
-      Why a run is `failed`. One fixed list. The first seven a runner can
+      Why a run is `failed`. One fixed list. The first nine a runner can
       report about itself, each with a process exit code; the rest only the
       blackboard can find.
     permissible_values:
@@ -79,6 +79,8 @@ enums:
         description: The agent could not be started (a missing package or setting).
       step-limit:
         description: The agent used all the steps it is allowed without finishing.
+      outside-job-failed:
+        description: The outside service's job ended without a result.
       unknown:
         description: The run recorded an error that is not on this list.
       did-not-start:
@@ -836,6 +838,12 @@ classes:
         annotations: {written_by: runner}
       statements: {range: Statement, multivalued: true, inlined_as_list: true}
       artifacts: {range: Artifact, multivalued: true, inlined_as_list: true}
+      deliverable:
+        description: >-
+          The document the run returns, when what it returns is a document:
+          one file of text among the run's files. It is read at the hazard
+          checkpoint and by the conformance reading, as statements are.
+        range: FileRef
       could_not: {range: CouldNot, multivalued: true, inlined_as_list: true}
       read: {range: SourceRead, multivalued: true, inlined_as_list: true}
       spent: {range: Spent}
@@ -1374,6 +1382,39 @@ classes:
         range: RenderedKit
         multivalued: true
         inlined_as_list: true
+      service:
+        description: >-
+          The outside service the run's work is sent to, when its runtime is
+          one. Its key is not here: the job is given it by name.
+        range: ServiceAt
+
+  ServiceAt:
+    description: An outside service as a runner reaches it. No key is here.
+    attributes:
+      name: {required: true, pattern: "^[a-z][a-z0-9-]{0,31}(?!\\n)$"}
+      address: {required: true, pattern: "^https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]{0,200})?(?!\\n)$"}
+      client_name:
+        description: >-
+          How the runner names itself to the service, when the service
+          admits callers by that name.
+        pattern: "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$"
+
+  OutsideService:
+    description: >-
+      An outside service an installation's runners may send work to. No key
+      is here: a runner's job is given the organization secret named below.
+    attributes:
+      name: {required: true, pattern: "^[a-z][a-z0-9-]{0,31}(?!\\n)$"}
+      address: {required: true, pattern: "^https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]{0,200})?(?!\\n)$"}
+      client_name:
+        description: >-
+          How a runner names itself to the service, when the service admits
+          callers by that name.
+        pattern: "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$"
+      key_secret:
+        description: The organization secret that holds the service's key for runners' jobs.
+        required: true
+        pattern: "^[A-Z][A-Z0-9_]{0,63}(?!\\n)$"
 
   RunnerClassDefinition:
     is_a: Record
@@ -1392,6 +1433,12 @@ classes:
       latitudes: {range: Latitude, multivalued: true, required: true}
       requires_receipts: {range: boolean, required: true}
       can_answer_sent_back: {range: boolean, required: true}
+      service:
+        description: >-
+          The outside service the class wraps, by its name in the
+          installation's settings. Such a class runs at that service and
+          nowhere else, and cannot answer a Result that is sent back.
+        pattern: "^[a-z][a-z0-9-]{0,31}(?!\\n)$"
       default_limits: {range: Limits}
       default_kits: {range: KitRef, multivalued: true, inlined_as_list: true}
       returns: {range: RequiredReturn, multivalued: true, inlined_as_list: true}
@@ -1470,6 +1517,11 @@ classes:
       limits: {range: PlainLimits, required: true}
       kit_repositories: {multivalued: true}
       code_repositories: {multivalued: true}
+      services:
+        description: The outside services runners may send work to.
+        range: OutsideService
+        multivalued: true
+        inlined_as_list: true
       look_back_s:
         description: >-
           How far back the blackboard reads on start when it has no reply

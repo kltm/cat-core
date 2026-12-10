@@ -194,3 +194,17 @@ def test_slacks_own_api_is_asked_four_things() -> None:
     assert [name for name, _ in recorded.calls] == ["auth.test", "chat.postMessage", "chat.postMessage",
                                                     "chat.getPermalink", "users.info"]
     assert recorded.calls[1][1]["thread_ts"] == "1765300001.000100" and recorded.calls[2][1]["thread_ts"] is None
+
+
+def test_a_class_that_wraps_an_outside_service_is_offered_only_where_the_service_is_set_up() -> None:
+    from types import SimpleNamespace
+
+    from catcore.cat import cli
+
+    found = {"Researcher": SimpleNamespace(description="From sources.", service=None),
+             "OpenScientist": SimpleNamespace(description="A report.", service="openscientist")}
+    cat = SimpleNamespace(client=SimpleNamespace(classes=lambda organization: found))
+    assert cli._classes(cat, "example-org") == {"Researcher": "From sources."}
+    assert cli._classes(cat, "example-org", frozenset({"another"})) == {"Researcher": "From sources."}
+    assert cli._classes(cat, "example-org", frozenset({"openscientist"})) == {
+        "Researcher": "From sources.", "OpenScientist": "A report."}

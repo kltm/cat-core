@@ -2,6 +2,7 @@
 
     cat-runner run --run-id r-0012-01        # do the run's work, to the verdict
     cat-runner start --run-id r-0012-01      # only report that the run started
+    cat-runner stop-outside                  # stop the outside job this run left, if it left one
 
 It reads the repository from
 GITHUB_REPOSITORY and the token from GITHUB_TOKEN, as a job on GitHub gives
@@ -10,10 +11,16 @@ them.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
+from pathlib import Path
 
 from . import status
+
+#: Where a run whose work is done at an outside service leaves the job's
+#: id while the job is under way, for the step that stops it. No key is in it.
+OUTSIDE_JOB = Path(".cat-outside-job")
 
 
 def _start(args: argparse.Namespace) -> int:
@@ -61,14 +68,61 @@ def _run(args: argparse.Namespace) -> int:
         print("cat-runner: GITHUB_REPOSITORY and GITHUB_TOKEN are needed", file=sys.stderr)
         return 15
     api = status.github_api(token)
+    reached: dict[str, str] = {}
+
+    def reach(at):
+        """The outside service, with the key the job was given; None when it was given none."""
+        from . import service
+
+        key = os.environ.get("CAT_SERVICE_KEY", "")
+        if not key:
+            return None
+        reached.update(address=at.address, client_name=at.client_name or "")
+        return service.http(at.address, key, at.client_name)
+
+    def job_noted(job: str) -> None:
+        """The outside job under way, by its id; with none, that it ended or was told to stop."""
+        try:
+            if job:
+                OUTSIDE_JOB.write_text(json.dumps({"job": job, **reached}))
+            else:
+                OUTSIDE_JOB.unlink(missing_ok=True)
+        except OSError:
+            pass
+
     code = Run(
         run_id=args.run_id,
         repository=GitHubRepository(api, repository),
         publish=lambda record: status.publish(api, repository, record),
         asked=_model(),
+        reach=reach,
+        job_noted=job_noted,
     ).go()
     print(f"cat-runner: run {args.run_id} ended with exit code {code}")
     return code
+
+
+def _stop_outside(args: argparse.Namespace) -> int:
+    """Tell the outside service to stop the job this run left under way.
+    For a run that was ended from outside: its process cannot do it. Always
+    ends with 0: a job that could not be stopped is said, and is the
+    service's to end."""
+    from . import service
+
+    try:
+        left = json.loads(OUTSIDE_JOB.read_text())
+    except (OSError, ValueError):
+        print("cat-runner: no outside job was left under way")
+        return 0
+    key = os.environ.get("CAT_SERVICE_KEY", "")
+    if not key or not isinstance(left, dict) or not left.get("address"):
+        print("cat-runner: an outside job was left, and there is no key to stop it with")
+        return 0
+    stopped = service.cancel(service.http(str(left["address"]), key, str(left.get("client_name") or "") or None),
+                             str(left.get("job") or ""))
+    print("cat-runner: the outside job was told to stop" if stopped
+          else "cat-runner: the outside service did not take the stop (the job may have ended already)")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--run-id", required=True)
     run.add_argument("--repository", help="owner/name (default: GITHUB_REPOSITORY)")
     run.set_defaults(fn=_run)
+    stop = sub.add_parser("stop-outside", help="stop the outside job a run left under way, if it left one")
+    stop.set_defaults(fn=_stop_outside)
     start = sub.add_parser("start", help="report that the run started")
     start.add_argument("--run-id", required=True)
     start.add_argument("--runtime", default="actions-job")

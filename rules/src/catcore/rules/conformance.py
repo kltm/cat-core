@@ -17,7 +17,7 @@ from typing import Any
 from catcore.contracts import model
 from catcore.model import Model, ModelError, ask_json
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 _FAILING = ("empty", "off-the-subject", "contradicts-itself", "summary-disagrees-with-data")
 
@@ -34,6 +34,10 @@ Decide only this:
 - "contradicts-itself": statements in the result contradict each other.
 - "summary-disagrees-with-data": the summary says something the statements do not support, or the opposite of them.
 
+A result may return a document in place of statements ("document", with its length in all; you may be shown \
+only its beginning). The document is then the substance of the result: judge it as you would the statements, \
+and take passages from it. Do not call a result empty because it has a document and no statements.
+
 Do not judge whether the result is correct, complete, well written, or valuable. A short or modest \
 result that answers the task addresses the brief.
 
@@ -44,7 +48,11 @@ Give "addresses-the-brief" alone when none of the other four applies.
 """
 
 
-def _shown(brief: model.Brief, result: model.Result) -> str:
+#: How much of a returned document the reading is shown.
+DOCUMENT_CHARS = 60_000
+
+
+def _shown(brief: model.Brief, result: model.Result, document: str | None = None) -> str:
     statements = [
         {"label": s.label, "text": s.text, "quotes": [r.quote for r in s.receipts or []]}
         for s in result.statements or []
@@ -61,14 +69,19 @@ def _shown(brief: model.Brief, result: model.Result) -> str:
             "could_not": [{"what": c.what, "why": c.why} for c in result.could_not or []],
         },
     }
-    return json.dumps(shown, ensure_ascii=False)[:120_000]
+    if document is not None:
+        # What the run returns is a document: it is the substance of the result.
+        shown["result"]["document"] = document[:DOCUMENT_CHARS]
+        shown["result"]["document_characters_in_all"] = len(document)
+    return json.dumps(shown, ensure_ascii=False)[:160_000]
 
 
-def reading(asked: Model, brief: model.Brief, result: model.Result) -> model.ConformanceReading:
+def reading(asked: Model, brief: model.Brief, result: model.Result,
+            document: str | None = None) -> model.ConformanceReading:
     """Ask the model, and keep only what fits the fixed form. Raises
     ModelError when the model could not be asked or gave no usable answer:
     then nothing is decided, and the blackboard tries again later."""
-    answer = ask_json(asked, SYSTEM, _shown(brief, result), max_tokens=2000)
+    answer = ask_json(asked, SYSTEM, _shown(brief, result, document), max_tokens=2000)
     allowed = {reason.value for reason in model.ConformanceReason}
     reasons = [r for r in answer.get("reasons") or [] if isinstance(r, str) and r in allowed]
     if not reasons:

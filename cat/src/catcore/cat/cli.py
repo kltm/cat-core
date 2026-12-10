@@ -11,8 +11,12 @@ from typing import Any
 from . import config as config_module
 
 
-def _classes(cat, organization: str) -> dict[str, str]:
-    return {name: (one.description or "") for name, one in cat.client.classes(organization).items()}
+def _classes(cat, organization: str, services: frozenset[str] = frozenset()) -> dict[str, str]:
+    """The runner classes a Brief may name here, each with what it is for.
+    A class that sends its work to an outside service is one of them only
+    where the installation's settings name that service."""
+    return {name: (one.description or "") for name, one in cat.client.classes(organization).items()
+            if one.service is None or one.service in services}
 
 
 def _places(organization: str, ledger: str) -> dict[str, str]:
@@ -55,6 +59,7 @@ def _serve(args: argparse.Namespace) -> int:
     cfg = config_module.load(args.config)
     settings = cfg.settings
     organization = settings.organization
+    services = frozenset(one.name for one in settings.services or [])
 
     def factory() -> Cat:
         ledger = GitHubLedger(app_id=cfg.app_id, private_key=cfg.private_key, organization=organization,
@@ -68,7 +73,7 @@ def _serve(args: argparse.Namespace) -> int:
                   notebook=_notebook(cfg, organization),
                   drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None,
                   kit_repositories=tuple(settings.kit_repositories or ()))
-        cat.knows(_classes(cat, organization))
+        cat.knows(_classes(cat, organization, services))
         try:
             cat.reads(client.documents(organization))
         except Exception as err:  # noqa: BLE001 -- cat starts without them, and asks again later
@@ -78,7 +83,7 @@ def _serve(args: argparse.Namespace) -> int:
     app = create_app(cat_factory=factory, webhook_secret=cfg.webhook_secret,
                      signing_secret=cfg.slack_signing_secret, ledger=cfg.ledger, workers=args.workers,
                      release=settings.core.tag, credentials=cfg.credentials, settings_sha256=cfg.settings_sha256,
-                     classes=lambda cat: _classes(cat, organization),
+                     classes=lambda cat: _classes(cat, organization, services),
                      documents=lambda cat: cat.client.documents(organization),
                      places=_places(organization, settings.ledger))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")

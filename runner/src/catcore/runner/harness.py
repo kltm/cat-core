@@ -22,7 +22,7 @@ from typing import Any
 import yaml
 from catcore.contracts import CONTRACT_VERSION, Context, causes, kits, log, model, validate
 
-from . import engines, status
+from . import engines, service, status
 from .github import Repository
 
 #: The process's exit when the blackboard rejected the Result, and when no
@@ -50,6 +50,16 @@ class Run:
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     poll_s: float = 10.0
+    #: The outside service, for a run whose work is done there: given where
+    #: the envelope says it is, a way to call it with the job's key. None
+    #: when the job was given no key.
+    reach: Callable[[model.ServiceAt], service.Call | None] | None = None
+    #: Told the outside job's id when it is known, so that the job can be
+    #: stopped after this process is; and told "" when the job has ended or
+    #: was told to stop.
+    job_noted: Callable[[str], None] | None = None
+    #: How long before the run's time is used up the outside job is given up.
+    margin_s: float = 300.0
 
     def __post_init__(self) -> None:
         self.record = status.started(self.run_id, "actions-job")
@@ -82,6 +92,7 @@ class Run:
             return causes.EXIT_CODES["setup"]
         envelope, brief = loaded
         run_dir = envelope.paths.result.rsplit("/", 1)[0]
+        self.record["runtime"] = envelope.runtime
         self._status(phase="working")
         self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
 
@@ -91,6 +102,7 @@ class Run:
         try:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
                                     earlier=self._earlier(envelope), given=given, kits=guides)
+            engine.at_service = self._at_service(envelope)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -117,6 +129,33 @@ class Run:
         accepted = verdict.verdict == "accepted"
         self._status(phase="done", state="finished" if accepted else "failed")
         return 0 if accepted else EXIT_REJECTED
+
+    def _at_service(self, envelope: model.LaunchEnvelope):
+        """The work of a run that is done at an outside service, or None
+        when this run is not one or was given no way to reach it."""
+        at = envelope.service
+        call = self.reach(at) if at is not None and self.reach is not None else None
+        if at is None or call is None:
+            return None
+        limit = envelope.limits.time_s or 3600
+
+        def noted(step: str, **fields: Any) -> None:
+            job = fields.get("job")
+            if self.job_noted is not None:
+                if step == "outside-job-taken" and job:
+                    self.job_noted(str(job))
+                elif step == "outside-job-ended" or fields.get("cancelled") is True:
+                    self.job_noted("")
+            self._note(step, outside_service=at.name, **{k: v for k, v in fields.items() if v is not None})
+
+        def at_service(brief: model.Brief, given: list[engines.Page] | None,
+                       kits: list[engines.Guide] | None) -> engines.Work:
+            self._status(phase="at-the-service")
+            return service.work(brief, name=at.name, call=call, sleep=self.sleep,
+                                over=lambda: self.clock() - self.began > limit - self.margin_s,
+                                beat=self._status, noted=noted, given=given, kits=kits)
+
+        return at_service
 
     def _given(self, envelope: model.LaunchEnvelope) -> list[engines.Page] | None:
         """What was given with the request, as the blackboard kept it in this
@@ -222,7 +261,8 @@ class Run:
         files = {f"{run_dir}/{name}": content for name, content in extra.items()}
         files[envelope.paths.result] = yaml.safe_dump(result, sort_keys=False).encode()
         files[f"{run_dir}/logs/run.jsonl"] = "".join(json.dumps(e, sort_keys=True) + "\n" for e in self.log).encode()
-        roles = {envelope.paths.result: "result", f"{run_dir}/logs/run.jsonl": "log"}
+        roles = {envelope.paths.result: "result", f"{run_dir}/logs/run.jsonl": "log",
+                 **{one["path"]: "deliverable" for one in result.get("artifacts") or []}}
         manifest = {
             "kind": "Manifest",
             "contract_version": CONTRACT_VERSION,
@@ -237,8 +277,13 @@ class Run:
         return files
 
     def _push(self, envelope: model.LaunchEnvelope, run_dir: str, work: engines.Work, *, attempts: int) -> str | None:
-        result = self._result(envelope, summary=work.summary, statements=work.statements, read=work.read,
-                              could_not=work.could_not or None,
+        result = self._result(envelope, summary=work.summary, statements=work.statements or None,
+                              read=work.read or None, could_not=work.could_not or None,
+                              artifacts=[{**one, "path": f"{run_dir}/{one['path']}"}
+                                         for one in work.artifacts] or None,
+                              deliverable={"path": f"{run_dir}/{work.deliverable}",
+                                           "sha256": _sha(work.files[work.deliverable])}
+                              if work.deliverable else None,
                               validation_attempts=max(attempts, work.attempts))
         result["spent"].update({k: v for k, v in (("model_calls", work.model_calls),
                                                   ("tokens_in", work.tokens_in),

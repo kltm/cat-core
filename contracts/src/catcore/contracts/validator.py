@@ -369,8 +369,9 @@ def _brief(brief: model.Brief, ctx: Context, report: Report) -> None:
 @_check("Result")
 def _result(result: model.Result, ctx: Context, report: Report) -> None:
     statements = result.statements or []
-    if not statements and not result.artifacts and result.failure is None:
+    if not statements and not result.artifacts and result.deliverable is None and result.failure is None:
         report.failed.append(Failed("result.empty"))
+    _deliverable(result, ctx, report)
     for index in _repeats([s.id for s in statements]):
         report.failed.append(Failed("result.statement-id-repeated", f"statements[{index}]"))
     read = {entry.reference for entry in result.read or []}
@@ -396,6 +397,46 @@ def _result(result: model.Result, ctx: Context, report: Report) -> None:
         report.not_run.append("result.class-not-known")
     elif result.runner_class not in ctx.classes:
         report.failed.append(Failed("result.class-not-known", "runner_class"))
+
+
+#: The most a deliverable that is read as text may hold.
+DELIVERABLE_MAX_BYTES = 2_000_000
+
+
+def deliverable_text(raw: bytes) -> str | None:
+    """A deliverable as text, or None when it is not text."""
+    if b"\x00" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _deliverable(result: model.Result, ctx: Context, report: Report) -> None:
+    """The document a run returns is the file its Result names, is text,
+    and holds nothing the identity guard finds."""
+    named = result.deliverable
+    if named is None:
+        return
+    if ctx.read_file is None:
+        report.not_run += ["result.deliverable-missing", "result.deliverable-not-as-named",
+                           "result.deliverable-not-text"]
+        return
+    raw = ctx.read_file(named.path) if not unsafe_path(named.path) else None
+    if raw is None:
+        report.failed.append(Failed("result.deliverable-missing", "deliverable"))
+    elif len(raw) > DELIVERABLE_MAX_BYTES:
+        report.failed.append(Failed("result.deliverable-too-large", "deliverable"))
+    elif hashlib.sha256(raw).hexdigest() != named.sha256:
+        report.failed.append(Failed("result.deliverable-not-as-named", "deliverable"))
+    else:
+        text = deliverable_text(raw)
+        if text is None:
+            report.failed.append(Failed("result.deliverable-not-text", "deliverable"))
+        else:
+            report.failed.extend(Failed(f"identity.{label}", "deliverable")
+                                 for label in sorted(set(identity.find_identity_data(text))))
 
 
 def _quoted_in_its_source(receipt: model.Receipt, where: str, ctx: Context, report: Report) -> None:
@@ -579,17 +620,32 @@ def _envelope(envelope: model.LaunchEnvelope, ctx: Context, report: Report) -> N
     _kept_files(envelope.given, "given", report)
     for index in _repeats([kit.name for kit in envelope.kits or []]):
         report.failed.append(Failed("envelope.kit-repeated", f"kits[{index}]"))
+    if envelope.runtime == "external-service" and envelope.service is None:
+        report.failed.append(Failed("envelope.service-missing", "service"))
+    if envelope.runtime != "external-service" and envelope.service is not None:
+        report.failed.append(Failed("envelope.service-without-its-runtime", "service"))
 
 
 @_check("RunnerClassDefinition")
 def _class_definition(definition: model.RunnerClassDefinition, ctx: Context, report: Report) -> None:
     if _repeats(list(definition.runtimes)):
         report.failed.append(Failed("class.runtime-repeated", "runtimes"))
+    # A class that wraps an outside service runs there and nowhere else, and
+    # the service takes no second instruction.
+    outside = "external-service" in definition.runtimes
+    if outside and definition.service is None:
+        report.failed.append(Failed("class.service-missing", "service"))
+    if definition.service is not None and list(definition.runtimes) != ["external-service"]:
+        report.failed.append(Failed("class.service-with-another-runtime", "runtimes"))
+    if (outside or definition.service is not None) and definition.can_answer_sent_back:
+        report.failed.append(Failed("class.outside-service-cannot-answer", "can_answer_sent_back"))
 
 
 @_check("Settings")
 def _settings(settings: model.Settings, ctx: Context, report: Report) -> None:
     _policy(settings.results_policy, "results_policy", report)
+    for index in _repeats([service.name for service in settings.services or []]):
+        report.failed.append(Failed("settings.service-repeated", f"services[{index}]"))
 
 
 # ---------------------------------------------------------------------------

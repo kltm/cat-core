@@ -165,4 +165,93 @@ repository that rebuilds its index.
   The broker and the page and diagram handling are carried from the code
   that ran before the rewrite.
 
+## Stage B, as built (2026-12-10)
+
+Built as planned above, with these particulars. Tried in tests, against a
+stand-in for the service, unless a line says otherwise.
+
+- **The settings name each outside service** (`services`): its name, its
+  address, the name a runner gives itself there when the service admits
+  callers by name (`client_name`), and the organization secret that holds
+  its key (`key_secret`). No key is in the settings. `check` says when the
+  organization has no secret of that name.
+- **A class names the service it wraps** (`service` in its definition). The
+  validator holds such a class to one runtime, `external-service`, and to
+  `can_answer_sent_back: false`. `setup` gives every installation the class
+  `OpenScientist`; it can be launched only where the settings name the
+  service `openscientist`, and cat is told of it only there.
+- **Choosing the runtime.** The blackboard starts a run on the first of its
+  class's runtimes that the installation can start. A Brief for a class
+  whose service the settings do not name is refused when it is filed, and
+  again at the go-ahead (`launch.service-not-set-up`).
+- **The launch.** The envelope names the runtime and the service (name,
+  address, client name), and no key. The few lines written into the
+  request's repository pass the service's key to the reusable workflow by
+  its secret's name, and pass no model: the wrapper asks none.
+- **The wrapper** (`runner/service.py`, the engine `openscientist`) sends
+  one job: the Brief's task, its context, what must come back, the pages it
+  names as places to start, the text of the run's kits (to 12,000
+  characters), and the request for diagrams a page can draw. It asks where
+  the job stands every 45 seconds, and reports its own status at each
+  asking, so the run is not taken as silent. It keeps the report (Markdown,
+  the page, the PDF) and the service's own record of the work
+  (`provenance/`, to 150 files, 30 MB in all, and 10 MB a file), and
+  nothing else of what the service gives (its own tooling is in the same
+  archive).
+- **What comes back is a document, not findings.** A Result can now name a
+  `deliverable`: one file of text among the run's files. The wrapper's
+  Result names the report, lists every kept file as an artifact, carries
+  no statement and no receipt, and says in its summary that nothing in the
+  report was checked by the run. The summary quotes the report's opening
+  paragraph.
+- **A returned document is checked as statements are.** The validator
+  holds it to the file the Result names, to text, to 2,000,000 bytes, and
+  to the identity guard. The blackboard reads all of it against the hazard
+  directive, 20,000 characters at a time, and shows the conformance reading
+  its first 60,000 characters (prompt version 2). Every returned file must
+  be in the run's manifest, which the blackboard already reads file by
+  file. A class that wraps a service must return a document. The
+  acceptance pin and the reply name the report. The page and the PDF are
+  the service's renderings of the same report and are not read separately.
+- **A failed check is final.** The class cannot answer, so the existing
+  rule applies: the first failed check ends the run as `result-rejected`,
+  and no second job is asked of the service.
+- **Causes, and when a second job is asked for.** One cause is added to
+  the fixed list: `outside-job-failed` (exit code 17). Every failure after
+  the service took the job has it: a job the service ended without a
+  result, one that ended with no report, one given up at the run's time
+  limit, one the service stopped answering about, and one whose files
+  could not be read after four askings. The blackboard does not start
+  such a run again: a second job costs as much as the first, and is a
+  person's to ask for. A job the service did not take is `service-error`
+  or `rate-limit` (started again once, as before), or, when the key or
+  the client name is not admitted, `setup`.
+- **Stopping the outside job.** The run keeps the job's id in a file in
+  its working directory while the job is under way. A last step of the
+  workflow, which runs however the run step ended (GitHub's reference on
+  workflow cancellation, read 2026-12-10: the conditions of unfinished
+  steps are evaluated again, within five minutes), tells the service to
+  stop a job that was left. So a stop, a time-out, and a run found silent
+  all reach the service through the blackboard's cancelling of the job.
+  The wrapper itself gives a job up 300 seconds before the run's time is
+  used, and after eight askings in a row that the service did not answer.
+- **What was given with the request is not sent.** The service takes a
+  question as text. The Result says so under "could not" when the request
+  had files.
+- **cat** reads a returned document through `read_result`, a part at a
+  time, at the commit the blackboard pinned, and is told that no claim in
+  it carries a receipt.
+- **Carried from the code that ran before the rewrite:** the calls to the
+  service, the request for Mermaid diagrams, the figure paths made
+  relative, and the script that draws Mermaid blocks in the page. **Not
+  carried:** the count of diagrams drawn with text characters and its
+  note, and the PDF printed from the drawn page (the runner image has no
+  browser); the service's own PDF is kept as it came.
+
+Not built in this stage: files sent to the service; more than one
+iteration at the service; a limit on what a group spends there.
+
+**Not yet shown live.** A live run costs one job at the service, and
+awaits the operator's word.
+
 Stages C to E are planned when their turn comes.

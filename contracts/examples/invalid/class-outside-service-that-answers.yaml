@@ -1,0 +1,16 @@
+# fails: class.outside-service-cannot-answer
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: OpenScientist
+version: "1"
+description: >-
+  A report from the outside service OpenScientist, which does the work
+  itself. A run costs one job there.
+engine: openscientist
+runtimes: [external-service]
+latitudes: [open]
+requires_receipts: false
+can_answer_sent_back: true
+service: openscientist
+returns:
+  - {name: a report, check: result.deliverable-missing}
