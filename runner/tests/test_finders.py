@@ -24,24 +24,32 @@ EXTRACT = {"query": {"pages": [{"pageid": 37185825, "title": "Glymphatic system"
 
 
 class Places:
-    def __init__(self, **replies: object) -> None:
-        self.replies, self.asked = replies, []
+    """The two places, as stand-ins. A reply given as a number is that
+    HTTP status with nothing; one given as a list is what each asking in
+    turn gets."""
 
-    def __call__(self, address: str) -> bytes | None:
+    def __init__(self, **replies: object) -> None:
+        self.replies, self.asked, self.waits = replies, [], []
+
+    def __call__(self, address: str) -> tuple[int, bytes]:
         self.asked.append(address)
         asked = parse_qs(urlsplit(address).query)
-        if address.startswith(finders.ARTICLES):
-            reply = self.replies.get("articles", ARTICLES)
-        elif "list" in asked:
-            reply = self.replies.get("search", SEARCH)
-        else:
-            reply = self.replies.get("extract", EXTRACT)
-        return None if reply is None else reply if isinstance(reply, bytes) else json.dumps(reply).encode()
+        kind = "articles" if address.startswith(finders.ARTICLES) else "search" if "list" in asked else "extract"
+        reply = self.replies.get(kind, {"articles": ARTICLES, "search": SEARCH, "extract": EXTRACT}[kind])
+        if isinstance(reply, list):
+            reply = reply.pop(0) if len(reply) > 1 else reply[0]
+        if isinstance(reply, int):
+            return reply, b""
+        status, reply = reply if isinstance(reply, tuple) else (200, reply)
+        return status, reply if isinstance(reply, bytes) else json.dumps(reply).encode()
+
+    def ask(self) -> finders.Asking:
+        return finders.Asking(self, self.waits.append)
 
 
 def test_articles_are_found_by_every_keyword_most_cited_first_and_read_as_text() -> None:
     places = Places()
-    pages = finders.articles(["glymphatic", "sleep"], places, lambda: NOW)
+    pages = finders.articles(["glymphatic", "sleep"], places.ask(), lambda: NOW)
     asked = parse_qs(urlsplit(places.asked[0]).query)
     assert asked["query"] == ['TITLE_ABS:("glymphatic" AND "sleep") sort_cited:y']
     assert asked["resultType"] == ["core"] and asked["pageSize"] == ["4"]
@@ -62,23 +70,35 @@ def test_a_keyword_is_plain_words_or_it_is_not_used() -> None:
         'TITLE_ABS:("Alzheimer\'s disease" AND "amyloid-beta" AND "Kv1.3") sort_cited:y')
     assert len(finders.words(["a1", "b2", "c3", "d4", "e5"], 4)) == 4
     places = Places()
-    assert finders.articles(['") OR ("'], places) == [] and places.asked == []
+    assert finders.articles(['") OR ("'], places.ask()) == [] and places.asked == []
 
 
 def test_a_place_that_is_not_reached_is_told_from_one_that_found_nothing() -> None:
-    assert finders.articles(["glymphatic"], Places(articles=None)) is None
-    assert finders.articles(["glymphatic"], Places(articles=b"<html>an error page</html>")) is None
-    assert finders.articles(["glymphatic"], Places(articles={"resultList": {"result": []}})) == []
-    assert finders.articles(["glymphatic"], Places(articles={"hitCount": 0})) == []
-    assert finders.encyclopedia("glymphatic system", Places(search=None)) is None
-    assert finders.encyclopedia("glymphatic system", Places(extract=None)) is None
-    assert finders.encyclopedia("glymphatic system", Places(search={"query": {"search": []}})) == []
-    assert finders.encyclopedia("glymphatic system", Places(extract={"query": {"pages": [{"missing": True}]}})) == []
+    assert finders.articles(["glymphatic"], Places(articles=0).ask()) is None
+    assert finders.articles(["glymphatic"], Places(articles=b"<html>an error page</html>").ask()) is None
+    assert finders.articles(["glymphatic"], Places(articles={"resultList": {"result": []}}).ask()) == []
+    assert finders.articles(["glymphatic"], Places(articles={"hitCount": 0}).ask()) == []
+    assert finders.encyclopedia("glymphatic system", Places(search=503).ask()) is None
+    assert finders.encyclopedia("glymphatic system", Places(extract=0).ask()) is None
+    assert finders.encyclopedia("glymphatic system", Places(search={"query": {"search": []}}).ask()) == []
+    assert finders.encyclopedia("glymphatic system",
+                                Places(extract={"query": {"pages": [{"missing": True}]}}).ask()) == []
+
+
+def test_a_place_that_does_not_answer_is_asked_once_more_after_a_wait() -> None:
+    places = Places(articles=[429, ARTICLES])
+    assert len(finders.articles(["glymphatic"], places.ask())) == 1
+    assert len(places.asked) == 2 and places.waits == [finders.AGAIN_AFTER_S]
+    # A reply that is not the one asked for is not read, whatever it carries.
+    assert finders.articles(["glymphatic"], Places(articles=(500, ARTICLES)).ask()) is None
+    places = Places(articles=[429, 503, ARTICLES])
+    ask = places.ask()
+    assert finders.articles(["glymphatic"], ask) is None and len(places.asked) == 2 and ask.failed == 503
 
 
 def test_the_encyclopedia_gives_the_article_a_phrase_finds_first() -> None:
     places = Places()
-    pages = finders.encyclopedia("glymphatic system", places, lambda: NOW)
+    pages = finders.encyclopedia("glymphatic system", places.ask(), lambda: NOW)
     first, second = (parse_qs(urlsplit(address).query) for address in places.asked)
     assert first["srsearch"] == ["glymphatic system"] and first["srlimit"] == ["1"]
     assert second["titles"] == ["Glymphatic system"] and second["explaintext"] == ["1"]
@@ -90,7 +110,7 @@ def test_a_plan_is_carried_out_within_its_limits_and_each_search_is_noted() -> N
     places = Places()
     plan = {"articles": [["glymphatic", "sleep"], ["glymphatic"], ['") OR ("'], ["aqp4"], ["one too many"]],
             "encyclopedia": ["Glymphatic system", "Sleep", "A third"]}
-    pages, notes = finders.find(plan, places, lambda: NOW)
+    pages, notes = finders.find(plan, places, lambda: NOW, places.waits.append)
     # Three searches of articles at most (one of the three had no usable keyword), and two of the encyclopedia.
     assert [(note["place"], note["asked"], note["found"]) for note in notes] == [
         ("articles", ["glymphatic", "sleep"], 1), ("articles", ["glymphatic"], 1),
@@ -99,5 +119,5 @@ def test_a_plan_is_carried_out_within_its_limits_and_each_search_is_noted() -> N
     assert [page.reference for page in pages] == ["https://europepmc.org/article/MED/25947369",
                                                   "https://en.wikipedia.org/wiki/Glymphatic_system"]
     assert finders.find({"articles": "not a list", "encyclopedia": None}, places) == ([], [])
-    _, notes = finders.find({"articles": [["glymphatic"]]}, Places(articles=None))
-    assert notes == [{"place": "articles", "asked": ["glymphatic"], "found": None}]
+    _, notes = finders.find({"articles": [["glymphatic"]]}, Places(articles=429), sleep=lambda _: None)
+    assert notes == [{"place": "articles", "asked": ["glymphatic"], "found": None, "status": 429}]

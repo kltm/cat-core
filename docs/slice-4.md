@@ -289,7 +289,7 @@ and read nothing, so it had no sources to give.
   interfaces: Europe PMC, for the articles whose title or abstract has
   every keyword, the most cited first, four a search, each read as its
   title, where it appeared, and its abstract; and Wikipedia, for the
-  article a phrase finds first, as plain text. At most five requests of
+  article a phrase finds first, as plain text. At most three requests of
   the one and four of the other are made in a run, and the run names
   itself to both. Both interfaces were asked for their form on the day
   the code was written, and the code reads the fields they returned.
@@ -301,8 +301,10 @@ and read nothing, so it had no sources to give.
   that cannot be quoted is an idea. It is asked to be short: five
   statements at most.
 - **With nothing found** the answer holds ideas only and the Result says
-  that no source was found. **A place that did not answer** is named under
-  "could not". Each search is a line of the run's log.
+  that no source was found. **A place that did not answer** is asked once
+  more after three seconds, and is then named under "could not". Each
+  search is a line of the run's log, with the status of a reply that was
+  not the one asked for.
 - **A source found this way stands as the open web, read live.** An
   article's address is its page at Europe PMC, where a person sees the
   same abstract.

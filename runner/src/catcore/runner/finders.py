@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import re
+import time
+import urllib.error
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -21,8 +23,8 @@ from urllib.request import Request, urlopen
 
 from .engines import Page, text_of
 
-#: An address -> the reply's bytes, or None when the place was not reached.
-Get = Callable[[str], bytes | None]
+#: An address -> the reply's HTTP status and bytes. Status 0: the place was not reached.
+Get = Callable[[str], tuple[int, bytes]]
 
 ARTICLES = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 ENCYCLOPEDIA = "https://en.wikipedia.org/w/api.php"
@@ -38,27 +40,47 @@ MAX_FOUND_CHARS = 20_000
 _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .'-]{0,59}")
 
 
-def get(address: str) -> bytes | None:
+def get(address: str) -> tuple[int, bytes]:
     try:
-        with urlopen(Request(address, headers={"User-Agent": CLIENT}), timeout=40) as reply:
+        with urlopen(Request(address, headers={"User-Agent": CLIENT}), timeout=60) as reply:
             raw = reply.read(MAX_REPLY_BYTES + 1)
+            return (reply.status, raw) if len(raw) <= MAX_REPLY_BYTES else (0, b"")
+    except urllib.error.HTTPError as err:
+        return err.code, b""
     except (OSError, ValueError):
-        return None
-    return raw if len(raw) <= MAX_REPLY_BYTES else None
+        return 0, b""
 
 
 def _stamp() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _read(raw: bytes | None) -> dict[str, Any] | None:
-    if raw is None:
+#: How long a place that did not answer is left before it is asked once more.
+AGAIN_AFTER_S = 3.0
+
+
+class Asking:
+    """Asking a place, once more after a wait when it does not answer with
+    what was asked for; and the status of the last reply that was not."""
+
+    def __init__(self, fetch: Get = get, sleep: Callable[[float], None] = time.sleep) -> None:
+        self._fetch, self._sleep = fetch, sleep
+        self.failed: int | None = None
+
+    def __call__(self, address: str) -> dict[str, Any] | None:
+        for attempt in (1, 2):
+            status, raw = self._fetch(address)
+            if status == 200:
+                try:
+                    made = json.loads(raw)
+                except ValueError:
+                    made = None
+                if isinstance(made, dict):
+                    return made
+            self.failed = status
+            if attempt == 1:
+                self._sleep(AGAIN_AFTER_S)
         return None
-    try:
-        made = json.loads(raw)
-    except ValueError:
-        return None
-    return made if isinstance(made, dict) else None
 
 
 def words(given: Any, most: int) -> list[str]:
@@ -78,15 +100,16 @@ def article_query(keywords: Any) -> str | None:
     return "TITLE_ABS:(" + " AND ".join(f'"{one}"' for one in kept) + ") sort_cited:y"
 
 
-def articles(keywords: Any, fetch: Get = get, now: Callable[[], str] = _stamp) -> list[Page] | None:
+def articles(keywords: Any, ask: Asking | None = None, now: Callable[[], str] = _stamp) -> list[Page] | None:
     """Articles whose title or abstract has every keyword, each as its
     title, where it appeared, and its abstract. None when the place was
     not reached; empty when nothing was found or no keyword was usable."""
     query = article_query(keywords)
     if query is None:
         return []
-    found = _read(fetch(ARTICLES + "?" + urlencode({"query": query, "format": "json", "resultType": "core",
-                                                    "pageSize": ARTICLES_A_SEARCH})))
+    ask = ask or Asking()
+    found = ask(ARTICLES + "?" + urlencode({"query": query, "format": "json", "resultType": "core",
+                                            "pageSize": ARTICLES_A_SEARCH}))
     if found is None:
         return None
     listed = (found.get("resultList") or {}).get("result") if isinstance(found.get("resultList"), dict) else None
@@ -109,23 +132,24 @@ def articles(keywords: Any, fetch: Get = get, now: Callable[[], str] = _stamp) -
     return pages
 
 
-def encyclopedia(phrase: Any, fetch: Get = get, now: Callable[[], str] = _stamp) -> list[Page] | None:
+def encyclopedia(phrase: Any, ask: Asking | None = None, now: Callable[[], str] = _stamp) -> list[Page] | None:
     """The encyclopedia's article that a phrase finds first, as plain
     text. None when the place was not reached; empty when nothing was found."""
     kept = words(phrase, 1)
     if not kept:
         return []
-    found = _read(fetch(ENCYCLOPEDIA + "?" + urlencode({"action": "query", "list": "search", "srsearch": kept[0],
-                                                        "srlimit": 1, "format": "json", "formatversion": 2})))
+    ask = ask or Asking()
+    found = ask(ENCYCLOPEDIA + "?" + urlencode({"action": "query", "list": "search", "srsearch": kept[0],
+                                                "srlimit": 1, "format": "json", "formatversion": 2}))
     if found is None:
         return None
     hits = (found.get("query") or {}).get("search") if isinstance(found.get("query"), dict) else None
     title = hits[0].get("title") if isinstance(hits, list) and hits and isinstance(hits[0], dict) else None
     if not isinstance(title, str) or not title:
         return []
-    found = _read(fetch(ENCYCLOPEDIA + "?" + urlencode({"action": "query", "prop": "extracts", "explaintext": 1,
-                                                        "titles": title, "redirects": 1, "format": "json",
-                                                        "formatversion": 2})))
+    found = ask(ENCYCLOPEDIA + "?" + urlencode({"action": "query", "prop": "extracts", "explaintext": 1,
+                                                "titles": title, "redirects": 1, "format": "json",
+                                                "formatversion": 2}))
     if found is None:
         return None
     listed = (found.get("query") or {}).get("pages") if isinstance(found.get("query"), dict) else None
@@ -137,16 +161,19 @@ def encyclopedia(phrase: Any, fetch: Get = get, now: Callable[[], str] = _stamp)
                  text=f"{title}\n\n{text}"[:MAX_FOUND_CHARS], read_at=now())]
 
 
-def find(plan: dict[str, Any], fetch: Get = get, now: Callable[[], str] = _stamp
-         ) -> tuple[list[Page], list[dict[str, Any]]]:
+def find(plan: dict[str, Any], fetch: Get = get, now: Callable[[], str] = _stamp,
+         sleep: Callable[[float], None] = time.sleep) -> tuple[list[Page], list[dict[str, Any]]]:
     """What a plan of searches finds: the pages, each once, and a note of
-    each search made (what was asked, and how many it found or that the
-    place was not reached)."""
+    each search made: what was asked, and how many it found, or that the
+    place did not answer and with what status."""
     pages: dict[str, Page] = {}
     notes: list[dict[str, Any]] = []
 
-    def looked(place: str, asked: Any, found: list[Page] | None) -> None:
-        notes.append({"place": place, "asked": asked, "found": None if found is None else len(found)})
+    def looked(place: str, asked: Any, search: Callable[[Any, Asking, Callable[[], str]], list[Page] | None]) -> None:
+        ask = Asking(fetch, sleep)
+        found = search(asked, ask, now)
+        notes.append({"place": place, "asked": asked, "found": None if found is None else len(found),
+                      **({"status": ask.failed} if found is None else {})})
         for page in found or []:
             pages.setdefault(page.reference, page)
 
@@ -154,10 +181,10 @@ def find(plan: dict[str, Any], fetch: Get = get, now: Callable[[], str] = _stamp
     for keywords in searches[:MAX_ARTICLE_SEARCHES]:
         kept = words(keywords, 4)
         if kept:
-            looked("articles", kept, articles(kept, fetch, now))
+            looked("articles", kept, articles)
     phrases = plan.get("encyclopedia") if isinstance(plan.get("encyclopedia"), list) else []
     for phrase in phrases[:MAX_ENCYCLOPEDIA]:
         kept = words(phrase, 1)
         if kept:
-            looked("encyclopedia", kept[0], encyclopedia(kept[0], fetch, now))
+            looked("encyclopedia", kept[0], encyclopedia)
     return list(pages.values())[:MAX_FOUND], notes
