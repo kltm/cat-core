@@ -433,4 +433,13 @@ own tests where one is available.
   answer, GitHub gives the address the archive is at, which is then fetched
   with no credential. No test with a stand-in for GitHub could show this;
   the first live list did, in the service's log, within a minute.
+- **A machine with no public address in a newly made network has no way
+  out.** The cloud's default changed (new networks' subnets are private
+  since the API released after 2026-03-31); a network made years ago still
+  lets such machines out, so the earlier system never met this. The first
+  machine's run did not start, and the reason was read from inside the
+  second machine, in its own start log, while it was up. The system's own
+  handling of the failure (a look, the end, the deletion, one restart)
+  worked unattended and cost two small machines for a quarter of an hour
+  each.
 

@@ -32,7 +32,7 @@ installation lacks most, and by what the rest stands on:
 | # | Must show | Status |
 |---|---|---|
 | 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). Not shown for the classes of stage D |
-| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown for a machine. Shown on C-BRAIN's organization: the workflow signs in by its own name and lists the installation's machines, the blackboard reads its report, and a job of `cat-operations` that does not run that workflow is refused by the cloud |
+| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Shown in its letter on C-BRAIN (request 43): two machines made, each looked into when its run said nothing, each deleted with nothing left, by the blackboard alone; and a job of `cat-operations` that does not run the machines workflow is refused by the cloud. Not yet shown: a run on a machine that does its work (the machines had no way out to the Internet; fixed on `main`, awaiting the operator's word for the trusted branch) |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
 
@@ -833,7 +833,46 @@ and the cloud's directory refused it. So what can write to
 `cat-operations` cannot sign in to the cloud by writing a workflow there.
 The file was removed after the run.
 
-**Not built yet:** the Builder class and its engine. **Not shown live:**
-a machine made, looked into, and deleted. Waiting on the operator: the
-blackboard App's id and key as a variable and a secret of
-`cat-operations`, which a creation needs to mint the machine's token.
+**The first machines (request 43, 2026-12-10, 15:04 to 15:30 PST).** The
+operator put the blackboard App's id and key beside the calling lines,
+and a test class (`OnAMachine`) was run. What happened, all of it by the
+system with nobody acting:
+
+| When (PST) | What |
+|---|---|
+| 15:04 | The go-ahead. The blackboard recorded the launch and asked for the machine; the workflow minted a token for the request's repository, made the network with its rule (the first time), and asked the cloud for the machine. On GitHub's runner every step passed at its first real use |
+| 15:05 | The machine was there: named for the organization's number and the run, no public address, in the installation's own network, whose one rule refuses every connection in |
+| 15:11 | The sweep asked for a list, since a machine had been asked for; the machine was its run's, and was left |
+| 15:14 | Ten minutes with no word from the run: the blackboard asked for a look. It found the machine there and stopped |
+| 15:16 | The run was ended as `did-not-start`, its machine's deletion asked for, and the run started again once, on a machine of its own |
+| 15:16 to 15:17 | The first machine was deleted, with its disk and its network interface: nothing of it was left in the resource group |
+| 15:27 to 15:30 | The same for the second run: a look, the end (final, since it had been started again once), the deletion. No machine was left; the network and its rule stay, as they are meant to |
+
+**Why the run did not start, found by looking inside the second machine
+while it was up:** it could not reach the Internet. The package archive
+timed out, so the container tool was never installed, and the machine's
+script ended and stopped it. The cloud now makes a new network's subnet
+with no way out for machines that have no address of their own (Microsoft
+Learn, "Default outbound access in Azure", updated 2026-09-10: "For the
+API released after March 31, 2026, new virtual networks default to using
+private subnets"); the earlier system's network is older and has one.
+Neither outside review, nor the author, nor any test asked how a machine
+with no address reaches anything.
+
+**The fix (on `main`, `d6f17ec`; not yet on the branch the cloud
+trusts):** the workflow gives the run machines' subnet the cloud's own way
+out for machines with no address, and then looks again, before any machine
+is made, for the subnet's rule set and for the rule that refuses every
+connection in. Microsoft recommends a NAT gateway instead, which costs
+money for as long as it exists whether or not a machine does; the way out
+taken here is the one the earlier system's sixty-nine runs on machines
+used. It is a choice the operator may overrule.
+
+**So of what the slice must show, line 2 is shown in its letter** (a
+machine created, looked into, and deleted, with no cloud right on the
+host) **and not yet in its sense**: no run on a machine has done work.
+
+**Not built yet:** the Builder class and its engine. **Not shown live:** a
+run on a machine that starts, works, and is accepted; a machine deleted
+from outside in the middle of a run. Waiting on the operator: his word to
+move the branch `machines` to the fix.
