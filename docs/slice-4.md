@@ -370,6 +370,49 @@ Not built of stage E: the corpus tooling run from `cat-operations`, which
 stands on cat's corpus reader (slice 3's part D3, not built); the
 dashboard reading the records.
 
+## Stage E, the dashboard: the state of the work as one page (2026-12-10)
+
+The plan's row asks for "the existing dashboard, reading the records", and
+its section on views says what the earlier one lacked: it showed no card
+for a request that failed, timed out, or needed another go.
+
+**As built.** The blackboard keeps one page, `DASHBOARD.md` in the
+ledger's repository, built from the ledger's records alone (what its own
+replies say of each request):
+
+- **In progress**: each run launching or running, with its run and since
+  when, and whether it was sent back once or started again by the
+  blackboard.
+- **Waiting**: each open request that has not run, with what it waits for
+  (a Brief, a go-ahead, room or the parts it comes after, a person's
+  answer about an item it holds), however old.
+- **Ended with no result**, in the last fourteen days: failed, timed out,
+  or stopped, with the cause from the fixed list.
+- **Done**, in the last fourteen days.
+- **Incidents that await a person**, by number alone.
+
+The page is brought up to date by the timer, at most every five minutes,
+and written only when it would differ: it is a function of the records and
+the day, and carries no time of writing. A request is read for it only when
+something about it changed; where the timer's own pass has just read a
+request, the page takes it from there.
+
+**The choices these make:**
+
+- **A page in the ledger's repository, not a site.** It is read where the
+  requests are, by whoever may read them, under whatever the results
+  policy of the installation is; nothing is published.
+- **A title is a person's text.** It is shown as one line of at most a
+  hundred characters with every character a page reads as markup escaped,
+  and not at all when it matches a hazard check or the request holds an
+  item under containment. Nothing a runner wrote is on the page: states,
+  causes, and run ids are of fixed forms.
+- **It is not the repository's front page.** That file may be a person's;
+  the dashboard is beside it under its own name.
+
+Not built: the heat report and the lineage graph (slice 6), and a link to
+the page in what cat tells people.
+
 ## After stage C: three changes on the operator's word (2026-12-10)
 
 kltm read the three choices this slice had made for him to overrule, and

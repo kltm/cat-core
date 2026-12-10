@@ -47,7 +47,8 @@ class Repo:
 class MemoryLedger:
     clock: datetime = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
     issues: dict[int, Issue] = field(default_factory=dict)
-    repos: dict[str, Repo] = field(default_factory=dict)
+    #: The ledger's own repository is there from the start, as on GitHub.
+    repos: dict[str, Repo] = field(default_factory=lambda: {LEDGER: Repo()})
     dispatches: list[tuple[str, str, str, dict[str, str]]] = field(default_factory=list)
     #: The workflow each run is of.
     of_workflow: dict[int, str] = field(default_factory=dict)
@@ -229,6 +230,9 @@ class MemoryLedger:
 
     def incidents(self) -> list[int]:
         return [n for n, issue in self.issues.items() if issue.open and "kind:incident" in issue.labels]
+
+    def open_issues(self) -> list[int]:
+        return [n for n, issue in self.issues.items() if issue.open]
 
     def search(self, query: str) -> list[int]:
         words = query.lower().split()

@@ -377,10 +377,12 @@ def test_what_the_timer_could_not_do_is_written_down() -> None:
     board.note = lambda step, **fields: noted.append((step, fields))
     board.ledger = type("Broken", (), {"in_progress": lambda self: [number], "held": lambda self: [number],
                                        "issue": lambda self, n: (_ for _ in ()).throw(IndexError("boom")),
+                                       "open_issues": lambda self: [number], "changed_at": lambda self, since: {},
                                        "__enter__": lambda self: self, "__exit__": lambda self, *_: None})()
     board.tick()
     assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
-                     ("held-launch-failed", {"issue": number, "error": "IndexError", "detail": "boom"})]
+                     ("held-launch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
+                     ("dashboard-failed", {"error": "IndexError", "detail": "boom"})]
 
 
 def test_a_run_that_reaches_its_time_is_started_again_once_and_the_second_time_is_final() -> None:

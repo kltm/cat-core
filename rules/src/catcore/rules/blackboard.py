@@ -33,7 +33,7 @@ from catcore.contracts import (
 )
 from catcore.contracts.validator import deliverable_text
 
-from . import hazard, replies
+from . import dashboard, hazard, replies
 from .arrivals import Arrival
 from .containment import Containment
 from .fresh import Fresh
@@ -64,6 +64,8 @@ SWEEP_AFTER_FAILURE_S = 6 * 3600
 SWEEP_GRACE_S = 600
 #: How often a run on a machine that says nothing is looked into.
 LOOK_EVERY_S = 900
+#: How often, at most, the page of the state of the work is brought up to date.
+DASHBOARD_EVERY_S = 300
 #: How long past a run's time limit a machine may be found before it is no run's, whatever can be read.
 PAST_ITS_TIME_S = 1800
 _RUN = re.compile(r"r-\d{4,9}-\d{2}")
@@ -175,6 +177,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         #: The machines whose requests could not be read, each with when that was first so.
         self._not_read_since: dict[str, datetime] = {}
         self._lists_swept: set[int] = set()
+        #: The page of the state of the work: when it was last looked at, what the ledger
+        #: was then (each issue's stamp, and the day), and each request's row at its stamp.
+        self._dashboard_at: datetime | None = None
+        self._dashboard_of: tuple[dict[int, str], str] | None = None
+        self._dashboard_rows: dict[int, tuple[str, dashboard.Row | None]] = {}
+        #: The request the timer's pass last read, as it read it.
+        self._swept: View | None = None
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -270,6 +279,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._pins_read.setdefault(number, self.now())
             if stamp is not None and self.ledger.writes == written and not self._waiting:
                 self._settled[number] = stamp
+                # Nothing was written on it: as the pass read it is how it stands, and the page takes it from here.
+                if self._swept is not None and self._swept.number == number:
+                    self._dashboard_rows[number] = (stamp, dashboard.row(self._swept))
             else:
                 self._settled.pop(number, None)
         self.tick()
@@ -277,7 +289,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
     @_handling
     def _sweep(self, number: int) -> None:
         self._cohere(number)
-        view = self._view(number)
+        view = self._swept = self._view(number)
         issue = view.issue
         # A part whose whole was not told, because the service stopped between the
         # two; telling it also starts a part that was waiting for this one.
@@ -1406,6 +1418,39 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._sweep_machines()
         except Exception as err:  # noqa: BLE001 -- a sweep that could not be made is made at the next tick
             self.note("sweep-failed", error=type(err).__name__, detail=str(err)[:300])
+        try:
+            self._dashboard()
+        except Exception as err:  # noqa: BLE001 -- a page that could not be written is written at a later tick
+            self.note("dashboard-failed", error=type(err).__name__, detail=str(err)[:300])
+
+    def _dashboard(self) -> None:
+        """Bring the page of the state of the work up to date: one file in
+        the ledger's repository, built from the records alone, and written
+        only when it would differ. A request is read again only when
+        something about it changed."""
+        now = self.now()
+        if self._dashboard_at is not None and (now - self._dashboard_at).total_seconds() < DASHBOARD_EVERY_S:
+            return
+        self._dashboard_at = now
+        with self.ledger:
+            # Every open issue, however old, and every issue changed of late; the stamp is GitHub's of its last change.
+            stamps = {**dict.fromkeys(self.ledger.open_issues(), ""),
+                      **self.ledger.changed_at(now - timedelta(days=dashboard.RECENT_DAYS))}
+            if self._dashboard_of == (stamps, now.strftime("%Y-%m-%d")):
+                return
+            rows: list[dashboard.Row] = []
+            for number, stamp in sorted(stamps.items()):
+                kept = self._dashboard_rows.get(number)
+                if kept is None or kept[0] != stamp:
+                    kept = (stamp, dashboard.row(self._view(number)))
+                    self._dashboard_rows[number] = kept
+                if kept[1] is not None:
+                    rows.append(kept[1])
+            page = dashboard.render(rows, ledger=self.ledger_name, incidents=self.ledger.incidents(), now=now)
+            if self.ledger.read(self.ledger_name, dashboard.PATH) != page.encode():
+                self.ledger.commit(self.ledger_name, {dashboard.PATH: page}, "The state of the work")
+                self.note("dashboard-written", requests=len(rows))
+            self._dashboard_of = (stamps, now.strftime("%Y-%m-%d"))
 
     @_handling
     def _held_pass(self) -> None:
