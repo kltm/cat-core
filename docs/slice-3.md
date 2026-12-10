@@ -688,6 +688,21 @@ only in tests unless a line below says otherwise.
   `read_whole` says where each part stands. A part needs a person's
   go-ahead like any request. Prompt version 7.
 
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc19` (2026-12-09, requests
+23 to 25, filed through the client as cat's own App for a named person):
+request 23 was filed with the test document and no Brief, and kept it;
+request 24 was filed as a part of it, given the document as request 23
+keeps it, and ran to an accepted Result; request 25 was filed as a second
+part, given the document and the first part's accepted Result, and its
+runner read both (`given:brief.md`, `given:result-of-24.yaml`). Request 23's
+issue was told four times, in order: part 24 filed, part 24 ended `done`,
+part 25 filed (the list then reading 24 `done`, 25 `filed`), part 25 ended
+`done` (2 of 2 ended); each ending was written 8 to 10 seconds after the
+part's Result was accepted. Request 23 itself stayed `filed`, with no run.
+Not shown live: a refusal of a part, a part that failed or was started
+again, the next pass writing a missed note, and cat filing a whole and its
+parts in a conversation.
+
 Not built, of a request in parts: an order among parts that code keeps (cat
 files a later part when the earlier one's result is in); a part started
 because another ended, with no person in the turn; an ending of the whole
