@@ -367,3 +367,15 @@ own tests where one is available.
   The interface's behaviour was read from the interface itself: the default
   order is by date, newest first, and `sort_cited:y` in the query orders by
   citations.
+
+## What cat keeps, across an update (slice 4; 2026-12-10)
+
+- **`update` writes the installation's RUNBOOK over the one in
+  `cat-operations` when the release's own has changed.** It did so here,
+  through the API as the operator. A group that has written its own notes
+  into that file would lose them from the newest version (the earlier one
+  stays in the repository's history). The file should be the release's
+  alone, or the group's alone.
+- **The copy is made with the release being installed, not the one
+  running:** the earlier release has no command for it. So the first
+  update that copies needs nothing of the release it replaces.

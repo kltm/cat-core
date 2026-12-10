@@ -33,7 +33,7 @@ installation lacks most, and by what the rest stands on:
 |---|---|---|
 | 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). Not shown for the classes of stage D |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown |
-| 3 | The installation is updated from the slice 3 release with cat's stores intact | Not shown |
+| 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
 
 Line 4 is added here: the plan's row names kits among what is built and its
@@ -354,6 +354,17 @@ person and nothing from stage D.
   anything.
 - **cat's health** says the form its store is in and the form it was found
   in. The installation's RUNBOOK says how to go back to a copy.
+
+**Shown live** on C-BRAIN's host (2026-12-10, 09:13 PST, the update from
+`v0.1.0-rc27` to `v0.1.0-rc28`). Before: the store in form 0, with 4
+threads, 18 items (all done), and 1 fact. The install script copied it
+with the new release's command, as cat's user, before switching:
+`copies/cat.db.before-v0.1.0-rc28.20261210T171313Z`, with the same three
+counts, in a directory only cat's user can read. After: the store in form
+1 with the same three counts, the copy still in form 0, cat's service
+active, and `check` saying nothing differs. Not shown live: a copy that
+cannot be made (the script stopping with nothing switched), a store from a
+later release, and going back to a copy.
 
 Not built of stage E: the corpus tooling run from `cat-operations`, which
 stands on cat's corpus reader (slice 3's part D3, not built); the
