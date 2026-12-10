@@ -51,6 +51,9 @@ from .view import View, incident_of, read
 COMPLETE_LAUNCH_AFTER_S = 30
 #: The label on a request whose go-ahead is kept until it can be enacted.
 HELD = "held"
+#: Where an installation's own workflows are, and the one that handles run machines.
+OPERATIONS = "cat-operations"
+MACHINES = "machines.yml"
 
 _COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
              "/dismiss": "dismiss_incident", "/remove": "remove_content"}
@@ -87,6 +90,13 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
             done = method(self, *args, **kwargs)
             # What became of a part in this handling is told to its whole.
             self._tell_wholes()
+            # A run that ended in this handling no longer needs its machine, if it had one.
+            while self._machines_done:
+                number, run_id = self._machines_done.pop(0)
+                try:
+                    self._machine_done(number, run_id)
+                except Exception as err:  # noqa: BLE001 -- the sweep deletes a machine this could not
+                    self.note("machine-not-deleted", issue=number, run_id=run_id, error=type(err).__name__)
             # A run that ended in this handling left room for a go-ahead that waited for it.
             if self._room_freed:
                 try:
@@ -143,6 +153,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         #: store's list of runs in progress may still name one for some
         #: seconds (seen on GitHub, 2026-12-10), so it is not counted.
         self._room_freed: set[int] = set()
+        #: The runs that ended in the handling under way, each with its
+        #: request: a run that was on a machine has the machine deleted.
+        self._machines_done: list[tuple[int, str]] = []
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -369,6 +382,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._parts_changed.add(view.number)
         if enacted and reply.state in states.FINAL:
             self._room_freed.add(view.number)
+            if reply.run_id:
+                self._machines_done.append((view.number, reply.run_id))
         # The label by which a go-ahead that is held is found again.
         if enacted and kind == "launch-held":
             self.ledger.set_label(view.number, HELD, True)
@@ -671,11 +686,42 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         for runtime in definition.runtimes:
             if runtime == "actions-job":
                 return "actions-job", ""
+            if runtime == "cloud-vm" and self.settings.cloud is not None:
+                return "cloud-vm", ""
             if runtime == "external-service":
                 if self._service(definition) is not None:
                     return "external-service", ""
                 return None, "launch.service-not-set-up"
         return None, "launch.no-runtime"
+
+    def _machine(self, use: str, run_id: str, repository: str = "", *, search: bool = False) -> bool:
+        """Ask the installation's own workflow to do one thing with a run's
+        machine. The blackboard holds no cloud right: the workflow signs in.
+        Asked once for a run: a use that was already asked for is not asked
+        again. True when it was asked now."""
+        operations = f"{self.ledger_name.partition('/')[0]}/{OPERATIONS}"
+        named = f"{use} {run_id}".strip()
+        if any(run.name == named for run in self.ledger.runs(operations)):
+            return False
+        attempts = dispatch_when_known(
+            self.ledger, operations, MACHINES, self.ledger.default_branch(operations),
+            {"use": use, "run_id": run_id, "repository": repository, "search": "yes" if search else ""},
+            sleep=self.sleep)
+        self.note("machine-asked", use=use, run_id=run_id or None, attempts=attempts)
+        return True
+
+    def _machine_done(self, number: int, run_id: str) -> None:
+        """A run has ended: if it was on a machine, the machine is deleted.
+        The handshake is over by then, whichever way the run ended."""
+        view = self._view(number)
+        launch = view.runs[run_id].launch if run_id in view.runs else None
+        if launch is None:
+            return
+        raw = self.ledger.read(launch.repository, f"brief/{run_id}/envelope.yaml", launch.commit)
+        if raw is None or not validate(raw, kind="LaunchEnvelope").ok:
+            return
+        if model.LaunchEnvelope.model_validate(yaml.safe_load(raw)).runtime == "cloud-vm":
+            self._machine("delete", run_id)
 
     def _launch(
         self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool
@@ -757,12 +803,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             **kit_files,
             brief_path: brief_text,
             envelope_path: envelope_text,
-            f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
+        }
+        if runtime != "cloud-vm":
+            # A run on a machine is started by the installation's own workflow, and needs no lines here.
+            files[f".github/workflows/{WORKFLOW_FILE}"] = calling_workflow(
                 owner=core.owner, repository=core.repository, ref=core.tag, image=image,
                 model=self.settings.model, service_key=outside.key_secret if outside is not None else None,
                 search=self.settings.web_search if definition.searches_the_web else None,
-            ),
-        }
+            )
         if earlier is not None:
             files[earlier_path] = earlier_text
         if not self.ledger.repository_exists(repository):
@@ -770,7 +818,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         changed = {path: content for path, content in files.items()
                    if self.ledger.read(repository, path) != (content.encode() if isinstance(content, str) else content)}
         commit = self.ledger.commit(repository, changed, f"Launch {run_id}") if changed else self.ledger.head(repository)
-        if not any(run.name == run_id for run in self.ledger.runs(repository)):
+        if runtime == "cloud-vm":
+            self._machine("create", run_id, repository, search=bool(definition.searches_the_web))
+        elif not any(run.name == run_id for run in self.ledger.runs(repository)):
             branch = self.ledger.default_branch(repository)
             attempts = dispatch_when_known(
                 self.ledger, repository, WORKFLOW_FILE, branch, {"run_id": run_id}, sleep=self.sleep

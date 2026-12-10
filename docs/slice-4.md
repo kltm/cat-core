@@ -519,3 +519,38 @@ told before the first is created.
 
 Because this runtime handles a cloud sign-in and a token on a machine, its
 plan and code are put to an outside review before the first machine.
+
+**Built so far (2026-12-10), tried in tests only; no machine has been
+made:**
+
+- **The settings name the cloud** (`cloud`: the resource group, the
+  location, the network, the machine's size, a prefix for machine names,
+  and a tag). No credential is in them.
+- **A machine's name, its start data, and the reports** are made by the
+  runner image (`cat-runner machine ...`), each held to its form. A machine
+  is `cat-<prefix>-<run id>`; no other name is ever read as one of this
+  installation's. The start data is one file of settings that only root
+  reads on the machine, and a script that runs the image once, removes the
+  file, and stops the machine. A value with a line end in it is refused,
+  since it would be read as a second setting.
+- **The reusable workflow** (`machines.yml`) has the four uses. It mints a
+  token only for a repository of its own organization named like a
+  request's (`r-NNNN`), whatever it is asked. A machine has no public
+  address and no rule that lets anything in, and its disk and network
+  interface are deleted with it. A look inside runs one fixed line on the
+  machine and reads two lines of fixed form from what comes back.
+- **`setup` writes the calling lines** into `cat-operations` where the
+  settings name a cloud, and `check` says what they lack beside them: the
+  sign-in's three ids as organization variables, and in `cat-operations`
+  alone the id and the key of the App a run's token is minted from.
+- **The blackboard** starts a run on the first of its class's runtimes the
+  installation can start: a machine where the settings name a cloud. It
+  asks the installation's workflow for the machine once, puts no workflow
+  in the request's repository, and asks for the machine's deletion when
+  the run has ended, however it ended. A run started again gets a machine
+  of its own.
+
+**Not built yet:** the blackboard reading a look's report and acting on
+it, so a run on a machine that dies without a word is found only at its
+time limit; the sweep that deletes a machine no record accounts for; the
+Builder class and its engine.

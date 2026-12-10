@@ -10,7 +10,10 @@ from catcore.rules.view import View, read
 from .board import OWN, MemoryLedger, ask, brief, place, result_files, status_file
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
-SETTINGS = parse((EXAMPLES / "settings.yaml").read_text(), "Settings")
+#: The example settings name a cloud. Most tests are of an installation with none, whose
+#: runs are jobs in their requests' repositories; `WITH_CLOUD` is the example as it stands.
+WITH_CLOUD = parse((EXAMPLES / "settings.yaml").read_text(), "Settings")
+SETTINGS = WITH_CLOUD.model_copy(update={"cloud": None})
 RESEARCHER = parse((EXAMPLES / "runner-class-definition.yaml").read_text(), "RunnerClassDefinition")
 BAD = {"statements": [{"id": "s1", "label": "finding", "text": "A claim with nothing behind it."}], "read": []}
 

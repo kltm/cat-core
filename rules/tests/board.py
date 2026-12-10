@@ -370,7 +370,9 @@ class MemoryLedger:
         if len(self.dispatches) <= self.unknown_for:
             raise NotKnownYet(workflow)
         repo = self.repos[repository]
-        repo.runs.insert(0, WorkflowRun(id=self._id(), name=inputs["run_id"], status="queued", conclusion=None,
+        # A workflow that handles machines names its runs by what they do and for which run.
+        name = f"{inputs['use']} {inputs['run_id']}".strip() if "use" in inputs else inputs["run_id"]
+        repo.runs.insert(0, WorkflowRun(id=self._id(), name=name, status="queued", conclusion=None,
                                         created_at=self._stamp()))
 
     def runs(self, repository: str) -> list[WorkflowRun]:
