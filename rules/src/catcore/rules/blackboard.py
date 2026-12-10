@@ -39,6 +39,7 @@ from .fresh import Fresh
 from .given import Given
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
+from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
 from .results import Results
@@ -76,12 +77,15 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     @functools.wraps(method)
     def within(self: Blackboard, *args: Any, **kwargs: Any) -> Any:
         with self.ledger:
-            return method(self, *args, **kwargs)
+            done = method(self, *args, **kwargs)
+            # What became of a part in this handling is told to its whole.
+            self._tell_wholes()
+            return done
 
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
     def __init__(
         self,
         ledger: Ledger,
@@ -120,6 +124,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given):
         #: A repair waited its turn in this pass: the pass must come again.
         self._waiting = False
         self._pins_read: dict[int, datetime] = {}
+        #: The requests filed or ended in this handling: each may be a part.
+        self._parts_changed: set[int] = set()
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -224,6 +230,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given):
         self._cohere(number)
         view = self._view(number)
         issue = view.issue
+        # A part whose whole was not told, because the service stopped between the two.
+        self._parts_changed.add(number)
         if issue.author != self.own and (
             issue.node_id not in view.answered or self._hazards(view, issue, markers.find(markers.ASK, issue.body))
         ):
@@ -336,6 +344,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given):
         self.ledger.reply(view.number, text)
         if enacted and reply.state:
             self.ledger.set_status(view.number, f"status:{reply.state}")
+        if enacted and (kind == "request-filed" or reply.state in states.FINAL):
+            self._parts_changed.add(view.number)
         self.note(
             "replied",
             request={"repository": self.ledger_name, "number": view.number},
@@ -521,6 +531,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given):
             failed += validate(data, kind="Ask").failed
             if data.get("operation") != "submit_request":
                 failed.append(Failed("input.not-asked-this-way", "operation"))
+        whole = ((data or {}).get("request") or {}).get("part_of")
+        if isinstance(whole, dict) and not failed:
+            failed += self._part_failures(view, whole)
         failed = self._allowed(failed, aside)
         if failed:
             self._refuse(view, issue.node_id, who, "submit_request", sorted(set(failed)))

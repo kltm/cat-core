@@ -19,6 +19,7 @@ from typing import Any
 from catcore.blackboard import NotValid
 from catcore.blackboard.client import Client
 from catcore.blackboard.ledger import Comment
+from catcore.blackboard.view import View, part_of
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.contracts import model as contracts
 from catcore.model import Tool
@@ -171,6 +172,9 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
         "number": number, "address": ctx.address(number), "title": view.issue.title, "open": view.issue.open, "state": view.state,
         "kind": "answer" if view.answer else "request", "filed_at": view.issue.created_at,
         "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
+        "part_of": named.number if (named := part_of(view.issue)) is not None else None,
+        "parts": sorted(view.parts) or None,
+        "keeps": [one.name for one in (view.kept.files if view.kept is not None else [])] or None,
         "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in view.runs.items()},
         "assessments": [{"run": run, "by": who, "value": _value(one.value)}
                         for (run, who), one in view.assessments.items()],
@@ -268,23 +272,27 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
     return brief
 
 
-def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
-                 may_read: list[str] | None = None, time_s: int = 900,
-                 documents: list[str] | None = None) -> dict[str, Any]:
+def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *,
+          whole: int | None = None) -> tuple[int, tuple[Comment, contracts.Reply] | None]:
+    """File a request for the person who asked, with what is given with
+    it. Its number, and the blackboard's answer."""
     person = ctx.person()
-    if runner_class not in ctx.classes:
-        raise Refused("class-not-known", classes=list(ctx.classes))
     request: dict[str, Any] = {
         "kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": ask,
         "asker": {"actor_class": "cat", "account": ctx.account, "person": person["person"],
                   "message": person["message"]}}
-    given = _documents(ctx, documents)
     if given:
         request["files"] = given
+    if whole is not None:
+        request["part_of"] = {"repository": ctx.ledger, "number": whole}
     number = ctx.client.submit_request(title, ask, request=request)
     node_id = ctx.client.read(number).issue.node_id
     ctx.written(number, "submit_request", node_id)
-    filed = ctx.answered(number, node_id)
+    return number, ctx.answered(number, node_id)
+
+
+def _with_a_brief(ctx: Context, number: int, filed: tuple[Comment, contracts.Reply] | None, task: str,
+                  runner_class: str, context: str, may_read: list[str] | None, time_s: int) -> dict[str, Any]:
     if filed is None or not filed[1].enacted:
         return {"number": number, "address": ctx.address(number), "request": _told(filed)}
     brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s)
@@ -292,6 +300,88 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
     return {"number": number, "address": ctx.address(number), "brief": told,
             "next": "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
                     "Nothing runs until they say so."}
+
+
+def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
+                 may_read: list[str] | None = None, time_s: int = 900,
+                 documents: list[str] | None = None) -> dict[str, Any]:
+    ctx.person()
+    if runner_class not in ctx.classes:
+        raise Refused("class-not-known", classes=list(ctx.classes))
+    number, filed = _file(ctx, title, ask, _documents(ctx, documents))
+    return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)
+
+
+def file_whole(ctx: Context, title: str, ask: str, documents: list[str] | None = None) -> dict[str, Any]:
+    ctx.person()
+    number, filed = _file(ctx, title, ask, _documents(ctx, documents))
+    return {"number": number, "address": ctx.address(number), "request": _told(filed),
+            "next": "Nothing runs on this request itself. Tell the person the parts you propose, each in a line, "
+                    "and file the ones they agree to with file_part."}
+
+
+def _parts(ctx: Context, view: View) -> list[tuple[int, View]]:
+    """A request's parts, each as it stands now."""
+    return [(number, ctx.client.read(number)) for number in sorted(view.parts)]
+
+
+def _from_the_whole(ctx: Context, whole: int, view: View, documents: list[str] | None,
+                    results_of: list[int] | None) -> list[dict[str, Any]]:
+    """What a part is given: files the whole keeps, by name, and the
+    accepted results of earlier parts, each named exactly where the
+    blackboard vouched for it."""
+    kept = {one.name: one for one in (view.kept.files if view.kept is not None else [])}
+    missing = [name for name in documents or [] if name not in kept]
+    if missing:
+        raise Refused("not-kept-by-the-whole", not_kept=missing, kept=sorted(kept))
+    given: list[dict[str, Any]] = []
+    for name in documents or []:
+        one = kept[name]
+        named = {"name": one.name, "repository": view.kept.repository, "commit": view.kept.commit,  # type: ignore[union-attr]
+                 "path": one.path, "sha256": one.sha256, "origin": one.origin, "origin_version": one.origin_version,
+                 "text_of": one.text_of if one.text_of in (documents or []) else None}
+        given.append({key: value for key, value in named.items() if value is not None})
+    for number in results_of or []:
+        part = ctx.client.read(number)
+        named_whole = part_of(part.issue)
+        if named_whole is None or (named_whole.repository, named_whole.number) != (ctx.ledger, whole):
+            raise Refused("not-a-part-of-this-request", part=number)
+        facts = part.runs.get(part.run_id or "")
+        pin = facts.acceptance if facts is not None and not facts.removed else None
+        result = next((one for one in (pin.files if pin is not None else []) if one.path.endswith("/result.yaml")),
+                      None)
+        if pin is None or pin.lost or result is None:
+            raise Refused("no-accepted-result", part=number)
+        given.append({"name": f"result-of-{number}.yaml", "repository": pin.repository, "commit": pin.commit,
+                      "path": result.path, "sha256": result.sha256, "origin": ctx.address(number),
+                      "origin_version": part.run_id})
+    return given
+
+
+def file_part(ctx: Context, whole: int, title: str, ask: str, task: str, runner_class: str, context: str = "",
+              may_read: list[str] | None = None, time_s: int = 900, documents: list[str] | None = None,
+              results_of: list[int] | None = None) -> dict[str, Any]:
+    ctx.person()
+    if runner_class not in ctx.classes:
+        raise Refused("class-not-known", classes=list(ctx.classes))
+    view = ctx.client.read(whole)
+    given = _from_the_whole(ctx, whole, view, documents, results_of)
+    number, filed = _file(ctx, title, ask, given, whole=whole)
+    return {"part_of": whole, **_with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)}
+
+
+def read_whole(ctx: Context, number: int) -> dict[str, Any]:
+    view = ctx.client.read(number)
+    ctx.reads.append({"whole": number})
+    parts = [{"number": part, "address": ctx.address(part), "title": one.issue.title, "state": one.state,
+              "runs": {run: {"outcome": facts.outcome, "cause": facts.cause} for run, facts in one.runs.items()}}
+             for part, one in _parts(ctx, view)]
+    ended = [one for one in parts if one["state"] in ("done", "failed", "cancelled", "timed-out")]
+    return {"number": number, "address": ctx.address(number), "title": view.issue.title, "state": view.state,
+            "keeps": [one.name for one in (view.kept.files if view.kept is not None else [])],
+            "parts": parts, "parts_ended": len(ended), "parts_in_all": len(parts),
+            "note": "The whole's own state says only whether a run of its own happened. Where the work stands "
+                    "is where its parts stand."}
 
 
 def give_documents(ctx: Context, number: int, documents: list[str]) -> dict[str, Any]:
@@ -432,6 +522,22 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"}, documents=_DOCUMENTS),
+    _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
+          "documents it is given. Nothing runs on it: its parts are filed with file_part.", ["title", "ask"],
+          title=_TEXT, ask={"type": "string", "description": "What the person wants, in their terms."},
+          documents=_DOCUMENTS),
+    _tool(file_part, "File one part of a request filed with file_whole, with a Brief for one runner. It does "
+          "not start a run: the person's go-ahead does.", ["whole", "title", "ask", "task", "runner_class"],
+          whole={"type": "integer", "description": "The number of the request this is a part of."},
+          title=_TEXT, ask={"type": "string", "description": "What this part is to find out or make."},
+          task={"type": "string", "description": "What the runner is to do. Complete in itself."},
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"},
+          documents={"type": "array", "items": {"type": "string"},
+                     "description": "The files the whole keeps that this part's runner is to read, by name."},
+          results_of={"type": "array", "items": {"type": "integer"},
+                      "description": "Earlier parts whose accepted results this part's runner is to read, by number."}),
+    _tool(read_whole, "Read where a request in parts stands: each part, its state, and how its runs ended.",
+          ["number"], number=_NUMBER),
     _tool(give_documents, "Give a request the documents a person wants it to have, each read this turn: a "
           "changed brief takes the place of the copy the request keeps.", ["number", "documents"],
           number=_NUMBER, documents=_DOCUMENTS),

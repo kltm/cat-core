@@ -507,6 +507,11 @@ def _reply_carries_its_record(reply: model.Reply, ctx: Context, report: Report) 
         report.failed.append(Failed("reply.repair-without-its-record", "repair"))
     if kind in _ABOUT_AN_INCIDENT and reply.incident is None:
         report.failed.append(Failed("reply.incident-without-its-note", "incident"))
+    if kind in ("part-filed", "part-ended") and (
+            reply.part is None or reply.part not in [one.number for one in reply.parts or []]):
+        report.failed.append(Failed("reply.part-without-its-record", "part"))
+    for index in _repeats([str(one.number) for one in reply.parts or []]):
+        report.failed.append(Failed("reply.part-repeated", f"parts[{index}]"))
 
 
 def item_key(item: model.ItemRef) -> str | None:

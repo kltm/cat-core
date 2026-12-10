@@ -631,8 +631,6 @@ Not built, of a document to carry out:
 
 - **A removal does not take a kept copy out.** A removal of the issue or
   comment that gave files says so (`given-files`, left for a person).
-- **A request in several parts** (the larger part: cat splits a document,
-  each part is run, and the whole says where it stands).
 - **A document cat cannot read where it is:** a file attached in Slack
   (cat has no place of its own to commit it to: the notebook), a Google
   Doc (no reading of a drive).
@@ -657,6 +655,43 @@ trying things (`cat-blackboard try given`): one commit holding a text, bytes
 that are no text, and a file of 1,280,000 bytes; each read back byte for
 byte at that commit, and its size had without reading it; a path and a
 repository that are not there said not to be.
+
+## A document to carry out, part 2: a request in parts (2026-12-09)
+
+A piece of work that takes several runs is one request, and each run's
+work is a request of its own that names it. The state table is unchanged:
+a request still has one run at a time, and a part is stopped, run again,
+assessed, and corrected where it is, like any request. Built, and tried
+only in tests unless a line below says otherwise.
+
+- **A part names its whole** (`Request.part_of`). It is refused when the
+  whole is on another ledger, is not a filed request (an answer record, an
+  incident, an issue the blackboard has not answered, the part itself), or
+  is itself a part: a part has no parts.
+- **The whole's issue is told** when a part is filed (`part-filed`) and
+  when one ends (`part-ended`), in a reply that lists every part and its
+  state and says how many have ended. Each is said once; a part run again
+  or corrected is another ending; a part the blackboard starts again by
+  itself has not ended. A note missed because the service stopped is
+  written by the next pass over the ledger.
+- **The whole stays a request like any other.** Its state says only
+  whether a run of its own happened: it may have one (to draw the parts
+  together, given their results), or none.
+- **A part is given what it needs as files,** in the way part 1 built: a
+  file the whole keeps, named in the whole's repository at the commit the
+  whole's reply names, and an earlier part's accepted result, named at the
+  commit the blackboard vouched for. Each part's runner therefore reads
+  copies in its own repository, and nothing of another's.
+- **cat:** `file_whole` files a request with its documents and no Brief;
+  `file_part` files a part with its Brief, giving it the whole's files by
+  name (`documents`) and earlier parts' results by number (`results_of`);
+  `read_whole` says where each part stands. A part needs a person's
+  go-ahead like any request. Prompt version 7.
+
+Not built, of a request in parts: an order among parts that code keeps (cat
+files a later part when the earlier one's result is in); a part started
+because another ended, with no person in the turn; an ending of the whole
+other than a run of its own or a stop.
 
 ## What the slice needs from a person
 

@@ -1,0 +1,18 @@
+# fails: reply.part-repeated
+kind: Reply
+contract_version: "0.1"
+enacted: true
+answers: "part:43:filed"
+part: 43
+parts:
+  - {number: 43, state: filed}
+  - {number: 43, state: briefed}
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-0042-002
+  seq: 2
+  event_kind: part-filed
+  record: {repository: example-org/ledger, number: 42}
+  asked_by: {actor_class: blackboard, account: "example-blackboard[bot]"}
+  time: "2026-12-09T12:00:00Z"

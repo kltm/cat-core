@@ -281,6 +281,10 @@ enums:
         description: A request's text was edited after its Brief was accepted.
       files-kept:
         description: Files given with a request were copied into its repository.
+      part-filed:
+        description: A request was filed as a part of this one.
+      part-ended:
+        description: A part of this request ended; the reply says where each part stands.
 
   CredentialKind:
     description: Where a credential is kept.
@@ -484,6 +488,17 @@ classes:
           rendering made for reading.
         pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?!\\n)$"
 
+  PartNote:
+    description: Where one part of a request stands, as of the reply that carries it.
+    attributes:
+      number:
+        description: The part's own number on the ledger.
+        range: integer
+        required: true
+        minimum_value: 1
+      state: {range: RequestState, required: true}
+      run_id: {pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
+
   KeptFile:
     description: A given file as the blackboard keeps it in the request's repository.
     attributes:
@@ -678,6 +693,12 @@ classes:
         range: GivenFile
         multivalued: true
         inlined_as_list: true
+      part_of:
+        description: >-
+          The request this one is a part of: a piece of work that takes
+          several runs is one request, and each run's work is a request of
+          its own that names it.
+        range: IssueRef
       issue:
         description: Where it is on the ledger, once filed.
         range: IssueRef
@@ -928,6 +949,15 @@ classes:
       kept:
         description: The files given with the request, as they are now kept.
         range: Kept
+      part:
+        description: The part of this request the reply is about, by its number.
+        range: integer
+        minimum_value: 1
+      parts:
+        description: Every part of this request, and where each stands as of this reply.
+        range: PartNote
+        multivalued: true
+        inlined_as_list: true
       event: {range: Event, required: true}
 
   ReadOperation:

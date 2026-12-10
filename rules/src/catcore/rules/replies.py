@@ -7,7 +7,7 @@ run's own summary, from its pinned Result.
 """
 from __future__ import annotations
 
-from catcore.contracts import causes, markers, model
+from catcore.contracts import causes, markers, model, states
 
 _OPERATIONS = {
     "submit_request": "the request",
@@ -83,6 +83,9 @@ REFUSALS = {
     "files.unreadable-without-text": "A file is not text, and its text was not given with it as another file.",
     "files.run-in-progress": "A run is in progress; files can be given when it has ended.",
     "launch.given-files-lost": "A file given with the request is no longer in its repository as it was kept. Give it again.",
+    "request.part-of-another-ledger": "The request names as its whole an issue that is not on this ledger.",
+    "request.part-of-nothing": "The request names as its whole an issue that is not a request.",
+    "request.part-of-a-part": "The request names as its whole a request that is itself a part. A part has no parts.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
@@ -350,6 +353,14 @@ def _kept(kept: model.Kept) -> str:
     return "\n".join(lines)
 
 
+def _parts(notes: list[model.PartNote]) -> str:
+    """Where each part of a request stands, and how many have ended."""
+    ended = sum(1 for one in notes if one.state in states.FINAL)
+    lines = [f"The parts of this request ({ended} of {len(notes)} ended):"]
+    lines += [f"- #{one.number}: `{one.state}`" for one in notes]
+    return "\n".join(lines)
+
+
 def _quoted(text: str) -> str:
     return "\n".join(f"> {line}" for line in text.strip().splitlines())
 
@@ -387,6 +398,15 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append("**Request filed.** It needs a Brief before anything can run.")
         if reply.kept is not None:
             parts.append(_kept(reply.kept))
+    elif kind in ("part-filed", "part-ended"):
+        about = next((one for one in reply.parts or [] if one.number == reply.part), None)
+        if kind == "part-filed":
+            parts.append(f"**Part #{reply.part} was filed.** It is a request of its own: its Brief, its go-ahead, "
+                         "and its result are on its own issue.")
+        else:
+            ended = about.state if about is not None else "ended"
+            parts.append(f"**Part #{reply.part} ended: `{ended}`.**")
+        parts.append(_parts(reply.parts or []))
     elif kind == "files-kept":
         parts.append("**Kept what was given.** A run launched from here on is given these files.")
         if reply.kept is not None:

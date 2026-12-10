@@ -70,6 +70,8 @@ class View:
     answer: bool = False
     #: The files given with the request, as the blackboard now keeps them.
     kept: model.Kept | None = None
+    #: The parts of this request, by number, each as the last reply about a part gave it.
+    parts: dict[int, model.PartNote] = field(default_factory=dict)
 
     @property
     def number(self) -> int:
@@ -101,6 +103,16 @@ def incident_of(issue: Issue, own_login: str) -> model.Incident | None:
     if data is None or not validate(data, kind="Incident").ok:
         return None
     return model.Incident.model_validate(data)
+
+
+def part_of(issue: Issue) -> model.IssueRef | None:
+    """The request an issue was filed as a part of, when its own text says
+    so in a typed request."""
+    data = markers.find(markers.ASK, issue.body)
+    named = ((data or {}).get("request") or {}).get("part_of") if isinstance(data, dict) else None
+    if not isinstance(named, dict) or not validate(data, kind="Ask").ok:
+        return None
+    return model.IssueRef.model_validate(named)
 
 
 def assessor(who: model.Actor) -> str:
@@ -157,6 +169,8 @@ def read(issue: Issue, own_login: str) -> View:
             view.brief_source = reply.brief_source
         if reply.kept is not None:
             view.kept = reply.kept
+        for note in reply.parts or []:
+            view.parts[note.number] = note
         kind = reply.event.event_kind
         if reply.run_id:
             if reply.run_id not in view.runs:

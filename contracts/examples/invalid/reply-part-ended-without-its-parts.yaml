@@ -1,0 +1,17 @@
+# fails: reply.part-without-its-record
+kind: Reply
+contract_version: "0.1"
+enacted: true
+answers: "part:43:r-0043-01:done"
+part: 43
+parts:
+  - {number: 44, state: running, run_id: r-0044-01}
+event:
+  kind: Event
+  contract_version: "0.1"
+  id: ev-0042-004
+  seq: 4
+  event_kind: part-ended
+  record: {repository: example-org/ledger, number: 42}
+  asked_by: {actor_class: blackboard, account: "example-blackboard[bot]"}
+  time: "2026-12-09T12:00:00Z"

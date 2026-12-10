@@ -1085,7 +1085,9 @@
                 "answer-superseded",
                 "question-asked",
                 "request-edited",
-                "files-kept"
+                "files-kept",
+                "part-filed",
+                "part-ended"
             ],
             "title": "EventKind",
             "type": "string"
@@ -2164,6 +2166,33 @@
             "title": "Outcome",
             "type": "string"
         },
+        "PartNote": {
+            "additionalProperties": false,
+            "description": "Where one part of a request stands, as of the reply that carries it.",
+            "properties": {
+                "number": {
+                    "description": "The part's own number on the ledger.",
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "state": {
+                    "$ref": "#/$defs/RequestState"
+                }
+            },
+            "required": [
+                "number",
+                "state"
+            ],
+            "title": "PartNote",
+            "type": "object"
+        },
         "Pin": {
             "additionalProperties": false,
             "description": "A commit and the files in it the blackboard vouches for. A file the pin does not list is not vouched for, whatever directory it is in.",
@@ -2800,6 +2829,24 @@
                         }
                     ]
                 },
+                "part": {
+                    "description": "The part of this request the reply is about, by its number.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "parts": {
+                    "description": "Every part of this request, and where each stands as of this reply.",
+                    "items": {
+                        "$ref": "#/$defs/PartNote"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
                 "pin": {
                     "anyOf": [
                         {
@@ -2971,6 +3018,17 @@
                         "Request"
                     ],
                     "type": "string"
+                },
+                "part_of": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/IssueRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The request this one is a part of: a piece of work that takes several runs is one request, and each run's work is a request of its own that names it."
                 },
                 "title": {
                     "type": "string"
