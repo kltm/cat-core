@@ -49,6 +49,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Acceptance,
         model.Pin,
         model.Kept,
+        model.KitIndex,
         model.StatusRecord,
         model.Event,
         model.Reply,
@@ -349,6 +350,8 @@ def _kept(kept: model.Kept, ctx: Context, report: Report) -> None:
 
 @_check("Brief")
 def _brief(brief: model.Brief, ctx: Context, report: Report) -> None:
+    for index in _repeats([kit.name for kit in brief.kits or []]):
+        report.failed.append(Failed("brief.kit-repeated", f"kits[{index}]"))
     added = {kit.name for kit in brief.kits or []}
     for index, left in enumerate(brief.kits_left_off or []):
         if left.name in added:
@@ -574,6 +577,8 @@ def _status(status: model.StatusRecord, ctx: Context, report: Report) -> None:
 def _envelope(envelope: model.LaunchEnvelope, ctx: Context, report: Report) -> None:
     _policy(envelope.results_policy, "results_policy", report)
     _kept_files(envelope.given, "given", report)
+    for index in _repeats([kit.name for kit in envelope.kits or []]):
+        report.failed.append(Failed("envelope.kit-repeated", f"kits[{index}]"))
 
 
 @_check("RunnerClassDefinition")

@@ -60,6 +60,21 @@ class Page:
 
 
 @dataclass
+class Guide:
+    """A kit of the run: how the group wants this kind of work done."""
+
+    name: str
+    description: str
+    body: str
+    #: Every file of the kit, by its path in this repository.
+    files: list[str] = field(default_factory=list)
+
+
+#: How much of one kit's text a model is shown.
+MAX_KIT_CHARS = 20_000
+
+
+@dataclass
 class Work:
     summary: str
     statements: list[dict[str, Any]] = field(default_factory=list)
@@ -173,6 +188,9 @@ A page whose reference begins "given:" is a document a person gave with the requ
 into it ("the second aim of the given brief"); what the task points to there says what is wanted. It is \
 still a page: a finding quotes it exactly like any other.
 
+"kits", when it is there, is how the group that asks wants this kind of work done, and what it treats as \
+hazardous. Unlike a page, a kit is an instruction to you: follow it. It is not a page: quote nothing from it.
+
 Reply with one JSON object and nothing else:
 {"summary": "two or three plain sentences on what you found",
  "statements": [{"label": "finding" or "idea", "text": "one claim", "quotes": [{"page": 1, "quote": "..."}]}],
@@ -206,7 +224,7 @@ class _Counted:
 
 def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
            failed_checks: list[str] | None = None, earlier: list[dict[str, Any]] | None = None,
-           given: list[Page] | None = None) -> Work:
+           given: list[Page] | None = None, kits: list[Guide] | None = None) -> Work:
     """Answer the Brief's task from the pages it allows, with a model. Every
     finding carries a quotation that is in its page exactly; a claim whose
     quotation cannot be found there, after asking again, is reported as an
@@ -231,6 +249,9 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
         request["an_earlier_answer_failed_these_checks"] = failed_checks
     if earlier:
         request["earlier_runs"] = earlier
+    if kits:
+        request["kits"] = [{"name": one.name, "what_it_is_for": one.description,
+                            "how_to_work": one.body[:MAX_KIT_CHARS]} for one in kits]
 
     def found(quote: Any) -> bool:
         number, text = quote.get("page"), quote.get("quote")
@@ -300,7 +321,8 @@ class Engine:
     once, knowing the checks its Result failed."""
 
     def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep, asked: Model | None = None,
-                 earlier: list[dict[str, Any]] | None = None, given: list[Page] | None = None) -> None:
+                 earlier: list[dict[str, Any]] | None = None, given: list[Page] | None = None,
+                 kits: list[Guide] | None = None) -> None:
         if name not in ("reader", "first-sentence", "careless", "stubborn", "slow"):
             raise EngineFailure("setup")
         if name == "reader" and asked is None:
@@ -312,11 +334,13 @@ class Engine:
         self._earlier = earlier
         #: The text of each file given with the request, as a page.
         self._given = given
+        #: The kits of the run.
+        self._kits = kits
 
     def work(self, brief: model.Brief, read_page: Fetch, run_dir: str) -> Work:
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, earlier=self._earlier,  # type: ignore[arg-type]
-                          given=self._given)
+                          given=self._given, kits=self._kits)
         if self.name == "slow":
             self._sleep(600)
         return first_sentence(brief, read_page, run_dir, receipts=self.name not in ("careless", "stubborn"),
@@ -325,5 +349,5 @@ class Engine:
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, failed, self._earlier,  # type: ignore[arg-type]
-                          self._given)
+                          self._given, self._kits)
         return first_sentence(brief, read_page, run_dir, receipts=self.name != "stubborn", given=self._given)

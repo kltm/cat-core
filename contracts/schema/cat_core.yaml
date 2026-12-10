@@ -526,8 +526,11 @@ classes:
       role: {range: FileRole, required: true}
 
   KitRef:
+    description: >-
+      A kit named for a run: a directory of expertise in the form of a
+      skill, in a repository the installation lists.
     attributes:
-      name: {required: true}
+      name: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
       repository: {pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       path:
       commit: {pattern: "^[0-9a-f]{40}(?!\\n)$"}
@@ -536,6 +539,31 @@ classes:
     attributes:
       name: {required: true}
       reason: {required: true}
+
+  RenderedKit:
+    description: >-
+      A kit as the blackboard placed it in a request's repository for one
+      run: where it came from, and each file with its checksum. A runner
+      reads a kit only as this names it.
+    attributes:
+      name: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      repository:
+        description: Where the kit is kept. Absent for a kit the blackboard writes itself.
+        pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"
+      commit: {pattern: "^[0-9a-f]{40}(?!\\n)$"}
+      path:
+        description: The kit's directory in its repository.
+      files: {range: FileRef, multivalued: true, inlined_as_list: true, required: true}
+
+  KitEntry:
+    description: One kit in a repository's index, as cat and people choose it by.
+    attributes:
+      name: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      description: {required: true}
+      classes:
+        description: The runner classes the kit is for. None named means any.
+        multivalued: true
+      path: {required: true}
 
   Limits:
     attributes:
@@ -882,6 +910,14 @@ classes:
       repository: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       commit: {required: true, pattern: "^[0-9a-f]{40}(?!\\n)$"}
       files: {range: KeptFile, multivalued: true, inlined_as_list: true, required: true}
+
+  KitIndex:
+    is_a: Record
+    description: >-
+      The kits of one repository, as a file at its root: what cat reads in
+      one call to choose among them.
+    attributes:
+      kits: {range: KitEntry, multivalued: true, inlined_as_list: true, required: true}
 
   StatusRecord:
     is_a: Record
@@ -1331,6 +1367,11 @@ classes:
           The files given with the request, as kept in this repository. A
           runner reads one only when it is what this names.
         range: KeptFile
+        multivalued: true
+        inlined_as_list: true
+      kits:
+        description: The kits of this run, as rendered into this repository.
+        range: RenderedKit
         multivalued: true
         inlined_as_list: true
 

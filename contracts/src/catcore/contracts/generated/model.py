@@ -670,7 +670,13 @@ class IssueRef(ConfiguredBaseModel):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
+    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
     number: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'PartNote']} })
 
     @field_validator('repository')
@@ -695,6 +701,8 @@ class IntentRef(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -714,6 +722,8 @@ class FileRef(ConfiguredBaseModel):
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     sha256: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
@@ -747,18 +757,28 @@ class GivenFile(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
                        'RunnerClassDefinition',
                        'Credential']} })
-    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'Pin', 'Kept', 'ItemRef']} })
+    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
     path: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
                        'GivenFile',
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     sha256: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
@@ -886,6 +906,8 @@ class KeptFile(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -896,6 +918,8 @@ class KeptFile(ConfiguredBaseModel):
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     sha256: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
@@ -956,6 +980,8 @@ class ManifestEntry(ConfiguredBaseModel):
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     sha256: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
@@ -981,6 +1007,9 @@ class ManifestEntry(ConfiguredBaseModel):
 
 
 class KitRef(ConfiguredBaseModel):
+    """
+    A kit named for a run: a directory of expertise in the form of a skill, in a repository the installation lists.
+    """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     name: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IntentRef',
@@ -988,20 +1017,43 @@ class KitRef(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
                        'RunnerClassDefinition',
                        'Credential']} })
-    repository: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
+    repository: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
     path: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
                        'GivenFile',
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'Pin', 'Kept', 'ItemRef']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+
+    @field_validator('name')
+    def pattern_name(cls, v):
+        pattern=re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid name format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid name format: {v}"
+            raise ValueError(err_msg)
+        return v
 
     @field_validator('repository')
     def pattern_repository(cls, v):
@@ -1038,6 +1090,8 @@ class KitLeftOff(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -1049,6 +1103,133 @@ class KitLeftOff(ConfiguredBaseModel):
                        'IncidentNote',
                        'Incident',
                        'Ask']} })
+
+
+class RenderedKit(ConfiguredBaseModel):
+    """
+    A kit as the blackboard placed it in a request's repository for one run: where it came from, and each file with its checksum. A runner reads a kit only as this names it.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    name: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IntentRef',
+                       'GivenFile',
+                       'KeptFile',
+                       'KitRef',
+                       'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
+                       'RequiredReturn',
+                       'CheckResult',
+                       'HazardDirective',
+                       'RunnerClassDefinition',
+                       'Credential']} })
+    repository: Optional[str] = Field(default=None, description="""Where the kit is kept. Absent for a kit the blackboard writes itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    path: Optional[str] = Field(default=None, description="""The kit's directory in its repository.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
+                       'GivenFile',
+                       'KeptFile',
+                       'ManifestEntry',
+                       'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
+                       'SourceRead',
+                       'Artifact']} })
+    files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
+
+    @field_validator('name')
+    def pattern_name(cls, v):
+        pattern=re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid name format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid name format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('repository')
+    def pattern_repository(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid repository format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid repository format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('commit')
+    def pattern_commit(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid commit format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid commit format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class KitEntry(ConfiguredBaseModel):
+    """
+    One kit in a repository's index, as cat and people choose it by.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    name: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IntentRef',
+                       'GivenFile',
+                       'KeptFile',
+                       'KitRef',
+                       'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
+                       'RequiredReturn',
+                       'CheckResult',
+                       'HazardDirective',
+                       'RunnerClassDefinition',
+                       'Credential']} })
+    description: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Artifact', 'RunnerClassDefinition']} })
+    classes: Optional[list[str]] = Field(default=None, description="""The runner classes the kit is for. None named means any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry']} })
+    path: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
+                       'GivenFile',
+                       'KeptFile',
+                       'ManifestEntry',
+                       'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
+                       'SourceRead',
+                       'Artifact']} })
+
+    @field_validator('name')
+    def pattern_name(cls, v):
+        pattern=re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid name format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid name format: {v}"
+            raise ValueError(err_msg)
+        return v
 
 
 class Limits(ConfiguredBaseModel):
@@ -1071,6 +1252,8 @@ class RequiredReturn(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -1124,6 +1307,8 @@ class SourceRead(ConfiguredBaseModel):
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     sha256: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
@@ -1166,10 +1351,12 @@ class Artifact(ConfiguredBaseModel):
                        'KeptFile',
                        'ManifestEntry',
                        'KitRef',
+                       'RenderedKit',
+                       'KitEntry',
                        'SourceRead',
                        'Artifact']} })
     description: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
-         'domain_of': ['Artifact', 'RunnerClassDefinition']} })
+         'domain_of': ['KitEntry', 'Artifact', 'RunnerClassDefinition']} })
 
 
 class CouldNot(ConfiguredBaseModel):
@@ -1189,6 +1376,8 @@ class CheckResult(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -1214,7 +1403,13 @@ class CheckResult(ConfiguredBaseModel):
 class Progress(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    files: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    files: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     bytes: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['KeptFile', 'ManifestEntry', 'Progress']} })
     last_file_write_at: Optional[datetime ] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Progress']} })
 
@@ -1226,7 +1421,13 @@ class CoreRelease(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     owner: str = Field(default=..., description="""The account that holds cat-core. It changes once.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease']} })
-    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
+    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
     tag: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
 
@@ -1405,7 +1606,13 @@ class Request(Record):
     ask: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     asker: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
-    files: Optional[list[GivenFile]] = Field(default=None, description="""What was given with the request: a document to carry out, and what belongs with it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    files: Optional[list[GivenFile]] = Field(default=None, description="""What was given with the request: a document to carry out, and what belongs with it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     part_of: Optional[IssueRef] = Field(default=None, description="""The request this one is a part of: a piece of work that takes several runs is one request, and each run's work is a request of its own that names it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     after: Optional[list[int]] = Field(default=None, description="""For a part: the parts of the same request it comes after, by number. It is launched only when each is done, and is then given what each returned.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request']} })
     issue: Optional[IssueRef] = Field(default=None, description="""Where it is on the ledger, once filed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'IncidentNote']} })
@@ -1426,7 +1633,7 @@ class Brief(Record):
     intent: Optional[IntentRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Request', 'Brief', 'Event']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     latitude: Latitude = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
-    kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result']} })
+    kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
     kits_left_off: Optional[list[KitLeftOff]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     descends_from: Optional[list[IssueRef]] = Field(default=None, description="""The records it descends from. Filled in by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     limits: Optional[Limits] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope', 'Settings']} })
@@ -1517,7 +1724,7 @@ class Result(Record):
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     engine: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope', 'RunnerClassDefinition']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
-    kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result']} })
+    kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
     summary: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['Result']} })
     statements: Optional[list[Statement]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
@@ -1579,7 +1786,13 @@ class Manifest(Record):
                        'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
-    files: list[ManifestEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    files: list[ManifestEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     kind: Literal["Manifest"] = Field(default="Manifest", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -1686,8 +1899,14 @@ class Pin(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'Pin', 'Kept', 'ItemRef']} })
+    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
     tag: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     lost: Optional[bool] = Field(default=None, description="""The commit is no longer in the repository; the references do not resolve.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Pin']} })
     purpose: PinPurpose = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Pin', 'Credential']} })
@@ -1707,7 +1926,13 @@ class Pin(Record):
                        'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
-    files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     kind: Literal["Pin"] = Field(default="Pin", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -1757,9 +1982,21 @@ class Kept(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'GivenFile', 'KitRef', 'CoreRelease', 'Pin', 'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'Pin', 'Kept', 'ItemRef']} })
-    files: list[KeptFile] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    repository: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',
+                       'GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'CoreRelease',
+                       'Pin',
+                       'Kept']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    files: list[KeptFile] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     kind: Literal["Kept"] = Field(default="Kept", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -1788,6 +2025,17 @@ class Kept(Record):
             err_msg = f"Invalid commit format: {v}"
             raise ValueError(err_msg)
         return v
+
+
+class KitIndex(Record):
+    """
+    The kits of one repository, as a file at its root: what cat reads in one call to choose among them.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    kits: list[KitEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
+    kind: Literal["KitIndex"] = Field(default="KitIndex", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
 
 class StatusRecord(Record):
@@ -2042,6 +2290,8 @@ class HazardDirective(Record):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -2302,7 +2552,7 @@ class ItemRef(ConfiguredBaseModel):
                        'Ask',
                        'LogEntry',
                        'LaunchEnvelope']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'Pin', 'Kept', 'ItemRef']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
     output: Optional[RepairedOutput] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'Repair']} })
 
     @field_validator('node_id')
@@ -2657,7 +2907,13 @@ class Ask(Record):
     operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'ReadOperation', 'Ask']} })
     request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
-    files: Optional[list[GivenFile]] = Field(default=None, description="""For `give_files`, what is given.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Progress', 'Request', 'Manifest', 'Pin', 'Kept', 'Ask']} })
+    files: Optional[list[GivenFile]] = Field(default=None, description="""For `give_files`, what is given.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
     reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
                        'Assessment',
                        'Correction',
@@ -2813,6 +3069,7 @@ class LaunchEnvelope(Record):
     paths: ReportPaths = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal', 'LaunchEnvelope']} })
     earlier: Optional[FileRef] = Field(default=None, description="""What came of earlier runs of this request, when there were any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     given: Optional[list[KeptFile]] = Field(default=None, description="""The files given with the request, as kept in this repository. A runner reads one only when it is what this names.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
+    kits: Optional[list[RenderedKit]] = Field(default=None, description="""The kits of this run, as rendered into this repository.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
     kind: Literal["LaunchEnvelope"] = Field(default="LaunchEnvelope", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -2854,13 +3111,15 @@ class RunnerClassDefinition(Record):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
                        'RunnerClassDefinition',
                        'Credential']} })
     version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['IntentRef', 'HazardDirective', 'RunnerClassDefinition']} })
-    description: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Artifact', 'RunnerClassDefinition']} })
+    description: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Artifact', 'RunnerClassDefinition']} })
     engine: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope', 'RunnerClassDefinition']} })
     runtimes: list[Runtime] = Field(default=..., description="""Every runtime the class supports; the first is its default.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     latitudes: list[Latitude] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
@@ -2916,6 +3175,8 @@ class Credential(ConfiguredBaseModel):
                        'KeptFile',
                        'KitRef',
                        'KitLeftOff',
+                       'RenderedKit',
+                       'KitEntry',
                        'RequiredReturn',
                        'CheckResult',
                        'HazardDirective',
@@ -3071,6 +3332,8 @@ KeptFile.model_rebuild()
 ManifestEntry.model_rebuild()
 KitRef.model_rebuild()
 KitLeftOff.model_rebuild()
+RenderedKit.model_rebuild()
+KitEntry.model_rebuild()
 Limits.model_rebuild()
 RequiredReturn.model_rebuild()
 ResultsPolicy.model_rebuild()
@@ -3096,6 +3359,7 @@ ConformanceReading.model_rebuild()
 Acceptance.model_rebuild()
 Pin.model_rebuild()
 Kept.model_rebuild()
+KitIndex.model_rebuild()
 StatusRecord.model_rebuild()
 Event.model_rebuild()
 Reply.model_rebuild()

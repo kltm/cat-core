@@ -11,6 +11,7 @@ dependencies = [
 
 [project.scripts]
 cat-validate = "catcore.contracts.cli:main"
+cat-kits = "catcore.contracts.kits_cli:main"
 
 [build-system]
 requires = ["hatchling"]

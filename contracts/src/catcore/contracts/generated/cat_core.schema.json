@@ -1754,6 +1754,69 @@
             "title": "KeptFile",
             "type": "object"
         },
+        "KitEntry": {
+            "additionalProperties": false,
+            "description": "One kit in a repository's index, as cat and people choose it by.",
+            "properties": {
+                "classes": {
+                    "description": "The runner classes the kit is for. None named means any.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "description",
+                "path"
+            ],
+            "title": "KitEntry",
+            "type": "object"
+        },
+        "KitIndex": {
+            "additionalProperties": false,
+            "description": "The kits of one repository, as a file at its root: what cat reads in one call to choose among them.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "KitIndex"
+                    ],
+                    "type": "string"
+                },
+                "kits": {
+                    "items": {
+                        "$ref": "#/$defs/KitEntry"
+                    },
+                    "type": "array"
+                }
+            },
+            "required": [
+                "kits",
+                "kind",
+                "contract_version"
+            ],
+            "title": "KitIndex",
+            "type": "object"
+        },
         "KitLeftOff": {
             "additionalProperties": false,
             "description": "",
@@ -1774,7 +1837,7 @@
         },
         "KitRef": {
             "additionalProperties": false,
-            "description": "",
+            "description": "A kit named for a run: a directory of expertise in the form of a skill, in a repository the installation lists.",
             "properties": {
                 "commit": {
                     "pattern": "^[0-9a-f]{40}(?!\\n)$",
@@ -1784,6 +1847,7 @@
                     ]
                 },
                 "name": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
                     "type": "string"
                 },
                 "path": {
@@ -1865,6 +1929,16 @@
                         "LaunchEnvelope"
                     ],
                     "type": "string"
+                },
+                "kits": {
+                    "description": "The kits of this run, as rendered into this repository.",
+                    "items": {
+                        "$ref": "#/$defs/RenderedKit"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
                 },
                 "limits": {
                     "$ref": "#/$defs/Limits"
@@ -2602,6 +2676,50 @@
             ],
             "title": "RemovalLeft",
             "type": "string"
+        },
+        "RenderedKit": {
+            "additionalProperties": false,
+            "description": "A kit as the blackboard placed it in a request's repository for one run: where it came from, and each file with its checksum. A runner reads a kit only as this names it.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "files": {
+                    "items": {
+                        "$ref": "#/$defs/FileRef"
+                    },
+                    "type": "array"
+                },
+                "name": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "path": {
+                    "description": "The kit's directory in its repository.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "repository": {
+                    "description": "Where the kit is kept. Absent for a kit the blackboard writes itself.",
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name",
+                "files"
+            ],
+            "title": "RenderedKit",
+            "type": "object"
         },
         "Repair": {
             "additionalProperties": false,

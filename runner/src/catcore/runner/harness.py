@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import yaml
-from catcore.contracts import CONTRACT_VERSION, Context, causes, log, model, validate
+from catcore.contracts import CONTRACT_VERSION, Context, causes, kits, log, model, validate
 
 from . import engines, status
 from .github import Repository
@@ -85,12 +85,12 @@ class Run:
         self._status(phase="working")
         self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
 
-        given = self._given(envelope)
-        if given is None:
+        given, guides = self._given(envelope), self._kits(envelope)
+        if given is None or guides is None:
             return self._failed(envelope, run_dir, "setup")
         try:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
-                                    earlier=self._earlier(envelope), given=given)
+                                    earlier=self._earlier(envelope), given=given, kits=guides)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -139,6 +139,30 @@ class Run:
                                       standing="given"))
         return pages
 
+    def _kits(self, envelope: model.LaunchEnvelope) -> list[engines.Guide] | None:
+        """The kits of this run, as the blackboard placed them in this
+        repository: each one's name and its expertise. None when a file of
+        one is not the file the envelope names, or a kit cannot be read as
+        one: the run then ends, since a kit may be the group's rule for
+        what a result must not hold."""
+        guides: list[engines.Guide] = []
+        for one in envelope.kits or []:
+            main = None
+            for file in one.files:
+                raw = self.repository.read(file.path)
+                if raw is None or _sha(raw) != file.sha256:
+                    self._note("kit-file-not-as-named", path=file.path)
+                    return None
+                if file.path.endswith(f"/kits/{one.name}/{kits.MAIN}"):
+                    main = raw
+            made, _ = kits.parse(main.decode("utf-8", errors="replace"), one.name) if main is not None else (None, [])
+            if made is None:
+                self._note("kit-not-readable", kit=one.name)
+                return None
+            guides.append(engines.Guide(name=made.name, description=made.description, body=made.body,
+                                        files=[file.path for file in one.files]))
+        return guides
+
     def _earlier(self, envelope: model.LaunchEnvelope) -> list[dict[str, Any]] | None:
         """How earlier runs of this request ended and what was said of
         their results, as the blackboard placed it beside the Brief. A file
@@ -184,6 +208,10 @@ class Run:
             "runner_class": envelope.runner_class,
             "engine": envelope.engine,
             "image_digest": envelope.image_digest,
+            # The kits the run was launched with, so that a result can be told from a kit's part in it.
+            **({"kits": [{key: value for key, value in (("name", one.name), ("repository", one.repository),
+                                                         ("path", one.path), ("commit", one.commit))
+                          if value is not None} for one in envelope.kits]} if envelope.kits else {}),
             **parts,
             "spent": {"seconds": int(self.clock() - self.began)},
         }

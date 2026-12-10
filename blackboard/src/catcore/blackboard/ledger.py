@@ -170,6 +170,11 @@ class Ledger(Protocol):
     def names(self, repository: str, directory: str) -> list[str]:
         """The names of the files in a directory; empty when it is not there."""
 
+    def files(self, repository: str, directory: str, ref: str | None = None) -> dict[str, int]:
+        """Every file under a directory at a commit or the newest one, by
+        its path within the directory, with its size. Empty when the
+        directory is not there."""
+
     def tag(self, repository: str, name: str, commit: str) -> None:
         """Name a commit, so that it stays listed."""
 
@@ -771,6 +776,21 @@ class GitHubLedger:
                 return []
             raise
         return sorted(entry.name for entry in found) if isinstance(found, list) else []
+
+    def files(self, repository: str, directory: str, ref: str | None = None) -> dict[str, int]:
+        from github import GithubException
+
+        repo = self._repo(repository)
+        try:
+            tree = repo.get_git_tree(ref or repo.get_git_ref(f"heads/{repo.default_branch}").object.sha,
+                                     recursive=True)
+        except GithubException as err:
+            if err.status in (404, 409, 422):
+                return {}
+            raise
+        prefix = directory.strip("/") + "/"
+        return {entry.path.removeprefix(prefix): int(entry.size or 0) for entry in tree.tree
+                if entry.type == "blob" and entry.path.startswith(prefix)}
 
     def tag(self, repository: str, name: str, commit: str) -> None:
         from github import GithubException

@@ -348,6 +348,14 @@ class MemoryLedger:
         prefix = directory.rstrip("/") + "/"
         return sorted(p.removeprefix(prefix) for p in (repo.files["main"] if repo else {}) if p.startswith(prefix))
 
+    def files(self, repository: str, directory: str, ref: str | None = None) -> dict[str, int]:
+        repo = self.repos.get(repository)
+        if repo is None:
+            return {}
+        tree = repo.files.get("main", {}) if ref is None else repo.commits.get(ref, {})
+        prefix = directory.strip("/") + "/"
+        return {path.removeprefix(prefix): len(content) for path, content in tree.items() if path.startswith(prefix)}
+
     def default_branch(self, repository: str) -> str:
         return "main"
 
@@ -417,6 +425,21 @@ def place(ledger: MemoryLedger, name: str = "brief.md", content: str | bytes = "
     return {"name": name, "repository": repository, "commit": commit, "path": path, "sha256": sha(content), **more}
 
 
+def kit(ledger: MemoryLedger, name: str = "literature-search",
+        description: str = "How this group searches the literature. Use for any request that asks what is known.",
+        body: str = "Search the publisher's own pages first. Say which searches found nothing.",
+        *, repository: str = f"{ORG}/kits", classes: str = "", files: dict[str, str | bytes] | None = None,
+        front: str | None = None) -> dict:
+    """A kit in a repository of the organization, named as a Brief names it."""
+    if not ledger.repository_exists(repository):
+        ledger.create_repository(repository.partition("/")[2])
+    metadata = f"metadata:\n  cat-core.classes: {classes}\n" if classes else ""
+    main = (front if front is not None else f"---\nname: {name}\ndescription: {description}\n{metadata}---\n") + f"\n{body}\n"
+    made = {f"kits/{name}/SKILL.md": main, **{f"kits/{name}/{path}": content for path, content in (files or {}).items()}}
+    commit = ledger._commit(repository, made)
+    return {"name": name, "repository": repository, "commit": commit}
+
+
 def request(**changes: object) -> dict:
     made = {
         "kind": "Request",
@@ -467,6 +490,11 @@ def result_files(ledger: MemoryLedger, repository: str, run_id: str, **changes: 
                   "standing": "open-web"}],
         "validation_attempts": 1,
     }
+    # As the harness does: the kits the envelope names are the kits the Result records.
+    envelope = yaml.safe_load(ledger.read(repository, f"brief/{run_id}/envelope.yaml") or b"{}") or {}
+    if isinstance(envelope, dict) and envelope.get("kits"):
+        made["kits"] = [{key: one[key] for key in ("name", "repository", "path", "commit") if one.get(key)}
+                        for one in envelope["kits"]]
     made.update(changes)
     result_text = yaml.safe_dump(made, sort_keys=False)
     result_path = f"runs/{run_id}/result.yaml"

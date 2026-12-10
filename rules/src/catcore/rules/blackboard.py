@@ -37,6 +37,7 @@ from .arrivals import Arrival
 from .containment import Containment
 from .fresh import Fresh
 from .given import Given
+from .kitting import Kitting
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
 from .parts import Parts
@@ -85,7 +86,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
     def __init__(
         self,
         ledger: Ledger,
@@ -566,9 +567,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         if failed:
             self._refuse(view, answers, who, "file_brief", failed, "brief-refused")
             return
-        request = model.Brief.model_validate(data).request
+        filed = model.Brief.model_validate(data)
+        request = filed.request
         if (request.repository, request.number) != (self.ledger_name, view.number):
             self._refuse(view, answers, who, "file_brief", "brief.for-another-request", "brief-refused")
+            return
+        without_kits = self._allowed(self._kits(filed)[0], aside)
+        if without_kits:
+            self._refuse(view, answers, who, "file_brief", without_kits, "brief-refused")
             return
         cell = states.cell(view.state or "filed", "brief")
         if cell.effect == "refuse":
@@ -599,6 +605,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
             return
         if "actions-job" not in self.classes[brief.runner_class].runtimes:
             self._refuse(view, answers, who, operation, "launch.no-runtime")
+            return
+        without_kits = self._kits(brief)[0]
+        if without_kits:
+            self._refuse(view, answers, who, operation, without_kits)
             return
         unmet = self._unmet(view)
         if unmet:
@@ -652,6 +662,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         earlier = self._earlier(view, run_id)
         earlier_path, earlier_text = f"brief/{run_id}/earlier.yaml", dump(earlier) if earlier is not None else ""
         limits = brief.limits or definition.default_limits or model.Limits()
+        kit_files, kits = self._render(run_id, self._kits(brief)[1])
         envelope = model.LaunchEnvelope(
             kind="LaunchEnvelope",
             contract_version=CONTRACT_VERSION,
@@ -677,6 +688,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
             ),
             earlier=model.FileRef(path=earlier_path, sha256=_sha(earlier_text)) if earlier is not None else None,
             given=list(view.kept.files) if view.kept is not None and view.kept.files else None,
+            kits=kits or None,
         )
         envelope_text = dump(envelope)
         image = f"ghcr.io/{core.owner}/{core.repository}-runner".lower() + f"@{core.image_digest}"
@@ -685,6 +697,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
             # is no longer that. One that is lost is left: the runner reads
             # only what the envelope names, and ends when it is not there.
             **(self._kept_contents(view) or {}),
+            **kit_files,
             brief_path: brief_text,
             envelope_path: envelope_text,
             f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
@@ -723,6 +736,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
                 model.FileRef(path=envelope_path, sha256=_sha(envelope_text)),
                 *([model.FileRef(path=earlier_path, sha256=_sha(earlier_text))] if earlier is not None else []),
                 *(model.FileRef(path=one.path, sha256=one.sha256) for one in (envelope.given or [])),
+                *(file for kit in kits for file in kit.files),
             ],
         )
         self._say(
@@ -870,6 +884,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
         result = model.Result.model_validate(yaml.safe_load(raw)) if not _form(failed) else None
         if result is not None and result.run_id != run_id:
             failed.append(Failed("result.for-another-run", "run_id"))
+        if result is not None and self._kits_differ(view, repository, run_id, result):
+            failed.append(Failed("result.kits-differ", "kits"))
         raw_manifest = at_commit(manifest_path)
         if raw_manifest is None:
             failed.append(Failed("manifest.missing"))
@@ -941,7 +957,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
             decided_at=self.now(),
         )
         verdict_path = f"blackboard/{run_id}/acceptance.yaml"
-        files = {verdict_path: dump(acceptance)}
+        files: dict[str, str | bytes] = {verdict_path: dump(acceptance)}
         if which == "passes" and view.launch_pin is not None:
             # A runner can write anywhere in its repository: what the launch
             # pinned is put back if it was changed.
@@ -950,7 +966,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts):
                 if now_there is None or _sha(now_there) != entry.sha256:
                     original = self.ledger.read(repository, entry.path, view.launch_pin.commit)
                     if original is not None:
-                        files[entry.path] = original.decode()
+                        files[entry.path] = original
         verdict_commit = self.ledger.commit(repository, files, f"Verdict on {run_id}: {verdict}")
         self.note(
             "checked",

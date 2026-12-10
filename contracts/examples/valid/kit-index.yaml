@@ -1,0 +1,13 @@
+kind: KitIndex
+contract_version: "0.1"
+kits:
+  - name: literature-search
+    description: >-
+      How this group searches the literature: which databases first, how a
+      search is recorded, and what counts as found. Use for any request that
+      asks what is known or reported.
+    classes: [Researcher]
+    path: kits/literature-search
+  - name: writing-a-result
+    description: How a result is written for this group. Use for every run.
+    path: kits/writing-a-result

@@ -1,0 +1,12 @@
+# fails: brief.kit-repeated
+kind: Brief
+contract_version: "0.1"
+id: brief-0001
+request: {repository: example-org/ledger, number: 12}
+task: List the pathways crotamine is reported to act on.
+runner_class: Researcher
+latitude: narrow
+kits:
+  - {name: literature-search, repository: example-org/kits}
+  - {name: literature-search, repository: example-org/kits}
+written_by: {actor_class: cat}

@@ -12,7 +12,7 @@ latitude: narrow
 kits:
   - name: literature-search
     repository: example-org/kits
-    path: kits/literature-search.yaml
+    path: kits/literature-search
     commit: cccccccccccccccccccccccccccccccccccccccc
 kits_left_off:
   - name: structure-prediction

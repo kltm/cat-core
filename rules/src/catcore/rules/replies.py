@@ -87,6 +87,14 @@ REFUSALS = {
     "request.part-of-nothing": "The request names as its whole an issue that is not a request.",
     "request.part-of-a-part": "The request names as its whole a request that is itself a part. A part has no parts.",
     "request.after-not-a-part": "The request is to come after an issue that is not a part of the same request.",
+    "brief.kit-repeated": "The Brief names one kit twice.",
+    "brief.kit-not-found": "A kit the Brief names, or its class brings, is not in a repository this installation lists.",
+    "brief.kit-not-valid": "A kit is there and is not a valid kit: its `SKILL.md` lacks its name or its description, or names another kit.",
+    "brief.kit-too-large": "A kit holds more than a kit may.",
+    "brief.kit-repository-not-listed": "A kit is named in a repository that is not on this installation's list of kit repositories.",
+    "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
+    "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
+    "result.kits-differ": "The result names other kits than the run was launched with.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
