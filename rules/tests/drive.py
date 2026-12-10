@@ -7,7 +7,7 @@ from catcore.contracts import parse
 from catcore.rules.blackboard import Blackboard
 from catcore.rules.view import View, read
 
-from .board import OWN, MemoryLedger, ask, brief, result_files, status_file
+from .board import OWN, MemoryLedger, ask, brief, place, result_files, status_file
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
 SETTINGS = parse((EXAMPLES / "settings.yaml").read_text(), "Settings")
@@ -102,6 +102,8 @@ def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> Non
     elif what == "correct":
         say(ledger, board, number, ask("correct_outcome", outcome=corrected_to(view(ledger, number).state),
                                        reason="The record of how this run ended is wrong."))
+    elif what == "give":
+        say(ledger, board, number, ask("give_files", files=[place(ledger)]))
     elif what == "silent":
         now = view(ledger, number)
         repository = board.repository(number)

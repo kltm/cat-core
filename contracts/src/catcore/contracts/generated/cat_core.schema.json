@@ -316,6 +316,16 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "files": {
+                    "description": "For `give_files`, what is given.",
+                    "items": {
+                        "$ref": "#/$defs/GivenFile"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
                 "item": {
                     "description": "For a hazard report, the comment on this issue that is reported, by its id. Absent, with no run named, for the issue itself.",
                     "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
@@ -1074,7 +1084,8 @@
                 "answer-recorded",
                 "answer-superseded",
                 "question-asked",
-                "request-edited"
+                "request-edited",
+                "files-kept"
             ],
             "title": "EventKind",
             "type": "string"
@@ -1210,6 +1221,63 @@
             ],
             "title": "FileRole",
             "type": "string"
+        },
+        "GivenFile": {
+            "additionalProperties": false,
+            "description": "A file given with a request, named exactly by where the one who asks put it: a repository of the organization, a commit, a path, and what the file contains. The blackboard copies it into the request's repository as `request/<name>`.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "The name the copy is kept under.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?!\\n)$",
+                    "type": "string"
+                },
+                "origin": {
+                    "description": "Where the person had it: an address, or what it was (a file attached to a message).",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "origin_version": {
+                    "description": "The version read there, when the place keeps versions.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "path": {
+                    "type": "string"
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                },
+                "sha256": {
+                    "pattern": "^[0-9a-f]{64}(?!\\n)$",
+                    "type": "string"
+                },
+                "text_of": {
+                    "description": "The name of the given file this one is the text of, when it is a rendering made for reading.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name",
+                "repository",
+                "commit",
+                "path",
+                "sha256"
+            ],
+            "title": "GivenFile",
+            "type": "object"
         },
         "HazardDirective": {
             "additionalProperties": false,
@@ -1595,6 +1663,94 @@
             "title": "ItemRef",
             "type": "object"
         },
+        "Kept": {
+            "additionalProperties": false,
+            "description": "The files given with a request, as the blackboard keeps them: a commit of the request's repository and each file in it. A file it does not list is not vouched for, whatever directory it is in.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "files": {
+                    "items": {
+                        "$ref": "#/$defs/KeptFile"
+                    },
+                    "type": "array"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Kept"
+                    ],
+                    "type": "string"
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "repository",
+                "commit",
+                "files",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Kept",
+            "type": "object"
+        },
+        "KeptFile": {
+            "additionalProperties": false,
+            "description": "A given file as the blackboard keeps it in the request's repository.",
+            "properties": {
+                "bytes": {
+                    "minimum": 0,
+                    "type": "integer"
+                },
+                "name": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?!\\n)$",
+                    "type": "string"
+                },
+                "origin": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "origin_version": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha256": {
+                    "pattern": "^[0-9a-f]{64}(?!\\n)$",
+                    "type": "string"
+                },
+                "text_of": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "name",
+                "path",
+                "sha256",
+                "bytes"
+            ],
+            "title": "KeptFile",
+            "type": "object"
+        },
         "KitLeftOff": {
             "additionalProperties": false,
             "description": "",
@@ -1685,6 +1841,16 @@
                 "engine": {
                     "description": "What does the work, as the class's definition names it.",
                     "type": "string"
+                },
+                "given": {
+                    "description": "The files given with the request, as kept in this repository. A runner reads one only when it is what this names.",
+                    "items": {
+                        "$ref": "#/$defs/KeptFile"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
                 },
                 "image_digest": {
                     "pattern": "^sha256:[0-9a-f]{64}(?!\\n)$",
@@ -1981,7 +2147,8 @@
                 "dismiss_incident",
                 "record_assessment",
                 "correct_outcome",
-                "record_answer"
+                "record_answer",
+                "give_files"
             ],
             "title": "Operation",
             "type": "string"
@@ -2075,6 +2242,14 @@
             "properties": {
                 "answer_within_s": {
                     "description": "An input not answered within this is found by the timer.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "given_max_bytes": {
+                    "description": "The most the files given with one request may hold together. A larger gift is refused unread.",
                     "minimum": 1,
                     "type": [
                         "integer",
@@ -2370,7 +2545,8 @@
                 "issue-edit-history",
                 "old-commits",
                 "notification-emails",
-                "model-provider"
+                "model-provider",
+                "given-files"
             ],
             "title": "RemovalLeft",
             "type": "string"
@@ -2585,6 +2761,17 @@
                         }
                     ]
                 },
+                "kept": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Kept"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The files given with the request, as they are now kept."
+                },
                 "kind": {
                     "description": "The class of this structure.",
                     "enum": [
@@ -2746,6 +2933,16 @@
                 "contract_version": {
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
+                },
+                "files": {
+                    "description": "What was given with the request: a document to carry out, and what belongs with it.",
+                    "items": {
+                        "$ref": "#/$defs/GivenFile"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
                 },
                 "intent": {
                     "anyOf": [
@@ -3276,7 +3473,8 @@
                 "knowledge-base",
                 "corpus",
                 "preferred",
-                "open-web"
+                "open-web",
+                "given"
             ],
             "title": "SourceStanding",
             "type": "string"

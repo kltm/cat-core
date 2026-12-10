@@ -48,6 +48,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Manifest,
         model.Acceptance,
         model.Pin,
+        model.Kept,
         model.StatusRecord,
         model.Event,
         model.Reply,
@@ -217,7 +218,8 @@ def identity_failures(data: Any) -> list[Failed]:
 # ---------------------------------------------------------------------------
 
 #: The classes whose `path` names a file in a repository.
-_WITH_A_PATH = (model.FileRef, model.ManifestEntry, model.SourceRead, model.Artifact, model.KitRef)
+_WITH_A_PATH = (model.FileRef, model.ManifestEntry, model.SourceRead, model.Artifact, model.KitRef,
+                model.GivenFile, model.KeptFile)
 
 
 def unsafe_path(path: str) -> bool:
@@ -291,6 +293,49 @@ def _outcome_and_cause(obj: Any, name: str, report: Report) -> None:
         report.failed.append(Failed(f"{name}.failed-without-cause", "cause"))
     if obj.cause is not None and obj.outcome != "failed":
         report.failed.append(Failed(f"{name}.cause-without-failed", "cause"))
+
+
+#: Where the blackboard keeps what was given with a request, in its repository.
+GIVEN_DIRECTORY = "request"
+
+
+def _given(files: list[Any] | None, where: str, report: Report) -> None:
+    """Files given, or kept: each under a name of its own, and a rendering
+    named as the text of another file in the same list."""
+    names = [one.name for one in files or []]
+    for index in _repeats(names):
+        report.failed.append(Failed("files.name-repeated", f"{where}[{index}].name"))
+    for index, one in enumerate(files or []):
+        if one.text_of is not None and (one.text_of == one.name or one.text_of not in names):
+            report.failed.append(Failed("files.text-of-nothing", f"{where}[{index}].text_of"))
+
+
+@_check("Request")
+def _request(request: model.Request, ctx: Context, report: Report) -> None:
+    _given(request.files, "files", report)
+
+
+@_check("Ask")
+def _ask(ask: model.Ask, ctx: Context, report: Report) -> None:
+    if ask.operation == "give_files" and not ask.files:
+        report.failed.append(Failed("files.missing", "files"))
+    if ask.files and ask.operation != "give_files":
+        report.failed.append(Failed("files.not-asked-this-way", "files"))
+    _given(ask.files, "files", report)
+    if ask.request is not None:
+        _given(ask.request.files, "request.files", report)
+
+
+def _kept_files(files: list[model.KeptFile] | None, where: str, report: Report) -> None:
+    _given(files, where, report)
+    for index, one in enumerate(files or []):
+        if one.path != f"{GIVEN_DIRECTORY}/{one.name}":
+            report.failed.append(Failed("kept.path-not-its-name", f"{where}[{index}].path"))
+
+
+@_check("Kept")
+def _kept(kept: model.Kept, ctx: Context, report: Report) -> None:
+    _kept_files(kept.files, "files", report)
 
 
 @_check("Brief")
@@ -402,6 +447,8 @@ def _reply(reply: model.Reply, ctx: Context, report: Report) -> None:
     _outcome_and_cause(reply, "reply", report)
     if not reply.enacted and not reply.failed_checks:
         report.failed.append(Failed("reply.refused-without-a-failed-check", "failed_checks"))
+    if reply.kept is not None:
+        _kept_files(reply.kept.files, "kept.files", report)
 
 
 #: The event kinds whose reply carries the note of an incident.
@@ -507,6 +554,7 @@ def _status(status: model.StatusRecord, ctx: Context, report: Report) -> None:
 @_check("LaunchEnvelope")
 def _envelope(envelope: model.LaunchEnvelope, ctx: Context, report: Report) -> None:
     _policy(envelope.results_policy, "results_policy", report)
+    _kept_files(envelope.given, "given", report)
 
 
 @_check("RunnerClassDefinition")

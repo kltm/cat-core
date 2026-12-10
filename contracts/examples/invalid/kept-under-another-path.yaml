@@ -1,0 +1,10 @@
+# fails: kept.path-not-its-name
+kind: Kept
+contract_version: "0.1"
+repository: example-org/r-0042
+commit: dddddddddddddddddddddddddddddddddddddddd
+files:
+  - name: brief.md
+    path: runs/r-0042-01/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    bytes: 4210

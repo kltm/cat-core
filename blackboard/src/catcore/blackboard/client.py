@@ -32,6 +32,13 @@ _SLACK_ID = re.compile(r"<[@#!][A-Z0-9][^>\s]*>|\b[UWCG][A-Z0-9]{8,11}\b")
 _MENTION = re.compile(r"(?<![A-Za-z0-9`])@(?=[A-Za-z0-9])")
 
 
+def kept_name(path: str) -> str:
+    """The name a file is kept under: its own, in the characters a kept
+    name may have."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", path.rsplit("/", 1)[-1]).lstrip("._-")[:100]
+    return name or "file"
+
+
 def tidy(text: str) -> str:
     """Text as it may go onto the ledger from a model: no `@` that would
     notify an account, and no Slack id."""
@@ -87,6 +94,26 @@ class Client:
     def report_hazard(self, number: int, text: str, *, item: str | None = None, run_id: str | None = None,
                       asked_for: Mapping[str, Any] | None = None) -> Comment:
         return self.ask(number, "report_hazard", text, item=item, run_id=run_id, asked_for=asked_for)
+
+    def give_files(self, number: int, files: list[Mapping[str, Any]], text: str = "Files for this request.", *,
+                   asked_for: Mapping[str, Any] | None = None) -> Comment:
+        """Give files to a request already filed. The blackboard copies each
+        into the request's repository, in place of any of the same name."""
+        return self.ask(number, "give_files", text, files=[dict(one) for one in files], asked_for=asked_for)
+
+    def name_file(self, repository: str, path: str, *, name: str | None = None) -> dict[str, Any] | None:
+        """A file in a repository of the organization, named exactly as a
+        request gives it: at the repository's newest commit, with what it
+        contains. None when it is not there."""
+        if not self.ledger.repository_exists(repository):
+            return None
+        commit = self.ledger.head(repository)
+        content = self.ledger.read(repository, path, commit)
+        if content is None:
+            return None
+        return {"name": name or kept_name(path), "repository": repository, "commit": commit, "path": path,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "origin": f"https://github.com/{repository}/blob/{commit}/{path}", "origin_version": commit}
 
     def record_answer(self, title: str, answer: Mapping[str, Any], text: str) -> int:
         """Open an answer record: an issue that carries the answer. Its number."""

@@ -14,6 +14,17 @@ def _classes(cat, organization: str) -> dict[str, str]:
     return {name: (one.description or "") for name, one in cat.client.classes(organization).items()}
 
 
+def _places(organization: str, ledger: str) -> dict[str, str]:
+    """Where the installation's own repositories are, for a person who
+    reads cat's health. They are private: an address opens for a member
+    of the organization."""
+    from catcore.blackboard import classes, documents
+
+    at = f"https://github.com/{organization}"
+    return {"ledger": f"{at}/{ledger}/issues", "lab_and_intent": f"{at}/{documents.REPOSITORY}",
+            "runner_classes": f"{at}/{classes.REPOSITORY}", "installation": f"{at}/cat-operations"}
+
+
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
     from catcore.blackboard.client import Client
@@ -51,7 +62,8 @@ def _serve(args: argparse.Namespace) -> int:
                      signing_secret=cfg.slack_signing_secret, ledger=cfg.ledger, workers=args.workers,
                      release=settings.core.tag, credentials=cfg.credentials, settings_sha256=cfg.settings_sha256,
                      classes=lambda cat: _classes(cat, organization),
-                     documents=lambda cat: cat.client.documents(organization))
+                     documents=lambda cat: cat.client.documents(organization),
+                     places=_places(organization, settings.ledger))
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0
 

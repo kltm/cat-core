@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -50,6 +50,7 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
                workers: int = 2, release: str = "", credentials: tuple[str, ...] = (),
                settings_sha256: str = "", classes: Callable[[Cat], tuple[str, ...]] | None = None,
                documents: Callable[[Cat], Any] | None = None,
+               places: Mapping[str, str] | None = None,
                now: Callable[[], float] = time.time) -> FastAPI:
     """`cat_factory` is called by the first worker, so that a ledger or a
     Slack that cannot be reached at start does not stop the service from
@@ -206,6 +207,7 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
             "settings_sha256": settings_sha256,
             "credentials": list(credentials),
             "documents": {name: one.version for name, one in dict(cat.documents).items()} if cat is not None else {},
+            "places": dict(places or {}),
             "started_at": state.started_at,
             "ready": state.ready,
             "start_error": state.start_error,

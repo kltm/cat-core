@@ -574,6 +574,78 @@ pages a Brief names for a runner to read.
 Not built: cat reading a page itself. A page is read by a runner, which
 quotes what it found; cat chooses the pages.
 
+## A document to carry out, part 1: what is given with a request (2026-12-09)
+
+A brief for cat is a request whose text arrives as a document (kltm,
+2026-12-09: "build the brief"). What is given with a request is copied
+into the request's repository and vouched for from its issue. Part 1 is
+that, for a document in a repository of the organization. Built, and tried
+only in tests so far unless a line below says otherwise.
+
+- **A request may carry files** (`Request.files`, each a `GivenFile`). The
+  one who asks names each exactly: a repository of the organization, a
+  commit, a path, a checksum, and optionally where the person had it and at
+  what version. More can be given later with the operation `give_files`,
+  which takes the place of a kept file of the same name; it is refused
+  while a run is in progress.
+- **The blackboard reads each file at the commit named,** and refuses the
+  whole gift when one is outside the organization, is not there, is not
+  what its checksum names, or when together they are more than twenty
+  files or more than the set size (`limits.given_max_bytes`; five million
+  bytes where the settings do not say; a larger gift is refused unread).
+  A request refused for its files is not filed.
+- **The checkpoint reads every text given.** The identity guard, and the
+  installation's hazard directive when it has one. A match contains the
+  issue or comment that gave the file, opens an incident, and copies
+  nothing; a person's `/dismiss` has it handled again. A file that is not
+  text is kept only when its text is given with it, as another file that
+  names it (`text_of`): nothing is kept that the checkpoint did not read.
+- **The copies are `request/<name>` in the request's repository,** which is
+  therefore made at filing for such a request, not at its first launch.
+  The reply (`request-filed`, or `files-kept`) carries a `Kept`: the
+  commit, and each file's path, checksum, size, and origin, and its text
+  links to each copy at that commit.
+- **A launch gives the runner what is kept.** The envelope names each file
+  (`given`), the launch pin lists each, and a copy that was changed in the
+  repository is put back as it was kept. One that is lost (changed, and
+  the commit it was kept at gone) refuses the launch until it is given
+  again.
+- **A runner reads only what its envelope names.** The harness reads each
+  given file from its repository and ends the run (`setup`) when one is not
+  the file named. The text of each is a page for the engine, before any
+  page the Brief names, referred to as `given:<name>` with the standing
+  `given`: a person gave it, which is on none of the four levels. A
+  finding quotes it exactly like any page, and the text as read is kept
+  with the run.
+- **cat:** `read_document` reads a text file in a repository of the
+  organization at its newest commit (24,000 characters a reading; never
+  from a direct message, never in a turn no person started);
+  `file_request` and `give_documents` give a document by the name that
+  reading gave, and only as this turn read it. Code fills in the commit,
+  the checksum, and the address. Prompt version 6.
+- **cat's health** also gives the addresses of the installation's
+  repositories (`places`): kltm, 2026-12-09, of the health address as
+  something people will want to know about.
+
+Not built, of a document to carry out:
+
+- **A removal does not take a kept copy out.** A removal of the issue or
+  comment that gave files says so (`given-files`, left for a person).
+- **A request in several parts** (the larger part: cat splits a document,
+  each part is run, and the whole says where it stands).
+- **A document cat cannot read where it is:** a file attached in Slack
+  (cat has no place of its own to commit it to: the notebook), a Google
+  Doc (no reading of a drive).
+- **A runner reading a given file past a megabyte** has not been tried
+  against GitHub (the harness asks for the blob when the contents come
+  without it).
+
+Tried against GitHub as the blackboard's own App, in a repository made for
+trying things (`cat-blackboard try given`): one commit holding a text, bytes
+that are no text, and a file of 1,280,000 bytes; each read back byte for
+byte at that commit, and its size had without reading it; a path and a
+repository that are not there said not to be.
+
 ## What the slice needs from a person
 
 Stages A to D need nothing more. For stage E:

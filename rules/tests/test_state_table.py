@@ -44,6 +44,8 @@ def test_each_cell(state: str, given: str) -> None:
     elif cell.effect == "correct":
         assert after.state == corrected_to(state) and last.correction.was == state
         assert before.replies[-1][1] is not None and len(after.replies) == replies_before + 1  # the first record stays
+    elif cell.effect == "keep" and given == "give":
+        assert after.state == state and before.kept is None and [one.name for one in after.kept.files] == ["brief.md"]
     elif cell.effect == "keep":
         assert after.state == state and after.brief_source != before.brief_source
     elif cell.effect == "check":

@@ -9,6 +9,7 @@ and so that the rules can be tested with no network.
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
@@ -154,7 +155,7 @@ class Ledger(Protocol):
     def repository_exists(self, repository: str) -> bool:
         """Whether the repository is there."""
 
-    def commit(self, repository: str, files: dict[str, str], message: str) -> str:
+    def commit(self, repository: str, files: Mapping[str, str | bytes], message: str) -> str:
         """One commit on the default branch holding these files; its id."""
 
     def read(self, repository: str, path: str, ref: str | None = None) -> bytes | None:
@@ -707,13 +708,22 @@ class GitHubLedger:
             return False
         return True
 
-    def commit(self, repository: str, files: dict[str, str], message: str) -> str:
+    def commit(self, repository: str, files: Mapping[str, str | bytes], message: str) -> str:
+        import base64
+
         from github import InputGitTreeElement
 
         repo = self._repo(repository)
         ref = repo.get_git_ref(f"heads/{repo.default_branch}")
         parent = repo.get_git_commit(ref.object.sha)
-        elements = [InputGitTreeElement(path, "100644", "blob", content=text) for path, text in sorted(files.items())]
+        elements = []
+        for path, content in sorted(files.items()):
+            if isinstance(content, str):
+                elements.append(InputGitTreeElement(path, "100644", "blob", content=content))
+            else:
+                # Bytes go up as a blob of their own: a tree's own content is text.
+                blob = repo.create_git_blob(base64.b64encode(content).decode(), "base64")
+                elements.append(InputGitTreeElement(path, "100644", "blob", sha=blob.sha))
         tree = repo.create_git_tree(elements, parent.tree)
         made = repo.create_git_commit(message, tree, [parent])
         ref.edit(made.sha)

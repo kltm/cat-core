@@ -85,9 +85,12 @@ class Run:
         self._status(phase="working")
         self._note("started", engine=envelope.engine, runner_class=envelope.runner_class)
 
+        given = self._given(envelope)
+        if given is None:
+            return self._failed(envelope, run_dir, "setup")
         try:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
-                                    earlier=self._earlier(envelope))
+                                    earlier=self._earlier(envelope), given=given)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -114,6 +117,27 @@ class Run:
         accepted = verdict.verdict == "accepted"
         self._status(phase="done", state="finished" if accepted else "failed")
         return 0 if accepted else EXIT_REJECTED
+
+    def _given(self, envelope: model.LaunchEnvelope) -> list[engines.Page] | None:
+        """What was given with the request, as the blackboard kept it in this
+        repository: the text of each file that is text, as a page. None
+        when a file is not the one the envelope names: the run then ends,
+        and nothing is read in its place."""
+        pages: list[engines.Page] = []
+        for one in envelope.given or []:
+            raw = self.repository.read(one.path)
+            if raw is None or _sha(raw) != one.sha256:
+                self._note("given-file-not-as-named", path=one.path)
+                return None
+            if b"\x00" in raw:
+                continue
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            pages.append(engines.Page(reference=f"{engines.GIVEN}{one.name}", text=text, read_at=_stamp(),
+                                      standing="given"))
+        return pages
 
     def _earlier(self, envelope: model.LaunchEnvelope) -> list[dict[str, Any]] | None:
         """How earlier runs of this request ended and what was said of

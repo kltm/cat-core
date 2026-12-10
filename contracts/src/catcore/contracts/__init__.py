@@ -11,6 +11,7 @@ from . import causes, identity, log, markers, states
 from .generated import model
 from .validator import (
     CONTRACT_VERSION,
+    GIVEN_DIRECTORY,
     KINDS,
     KNOWN_VERSIONS,
     RESULTS_POLICIES,
@@ -27,6 +28,7 @@ from .validator import (
 
 __all__ = [
     "CONTRACT_VERSION",
+    "GIVEN_DIRECTORY",
     "KINDS",
     "KNOWN_VERSIONS",
     "RESULTS_POLICIES",

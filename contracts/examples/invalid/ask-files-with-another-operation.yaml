@@ -1,0 +1,10 @@
+# fails: files.not-asked-this-way
+kind: Ask
+contract_version: "0.1"
+operation: approve_launch
+files:
+  - name: brief.md
+    repository: example-org/plans
+    commit: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    path: venom/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1

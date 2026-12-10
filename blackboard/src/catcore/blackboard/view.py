@@ -68,6 +68,8 @@ class View:
     assessments: dict[tuple[str, str], model.Assessment] = field(default_factory=dict)
     #: The issue is an answer record, and not a request.
     answer: bool = False
+    #: The files given with the request, as the blackboard now keeps them.
+    kept: model.Kept | None = None
 
     @property
     def number(self) -> int:
@@ -153,6 +155,8 @@ def read(issue: Issue, own_login: str) -> View:
                 view.assessments[(given.run_id, assessor(given.assessed_by))] = given
         if reply.brief_source:
             view.brief_source = reply.brief_source
+        if reply.kept is not None:
+            view.kept = reply.kept
         kind = reply.event.event_kind
         if reply.run_id:
             if reply.run_id not in view.runs:

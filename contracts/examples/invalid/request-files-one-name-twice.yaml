@@ -1,0 +1,18 @@
+# fails: files.name-repeated, files.text-of-nothing
+kind: Request
+contract_version: "0.1"
+title: Carry out the brief
+ask: Carry out the brief given with this request.
+asker: {actor_class: person, account: a-researcher}
+files:
+  - name: brief.md
+    repository: example-org/plans
+    commit: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    path: venom/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+  - name: brief.md
+    repository: example-org/plans
+    commit: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    path: venom/another.md
+    sha256: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    text_of: figure.png

@@ -1,0 +1,16 @@
+kind: Kept
+contract_version: "0.1"
+repository: example-org/r-0042
+commit: dddddddddddddddddddddddddddddddddddddddd
+files:
+  - name: brief.md
+    path: request/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    bytes: 4210
+    origin: https://github.com/example-org/plans/blob/main/venom/brief.md
+    origin_version: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+  - name: figure-1.txt
+    path: request/figure-1.txt
+    sha256: b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2
+    bytes: 312
+    text_of: brief.md

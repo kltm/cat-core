@@ -12,3 +12,11 @@ asker:
 intent:
   name: venom-pathways
   version: cccccccccccccccccccccccccccccccccccccccc
+files:
+  - name: brief.md
+    repository: example-org/plans
+    commit: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    path: venom/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1
+    origin: https://github.com/example-org/plans/blob/main/venom/brief.md
+    origin_version: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee

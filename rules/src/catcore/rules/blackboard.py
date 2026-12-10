@@ -36,6 +36,7 @@ from . import hazard, replies
 from .arrivals import Arrival
 from .containment import Containment
 from .fresh import Fresh
+from .given import Given
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import Comment, Issue, Ledger
 from .plain import Plain
@@ -80,7 +81,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain):
+class Blackboard(Repairs, Containment, Results, Plain, Given):
     def __init__(
         self,
         ledger: Ledger,
@@ -497,6 +498,8 @@ class Blackboard(Repairs, Containment, Results, Plain):
             self._go(view, source.node_id, who, operation)
         elif operation == "cancel_run":
             self._stop(view, source.node_id, who, asked=True)
+        elif operation == "give_files" and data is not None:
+            self._give(view, source, who, model.Ask.model_validate(data), aside)
         else:
             self._refuse(view, source.node_id, who, operation, "input.not-asked-this-way")
 
@@ -527,7 +530,15 @@ class Blackboard(Repairs, Containment, Results, Plain):
             # cat files for a person: who that is, and where they said so.
             who = model.Actor(actor_class="cat", account=who.account, person=asker["person"],
                               message=asker.get("message"))
-        self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed")
+        kept = None
+        given = [model.GivenFile.model_validate(one) for one in ((data or {}).get("request") or {}).get("files") or []]
+        if given:
+            # What was given with the request is kept before the request is filed.
+            kept = self._keep(view, issue, who, "submit_request", given, aside)
+            if kept is None:
+                return
+        self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed",
+                  kept=kept)
 
     def _brief(
         self, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None, aside: set[str]
@@ -577,6 +588,9 @@ class Blackboard(Repairs, Containment, Results, Plain):
         others = [n for n in self.ledger.in_progress() if n != view.number]
         if len(others) >= self.settings.limits.runs_at_once:
             self._refuse(view, answers, who, operation, "launch.limit-runs-at-once")
+            return
+        if self._kept_contents(view) is None:
+            self._refuse(view, answers, who, operation, "launch.given-files-lost")
             return
         self._launch(view, brief, answers, who, operation, automatic=False)
 
@@ -637,10 +651,15 @@ class Blackboard(Repairs, Containment, Results, Plain):
                 verdict=f"blackboard/{run_id}/acceptance.yaml",
             ),
             earlier=model.FileRef(path=earlier_path, sha256=_sha(earlier_text)) if earlier is not None else None,
+            given=list(view.kept.files) if view.kept is not None and view.kept.files else None,
         )
         envelope_text = dump(envelope)
         image = f"ghcr.io/{core.owner}/{core.repository}-runner".lower() + f"@{core.image_digest}"
-        files = {
+        files: dict[str, str | bytes] = {
+            # What was given with the request, put back as it was kept if it
+            # is no longer that. One that is lost is left: the runner reads
+            # only what the envelope names, and ends when it is not there.
+            **(self._kept_contents(view) or {}),
             brief_path: brief_text,
             envelope_path: envelope_text,
             f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
@@ -652,7 +671,8 @@ class Blackboard(Repairs, Containment, Results, Plain):
             files[earlier_path] = earlier_text
         if not self.ledger.repository_exists(repository):
             self.ledger.create_repository(repository.partition("/")[2])
-        changed = {path: text for path, text in files.items() if self.ledger.read(repository, path) != text.encode()}
+        changed = {path: content for path, content in files.items()
+                   if self.ledger.read(repository, path) != (content.encode() if isinstance(content, str) else content)}
         commit = self.ledger.commit(repository, changed, f"Launch {run_id}") if changed else self.ledger.head(repository)
         if not any(run.name == run_id for run in self.ledger.runs(repository)):
             branch = self.ledger.default_branch(repository)
@@ -677,6 +697,7 @@ class Blackboard(Repairs, Containment, Results, Plain):
                 model.FileRef(path=brief_path, sha256=_sha(brief_text)),
                 model.FileRef(path=envelope_path, sha256=_sha(envelope_text)),
                 *([model.FileRef(path=earlier_path, sha256=_sha(earlier_text))] if earlier is not None else []),
+                *(model.FileRef(path=one.path, sha256=one.sha256) for one in (envelope.given or [])),
             ],
         )
         self._say(

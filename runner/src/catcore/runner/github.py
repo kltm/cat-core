@@ -31,6 +31,9 @@ class GitHubRepository:
 
     def read(self, path: str) -> bytes | None:
         code, found = self._api("GET", f"{self._base}/contents/{path}?ref={self._default_branch()}", None)
+        if code == 200 and isinstance(found, dict) and found.get("encoding") == "none" and found.get("sha"):
+            # Past a megabyte the contents come as a blob.
+            code, found = self._api("GET", f"{self._base}/git/blobs/{found['sha']}", None)
         if code != 200 or not isinstance(found, dict) or found.get("encoding") != "base64":
             return None
         return base64.b64decode(found.get("content") or "")

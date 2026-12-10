@@ -1,0 +1,4 @@
+# fails: files.missing
+kind: Ask
+contract_version: "0.1"
+operation: give_files

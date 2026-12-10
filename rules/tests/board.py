@@ -313,7 +313,7 @@ class MemoryLedger:
         repo.logs_deleted += [run.name for run in found]
         return len(found)
 
-    def commit(self, repository: str, files: dict[str, str], message: str) -> str:
+    def commit(self, repository: str, files: dict[str, str | bytes], message: str) -> str:
         return self._commit(repository, dict(files))
 
     def write_file(self, repository: str, path: str, content: str, message: str) -> str:
@@ -401,6 +401,29 @@ def brief(number: int, **changes: object) -> dict:
         "runner_class": "Researcher",
         "latitude": "narrow",
         "written_by": {"actor_class": "person", "account": "a-researcher"},
+    }
+    made.update(changes)
+    return made
+
+
+def place(ledger: MemoryLedger, name: str = "brief.md", content: str | bytes = "Find what is known of crotamine.\n",
+          *, repository: str = f"{ORG}/plans", **more: object) -> dict:
+    """A file a person has in a repository of the organization, named as
+    a request gives it."""
+    if not ledger.repository_exists(repository):
+        ledger.create_repository(repository.partition("/")[2])
+    path = f"given/{name}"
+    commit = ledger._commit(repository, {path: content})
+    return {"name": name, "repository": repository, "commit": commit, "path": path, "sha256": sha(content), **more}
+
+
+def request(**changes: object) -> dict:
+    made = {
+        "kind": "Request",
+        "contract_version": CONTRACT_VERSION,
+        "title": "Carry out the crotamine brief",
+        "ask": "Carry out the brief given with this request.",
+        "asker": {"actor_class": "person", "account": "a-researcher"},
     }
     made.update(changes)
     return made

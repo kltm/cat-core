@@ -116,6 +116,19 @@ def test_health_names_the_documents_cat_holds_and_the_commit_of_each() -> None:
     assert "Who the group is." not in json.dumps(health)
 
 
+def test_health_says_where_the_installations_repositories_are() -> None:
+    from catcore.cat.cli import _places
+
+    _, _, app = service(places=_places("example-org", "ledger"))
+    with TestClient(app) as client:
+        assert settled(client, lambda health: health["ready"])
+        places = client.get(HEALTH).json()["places"]
+    assert places == {"ledger": "https://github.com/example-org/ledger/issues",
+                      "lab_and_intent": "https://github.com/example-org/lab-intent",
+                      "runner_classes": "https://github.com/example-org/runner-templates",
+                      "installation": "https://github.com/example-org/cat-operations"}
+
+
 def test_what_is_not_signed_is_refused_and_slacks_question_is_answered() -> None:
     cat, slack, app = service()
     with TestClient(app) as client:

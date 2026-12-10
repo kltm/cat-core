@@ -22,6 +22,7 @@ _OPERATIONS = {
     "record_assessment": "the assessment",
     "correct_outcome": "the correction",
     "record_answer": "the answer record",
+    "give_files": "the files given",
 }
 
 #: What each named refusal means, in a sentence.
@@ -70,6 +71,18 @@ REFUSALS = {
     "answer.missing": "The input names an answer and carries none.",
     "answer.not-from-cat": "An answer record is written by cat.",
     "answer.supersedes-what-is-not-an-answer": "It names as replaced an issue that is not an answer record.",
+    "files.missing": "The input gives files and carries none.",
+    "files.not-asked-this-way": "Files are given with a request, or by `give_files`.",
+    "files.name-repeated": "Two of the files given have one name.",
+    "files.text-of-nothing": "A file is named as the text of another, and no other file given has that name.",
+    "files.too-many": "More files were given than one request may hold.",
+    "files.elsewhere": "A file is named in a repository outside this organization.",
+    "files.not-found": "A file is not at the repository, commit, and path named.",
+    "files.differs": "A file at the place named is not the one its checksum names.",
+    "files.too-large": "The files given hold more than the set size; they were not read.",
+    "files.unreadable-without-text": "A file is not text, and its text was not given with it as another file.",
+    "files.run-in-progress": "A run is in progress; files can be given when it has ended.",
+    "launch.given-files-lost": "A file given with the request is no longer in its repository as it was kept. Give it again.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
@@ -87,6 +100,7 @@ LEFT = {
     "old-commits": "The replaced commits stay reachable by their ids until GitHub Support removes them. Ask Support, naming the repository and these commits.",
     "notification-emails": "GitHub already sent the text by e-mail to the people watching the issue.",
     "model-provider": "What the model's provider retains of what it was sent.",
+    "given-files": "The copies of the files given with the request, under `request/` in its repository, and each file where the one who gave it had put it. Code does not take these out yet.",
 }
 
 REMOVED_TITLE = "[removed]"
@@ -322,6 +336,20 @@ def _references(pin: model.Pin) -> str:
     return "\n".join(lines)
 
 
+def _kept(kept: model.Kept) -> str:
+    """The files given with a request, each as a link to its copy."""
+    lines = [f"What was given with it is kept at commit `{kept.commit[:12]}` of `{kept.repository}`:"]
+    for one in kept.files:
+        link = f"[{one.name}](https://github.com/{kept.repository}/blob/{kept.commit}/{one.path})"
+        said = [f"{one.bytes:,} bytes"]
+        if one.text_of:
+            said.append(f"the text of `{one.text_of}`")
+        if one.origin:
+            said.append(f"from {one.origin}" + (f" at `{one.origin_version[:40]}`" if one.origin_version else ""))
+        lines.append(f"- {link} ({'; '.join(said)})")
+    return "\n".join(lines)
+
+
 def _quoted(text: str) -> str:
     return "\n".join(f"> {line}" for line in text.strip().splitlines())
 
@@ -357,6 +385,12 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(_checks(reply.failed_checks))
     elif kind == "request-filed":
         parts.append("**Request filed.** It needs a Brief before anything can run.")
+        if reply.kept is not None:
+            parts.append(_kept(reply.kept))
+    elif kind == "files-kept":
+        parts.append("**Kept what was given.** A run launched from here on is given these files.")
+        if reply.kept is not None:
+            parts.append(_kept(reply.kept))
     elif kind == "brief-accepted" and reply.state == "briefed":
         parts.append("**Brief accepted.** `/go` launches it.")
     elif kind == "brief-accepted":

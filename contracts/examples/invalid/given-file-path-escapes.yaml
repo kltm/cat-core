@@ -1,0 +1,12 @@
+# fails: path.not-inside-repository
+kind: Request
+contract_version: "0.1"
+title: Carry out the brief
+ask: Carry out the brief given with this request.
+asker: {actor_class: person, account: a-researcher}
+files:
+  - name: brief.md
+    repository: example-org/plans
+    commit: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+    path: ../other/brief.md
+    sha256: a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1

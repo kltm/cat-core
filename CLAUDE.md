@@ -14,8 +14,10 @@ section for a part before changing that part.
   package: adding one breaks the namespace.
 - **The contracts' source is `contracts/schema/cat_core.yaml`.** Never edit
   `contracts/src/catcore/contracts/generated/`. After changing the schema run
-  `make -C contracts gen` (with the workspace's environment on `PATH`); a
-  test fails when the generated files are stale.
+  `uv run make -C contracts gen`: the workspace's own linkml, never one
+  found on `PATH` (an older one writes a different pattern check, `match`
+  where this one writes `search`, and the tests still pass). A test fails
+  when the generated files are stale.
 - **A check has a name and a place, and never the value.** Nothing in the
   validator returns, logs, or raises with the text that failed: it may be
   what the check exists to keep out.

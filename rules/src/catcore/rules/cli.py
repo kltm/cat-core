@@ -5,6 +5,7 @@
     cat-blackboard listed                     # what the last start found had arrived while stopped
     cat-blackboard try dispatch NAME          # a new private repository, a dispatch after the wait
     cat-blackboard try revisions NODE_ID      # every text an edited comment has had
+    cat-blackboard try given NAME             # a commit that holds bytes, read back, in a trial repository
 """
 from __future__ import annotations
 
@@ -245,6 +246,36 @@ def _try_rewrite(args: argparse.Namespace) -> int:
     return 0 if all(checks.values()) else 1
 
 
+def _try_given(args: argparse.Namespace) -> int:
+    """In a repository made for trying things: one commit that holds a
+    text, bytes that are no text, and a file past a megabyte; then each
+    read back at that commit. What keeping a given file relies on."""
+    import hashlib
+
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+    repository = f"{cfg.settings.organization}/{args.name}"
+    directory = f"trial-given-{int(time.time())}"
+    files: dict[str, str | bytes] = {
+        f"{directory}/text.md": "A line of text.\n",
+        f"{directory}/bytes.bin": bytes(range(256)) * 4,
+        f"{directory}/large.bin": hashlib.sha256(directory.encode()).digest() * 40_000,
+    }
+    commit = ledger.commit(repository, files, "A trial: a text, bytes, and a file past a megabyte")
+    checks = {}
+    for path, content in files.items():
+        wanted = content.encode() if isinstance(content, str) else content
+        checks[f"{path.rsplit('/', 1)[-1]} reads back byte for byte at the commit ({len(wanted):,} bytes)"] = (
+            ledger.read(repository, path, commit) == wanted)
+        checks[f"{path.rsplit('/', 1)[-1]} has its size without being read"] = (
+            ledger.size(repository, path, commit) == len(wanted))
+    checks["a path that is not there reads as nothing"] = ledger.read(repository, f"{directory}/none", commit) is None
+    checks["a repository that is not there is said not to be"] = not ledger.repository_exists(repository + "-no-such")
+    for what, held in checks.items():
+        print(f"{'ok  ' if held else 'NOT '} {what}")
+    return 0 if all(checks.values()) else 1
+
+
 def _forget(args: argparse.Namespace) -> int:
     """Clear from the service's log the raw input of every line that names
     an issue or a comment. For a removal's leftovers. Run it while the
@@ -336,6 +367,9 @@ def main(argv: list[str] | None = None) -> int:
     rewrite = tries.add_parser("rewrite", help="take a directory out of a trial repository's history")
     rewrite.add_argument("name")
     rewrite.set_defaults(fn=_try_rewrite)
+    given = tries.add_parser("given", help="commit a text, bytes, and a large file to a trial repository, and read each")
+    given.add_argument("name")
+    given.set_defaults(fn=_try_given)
 
     args = parser.parse_args(argv)
     try:

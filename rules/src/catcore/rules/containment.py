@@ -318,6 +318,9 @@ class Containment:
         elif item.item_kind == "result":
             cleared, replaced = self._remove_result(origin, mine, incident, who)
             left += ["old-commits", "model-provider"] if replaced else ["model-provider"]
+        if item.node_id and any(reply.kept is not None and reply.answers == item.node_id for _, reply in origin.replies):
+            # The item gave files, and their copies are not taken out by code yet.
+            left.append("given-files")
         if item.node_id and self.forget(item.node_id):
             cleared.append("log-lines-cleared")
         removal = self._removal(mine, incident, who, replaced, cleared=cleared or None, left_for_a_person=left or None)
