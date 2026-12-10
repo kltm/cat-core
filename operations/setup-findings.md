@@ -357,9 +357,10 @@ own tests where one is available.
   answer a question it has not just been asked** (three askings from the
   workstation), and under a second for one it has. The run allows it 60.
 - **A reply that was not the one asked for left no trace in the first live
-  run.** Two of three searches failed in under ten seconds between them,
-  so they were refusals and not time-outs, and the run recorded only that
-  the place did not answer. The status is logged now. A rule for any call
+  run.** Two of three searches failed. The whole run took 49 seconds, so
+  the two cannot both have waited out the 40 seconds a search was then
+  allowed; beyond that the run recorded only that the place did not
+  answer. The status is logged now. A rule for any call
   a runner makes to a place outside: record the status of a failure, not
   only that there was one.
 - **The search's documentation could not be read by the fetch tool** (403).
