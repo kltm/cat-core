@@ -550,7 +550,40 @@ made:**
   the run has ended, however it ended. A run started again gets a machine
   of its own.
 
-**Not built yet:** the blackboard reading a look's report and acting on
-it, so a run on a machine that dies without a word is found only at its
+**Found once the operator had signed in to the cloud (2026-12-10), by
+reading only:**
+
+- The sign-in trusts two repositories by exact name, each on its `main`
+  branch: the intake repository of the system before the rewrite, in each
+  of two organizations. It does not name `cat-operations`.
+- It may do anything in one resource group, and that group also holds the
+  machines that two installations' cat services run on. So whatever can
+  use the sign-in can delete a cat's host.
+- GitHub names a workflow of this organization's repositories to the
+  cloud with the owner's and the repository's numbers in the name (its
+  form for repositories made after 2026-07-15; GitHub's OIDC reference,
+  read that day).
+- **The blackboard's App can write a workflow into any repository of its
+  organization, `cat-operations` included.** If the cloud trusted
+  `cat-operations`' `main` branch, as it trusted the earlier intake
+  repository's, the App's key, which is on the installation's host, would
+  be a way to the cloud. The plan's rule that the host holds no cloud
+  right would hold in name only. The system before the rewrite had the
+  same opening.
+
+**So the trust is to be put in the workflow, not in the repository.**
+GitHub can name to the cloud the reusable workflow a job runs
+(`job_workflow_ref`), and the cloud can be told to trust that name. The
+cloud then trusts the machines workflow of this repository at one ref,
+whoever calls it and whatever else is pushed to the installation's
+repository. For that to mean anything the workflow must do nothing with
+cloud rights that its caller chooses: a machine's name is made by the
+workflow's own lines from a run's id held to its form, never by a program
+the caller names, and every command is given that name. What is left to a
+holder of the App's key is to make, look into, delete, and list run
+machines, named as run machines are.
+
+**Not built yet:** the trust in the workflow, as above; the blackboard
+reading a look's report and acting on it, so a run on a machine that dies without a word is found only at its
 time limit; the sweep that deletes a machine no record accounts for; the
 Builder class and its engine.
