@@ -350,3 +350,19 @@ own tests where one is available.
   the check has no limit on one run of the tests. A run that does not end
   is a change caught; it was ended by hand. The check should end a run
   after a set time itself.
+
+## Lightweight (slice 4, stage C; 2026-12-10)
+
+- **Europe PMC's search, ordered by citations, takes 9 to 22 seconds to
+  answer a question it has not just been asked** (three askings from the
+  workstation), and under a second for one it has. The run allows it 60.
+- **A reply that was not the one asked for left no trace in the first live
+  run.** Two of three searches failed in under ten seconds between them,
+  so they were refusals and not time-outs, and the run recorded only that
+  the place did not answer. The status is logged now. A rule for any call
+  a runner makes to a place outside: record the status of a failure, not
+  only that there was one.
+- **The search's documentation could not be read by the fetch tool** (403).
+  The interface's behaviour was read from the interface itself: the default
+  order is by date, newest first, and `sort_cited:y` in the query orders by
+  citations.

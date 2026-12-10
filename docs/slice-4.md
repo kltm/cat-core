@@ -31,7 +31,7 @@ installation lacks most, and by what the rest stands on:
 
 | # | Must show | Status |
 |---|---|---|
-| 1 | Each class passes its contract's examples on each runtime it supports | Shown for `OpenScientist` at the outside service, on C-BRAIN's ledger (request 31). Not shown for the classes of stages C and D |
+| 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). Not shown for the classes of stage D |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Not shown |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
@@ -310,6 +310,24 @@ and read nothing, so it had no sources to give.
   same abstract.
 - `setup` gives every installation the class. It needs the model the
   installation already has, and nothing else.
+
+**Shown live** on C-BRAIN's ledger (2026-12-10, through the client as
+cat's own App for a named person; `update` added the class to the
+organization's `runner-templates`). Request 32, at `v0.1.0-rc26`: a small
+question was answered 1 minute 56 seconds after the go-ahead, the run
+itself taking 49 seconds and two calls to the model; three findings, each
+quoting the abstract of an article at Europe PMC; six sources read; the
+Result accepted, with the conformance reading. Two of its three searches
+of articles got no answer, the Result said so, and nothing recorded why:
+`v0.1.0-rc27` asks once more and logs the status. Request 33, at
+`v0.1.0-rc27`, the same question: every search answered (one found
+nothing), seven sources read, four findings each with its quotation,
+accepted; the run took 95 seconds. **Why the two searches failed in
+request 32 is not known**; they did not fail again, and a failure now
+leaves its status in the run's log.
+
+Not shown live: a run with nothing found; cat choosing the class in a
+conversation.
 
 Not built: a search of the installation's own corpus or of its preferred
 sources (the corpus tooling is stage E); the full text of an article; a
