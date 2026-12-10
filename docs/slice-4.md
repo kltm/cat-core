@@ -807,7 +807,7 @@ While that entry stands, the App's key is still a way to the cloud. Its
 removal is the operator's.
 
 **Shown live, once the operator had added the entry to the cloud's
-directory (2026-12-10, 14:50 PST):** a `list`, dispatched by hand. The job
+directory (2026-12-10, 14:40 PST):** a `list`, dispatched by hand. The job
 signed in to the cloud by the workflow's own name, listed the
 installation's machines (none), and left its report. **Found by it:** the
 blackboard could not fetch the report: GitHub answers 415 to a request
@@ -823,7 +823,7 @@ GitHub: no machines.
 that list's report at each round: the failed sweeps in its log, four of
 them a minute and a half apart, end with the restart, and none follows.
 
-**The trust is in the workflow, shown both ways (15:00 PST).** With the
+**The trust is in the workflow, shown both ways (14:53 PST).** With the
 entry in the cloud's directory, the machines workflow's job signs in. A
 second workflow was put into `cat-operations` for one run, with the same
 right to ask GitHub for a token and the same sign-in ids, and no call of
