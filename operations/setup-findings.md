@@ -315,6 +315,38 @@ Each of these gave a confident wrong answer for a while.
   was still found afterwards, in the installer's adapter, which has no such
   trial.
 
+## The outside service (slice 4, stage B; 2026-12-10)
+
+- **A release that adds a secret to the reusable workflow must be on the
+  host before the settings name what needs it.** The few lines in a
+  request's repository call the workflow at the release's tag and pass the
+  service's key as `service_key`; a workflow at an earlier tag declares no
+  such secret, and GitHub refuses the call. `update` does both in one
+  step, so the order held; settings edited by hand ahead of a release
+  would not.
+- **A release that adds a class leaves `check` saying the class's file is
+  missing** until `setup` (or `update`, which runs it) has been run
+  against the organization. That is one write to `runner-templates` as the
+  operator.
+- **`setup` writes the settings into `cat-operations` in its own form.**
+  The clone on the workstation, edited by hand in another form, then
+  cannot be pushed without a merge. The file is now written in the form
+  `setup` writes before it is committed.
+- **The installation's run time limit covers the outside service too.**
+  The system before the rewrite waited 110 minutes for an outside job;
+  C-BRAIN's limit for any run is 60. The one job run here took 8 minutes,
+  and the one earlier job whose record could be read took 13. A job past
+  55 minutes is given up and told to stop.
+- **The service admits callers by the name they give.** The name the
+  earlier system gave is kept in the installation's settings
+  (`client_name`), not in this repository. A name that is not admitted
+  ends a run as `setup`.
+- **A check that each test can fail stood still for forty minutes.** One
+  change made a test wait for ever (the wrapper never gave a job up), and
+  the check has no limit on one run of the tests. A run that does not end
+  is a change caught; it was ended by hand. The check should end a run
+  after a set time itself.
+
 **Proposal:** the installer's adapter gets the same kind of trial as the
 service's, and `check` is run against a real organization in the release's
 own tests where one is available.

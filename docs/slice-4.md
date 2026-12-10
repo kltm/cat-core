@@ -31,7 +31,7 @@ installation lacks most, and by what the rest stands on:
 
 | # | Must show | Status |
 |---|---|---|
-| 1 | Each class passes its contract's examples on each runtime it supports | Not shown |
+| 1 | Each class passes its contract's examples on each runtime it supports | Shown for `OpenScientist` at the outside service, on C-BRAIN's ledger (request 31). Not shown for the classes of stages C and D |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Not shown |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
@@ -251,7 +251,28 @@ stand-in for the service, unless a line says otherwise.
 Not built in this stage: files sent to the service; more than one
 iteration at the service; a limit on what a group spends there.
 
-**Not yet shown live.** A live run costs one job at the service, and
-awaits the operator's word.
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc25` (2026-12-10, request
+31, through the client as cat's own App for a named person, on the
+operator's word: "run the outside job"). `update` added the class to the
+organization's `runner-templates`; the settings name the service and the
+secret the old system's runs already used. A Brief for `OpenScientist`
+was accepted and launched. The envelope names the runtime and the service
+and no key; the calling lines pass the key by its secret's name and no
+model. The service took the job; the run reported `at-the-service` fifteen
+times over eight minutes; the report came back (35,804 characters, with
+the page, the PDF, and six files of the service's own record, one of them
+a figure the report shows by a path beside it). The blackboard accepted
+the Result: the manifest's files, the identity guard on the document, and
+the conformance reading, whose passages are from the document. The reply
+and the acceptance pin name the report. The client read the document back
+as cat's App at the pinned commit. The job's log shows the key masked,
+and the last step saying that no outside job was left.
+
+Not shown live: a stop, a time-out, or a lost service while a job is
+under way (the step that stops the job then has one to stop); a job the
+service fails; a document read against a hazard directive (that
+installation has none); a report with a Mermaid block (this one had
+none); and cat choosing the class or reading the report in a
+conversation.
 
 Stages C to E are planned when their turn comes.
