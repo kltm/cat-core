@@ -9,6 +9,7 @@
 - {name: "status:failed", color: "d93f0b", description: "The run ended without an accepted Result; the reply states the cause"}
 - {name: "status:cancelled", color: "5319e7", description: "Stopped by a person or by cat, or withdrawn"}
 - {name: "status:timed-out", color: "fbca04", description: "The run reached its time limit"}
+- {name: "held", color: "d4c5f9", description: "A go-ahead was given and is kept: the run starts when what it waits for is done"}
 - {name: "contained", color: "b60205", description: "Holds an item under containment; it is not relayed, published, or quoted"}
 - {name: "kind:incident", color: "b60205", description: "An item under containment, for a person to answer with /remove or /dismiss"}
 - {name: "kind:answer", color: "0052cc", description: "A question that was answered, kept as a closed record"}

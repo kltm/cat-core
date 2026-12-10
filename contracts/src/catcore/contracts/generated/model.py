@@ -239,6 +239,10 @@ class RunState(str, Enum):
     failed = "failed"
 
 
+class WebSearchProvider(str, Enum):
+    tavily = "tavily"
+
+
 class Runtime(str, Enum):
     actions_job = "actions-job"
     """
@@ -1308,7 +1312,7 @@ class ReportPaths(ConfiguredBaseModel):
 class Statement(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
     label: StatementLabel = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement']} })
     text: str = Field(default=..., json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['Statement']} })
@@ -1526,11 +1530,11 @@ class ModelSettings(ConfiguredBaseModel):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    provider: ModelProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    provider: ModelProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch']} })
     endpoint: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     deployment: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     api_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
-    key_secret: str = Field(default=..., description="""The organization secret that holds the key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'OutsideService']} })
+    key_secret: str = Field(default=..., description="""The organization secret that holds the key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch', 'OutsideService']} })
 
     @field_validator('endpoint')
     def pattern_endpoint(cls, v):
@@ -1648,7 +1652,7 @@ class Brief(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
     request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     task: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     context: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
@@ -1751,6 +1755,7 @@ class Result(Record):
          'domain_of': ['Result']} })
     statements: Optional[list[Statement]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     artifacts: Optional[list[Artifact]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
+    outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     deliverable: Optional[FileRef] = Field(default=None, description="""The document the run returns, when what it returns is a document: one file of text among the run's files. It is read at the hazard checkpoint and by the conformance reading, as statements are.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     could_not: Optional[list[CouldNot]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     read: Optional[list[SourceRead]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
@@ -2092,6 +2097,7 @@ class StatusRecord(Record):
     heartbeat_interval_s: int = Field(default=..., ge=1, le=1800, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     progress: Optional[Progress] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
+    outside_job: Optional[OutsideJob] = Field(default=None, description="""The job this run's work is being done as at an outside service, once the service has taken it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     error: Optional[str] = Field(default=None, description="""One of the sentences the harness itself writes, or absent.""", json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     kind: Literal["StatusRecord"] = Field(default="StatusRecord", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -2129,7 +2135,7 @@ class Event(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
     seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     event_kind: EventKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
     record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'Incident', 'Removal']} })
@@ -2191,6 +2197,8 @@ class Reply(Record):
     part: Optional[int] = Field(default=None, description="""The part of this request the reply is about, by its number.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     parts: Optional[list[PartNote]] = Field(default=None, description="""Every part of this request, and where each stands as of this reply.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     waits_for: Optional[list[int]] = Field(default=None, description="""For a go-ahead that is held: the parts that are not yet done, by number.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    waits_for_room: Optional[bool] = Field(default=None, description="""For a go-ahead that is held because as many runs are in progress as the installation runs at once: it is enacted when one ends.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     event: Event = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     kind: Literal["Reply"] = Field(default="Reply", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -2526,6 +2534,7 @@ class EarlierRun(ConfiguredBaseModel):
                        'Ask']} })
     cause: Optional[FailureCause] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FailureReport', 'Acceptance', 'Reply', 'EarlierRun']} })
     assessments: Optional[list[Assessment]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['EarlierRun']} })
+    outside_job: Optional[OutsideJob] = Field(default=None, description="""The job this run left at an outside service, when it was asked the same Brief as the run this is given to: that run asks after it before it asks for another.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
 
     @field_validator('run_id')
     def pattern_run_id(cls, v):
@@ -3009,7 +3018,10 @@ class LogEntry(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     timestamp: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
-    service: Service = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry', 'LaunchEnvelope', 'RunnerClassDefinition']} })
+    service: Service = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry',
+                       'LaunchEnvelope',
+                       'OutsideJob',
+                       'RunnerClassDefinition']} })
     trace_id: str = Field(default=..., description="""The same for every step of handling one input, or of one run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
     body: str = Field(default=..., description="""The step, by its name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry']} })
     request: Optional[IssueRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
@@ -3095,7 +3107,10 @@ class LaunchEnvelope(Record):
     earlier: Optional[FileRef] = Field(default=None, description="""What came of earlier runs of this request, when there were any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     given: Optional[list[KeptFile]] = Field(default=None, description="""The files given with the request, as kept in this repository. A runner reads one only when it is what this names.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     kits: Optional[list[RenderedKit]] = Field(default=None, description="""The kits of this run, as rendered into this repository.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
-    service: Optional[ServiceAt] = Field(default=None, description="""The outside service the run's work is sent to, when its runtime is one. Its key is not here: the job is given it by name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry', 'LaunchEnvelope', 'RunnerClassDefinition']} })
+    service: Optional[ServiceAt] = Field(default=None, description="""The outside service the run's work is sent to, when its runtime is one. Its key is not here: the job is given it by name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry',
+                       'LaunchEnvelope',
+                       'OutsideJob',
+                       'RunnerClassDefinition']} })
     kind: Literal["LaunchEnvelope"] = Field(default="LaunchEnvelope", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -3122,6 +3137,45 @@ class LaunchEnvelope(Record):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid image_digest format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class OutsideJob(ConfiguredBaseModel):
+    """
+    A job at an outside service, named so that it can be asked after there: by the service's name in the settings and the service's own id for the job. Fixed forms only.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    service: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry',
+                       'LaunchEnvelope',
+                       'OutsideJob',
+                       'RunnerClassDefinition']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
+
+    @field_validator('service')
+    def pattern_service(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9-]{0,31}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid service format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid service format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('id')
+    def pattern_id(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid id format: {v}"
             raise ValueError(err_msg)
         return v
 
@@ -3189,6 +3243,29 @@ class ServiceAt(ConfiguredBaseModel):
         return v
 
 
+class WebSearch(ConfiguredBaseModel):
+    """
+    A web search for runners' look-ups. No key is here: a run's job is given the organization secret named below.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    provider: WebSearchProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch']} })
+    key_secret: str = Field(default=..., description="""The organization secret that holds the search's key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch', 'OutsideService']} })
+
+    @field_validator('key_secret')
+    def pattern_key_secret(cls, v):
+        pattern=re.compile(r"^[A-Z][A-Z0-9_]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid key_secret format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid key_secret format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class OutsideService(ConfiguredBaseModel):
     """
     An outside service an installation's runners may send work to. No key is here: a runner's job is given the organization secret named below.
@@ -3211,7 +3288,7 @@ class OutsideService(ConfiguredBaseModel):
                        'Credential']} })
     address: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Host', 'ServiceAt', 'OutsideService']} })
     client_name: Optional[str] = Field(default=None, description="""How a runner names itself to the service, when the service admits callers by that name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ServiceAt', 'OutsideService']} })
-    key_secret: str = Field(default=..., description="""The organization secret that holds the service's key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'OutsideService']} })
+    key_secret: str = Field(default=..., description="""The organization secret that holds the service's key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch', 'OutsideService']} })
 
     @field_validator('name')
     def pattern_name(cls, v):
@@ -3293,7 +3370,11 @@ class RunnerClassDefinition(Record):
     latitudes: list[Latitude] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     requires_receipts: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     can_answer_sent_back: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
-    service: Optional[str] = Field(default=None, description="""The outside service the class wraps, by its name in the installation's settings. Such a class runs at that service and nowhere else, and cannot answer a Result that is sent back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry', 'LaunchEnvelope', 'RunnerClassDefinition']} })
+    searches_the_web: Optional[bool] = Field(default=None, description="""Whether a run of the class may search the web with the installation's search, for a look-up: a few searches a run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
+    service: Optional[str] = Field(default=None, description="""The outside service the class wraps, by its name in the installation's settings. Such a class runs at that service and nowhere else, and cannot answer a Result that is sent back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry',
+                       'LaunchEnvelope',
+                       'OutsideJob',
+                       'RunnerClassDefinition']} })
     default_limits: Optional[Limits] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     default_kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     returns: Optional[list[RequiredReturn]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
@@ -3460,6 +3541,7 @@ class Settings(Record):
     kit_repositories: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     code_repositories: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     services: Optional[list[OutsideService]] = Field(default=None, description="""The outside services runners may send work to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
+    web_search: Optional[WebSearch] = Field(default=None, description="""The web search a run of a class that searches the web may use. Absent where runs have none.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     look_back_s: Optional[int] = Field(default=None, description="""How far back the blackboard reads on start when it has no reply of its own to start from.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     kind: Literal["Settings"] = Field(default="Settings", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -3566,7 +3648,9 @@ Repair.model_rebuild()
 Ask.model_rebuild()
 LogEntry.model_rebuild()
 LaunchEnvelope.model_rebuild()
+OutsideJob.model_rebuild()
 ServiceAt.model_rebuild()
+WebSearch.model_rebuild()
 OutsideService.model_rebuild()
 RunnerClassDefinition.model_rebuild()
 BlackboardSettings.model_rebuild()

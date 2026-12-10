@@ -20,7 +20,7 @@ WORKFLOW_FILE = "run.yml"
 
 def calling_workflow(
     *, owner: str, repository: str, ref: str, image: str, model: contracts.ModelSettings | None = None,
-    service_key: str | None = None,
+    service_key: str | None = None, search: contracts.WebSearch | None = None,
 ) -> str:
     """The few lines a request's repository holds: they call cat-core's
     reusable workflow at a pinned commit, which runs the image. Each run is
@@ -32,7 +32,9 @@ def calling_workflow(
     not reach a called workflow unless the calling lines name it.
 
     A run whose work is done at an outside service is passed that service's
-    key, by its secret's name, and no model: it asks none."""
+    key, by its secret's name, and no model: it asks none. A run of a class
+    that searches the web is passed the installation's search, with its key
+    by its secret's name."""
     lines = f"""\
 name: run
 run-name: ${{{{ inputs.run_id }}}}
@@ -62,8 +64,18 @@ jobs:
       model_endpoint: {model.endpoint}
       model_deployment: {model.deployment}
       model_api_version: {model.api_version}
+"""
+        if search is not None:
+            lines += f"""\
+      search_provider: {search.provider}
+"""
+        lines += f"""\
     secrets:
       model_key: ${{{{ secrets.{model.key_secret} }}}}
+"""
+        if search is not None:
+            lines += f"""\
+      search_key: ${{{{ secrets.{search.key_secret} }}}}
 """
     return lines
 

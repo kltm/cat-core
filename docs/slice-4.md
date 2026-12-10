@@ -370,4 +370,72 @@ Not built of stage E: the corpus tooling run from `cat-operations`, which
 stands on cat's corpus reader (slice 3's part D3, not built); the
 dashboard reading the records.
 
+## After stage C: three changes on the operator's word (2026-12-10)
+
+kltm read the three choices this slice had made for him to overrule, and
+answered each. His words are in the operations repository's notes; what
+they changed here:
+
+**1. Lightweight may search the web** (he: fine "for one-off searches",
+"not a scraping effort"). Where the settings name a web search
+(`web_search`: the provider and the organization secret that holds its
+key), a run of a class marked `searches_the_web` is passed that key by
+its secret's name, and the plan a model writes may hold up to two web
+searches. Each returns at most three pages, read as the text the search
+itself read of them (Tavily's `include_raw_content`, from its
+documentation as read that day); a result with no text is left, since
+what a search engine says of a page is not the page. No place crowds out
+another: at most six articles, two encyclopedia articles, and four web
+pages are kept. The two keyless places stay.
+
+**2. The outside service's wrapper, as a faithful adaptor** (he: "allowing
+as much as possible for people to see what happened over there", and
+"grist for our own mill"). The job's id at the service is in the run's
+status as soon as the service takes the job, in the Result, and in the
+blackboard's reply. A part that comes after an outside run is given the
+report itself (`document-of-N.md`) beside the record of the result, so
+that a later run can work on what was returned. Not done: the identity
+guard is not extended to the service's own record of the work; a match in
+a transcript would contain a whole result on what may be a false alarm.
+
+**3. Nobody is asked to do what the system can do** (he: "you are being
+too conservative with costs"; the design is for what is "easy,
+friction-free, low-noise, and low-effort for humans").
+
+- A failed outside run is started again by the blackboard, once, like any
+  other: `outside-job-failed` is on the list, and so are `unknown` and
+  `not-recorded`. A run that reaches its time is started again once too.
+- **A run that is started again picks up the job the earlier run left.**
+  The blackboard reads the job from the earlier run's own status and gives
+  it to the new run, when both were launched with the same Brief. The new
+  run asks after it first: a job that finished is collected, one still
+  under way is waited for, and only one that failed, was stopped, or is
+  not known there is replaced. A late fault loses nothing and asks for
+  nothing twice.
+- **Only a person's stop ends a job at the service.** The blackboard says
+  in the run's repository that a person stopped the run, before it ends
+  the run's job; the workflow's last step tells the service to stop only
+  when it finds that. A run that gives up waiting, reaches its time, or
+  is found silent leaves its outside job as it is.
+- **A go-ahead given when the installation has no room is kept**, not
+  refused: the request is labelled `held`, the reply says nothing more is
+  needed from anyone, and the blackboard starts the run when another ends
+  (at once, in the handling in which it ends) or at the next tick.
+- **`/retry` where nothing has run is a go-ahead** by another word.
+
+Every refusal and every cause that is not started again was read against
+the question "does this ask a person to do something the system could
+do?". Left as they are, with the reason: `setup`, `quota`, and
+`step-limit` need a person's change; `result-rejected` and `contained`
+need a person's judgment; `killed` is someone's deliberate act. Three
+refusals share one shape and are **not changed, for the operator's
+view**: files given, a Brief filed, or a removal confirmed while a run is
+in progress are refused and must be given again when it ends. The system
+could keep each and enact it then.
+
+The live-check tools are now in this repository (`tests/live/as_cat.py`,
+`tests/live/probe_cat.py`, `tests/mutate.py`): they were written again
+each time in a scratch directory, which a restart of the workstation
+cleared.
+
 Stage D is planned when its turn comes.

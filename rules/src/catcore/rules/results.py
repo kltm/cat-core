@@ -18,6 +18,7 @@ import hashlib
 import re
 from typing import TYPE_CHECKING, Any
 
+import yaml
 from catcore.contracts import CONTRACT_VERSION, dump, markers, model, states, validate
 
 from .ledger import Comment, Issue
@@ -187,9 +188,29 @@ class Results:
     # What a later run is told of the earlier ones
     # ------------------------------------------------------------------
 
-    def _earlier(self: Blackboard, view: View, run_id: str) -> model.EarlierRuns | None:
+    def _left_at(self: Blackboard, view: View, name: str, brief_sha256: str, service: str) -> model.OutsideJob | None:
+        """The job an earlier run left at an outside service, as that
+        run's own status says, when the run was launched with the Brief a
+        new run is about to be: the new run asks after it before it asks
+        for another. None for a run of another Brief or another service,
+        and whenever the status cannot be read as one."""
+        launch = view.runs[name].launch
+        if launch is None or not launch.files or launch.files[0].sha256 != brief_sha256:
+            return None
+        raw = self.ledger.read(launch.repository, f"status/{name}.json", "run-status")
+        if raw is None or not validate(raw, kind="StatusRecord").ok:
+            return None
+        record = model.StatusRecord.model_validate(yaml.safe_load(raw))
+        if record.run_id != name or record.outside_job is None or record.outside_job.service != service:
+            return None
+        return record.outside_job
+
+    def _earlier(self: Blackboard, view: View, run_id: str, brief_sha256: str = "",
+                 service: str | None = None) -> model.EarlierRuns | None:
         """How each earlier run of the request ended, and what people, and
-        cat, said of its result. None for a first run."""
+        cat, said of its result; and, for a run whose work is done at an
+        outside service, the job each earlier run of the same Brief left
+        there. None for a first run."""
         def with_its_reason(given: model.Assessment) -> model.Assessment:
             # The reason is read from the comment that gave it, as it stands
             # now: one that was removed, or edited by someone else, gives none.
@@ -206,6 +227,7 @@ class Results:
                 outcome=facts.outcome,
                 cause=facts.cause if facts.outcome == "failed" else None,
                 assessments=[with_its_reason(a) for (of, _), a in view.assessments.items() if of == name] or None,
+                outside_job=self._left_at(view, name, brief_sha256, service) if service else None,
             )
             for name, facts in view.runs.items()
             if name != run_id

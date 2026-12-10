@@ -1,0 +1,12 @@
+# fails: form.pattern
+kind: StatusRecord
+contract_version: "0.1"
+run_id: r-0012-01
+runtime: external-service
+state: running
+phase: at-the-service
+started_at: "2026-12-07T17:50:00Z"
+updated_at: "2026-12-07T17:52:00Z"
+heartbeat_interval_s: 120
+seq: 4
+outside_job: {service: openscientist, id: "../../another job"}

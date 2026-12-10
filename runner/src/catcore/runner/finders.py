@@ -1,13 +1,20 @@
-"""Finding a few sources for a small question, with no key.
+"""Finding a few sources for a small question.
 
-Two public places are asked, each through its own open interface: the
-titles and abstracts of scholarly articles (Europe PMC's search, most cited
-first), and a general encyclopedia (Wikipedia). What comes back is text to
-read and quote, each with the address a person can open to see the same
-text. Both interfaces were asked for their form on 2026-12-10; the fields
-read here are the ones they returned then.
+Two public places are asked with no key, each through its own open
+interface: the titles and abstracts of scholarly articles (Europe PMC's
+search, most cited first), and a general encyclopedia (Wikipedia). Both
+interfaces were asked for their form on 2026-12-10; the fields read here
+are the ones they returned then.
 
-A run asks each place a handful of times at most, and names itself.
+Where the installation gives its runs a web search, the web is asked too
+(Tavily's search, with the pages' text; its documentation was read on
+2026-12-10). It is for a look-up: two searches a run at most, three pages
+a search.
+
+What comes back from each place is text to read and quote, with the
+address a person can open to see the same text. A run asks each place a
+handful of times at most, and names itself. The search's key is put in one
+header and is printed, logged, and written nowhere.
 """
 from __future__ import annotations
 
@@ -25,15 +32,21 @@ from .engines import Page, text_of
 
 #: An address -> the reply's HTTP status and bytes. Status 0: the place was not reached.
 Get = Callable[[str], tuple[int, bytes]]
+#: An address and what is sent to it -> the reply's HTTP status and bytes.
+Post = Callable[[str, dict[str, Any]], tuple[int, bytes]]
 
 ARTICLES = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 ENCYCLOPEDIA = "https://en.wikipedia.org/w/api.php"
+WEB = "https://api.tavily.com/search"
 CLIENT = "cat-core-runner/0.1 (https://github.com/kltm/cat-core)"
 MAX_REPLY_BYTES = 3_000_000
 #: How many searches of each kind one run makes, and how much it keeps.
 MAX_ARTICLE_SEARCHES, ARTICLES_A_SEARCH = 3, 4
 MAX_ENCYCLOPEDIA = 2
-MAX_FOUND = 8
+MAX_WEB_SEARCHES, PAGES_A_WEB_SEARCH = 2, 3
+#: The most pages a run keeps from each place, so that none crowds out another.
+MOST_FROM = {"articles": 6, "encyclopedia": 2, "web": 4}
+MAX_WEB_QUERY = 200
 MAX_FOUND_CHARS = 20_000
 #: A keyword or phrase a search is made of: plain words, so that nothing
 #: the model wrote is read as the search's own syntax.
@@ -51,6 +64,25 @@ def get(address: str) -> tuple[int, bytes]:
         return 0, b""
 
 
+def poster(key: str) -> Post:
+    """Sending to the web search, with the installation's key."""
+
+    def post(address: str, body: dict[str, Any]) -> tuple[int, bytes]:
+        request = Request(address, data=json.dumps(body).encode(), method="POST",
+                          headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
+                                   "User-Agent": CLIENT})
+        try:
+            with urlopen(request, timeout=60) as reply:
+                raw = reply.read(MAX_REPLY_BYTES + 1)
+                return (reply.status, raw) if len(raw) <= MAX_REPLY_BYTES else (0, b"")
+        except urllib.error.HTTPError as err:
+            return err.code, b""
+        except (OSError, ValueError):
+            return 0, b""
+
+    return post
+
+
 def _stamp() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -63,13 +95,20 @@ class Asking:
     """Asking a place, once more after a wait when it does not answer with
     what was asked for; and the status of the last reply that was not."""
 
-    def __init__(self, fetch: Get = get, sleep: Callable[[float], None] = time.sleep) -> None:
-        self._fetch, self._sleep = fetch, sleep
+    def __init__(self, fetch: Get = get, sleep: Callable[[float], None] = time.sleep,
+                 post: Post | None = None) -> None:
+        self._fetch, self._sleep, self._post = fetch, sleep, post
         self.failed: int | None = None
 
-    def __call__(self, address: str) -> dict[str, Any] | None:
+    def __call__(self, address: str, body: dict[str, Any] | None = None) -> dict[str, Any] | None:
+        """What the place answers to an address, or, with `body`, to what is sent to it."""
         for attempt in (1, 2):
-            status, raw = self._fetch(address)
+            if body is None:
+                status, raw = self._fetch(address)
+            elif self._post is not None:
+                status, raw = self._post(address, body)
+            else:
+                status, raw = 0, b""
             if status == 200:
                 try:
                     made = json.loads(raw)
@@ -161,21 +200,57 @@ def encyclopedia(phrase: Any, ask: Asking | None = None, now: Callable[[], str] 
                  text=f"{title}\n\n{text}"[:MAX_FOUND_CHARS], read_at=now())]
 
 
+def web_query(given: Any) -> str | None:
+    """A search of the web as one line of plain text, or None."""
+    if not isinstance(given, str):
+        return None
+    line = " ".join(given.split())[:MAX_WEB_QUERY]
+    return line if line and line.isprintable() else None
+
+
+def web(query: Any, ask: Asking, now: Callable[[], str] = _stamp) -> list[Page] | None:
+    """The pages a web search finds first, each as the text the search
+    read of it. A result the search gives no text for is left: what the
+    search engine says of a page is not the page. None when the search did
+    not answer; empty when it found nothing or the query was not usable."""
+    line = web_query(query)
+    if line is None:
+        return []
+    found = ask(WEB, {"query": line, "max_results": PAGES_A_WEB_SEARCH, "search_depth": "basic",
+                      "include_raw_content": "text"})
+    if found is None:
+        return None
+    pages: list[Page] = []
+    for one in found.get("results") if isinstance(found.get("results"), list) else []:
+        address, text = (one.get("url"), one.get("raw_content")) if isinstance(one, dict) else (None, None)
+        if (isinstance(address, str) and address.startswith(("https://", "http://")) and len(address) <= 2000
+                and isinstance(text, str) and text.strip()):
+            title = str(one.get("title") or "").strip()
+            pages.append(Page(reference=address, read_at=now(),
+                              text=(f"{title}\n\n" if title else "") + text.strip()[:MAX_FOUND_CHARS]))
+    return pages
+
+
 def find(plan: dict[str, Any], fetch: Get = get, now: Callable[[], str] = _stamp,
-         sleep: Callable[[float], None] = time.sleep) -> tuple[list[Page], list[dict[str, Any]]]:
+         sleep: Callable[[float], None] = time.sleep, post: Post | None = None
+         ) -> tuple[list[Page], list[dict[str, Any]]]:
     """What a plan of searches finds: the pages, each once, and a note of
     each search made: what was asked, and how many it found, or that the
-    place did not answer and with what status."""
+    place did not answer and with what status. The web is searched only
+    when the run was given a way to (`post`)."""
     pages: dict[str, Page] = {}
+    taken: dict[str, int] = {}
     notes: list[dict[str, Any]] = []
 
     def looked(place: str, asked: Any, search: Callable[[Any, Asking, Callable[[], str]], list[Page] | None]) -> None:
-        ask = Asking(fetch, sleep)
+        ask = Asking(fetch, sleep, post)
         found = search(asked, ask, now)
         notes.append({"place": place, "asked": asked, "found": None if found is None else len(found),
                       **({"status": ask.failed} if found is None else {})})
         for page in found or []:
-            pages.setdefault(page.reference, page)
+            if page.reference not in pages and taken.get(place, 0) < MOST_FROM[place]:
+                pages[page.reference] = page
+                taken[place] = taken.get(place, 0) + 1
 
     searches = plan.get("articles") if isinstance(plan.get("articles"), list) else []
     for keywords in searches[:MAX_ARTICLE_SEARCHES]:
@@ -187,4 +262,9 @@ def find(plan: dict[str, Any], fetch: Get = get, now: Callable[[], str] = _stamp
         kept = words(phrase, 1)
         if kept:
             looked("encyclopedia", kept[0], encyclopedia)
-    return list(pages.values())[:MAX_FOUND], notes
+    queries = plan.get("web") if post is not None and isinstance(plan.get("web"), list) else []
+    for query in queries[:MAX_WEB_SEARCHES]:
+        line = web_query(query)
+        if line is not None:
+            looked("web", line, web)
+    return list(pages.values()), notes

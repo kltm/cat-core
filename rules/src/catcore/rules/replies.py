@@ -35,7 +35,6 @@ REFUSALS = {
     "launch.no-runtime": "The Brief's class has no runtime this installation can start.",
     "launch.service-not-set-up": "The Brief's class sends its work to an outside service this installation's "
                                  "settings do not name.",
-    "retry.nothing-ran": "Nothing has run yet, so there is nothing to run again.",
     "retry.run-in-progress": "A run is in progress.",
     "brief.run-in-progress": "A run is in progress; a Brief can be filed when it has ended.",
     "brief.for-another-request": "The Brief names another request.",
@@ -97,6 +96,7 @@ REFUSALS = {
     "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
     "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
     "result.kits-differ": "The result names other kits than the run was launched with.",
+    "result.outside-job-of-another-service": "The result names a job at another outside service than its class's.",
     "result.deliverable-missing": "The document the result returns is not among the run's files, or a class "
                                   "that returns a document returned none.",
     "result.deliverable-not-as-named": "The document the result returns is not the file the result names.",
@@ -341,6 +341,11 @@ def _checks(items: list[model.CheckResult] | None) -> str:
     return "\n".join(lines)
 
 
+def _outside(job: model.OutsideJob) -> str:
+    """Where the work was done, so that it can be asked after there."""
+    return f"The work was done at the outside service `{job.service}`, as its job `{job.id}`."
+
+
 def _link(pin: model.Pin, path: str, label: str) -> str:
     return f"[{label}](https://github.com/{pin.repository}/blob/{pin.commit}/{path})"
 
@@ -430,6 +435,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
             ended = about.state if about is not None else "ended"
             parts.append(f"**Part #{reply.part} ended: `{ended}`.**")
         parts.append(_parts(reply.parts or []))
+    elif kind == "launch-held" and not reply.waits_for:
+        parts.append("**Go-ahead recorded.** As many runs are in progress as this installation runs at once. "
+                     "The blackboard starts this one when one of them ends; nothing more is needed from anyone.")
     elif kind == "launch-held":
         named = ", ".join(f"#{number}" for number in reply.waits_for or [])
         parts.append(f"**Go-ahead recorded.** This part comes after {named}. The blackboard starts it when each of "
@@ -462,6 +470,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         if acceptance is not None:
             names = ", ".join(f"`{c.name}`" for c in acceptance.checks if c.passed)
             parts.append(f"Checked and passed: {names}.")
+        if reply.outside_job is not None:
+            parts.append(_outside(reply.outside_job))
         if reply.pin is not None:
             parts.append(_references(reply.pin))
     elif kind == "result-sent-back":
@@ -472,6 +482,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(f"**Run {run} ended: `{outcome}`.**")
         if reply.cause:
             parts.append(f"Cause: `{reply.cause}`. {causes.SENTENCES[reply.cause]}")
+        if reply.outside_job is not None:
+            parts.append(_outside(reply.outside_job))
         parts.append(_checks(reply.failed_checks))
         if reply.incident is not None:
             parts.append(f"The result is contained: it is not to be relayed, published, or quoted. "

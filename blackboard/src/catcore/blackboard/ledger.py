@@ -114,6 +114,9 @@ class Ledger(Protocol):
     def in_progress(self) -> list[int]:
         """The open issues whose status label says a run is in progress."""
 
+    def held(self) -> list[int]:
+        """The open issues labelled as holding a go-ahead that is kept."""
+
     def open_issue(self, title: str, body: str, labels: list[str]) -> int:
         """Open an issue as the blackboard; its number."""
 
@@ -551,6 +554,10 @@ class GitHubLedger:
         for label in ("status:launching", "status:running"):
             found |= {i.number for i in repo.get_issues(state="open", labels=[label]) if _is_issue(i)}
         return sorted(found)
+
+    def held(self) -> list[int]:
+        repo = self._repo(self._ledger)
+        return sorted(i.number for i in repo.get_issues(state="open", labels=["held"]) if _is_issue(i))
 
     def changed(self, since: datetime) -> list[int]:
         return list(self.changed_at(since))

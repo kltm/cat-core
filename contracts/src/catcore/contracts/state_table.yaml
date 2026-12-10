@@ -20,6 +20,9 @@
 #
 # `retry_once` marks a silence the blackboard answers by starting the run
 # again, the first time.
+#
+# `retry` where nothing has run yet is a go-ahead by another word: nobody is
+# asked to say it again the other way.
 
 inputs: [brief, go, stop, retry, result, silent, status, assess, correct, give]
 
@@ -28,7 +31,7 @@ states:
     brief:  {effect: move, to: briefed}
     go:     {effect: refuse, check: launch.no-brief}
     stop:   {effect: move, to: cancelled}
-    retry:  {effect: refuse, check: retry.nothing-ran}
+    retry:  {effect: refuse, check: launch.no-brief}
     result: {effect: ignore, why: no-run}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: no-run}
@@ -39,7 +42,7 @@ states:
     brief:  {effect: move, to: briefed}
     go:     {effect: move, to: launching}
     stop:   {effect: move, to: cancelled}
-    retry:  {effect: refuse, check: retry.nothing-ran}
+    retry:  {effect: move, to: launching}
     result: {effect: ignore, why: no-run}
     silent: {effect: none, why: no-run}
     status: {effect: none, why: no-run}

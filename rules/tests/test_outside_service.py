@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ from catcore.runner import engines, service
 from catcore.runner.harness import EXIT_REJECTED, Run
 
 from .board import MemoryLedger, ask, brief, place, request
-from .drive import EXAMPLES, SETTINGS, say, view
+from .drive import EXAMPLES, RESEARCHER, SETTINGS, say, view
 from .test_with_runner import InItsRepository
 
 OUTSIDE = parse((EXAMPLES / "runner-class-definition-outside.yaml").read_text(), "RunnerClassDefinition")
@@ -49,37 +50,52 @@ def bundle(report: str | None = REPORT, **more: bytes) -> bytes:
 
 
 class Service:
-    """A stand-in for the outside service: it takes a job, says where the
-    job stands as it is asked, and gives the job's files."""
+    """A stand-in for the outside service: it takes jobs, says where each
+    stands as it is asked, and gives a finished job's files. `jobs` is,
+    for each job in the order taken, what its status is at each asking
+    (the last one stays)."""
 
     def __init__(self, *, taken: int = 201, states: list[str] | None = None, files: bytes | None = None,
-                 answers: bool = True) -> None:
+                 answers: bool = True, jobs: list[list[str]] | None = None) -> None:
         self.taken, self.files, self.answers = taken, bundle() if files is None else files, answers
-        self.states = list(states if states is not None else ["running", "running", "completed"])
+        first = list(states if states is not None else ["running", "running", "completed"])
+        self.jobs = [list(one) for one in (jobs if jobs is not None else [first])]
+        self.count = 0
         self.calls: list[tuple[str, str, dict[str, Any] | None]] = []
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, bytes]:
         self.calls.append((method, path, body))
         if (method, path) == ("POST", "/jobs"):
-            return self.taken, json.dumps({"id": "j-1"}).encode() if self.taken == 201 else b""
-        if path == "/jobs/j-1/status":
+            if self.taken != 201:
+                return self.taken, b""
+            self.count += 1
+            return 201, json.dumps({"id": f"j-{self.count}"}).encode()
+        found = re.fullmatch(r"/jobs/j-([0-9]+)/(status|artifacts|cancel)", path)
+        if found is None or not 1 <= int(found.group(1)) <= self.count:
+            return 404, b""
+        number, what = int(found.group(1)), found.group(2)
+        states = self.jobs[number - 1] if number <= len(self.jobs) else ["completed"]
+        if what == "status":
             if not self.answers:
                 return 0, b""
-            state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+            state = states.pop(0) if len(states) > 1 else states[0]
             return 200, json.dumps({"status": state, "current_iteration": 1, "max_iterations": 1}).encode()
-        if path == "/jobs/j-1/artifacts":
+        if what == "artifacts":
             return 200, self.files
-        if (method, path) == ("POST", "/jobs/j-1/cancel"):
-            return 200, b"{}"
-        return 404, b""
+        states[:] = ["cancelled"]
+        return 200, b"{}"
 
     @property
     def asked(self) -> str:
         return next(body for method, path, body in self.calls if (method, path) == ("POST", "/jobs"))["research_question"]
 
     @property
+    def taken_jobs(self) -> int:
+        return [call[:2] for call in self.calls].count(("POST", "/jobs"))
+
+    @property
     def told_to_stop(self) -> bool:
-        return ("POST", "/jobs/j-1/cancel", None) in self.calls
+        return any(method == "POST" and path.endswith("/cancel") for method, path, _ in self.calls)
 
 
 def launched(at: Service | None = None, *, given: dict[str, str] | None = None, key: bool = True,
@@ -94,14 +110,21 @@ def launched(at: Service | None = None, *, given: dict[str, str] | None = None, 
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
     say(ledger, board, number, "/go")
-    repository = InItsRepository(ledger, board, board.repository(number))
     at = at or Service()
+    run, jobs = the_run(ledger, board, number, at, "r-0001-01", key=key, step=step)
+    return ledger, board, number, run, at, jobs
+
+
+def the_run(ledger: MemoryLedger, board: Blackboard, number: int, at: Service, run_id: str, *, key: bool = True,
+            step: int = 5) -> tuple[Run, list[str]]:
+    """The harness for one run of the request, as the job the blackboard started would run it."""
+    repository = InItsRepository(ledger, board, board.repository(number))
     jobs: list[str] = []
     ticks = iter(range(0, 10_000_000, step))
-    run = Run(run_id="r-0001-01", repository=repository, publish=repository.publish, sleep=lambda _: None,
+    run = Run(run_id=run_id, repository=repository, publish=repository.publish, sleep=lambda _: None,
               clock=lambda: next(ticks), poll_s=0, reach=(lambda where: at.call) if key else (lambda where: None),
               job_noted=jobs.append)
-    return ledger, board, number, run, at, jobs
+    return run, jobs
 
 
 def test_a_run_at_an_outside_service_returns_the_services_report_as_its_document() -> None:
@@ -153,6 +176,9 @@ def test_a_run_at_an_outside_service_returns_the_services_report_as_its_document
     assert any(entry["body"] == "outside-job-taken" and entry["attributes"]["job"] == "j-1" for entry in run.log)
     # The job's id was kept while the job was under way, and no longer.
     assert jobs == ["j-1", ""] and not at.told_to_stop
+    # The run's status, its Result, and the blackboard's reply name the job, so that it can be asked after there.
+    assert status["outside_job"] == result["outside_job"] == {"service": "openscientist", "id": "j-1"}
+    assert "The work was done at the outside service `openscientist`, as its job `j-1`." in text
 
 
 def test_a_report_that_matches_at_the_hazard_checkpoint_is_contained() -> None:
@@ -208,20 +234,38 @@ def test_a_check_the_report_fails_is_final_since_the_service_takes_no_second_ins
     assert [call[:2] for call in at.calls].count(("POST", "/jobs")) == 1 and after.launches == 1
 
 
-def test_a_job_the_service_fails_ends_the_run_and_is_not_started_again() -> None:
-    ledger, _, number, run, _, jobs = launched(Service(states=["running", "failed"]))
-    assert run.go() == 17
+def test_a_job_the_service_fails_is_asked_for_again_by_the_blackboard_itself_once() -> None:
+    at = Service(jobs=[["running", "failed"], ["running", "completed"]])
+    ledger, board, number, run, _, jobs = launched(at)
+    assert run.go() == 17 and jobs == ["j-1", ""]
     after = view(ledger, number)
-    last = after.replies[-1][1]
-    assert (after.state, last.outcome, last.cause) == ("failed", "failed", "outside-job-failed")
-    assert after.launches == 1 and jobs == ["j-1", ""]
+    said = [reply for _, reply in after.replies if reply.cause == "outside-job-failed"]
+    assert len(said) == 1 and (said[0].outside_job.service, said[0].outside_job.id) == ("openscientist", "j-1")
+    # Nobody is asked to do anything: the blackboard started the run again by itself.
+    assert (after.state, after.run_id, after.automatic) == ("launching", "r-0001-02", True)
+    again, jobs = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 0 and view(ledger, number).state == "done"
+    # The second run asked after the first job, found it failed, and asked for another.
+    assert any(entry["body"] == "outside-job-not-picked-up" for entry in again.log)
+    assert at.taken_jobs == 2 and jobs == ["j-2", ""] and not at.told_to_stop
+
+
+def test_a_second_failure_is_final_and_says_so() -> None:
+    at = Service(jobs=[["failed"], ["failed"]])
+    ledger, board, number, run, _, _ = launched(at)
+    assert run.go() == 17
+    again, _ = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 17
+    after = view(ledger, number)
+    assert (after.state, after.launches, after.replies[-1][1].cause) == ("failed", 2, "outside-job-failed")
     assert "The outside service's job ended without a result." in ledger.issue(number).comments[-1].body
+    assert "as its job `j-2`" in ledger.issue(number).comments[-1].body
 
 
 def test_a_job_that_ends_with_no_report_is_a_failed_job() -> None:
     ledger, _, number, run, _, _ = launched(Service(files=bundle(report=None)))
     assert run.go() == 17
-    assert view(ledger, number).replies[-1][1].cause == "outside-job-failed"
+    assert [reply.cause for _, reply in view(ledger, number).replies if reply.cause] == ["outside-job-failed"]
 
 
 def test_a_service_that_does_not_take_the_job_is_tried_again_once_by_the_blackboard() -> None:
@@ -245,34 +289,41 @@ def test_a_run_given_no_key_ends_as_not_set_up_and_asks_the_service_nothing() ->
     assert view(ledger, number).replies[-1][1].cause == "setup"
 
 
-def test_a_job_that_outlasts_the_runs_time_is_told_to_stop() -> None:
-    # The run's time is 3,600 seconds; the job is given up 300 seconds before that.
-    ledger, _, number, run, at, jobs = launched(Service(states=["running"]), step=200)
+def test_a_job_that_outlasts_the_runs_time_is_left_running_and_collected_by_the_run_that_follows() -> None:
+    # The run's time is 3,600 seconds; the run gives the job up 300 seconds before that.
+    at = Service(states=["running"])
+    ledger, board, number, run, _, jobs = launched(at, step=200)
     assert run.go() == 17
-    assert at.told_to_stop and jobs == ["j-1", ""]
+    # The job is not told to stop, and its id is kept: only a person's stop ends it.
+    assert not at.told_to_stop and jobs == ["j-1"]
     assert any(entry["body"] == "outside-job-over-time" for entry in run.log)
-    assert view(ledger, number).replies[-1][1].cause == "outside-job-failed"
-
-
-def test_a_service_that_stops_answering_is_given_up_and_the_job_is_left_to_be_stopped() -> None:
-    at = Service(answers=False)
-    at.call_ = at.call
-
-    def call(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, bytes]:
-        if path.endswith("/cancel"):
-            at.calls.append((method, path, body))
-            return 0, b""
-        return at.call_(method, path, body)
-
-    ledger, _, number, run, _, jobs = launched(at)
-    run.reach = lambda where: call
-    assert run.go() == 17
-    # The stop did not reach the service, so the job's id is kept for the step that stops it.
-    assert jobs == ["j-1"]
-    assert [path for _, path, _ in at.calls].count("/jobs/j-1/status") == service.POLLS_LOST
-    # The job was taken: the blackboard does not start the run again and ask for another.
     after = view(ledger, number)
-    assert (after.state, after.replies[-1][1].cause, after.launches) == ("failed", "outside-job-failed", 1)
+    assert (after.state, after.run_id, after.automatic) == ("launching", "r-0001-02", True)
+    # The blackboard gives the run that follows the job the first one left, as that run's own status said.
+    earlier = yaml.safe_load(ledger.read(board.repository(number), "brief/r-0001-02/earlier.yaml"))
+    assert earlier["runs"][0]["outside_job"] == {"service": "openscientist", "id": "j-1"}
+    at.jobs[0][:] = ["running", "completed"]
+    again, jobs = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 0 and view(ledger, number).state == "done"
+    # No second job was asked for: the first was waited for and collected.
+    assert at.taken_jobs == 1 and jobs == ["j-1", ""]
+    assert any(entry["body"] == "outside-job-picked-up" for entry in again.log)
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-02/result.yaml"))
+    assert result["outside_job"] == {"service": "openscientist", "id": "j-1"}
+
+
+def test_a_service_that_stops_answering_is_given_up_and_its_job_is_left_for_the_run_that_follows() -> None:
+    at = Service(answers=False)
+    ledger, board, number, run, _, jobs = launched(at)
+    assert run.go() == 17
+    assert jobs == ["j-1"] and not at.told_to_stop
+    assert [path for _, path, _ in at.calls].count("/jobs/j-1/status") == service.POLLS_LOST
+    assert view(ledger, number).run_id == "r-0001-02"
+    # The service answers again: the run that follows collects the same job.
+    at.answers = True
+    at.jobs[0][:] = ["completed"]
+    again, _ = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 0 and at.taken_jobs == 1
 
 
 def test_the_service_is_not_sent_what_was_given_with_the_request_and_the_result_says_so() -> None:
@@ -402,8 +453,10 @@ def test_a_job_the_service_names_in_no_usable_way_is_not_asked_after() -> None:
     assert run.go() == 17
     assert [path for _, path, _ in at.calls] == ["/jobs"] and jobs == []
     assert any(entry["body"] == "outside-job-not-named" for entry in run.log)
-    # The service may have taken the job: a second is not asked of it by the blackboard.
-    assert view(ledger, number).launches == 1
+    # Nothing names the job, so the run that follows is told of none.
+    status = yaml.safe_load(ledger.read(view(ledger, number).launch_pin.repository if view(ledger, number).launch_pin
+                                        else "example-org/r-0001", "status/r-0001-01.json", "run-status"))
+    assert "outside_job" not in status
 
 
 def test_a_run_started_again_after_its_service_left_the_settings_ends_as_not_set_up() -> None:
@@ -457,19 +510,135 @@ def test_the_jobs_files_are_asked_for_again_before_they_are_given_up() -> None:
     assert [path for _, path, _ in at.calls].count("/jobs/j-1/artifacts") == 3
 
 
-def test_files_that_never_come_end_the_run_without_a_second_job() -> None:
+def test_files_that_did_not_come_are_fetched_by_the_run_that_follows_from_the_same_job() -> None:
     at = Service()
-    taken = at.call
+    taken, refuse = at.call, [True]
 
     def call(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, bytes]:
-        if path.endswith("/artifacts"):
+        if path.endswith("/artifacts") and refuse[0]:
             at.calls.append((method, path, body))
             return 503, b""
         return taken(method, path, body)
 
-    ledger, _, number, run, _, _ = launched(at)
+    ledger, board, number, run, _, _ = launched(at)
     run.reach = lambda where: call
     assert run.go() == 17
     assert [path for _, path, _ in at.calls].count("/jobs/j-1/artifacts") == service.FILES_ATTEMPTS
+    assert view(ledger, number).run_id == "r-0001-02"
+    refuse[0] = False
+    again, _ = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 0 and view(ledger, number).state == "done"
+    # The job that had finished was collected: nothing was asked of the service twice.
+    assert at.taken_jobs == 1
+
+
+def test_a_changed_brief_is_asked_as_a_new_job_and_the_earlier_job_is_not_picked_up() -> None:
+    at = Service(jobs=[["failed"], ["failed"], ["completed"]])
+    ledger, board, number, run, _, _ = launched(at)
+    assert run.go() == 17
+    again, _ = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 17 and view(ledger, number).state == "failed"
+    # Another question is another job: what the earlier runs left answers the earlier Brief.
+    at.jobs[1][:] = ["completed"]
+    changed = brief(number, runner_class="OpenScientist", latitude="open", task="Another question entirely.")
+    say(ledger, board, number, ask("file_brief", brief=changed))
+    say(ledger, board, number, "/retry")
+    assert view(ledger, number).run_id == "r-0001-03"
+    earlier = yaml.safe_load(ledger.read(board.repository(number), "brief/r-0001-03/earlier.yaml"))
+    assert not any("outside_job" in one for one in earlier["runs"])
+    third, _ = the_run(ledger, board, number, at, "r-0001-03")
+    assert third.go() == 0 and at.taken_jobs == 3
+    assert [body["research_question"].split("\n")[0] for method, path, body in at.calls
+            if (method, path) == ("POST", "/jobs")][-1] == "Another question entirely."
+
+
+def test_a_persons_stop_is_said_in_the_runs_repository_and_nothing_else_is() -> None:
+    ledger, board, number, _, _, _ = launched()
+    repository = board.repository(number)
+    assert ledger.read(repository, "blackboard/r-0001-01/stopped") is None
+    say(ledger, board, number, "/stop")
+    assert ledger.read(repository, "blackboard/r-0001-01/stopped") == b"r-0001-01\n"
+    assert view(ledger, number).state == "cancelled" and ledger.cancelled
+
+    # A run that reaches its time is ended by the blackboard too, and that is not a person's stop.
+    ledger, board, number, _, _, _ = launched()
+    ledger.later(SETTINGS.limits.run_time_s + 60)
+    board.tick()
     after = view(ledger, number)
-    assert (after.replies[-1][1].cause, after.launches) == ("outside-job-failed", 1)
+    assert (after.runs["r-0001-01"].outcome, after.state, after.run_id, after.automatic) == (
+        "timed-out", "launching", "r-0001-02", True)
+    assert ledger.read(board.repository(number), "blackboard/r-0001-01/stopped") is None
+
+
+def test_a_part_that_follows_an_outside_run_is_given_the_report_itself() -> None:
+    from .test_parts import later, part
+
+    ledger = MemoryLedger()
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE, "Researcher": RESEARCHER}, now=ledger.now,
+                       sleep=lambda _: None)
+    whole = ledger.opens("Carry out the brief", ask("submit_request", request=request()))
+    board.input(whole)
+    one = part(ledger, board, whole, "The report")
+    say(ledger, board, one, ask("file_brief", brief=brief(one, runner_class="OpenScientist", latitude="open")))
+    two = later(ledger, board, whole, one)
+    say(ledger, board, two, "/go")
+    say(ledger, board, one, "/go")
+    run, _ = the_run(ledger, board, one, Service(), f"r-{one:04d}-01")
+    assert run.go() == 0
+    # The part that follows was started, and holds the report beside the record of the result.
+    after = view(ledger, two)
+    assert after.state == "launching"
+    kept = {file.name: file for file in after.kept.files}
+    assert sorted(kept) == [f"document-of-{one}.md", f"result-of-{one}.yaml"]
+    report = ledger.read(after.kept.repository, kept[f"document-of-{one}.md"].path, after.kept.commit)
+    assert report is not None and report.decode().startswith("# Crotamine")
+
+
+def test_a_stop_of_a_run_that_is_at_no_outside_service_is_not_said_in_its_repository() -> None:
+    from .drive import to
+
+    ledger, board, number = to("running")
+    say(ledger, board, number, "/stop")
+    assert view(ledger, number).state == "cancelled"
+    assert ledger.read(board.repository(number), "blackboard/r-0001-01/stopped") is None
+
+
+def test_only_the_runs_own_word_for_its_own_service_names_a_job_to_the_run_that_follows() -> None:
+    at = Service(jobs=[["failed"], ["completed"]])
+    ledger, board, number, run, _, _ = launched(at)
+    repository = board.repository(number)
+
+    def started_again(record: dict[str, Any]) -> dict[str, Any]:
+        """The second launch, after the first run's status said this."""
+        status = {"kind": "StatusRecord", "contract_version": "0.1", "run_id": "r-0001-01",
+                  "runtime": "external-service", "state": "failed", "phase": "at-the-service",
+                  "started_at": "2026-12-08T12:00:00Z", "updated_at": "2026-12-08T12:00:30Z",
+                  "heartbeat_interval_s": 120, "seq": 9, **record}
+        ledger.runner_writes(repository, {"status/r-0001-01.json": json.dumps(status)}, branch="run-status")
+        say(ledger, board, number, "/retry")
+        latest = view(ledger, number).run_id
+        return yaml.safe_load(ledger.read(repository, f"brief/{latest}/earlier.yaml"))["runs"][0]
+
+    assert run.go() == 17
+    again, _ = the_run(ledger, board, number, at, "r-0001-02")
+    assert again.go() == 0
+    # A status that names another run, or a job at another service, gives the next run nothing to ask after.
+    assert "outside_job" not in started_again({"run_id": "r-0001-09", "outside_job": {"service": "openscientist", "id": "j-9"}})
+    say(ledger, board, number, "/stop")
+    assert "outside_job" not in started_again({"outside_job": {"service": "another", "id": "j-9"}})
+    say(ledger, board, number, "/stop")
+    assert started_again({"outside_job": {"service": "openscientist", "id": "j-9"}})["outside_job"]["id"] == "j-9"
+
+
+def test_a_result_that_names_a_job_at_another_service_fails_its_check() -> None:
+    from .drive import push_result
+
+    ledger = MemoryLedger()
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None)
+    number = ledger.opens("What is crotamine?")
+    board.input(number)
+    say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
+    say(ledger, board, number, "/go")
+    push_result(ledger, board, number, runner_class="OpenScientist", outside_job={"service": "another", "id": "j-1"})
+    names = [check.name for check in view(ledger, number).replies[-1][1].failed_checks]
+    assert "result.outside-job-of-another-service" in names

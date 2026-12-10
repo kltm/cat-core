@@ -264,29 +264,44 @@ def unpack(raw: bytes) -> tuple[dict[str, bytes], int]:
 
 def work(brief: model.Brief, *, name: str, call: Call, sleep: Callable[[float], None],
          over: Callable[[], bool], beat: Callable[[], None], noted: Callable[..., None],
-         given: list[Page] | None = None, kits: list[Guide] | None = None) -> Work:
+         given: list[Page] | None = None, kits: list[Guide] | None = None,
+         earlier_job: str | None = None) -> Work:
     """One job at the service, from the task to its report.
 
     `over` says whether the run's own time is used up; `beat` is called at
     each poll, so that the run reports that it exists while it waits;
-    `noted` records a step, and the job's id when it is known, so that the
-    job can be stopped from outside.
+    `noted` records a step, and the job's id when it is known.
 
-    A job costs what the service charges. So a failure before the service
-    took the job has a cause that starting the run again can fix, and every
-    failure after it is `outside-job-failed`, which is not started again
-    by anything but a person's word."""
+    A run that was started again asks after the job an earlier run of the
+    same Brief left (`earlier_job`) before it asks for another: a job that
+    finished is collected, one still under way is waited for, and only one
+    that failed, was stopped, or is not known there is replaced. So
+    starting a run again loses nothing and asks for nothing twice.
+
+    Nothing here tells the service to stop a job. A run that gives up
+    waiting leaves the job as it is, for the run that follows; only a
+    person's stop ends a job at the service (`cli.py`, `stop-outside`)."""
     asked, kits_cut = question(brief, kits)
-    code, raw = call("POST", "/jobs", {"research_question": asked, "max_iterations": 1})
-    if not 200 <= code < 300:
-        noted("outside-job-not-taken", status=code)
-        raise EngineFailure(_refused(code))
-    job_id = str(_json(raw).get("id") or "")
-    if not _JOB_ID.fullmatch(job_id):
-        # Taken, as far as can be told, and not named in a way that can be asked after.
-        noted("outside-job-not-named")
-        raise EngineFailure("outside-job-failed")
-    noted("outside-job-taken", job=job_id)
+    job_id = ""
+    if earlier_job and _JOB_ID.fullmatch(earlier_job):
+        code, raw = call("GET", f"/jobs/{earlier_job}/status", None)
+        standing = _json(raw).get("status") if code == 200 else None
+        if isinstance(standing, str) and standing and standing not in ("failed", "cancelled"):
+            job_id = earlier_job
+            noted("outside-job-picked-up", job=job_id, status=standing[:20])
+        else:
+            noted("outside-job-not-picked-up", status=code, standing=standing[:20] if isinstance(standing, str) else None)
+    if not job_id:
+        code, raw = call("POST", "/jobs", {"research_question": asked, "max_iterations": 1})
+        if not 200 <= code < 300:
+            noted("outside-job-not-taken", status=code)
+            raise EngineFailure(_refused(code))
+        job_id = str(_json(raw).get("id") or "")
+        if not _JOB_ID.fullmatch(job_id):
+            # Taken, as far as can be told, and not named in a way that can be asked after.
+            noted("outside-job-not-named")
+            raise EngineFailure("outside-job-failed")
+        noted("outside-job-taken", job=job_id)
 
     lost = polls = 0
     state: dict[str, Any] = {}
@@ -300,10 +315,10 @@ def work(brief: model.Brief, *, name: str, call: Call, sleep: Callable[[float], 
         else:
             lost += 1
             if lost >= POLLS_LOST:
-                noted("outside-job-lost", status=code, cancelled=cancel(call, job_id))
+                noted("outside-job-lost", status=code)
                 raise EngineFailure("outside-job-failed")
         if over():
-            noted("outside-job-over-time", cancelled=cancel(call, job_id))
+            noted("outside-job-over-time")
             raise EngineFailure("outside-job-failed")
         beat()
         sleep(POLL_S)

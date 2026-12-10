@@ -74,8 +74,10 @@ def to(state: str) -> tuple[MemoryLedger, Blackboard, int]:
     elif state == "cancelled":
         say(ledger, board, number, "/stop")
     elif state == "timed-out":
-        ledger.later(SETTINGS.limits.run_time_s + 60)
-        board.tick()
+        # The first run reaches its time and the blackboard starts it again, once; the second does too.
+        for _ in range(2):
+            ledger.later(SETTINGS.limits.run_time_s + 60)
+            board.tick()
     assert view(ledger, number).state == state, f"could not reach {state}"
     return ledger, board, number
 

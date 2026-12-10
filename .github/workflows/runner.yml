@@ -25,12 +25,19 @@ on:
       model_api_version:
         type: string
         default: ""
+      search_provider:
+        description: The web search a run of a class that searches the web may use; empty when it is given none.
+        type: string
+        default: ""
     secrets:
       model_key:
         description: The model's key. A run with an engine that asks no model needs none.
         required: false
       service_key:
         description: The outside service's key, for a run whose work is done at one.
+        required: false
+      search_key:
+        description: The web search's key, for a run of a class that searches the web.
         required: false
 permissions:
   contents: write
@@ -50,11 +57,16 @@ jobs:
           CAT_MODEL_API_VERSION: ${{ inputs.model_api_version }}
           CAT_MODEL_KEY: ${{ secrets.model_key }}
           CAT_SERVICE_KEY: ${{ secrets.service_key }}
+          CAT_SEARCH_PROVIDER: ${{ inputs.search_provider }}
+          CAT_SEARCH_KEY: ${{ secrets.search_key }}
         run: cat-runner run --run-id="$RUN_ID"
-      # A run that is ended from outside cannot tell the outside service to
-      # stop its job, so this step does. It does nothing when no job was left.
-      - name: Stop the outside job, if one was left under way
+      # When a person stops a run, its process is ended and cannot tell the
+      # outside service to stop the job, so this step does. A run that ended
+      # for any other reason leaves its job for the run that follows.
+      - name: Stop the outside job, if a person stopped the run
         if: always()
         env:
+          RUN_ID: ${{ inputs.run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
           CAT_SERVICE_KEY: ${{ secrets.service_key }}
-        run: cat-runner stop-outside
+        run: cat-runner stop-outside --run-id="$RUN_ID"

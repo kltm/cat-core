@@ -45,9 +45,14 @@ EXIT_MIN, EXIT_MAX = 10, 19
 # What a runner can say about itself. The rest only the blackboard can find.
 RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
 
-# Causes for which the blackboard starts the run again, once.
+# Causes for which the blackboard starts the run again by itself, once.
+# The test for a cause is whether a person would be asked to do something a
+# machine could: so a fault that may not repeat is on the list, whatever a
+# second run costs, and a cause that needs a person's change (a setting, a
+# quota, a limit, a result that failed its checks) is not.
 RETRYABLE: frozenset[str] = frozenset(
-    {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start"}
+    {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start",
+     "outside-job-failed", "unknown", "not-recorded"}
 )
 
 # The only error sentences a status record may carry: the ones the harness

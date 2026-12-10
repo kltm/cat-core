@@ -54,14 +54,16 @@ class Run:
     #: the envelope says it is, a way to call it with the job's key. None
     #: when the job was given no key.
     reach: Callable[[model.ServiceAt], service.Call | None] | None = None
-    #: Told the outside job's id when it is known, so that the job can be
-    #: stopped after this process is; and told "" when the job has ended or
-    #: was told to stop.
+    #: Told the outside job's id when it is known, so that a person's stop
+    #: can reach the job after this process is ended; and told "" when the
+    #: job has ended at the service.
     job_noted: Callable[[str], None] | None = None
     #: How long before the run's time is used up the outside job is given up.
     margin_s: float = 300.0
-    #: How an engine that finds its own sources finds them.
+    #: How an engine that finds its own sources finds them, and whether
+    #: that includes a search of the web (the job was given a key for one).
     find: engines.Find = finders.find
+    searches_the_web: bool = False
 
     def __post_init__(self) -> None:
         self.record = status.started(self.run_id, "actions-job")
@@ -105,7 +107,7 @@ class Run:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
                                     earlier=self._earlier(envelope), given=given, kits=guides)
             engine.at_service = self._at_service(envelope)
-            engine.find = self.find
+            engine.find, engine.searches_the_web = self.find, self.searches_the_web
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -144,11 +146,13 @@ class Run:
 
         def noted(step: str, **fields: Any) -> None:
             job = fields.get("job")
-            if self.job_noted is not None:
-                if step == "outside-job-taken" and job:
+            if step in ("outside-job-taken", "outside-job-picked-up") and job:
+                # Said in the run's status at once: a run that follows this one asks after the job.
+                self.record["outside_job"] = {"service": at.name, "id": str(job)}
+                if self.job_noted is not None:
                     self.job_noted(str(job))
-                elif step == "outside-job-ended" or fields.get("cancelled") is True:
-                    self.job_noted("")
+            elif step == "outside-job-ended" and self.job_noted is not None:
+                self.job_noted("")
             self._note(step, outside_service=at.name, **{k: v for k, v in fields.items() if v is not None})
 
         def at_service(brief: model.Brief, given: list[engines.Page] | None,
@@ -156,9 +160,22 @@ class Run:
             self._status(phase="at-the-service")
             return service.work(brief, name=at.name, call=call, sleep=self.sleep,
                                 over=lambda: self.clock() - self.began > limit - self.margin_s,
-                                beat=self._status, noted=noted, given=given, kits=kits)
+                                beat=self._status, noted=noted, given=given, kits=kits,
+                                earlier_job=self._earlier_job(envelope, at.name))
 
         return at_service
+
+    def _earlier_job(self, envelope: model.LaunchEnvelope, name: str) -> str | None:
+        """The job the latest earlier run of this Brief left at this
+        service, as the blackboard placed it beside the Brief."""
+        if envelope.earlier is None:
+            return None
+        raw = self.repository.read(envelope.earlier.path)
+        if raw is None or _sha(raw) != envelope.earlier.sha256 or not validate(raw, kind="EarlierRuns").ok:
+            return None
+        left = [run.outside_job for run in model.EarlierRuns.model_validate(yaml.safe_load(raw)).runs
+                if run.outside_job is not None and run.outside_job.service == name]
+        return left[-1].id if left else None
 
     def _given(self, envelope: model.LaunchEnvelope) -> list[engines.Page] | None:
         """What was given with the request, as the blackboard kept it in this
@@ -250,6 +267,8 @@ class Run:
             "runner_class": envelope.runner_class,
             "engine": envelope.engine,
             "image_digest": envelope.image_digest,
+            # The job at an outside service the work was done as, so that it can be asked after there.
+            **({"outside_job": dict(self.record["outside_job"])} if self.record.get("outside_job") else {}),
             # The kits the run was launched with, so that a result can be told from a kit's part in it.
             **({"kits": [{key: value for key, value in (("name", one.name), ("repository", one.repository),
                                                          ("path", one.path), ("commit", one.commit))

@@ -305,41 +305,45 @@ def test_what_a_part_cannot_come_after() -> None:
     assert sorted(view(ledger, whole).parts) == [one] and sorted(view(ledger, other).parts) == [theirs]
 
 
-def test_a_held_part_waits_while_as_many_runs_as_allowed_are_out_and_starts_at_a_later_pass() -> None:
+def test_a_part_whose_turn_has_come_waits_for_room_and_starts_when_a_run_ends() -> None:
     ledger, board = make()
     one_at_once = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
     board.settings = one_at_once
     whole, (one,) = whole_and(ledger, board)
     two = later(ledger, board, whole, one)
-    say(ledger, board, two, "/go")
-    # The part before it ends while the service is not telling: its launch is missed.
-    board._tell_whole = lambda number: (_ for _ in ()).throw(ConnectionError("no network"))  # type: ignore[method-assign]
     run(ledger, board, one)
-    # Meanwhile another request takes the one run allowed.
+    # Another request takes the one run allowed before the later part is given its go-ahead.
     busy = ledger.opens("Something else")
     board.input(busy)
     say(ledger, board, busy, ask("file_brief", brief=brief(busy)))
     say(ledger, board, busy, "/go")
     assert view(ledger, busy).state == "launching"
+    say(ledger, board, two, "/go")
+    assert (view(ledger, two).launches, view(ledger, two).replies[-1][1].waits_for_room) == (0, True)
+    # A pass by a service started afresh finds no room, says so in its log, and changes nothing.
     notes: list[str] = []
     again = Blackboard(ledger, one_at_once, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
                        note=lambda step, **_: notes.append(step))
     again.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, two).launches == 0 and "held-launch-waits" in notes
+    # The other run ends: the part is started at once, with what the part before it returned.
     push_status(ledger, again, busy)
     push_result(ledger, again, busy)
-    again.sweep(ledger.now() - LONG_AGO)
-    assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)
+    after = view(ledger, two)
+    assert (after.state, after.launches) == ("launching", 1)
+    assert [file.name for file in after.kept.files] == [f"result-of-{one}.yaml"]
 
 
-def test_a_held_part_whose_launch_was_missed_is_started_by_the_next_pass() -> None:
+def test_a_held_part_is_started_when_the_part_before_it_ends_even_if_the_whole_could_not_be_told() -> None:
     ledger, board = make()
     whole, (one,) = whole_and(ledger, board)
     two = later(ledger, board, whole, one)
     say(ledger, board, two, "/go")
     board._tell_whole = lambda number: (_ for _ in ()).throw(ConnectionError("no network"))  # type: ignore[method-assign]
     run(ledger, board, one)
-    assert view(ledger, two).launches == 0
+    # The run that ended left room, and every kept go-ahead is looked at then.
+    assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)
+    # A pass by a service started afresh tells the whole, and starts nothing twice.
     again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
     again.sweep(ledger.now() - LONG_AGO)
-    assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)
+    assert view(ledger, two).launches == 1

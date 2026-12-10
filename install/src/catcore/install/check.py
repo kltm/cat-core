@@ -66,6 +66,8 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
         secrets = set(org.secret_names())
         out += [f"the organization has no secret {one.key_secret}, the key of the outside service {one.name}"
                 for one in settings.services if one.key_secret not in secrets]
+    if settings.web_search is not None and settings.web_search.key_secret not in set(org.secret_names()):
+        out.append(f"the organization has no secret {settings.web_search.key_secret}, the key of runs' web search")
     if org.repository(setup.OPERATIONS) is not None:
         kept = org.read_file(setup.OPERATIONS, "settings.yaml")
         if kept is None:

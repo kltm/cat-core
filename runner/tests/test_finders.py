@@ -121,3 +121,66 @@ def test_a_plan_is_carried_out_within_its_limits_and_each_search_is_noted() -> N
     assert finders.find({"articles": "not a list", "encyclopedia": None}, places) == ([], [])
     _, notes = finders.find({"articles": [["glymphatic"]]}, Places(articles=429), sleep=lambda _: None)
     assert notes == [{"place": "articles", "asked": ["glymphatic"], "found": None, "status": 429}]
+
+
+# ----- the web, where a run was given a search --------------------------------
+
+FOUND_ON_THE_WEB = {"results": [
+    {"title": "What the glymphatic system does", "url": "https://example.org/glymphatic",
+     "content": "A line the search engine chose.", "raw_content": "The page's own text, as the search read it."},
+    {"title": "No text", "url": "https://example.org/none", "content": "Only what the engine says.", "raw_content": None},
+    {"title": "Not an address", "url": "javascript:alert(1)", "raw_content": "Text."},
+    {"title": "Blank", "url": "https://example.org/blank", "raw_content": "  \n "},
+    "not a mapping",
+]}
+
+
+class Web:
+    def __init__(self, reply: object = FOUND_ON_THE_WEB) -> None:
+        self.reply, self.sent = reply, []
+
+    def __call__(self, address: str, body: dict) -> tuple[int, bytes]:
+        self.sent.append((address, body))
+        return (self.reply, b"") if isinstance(self.reply, int) else (200, json.dumps(self.reply).encode())
+
+
+def test_the_web_gives_the_text_of_the_pages_a_search_finds_and_never_the_engines_own_words() -> None:
+    sent = Web()
+    pages = finders.web("  what does the\nglymphatic system do  ", finders.Asking(post=sent), lambda: NOW)
+    assert sent.sent == [(finders.WEB, {"query": "what does the glymphatic system do", "max_results": 3,
+                                        "search_depth": "basic", "include_raw_content": "text"})]
+    assert [(page.reference, page.text, page.standing) for page in pages] == [
+        ("https://example.org/glymphatic",
+         "What the glymphatic system does\n\nThe page's own text, as the search read it.", "open-web")]
+    assert finders.web("x", finders.Asking(post=Web(503), sleep=lambda _: None)) is None
+    assert finders.web("x", finders.Asking(post=Web({"results": []}))) == []
+    # Nothing is asked for what is not one line of text, and nothing can be asked with no way to send.
+    assert finders.web(7, finders.Asking(post=sent)) == [] and finders.web(" \n ", finders.Asking(post=sent)) == []
+    assert len(sent.sent) == 1 and finders.web_query("x" * 500) == "x" * finders.MAX_WEB_QUERY
+    assert finders.web("x", finders.Asking(sleep=lambda _: None)) is None
+
+
+def test_the_web_is_searched_only_when_the_run_was_given_a_search_and_twice_at_most() -> None:
+    places, sent = Places(), Web()
+    plan = {"articles": [["glymphatic"]], "web": ["one", "two", "three"]}
+    pages, notes = finders.find(plan, places, lambda: NOW, lambda _: None)
+    assert [note["place"] for note in notes] == ["articles"] and len(pages) == 1
+    pages, notes = finders.find(plan, places, lambda: NOW, lambda _: None, post=sent)
+    assert [(note["place"], note["asked"], note["found"]) for note in notes] == [
+        ("articles", ["glymphatic"], 1), ("web", "one", 1), ("web", "two", 1)]
+    assert [page.reference for page in pages] == ["https://europepmc.org/article/MED/25947369",
+                                                  "https://example.org/glymphatic"]
+
+
+def test_no_place_crowds_out_another() -> None:
+    many = {"resultList": {"result": [{"id": str(n), "source": "MED", "title": f"Article {n}", "abstractText": "Text."}
+                                      for n in range(1, 5)]}}
+    more = {"resultList": {"result": [{"id": str(n), "source": "MED", "title": f"Article {n}", "abstractText": "Text."}
+                                      for n in range(5, 9)]}}
+    places = Places(articles=[many, more])
+    pages, _ = finders.find({"articles": [["a"], ["b"]], "encyclopedia": ["Glymphatic system"], "web": ["one"]},
+                            places, lambda: NOW, lambda _: None, post=Web())
+    kinds = ["web" if "example.org" in page.reference else "encyclopedia" if "wikipedia" in page.reference
+             else "articles" for page in pages]
+    assert (kinds.count("articles"), kinds.count("encyclopedia"), kinds.count("web")) == (
+        finders.MOST_FROM["articles"], 1, 1)

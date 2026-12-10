@@ -396,3 +396,36 @@ def test_what_the_brief_names_and_what_was_given_are_read_beside_what_is_found()
     assert [page["reference"] for page in shown["pages"]] == ["given:plan.md", URL, FOUND.reference]
     result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
     assert result["statements"][0]["receipts"][0]["reference"] == FOUND.reference
+
+
+def test_the_plan_may_search_the_web_only_where_the_run_can() -> None:
+    _, _, _, run, _ = lightly([PLAN, SHORT])
+    assert run.go() == 0 and '"web"' not in run.asked.asked[0][0]
+    _, _, _, run, _ = lightly([PLAN, SHORT])
+    run.searches_the_web = True
+    assert run.go() == 0 and '"web": ["a search"]' in run.asked.asked[0][0]
+
+
+def test_a_class_that_searches_the_web_is_passed_the_installations_search_by_its_secrets_name() -> None:
+    from .board import MemoryLedger
+
+    def lines(**changes: Any) -> str:
+        ledger = MemoryLedger()
+        board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER.model_copy(update=changes)}, now=ledger.now,
+                           sleep=lambda _: None)
+        number = ledger.opens("What is crotamine?")
+        board.input(number)
+        say(ledger, board, number, ask("file_brief", brief=brief(number)))
+        say(ledger, board, number, "/go")
+        return ledger.read(board.repository(number), ".github/workflows/run.yml").decode()
+
+    searching = lines(searches_the_web=True)
+    assert "      search_provider: tavily\n" in searching
+    assert "      search_key: ${{ secrets.WEB_SEARCH_KEY }}\n" in searching
+    assert "      model_key: ${{ secrets.MODEL_API_KEY }}\n" in searching
+    # A class that does not search is given no search key, though the installation has one.
+    assert "search" not in lines()
+    import yaml as _yaml
+
+    called = _yaml.safe_load(searching)["jobs"]["run"]
+    assert called["with"]["search_provider"] == "tavily" and sorted(called["secrets"]) == ["model_key", "search_key"]

@@ -1,0 +1,13 @@
+# A run whose work is being done at an outside service, once the service
+# has taken the job: a run that follows this one asks after the job.
+kind: StatusRecord
+contract_version: "0.1"
+run_id: r-0012-01
+runtime: external-service
+state: running
+phase: at-the-service
+started_at: "2026-12-07T17:50:00Z"
+updated_at: "2026-12-07T17:52:00Z"
+heartbeat_interval_s: 120
+seq: 4
+outside_job: {service: openscientist, id: 7f3a2c9e-job}

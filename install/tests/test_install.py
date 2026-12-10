@@ -53,7 +53,7 @@ class FakeOrganization:
         return list(self.running)
 
     #: The example settings name one outside service, whose key is this secret.
-    secrets: list[str] = field(default_factory=lambda: ["OUTSIDE_SERVICE_KEY"])
+    secrets: list[str] = field(default_factory=lambda: ["OUTSIDE_SERVICE_KEY", "WEB_SEARCH_KEY"])
 
     def secret_names(self) -> list[str]:
         return list(self.secrets)
@@ -733,9 +733,10 @@ def test_check_says_when_the_organization_lacks_an_outside_services_key() -> Non
     org = FakeOrganization(secrets=[])
     setup.setup(SETTINGS, org)
     assert check.organization(SETTINGS, org) == [
-        "the organization has no secret OUTSIDE_SERVICE_KEY, the key of the outside service openscientist"]
-    # An installation that names no outside service is asked for no such secret.
-    assert check.organization(SETTINGS.model_copy(update={"services": None}), org) == [
+        "the organization has no secret OUTSIDE_SERVICE_KEY, the key of the outside service openscientist",
+        "the organization has no secret WEB_SEARCH_KEY, the key of runs' web search"]
+    # An installation that names no outside service and no web search is asked for no such secret.
+    assert check.organization(SETTINGS.model_copy(update={"services": None, "web_search": None}), org) == [
         "cat-operations/settings.yaml differs from the settings given"]
 
 

@@ -233,6 +233,9 @@ class MemoryLedger:
         wanted = {"status:launching", "status:running"}
         return [n for n, issue in self.issues.items() if issue.open and wanted & set(issue.labels)]
 
+    def held(self) -> list[int]:
+        return [n for n, issue in self.issues.items() if issue.open and "held" in issue.labels]
+
     # ----- the Ledger protocol: repositories -------------------------------------
 
     def repository_exists(self, repository: str) -> bool:

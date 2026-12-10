@@ -11,3 +11,14 @@ its run can be ended from outside). They are added to an
 installation's `runner-templates` for the checks with
 
     cat-install setup --settings settings.yaml --classes tests/live/classes
+
+Three tools are kept here so that they are not written again each time:
+
+- `as_cat.py` files a marked test request, its Brief, and its go-ahead
+  through the blackboard's API as the installation's own cat, watches it,
+  and prints what came back. It reads cat's credential directory, named by
+  `CAT_LIVE_CREDENTIALS`, and prints no credential.
+- `probe_cat.py` asks a running cat what it accepts (seven askings, none of
+  which changes anything) and prints its health.
+- `../mutate.py` changes one place of the code at a time and says whether
+  the named tests then fail.

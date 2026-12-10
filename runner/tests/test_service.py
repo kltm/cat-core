@@ -92,10 +92,11 @@ def test_a_stop_is_sent_only_for_a_job_id_that_can_be_one() -> None:
     assert service.cancel(lambda *_: (409, b""), "j-1") is False
 
 
-def test_the_step_that_stops_a_job_a_run_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                              capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_step_that_stops_a_job_acts_only_after_a_persons_stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                  capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.chdir(tmp_path)
     reached: list[tuple[str, str, str | None, str]] = []
+    in_the_repository: dict[str, bytes] = {}
 
     def http(address: str, key: str, client_name: str | None = None):
         def call(method: str, path: str, body: dict | None = None) -> tuple[int, bytes]:
@@ -103,17 +104,70 @@ def test_the_step_that_stops_a_job_a_run_left(tmp_path: Path, monkeypatch: pytes
             return 200, b"{}"
         return call
 
+    class Repository:
+        def __init__(self, api: object, repository: str) -> None:
+            assert repository == "example-org/r-0012"
+
+        def read(self, path: str) -> bytes | None:
+            return in_the_repository.get(path)
+
     monkeypatch.setattr(service, "http", http)
+    monkeypatch.setattr("catcore.runner.github.GitHubRepository", Repository)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "example-org/r-0012")
+    monkeypatch.setenv("GITHUB_TOKEN", "a-token-for-the-test")
+    monkeypatch.setenv("CAT_SERVICE_KEY", "a-key-for-the-test")
+    stop = ["stop-outside", "--run-id", "r-0012-01"]
     # No job was left: nothing is asked of anyone.
-    assert cli.main(["stop-outside"]) == 0 and reached == []
+    assert cli.main(stop) == 0 and reached == []
     cli.OUTSIDE_JOB.write_text(json.dumps({"job": "j-1", "address": "https://service.example.org/api/v1",
                                            "client_name": "example-client/0.1"}))
-    # A job was left and there is no key: it is said, and the key is not invented.
-    monkeypatch.delenv("CAT_SERVICE_KEY", raising=False)
-    assert cli.main(["stop-outside"]) == 0 and reached == []
+    # A job was left, and no person stopped the run (its time ran out, or it was started again):
+    # the job is left as it is, for the run that follows.
+    assert cli.main(stop) == 0 and reached == []
+    assert "not stopped by a person" in capsys.readouterr().out
+    # The blackboard's word for another run is not this run's.
+    in_the_repository["blackboard/r-0012-01/stopped"] = b"r-0012-02\n"
+    assert cli.main(stop) == 0 and reached == []
+    in_the_repository["blackboard/r-0012-01/stopped"] = b"r-0012-01\n"
+    # A person stopped it and there is no key: it is said, and the key is not invented.
+    monkeypatch.delenv("CAT_SERVICE_KEY")
+    assert cli.main(stop) == 0 and reached == []
     monkeypatch.setenv("CAT_SERVICE_KEY", "a-key-for-the-test")
-    assert cli.main(["stop-outside"]) == 0
+    assert cli.main(stop) == 0
     assert reached == [("https://service.example.org/api/v1", "a-key-for-the-test", "example-client/0.1",
                         "POST /jobs/j-1/cancel")]
     said = capsys.readouterr().out
-    assert "told to stop" in said and "a-key-for-the-test" not in said
+    assert "told to stop" in said and "a-key-for-the-test" not in said and "a-token-for-the-test" not in said
+    # With no run named, or no repository to read, nothing can be read as a person's stop.
+    reached.clear()
+    assert cli.main(["stop-outside"]) == 0 and reached == []
+    monkeypatch.delenv("GITHUB_REPOSITORY")
+    assert cli.main(stop) == 0 and reached == []
+
+
+def test_a_run_asks_after_the_latest_job_an_earlier_run_left_at_its_own_service() -> None:
+    import hashlib
+    from pathlib import Path as _Path
+
+    import yaml
+    from catcore.contracts import model
+    from catcore.runner.harness import Run
+
+    examples = _Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
+    earlier = {"kind": "EarlierRuns", "contract_version": "0.1", "request": {"repository": "example-org/ledger", "number": 12},
+               "runs": [{"run_id": "r-0012-01", "outside_job": {"service": "openscientist", "id": "j-1"}},
+                        {"run_id": "r-0012-02", "outside_job": {"service": "openscientist", "id": "j-2"}},
+                        {"run_id": "r-0012-03", "outside_job": {"service": "another", "id": "j-3"}},
+                        {"run_id": "r-0012-04", "outcome": "failed", "cause": "setup"}]}
+    raw = yaml.safe_dump(earlier).encode()
+    files = {"brief/r-0012-05/earlier.yaml": raw}
+    envelope = model.LaunchEnvelope.model_validate({
+        **yaml.safe_load((examples / "launch-envelope-outside.yaml").read_text()),
+        "earlier": {"path": "brief/r-0012-05/earlier.yaml", "sha256": hashlib.sha256(raw).hexdigest()}})
+    repository = type("Files", (), {"read": lambda self, path: files.get(path)})()
+    run = Run(run_id="r-0012-05", repository=repository, publish=lambda record: True)
+    assert run._earlier_job(envelope, "openscientist") == "j-2"
+    assert run._earlier_job(envelope, "another") == "j-3" and run._earlier_job(envelope, "a-third") is None
+    # A file that is not the one the envelope names is not read for a job.
+    files["brief/r-0012-05/earlier.yaml"] = raw + b"\n"
+    assert run._earlier_job(envelope, "openscientist") is None

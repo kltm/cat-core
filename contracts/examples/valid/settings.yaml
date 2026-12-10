@@ -24,6 +24,7 @@ limits:
   answer_within_s: 300
   silent_after_s: 600
 kit_repositories: [example-org/kits]
+web_search: {provider: tavily, key_secret: WEB_SEARCH_KEY}
 services:
   - name: openscientist
     address: https://service.example.org/api/v1

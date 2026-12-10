@@ -123,6 +123,10 @@ enums:
       finished:
       failed:
 
+  WebSearchProvider:
+    permissible_values:
+      tavily:
+
   Runtime:
     permissible_values:
       actions-job:
@@ -838,6 +842,9 @@ classes:
         annotations: {written_by: runner}
       statements: {range: Statement, multivalued: true, inlined_as_list: true}
       artifacts: {range: Artifact, multivalued: true, inlined_as_list: true}
+      outside_job:
+        description: The job at an outside service that the run's work was done as.
+        range: OutsideJob
       deliverable:
         description: >-
           The document the run returns, when what it returns is a document:
@@ -943,6 +950,11 @@ classes:
       heartbeat_interval_s: {range: integer, required: true, minimum_value: 1, maximum_value: 1800}
       seq: {range: integer, required: true, minimum_value: 0}
       progress: {range: Progress}
+      outside_job:
+        description: >-
+          The job this run's work is being done as at an outside service,
+          once the service has taken it.
+        range: OutsideJob
       error:
         description: One of the sentences the harness itself writes, or absent.
 
@@ -1023,6 +1035,14 @@ classes:
           number.
         range: integer
         multivalued: true
+      waits_for_room:
+        description: >-
+          For a go-ahead that is held because as many runs are in progress
+          as the installation runs at once: it is enacted when one ends.
+        range: boolean
+      outside_job:
+        description: The job at an outside service that the run's work was done as.
+        range: OutsideJob
       event: {range: Event, required: true}
 
   ReadOperation:
@@ -1152,6 +1172,12 @@ classes:
       outcome: {range: Outcome}
       cause: {range: FailureCause}
       assessments: {range: Assessment, multivalued: true, inlined_as_list: true}
+      outside_job:
+        description: >-
+          The job this run left at an outside service, when it was asked
+          the same Brief as the run this is given to: that run asks after
+          it before it asks for another.
+        range: OutsideJob
 
   EarlierRuns:
     is_a: Record
@@ -1388,6 +1414,15 @@ classes:
           one. Its key is not here: the job is given it by name.
         range: ServiceAt
 
+  OutsideJob:
+    description: >-
+      A job at an outside service, named so that it can be asked after
+      there: by the service's name in the settings and the service's own id
+      for the job. Fixed forms only.
+    attributes:
+      service: {required: true, pattern: "^[a-z][a-z0-9-]{0,31}(?!\\n)$"}
+      id: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}(?!\\n)$"}
+
   ServiceAt:
     description: An outside service as a runner reaches it. No key is here.
     attributes:
@@ -1398,6 +1433,17 @@ classes:
           How the runner names itself to the service, when the service
           admits callers by that name.
         pattern: "^[A-Za-z0-9][A-Za-z0-9 ._+:/()-]{0,119}(?!\\n)$"
+
+  WebSearch:
+    description: >-
+      A web search for runners' look-ups. No key is here: a run's job is
+      given the organization secret named below.
+    attributes:
+      provider: {range: WebSearchProvider, required: true}
+      key_secret:
+        description: The organization secret that holds the search's key for runners' jobs.
+        required: true
+        pattern: "^[A-Z][A-Z0-9_]{0,63}(?!\\n)$"
 
   OutsideService:
     description: >-
@@ -1433,6 +1479,11 @@ classes:
       latitudes: {range: Latitude, multivalued: true, required: true}
       requires_receipts: {range: boolean, required: true}
       can_answer_sent_back: {range: boolean, required: true}
+      searches_the_web:
+        description: >-
+          Whether a run of the class may search the web with the
+          installation's search, for a look-up: a few searches a run.
+        range: boolean
       service:
         description: >-
           The outside service the class wraps, by its name in the
@@ -1522,6 +1573,11 @@ classes:
         range: OutsideService
         multivalued: true
         inlined_as_list: true
+      web_search:
+        description: >-
+          The web search a run of a class that searches the web may use.
+          Absent where runs have none.
+        range: WebSearch
       look_back_s:
         description: >-
           How far back the blackboard reads on start when it has no reply

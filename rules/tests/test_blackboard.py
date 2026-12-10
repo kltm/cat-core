@@ -84,18 +84,69 @@ def test_a_request_with_identity_data_is_not_filed_and_the_value_is_not_repeated
     assert written and not any("1901" in text for text in written)
 
 
-def test_no_more_runs_at_once_than_the_settings_allow() -> None:
+def test_no_more_runs_at_once_than_the_settings_allow_and_a_go_ahead_past_that_is_kept() -> None:
     ledger, board = make()
     numbers = []
     for _ in range(SETTINGS.limits.runs_at_once + 1):
         number = ledger.opens("A question")
         board.input(number)
         say(ledger, board, number, ask("file_brief", brief=brief(number)))
-        say(ledger, board, number, "/go")
+        say(ledger, board, number, "/go", "a-colleague")
         numbers.append(number)
-    states_now = [view(ledger, n).state for n in numbers]
-    assert states_now == ["launching"] * SETTINGS.limits.runs_at_once + ["briefed"]
-    assert view(ledger, numbers[-1]).replies[-1][1].failed_checks[0].name == "launch.limit-runs-at-once"
+    first, last = numbers[0], numbers[-1]
+    assert [view(ledger, n).state for n in numbers] == ["launching"] * SETTINGS.limits.runs_at_once + ["briefed"]
+    # The go-ahead past the limit is not refused: it is kept, and the issue says what happens next.
+    held = view(ledger, last).replies[-1][1]
+    assert (held.event.event_kind, held.enacted, held.waits_for_room, held.failed_checks) == (
+        "launch-held", True, True, None)
+    assert "held" in ledger.issue(last).labels and ledger.held() == [last]
+    assert "nothing more is needed from anyone" in ledger.issue(last).comments[-1].body
+    # The timer finds no room yet, and leaves it as it is.
+    board.tick()
+    assert view(ledger, last).launches == 0
+    # One of the runs ends: the kept go-ahead is enacted at once, for the person who gave it.
+    push_status(ledger, board, first)
+    push_result(ledger, board, first)
+    after = view(ledger, last)
+    assert (after.state, after.launches, after.held) == ("launching", 1, None)
+    launched = next(reply for _, reply in after.replies if reply.event.event_kind == "launch-recorded")
+    assert launched.event.asked_by.account == "a-colleague"
+    assert "held" not in ledger.issue(last).labels and ledger.held() == []
+
+
+def test_a_kept_go_ahead_that_is_stopped_or_whose_brief_changes_is_no_longer_kept() -> None:
+    ledger, board = make()
+    board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
+    busy, stopped, changed = (ledger.opens("A question") for _ in range(3))
+    for number in (busy, stopped, changed):
+        board.input(number)
+        say(ledger, board, number, ask("file_brief", brief=brief(number)))
+        say(ledger, board, number, "/go")
+    assert ledger.held() == [stopped, changed]
+    say(ledger, board, stopped, "/stop")
+    say(ledger, board, changed, ask("file_brief", brief=brief(changed, task="Another task.")))
+    assert ledger.held() == []
+    push_status(ledger, board, busy)
+    push_result(ledger, board, busy)
+    # Room came, and neither is started: one was stopped, and the other is no longer what was agreed to.
+    assert (view(ledger, stopped).state, view(ledger, changed).state) == ("cancelled", "briefed")
+    assert view(ledger, stopped).launches == view(ledger, changed).launches == 0
+
+
+def test_the_label_of_a_kept_go_ahead_is_put_back_when_it_is_taken_off_by_hand() -> None:
+    from datetime import timedelta
+
+    ledger, board = make()
+    board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
+    busy, waiting = (ledger.opens("A question") for _ in range(2))
+    for number in (busy, waiting):
+        board.input(number)
+        say(ledger, board, number, ask("file_brief", brief=brief(number)))
+        say(ledger, board, number, "/go")
+    ledger.labels_by_hand(waiting, tuple(label for label in ledger.issue(waiting).labels if label != "held"))
+    assert ledger.held() == []
+    board.sweep(ledger.now() - timedelta(days=1))
+    assert ledger.held() == [waiting]
 
 
 def test_a_stop_ends_the_runner_and_what_it_pushes_afterwards_is_refused() -> None:
@@ -324,7 +375,34 @@ def test_what_the_timer_could_not_do_is_written_down() -> None:
     _ledger, board, number = to("launching")
     noted: list[tuple] = []
     board.note = lambda step, **fields: noted.append((step, fields))
-    board.ledger = type("Broken", (), {"in_progress": lambda self: [number],
-                                       "issue": lambda self, n: (_ for _ in ()).throw(IndexError("boom"))})()
+    board.ledger = type("Broken", (), {"in_progress": lambda self: [number], "held": lambda self: [number],
+                                       "issue": lambda self, n: (_ for _ in ()).throw(IndexError("boom")),
+                                       "__enter__": lambda self: self, "__exit__": lambda self, *_: None})()
     board.tick()
-    assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"})]
+    assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
+                     ("held-launch-failed", {"issue": number, "error": "IndexError", "detail": "boom"})]
+
+
+def test_a_run_that_reaches_its_time_is_started_again_once_and_the_second_time_is_final() -> None:
+    ledger, board, number = to("running")
+    ledger.later(SETTINGS.limits.run_time_s + 60)
+    board.tick()
+    after = view(ledger, number)
+    assert (after.runs["r-0001-01"].outcome, after.state, after.run_id, after.automatic) == (
+        "timed-out", "launching", "r-0001-02", True)
+    assert "starting it again by itself, once" in ledger.issue(number).comments[-2].body
+    ledger.later(SETTINGS.limits.run_time_s + 60)
+    board.tick()
+    after = view(ledger, number)
+    assert (after.state, after.launches) == ("timed-out", 2)
+
+
+def test_a_retry_where_nothing_has_run_is_a_go_ahead_by_another_word() -> None:
+    ledger, board, number = to("briefed")
+    say(ledger, board, number, "/retry")
+    after = view(ledger, number)
+    assert (after.state, after.launches) == ("launching", 1)
+    # With no Brief there is still nothing to launch, and the reply says that.
+    ledger, board, number = to("filed")
+    say(ledger, board, number, "/retry")
+    assert [check.name for check in view(ledger, number).replies[-1][1].failed_checks] == ["launch.no-brief"]

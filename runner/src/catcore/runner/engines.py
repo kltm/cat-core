@@ -233,6 +233,13 @@ the field's own terms, in plain words, with no punctuation and no search syntax.
 Give an empty list for a kind of source that would not help with this question.
 """
 
+#: Added to the plan's instructions where the run can search the web.
+FIND_WEB = """\
+- "web": up to two searches of the open web, each one line as you would type it into a search engine. \
+Use it for what articles and an encyclopedia would not hold: something recent, a product, an organization, \
+a how-to. Add it to the JSON object as "web": ["a search"].
+"""
+
 
 class _Counted:
     """A model, with its calls and tokens added up."""
@@ -353,7 +360,7 @@ Find = Callable[[dict[str, Any]], tuple[list[Page], list[dict[str, Any]]]]
 
 def lightweight(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model, find: Find,
                 failed_checks: list[str] | None = None, earlier: list[dict[str, Any]] | None = None,
-                given: list[Page] | None = None, kits: list[Guide] | None = None) -> Work:
+                given: list[Page] | None = None, kits: list[Guide] | None = None, web: bool = False) -> Work:
     """A short answer to a small question. A model says what to look for;
     a few sources are found; the answer is made from them, and from what
     the Brief names and what was given, as the reader makes one. With no
@@ -362,8 +369,9 @@ def lightweight(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model
 
     counted = _Counted(asked)
     try:
-        plan = ask_json(counted, FIND_SYSTEM, json.dumps({"question": brief.task, "context": brief.context},
-                                                         ensure_ascii=False), max_tokens=600)
+        plan = ask_json(counted, FIND_SYSTEM + (FIND_WEB if web else ""),
+                        json.dumps({"question": brief.task, "context": brief.context}, ensure_ascii=False),
+                        max_tokens=600)
     except ModelError as err:
         raise EngineFailure(err.cause) from None
     found, searches = find(plan if isinstance(plan, dict) else {})
@@ -404,8 +412,10 @@ class Engine:
         #: The work of an engine that is an outside service's wrapper, as
         #: the harness makes it for the run: (brief, given, kits) -> Work.
         self.at_service: Callable[[model.Brief, list[Page] | None, list[Guide] | None], Work] | None = None
-        #: How an engine that finds its own sources finds them, as the harness gives it.
+        #: How an engine that finds its own sources finds them, as the harness gives it;
+        #: and whether that includes a search of the web.
         self.find: Find | None = None
+        self.searches_the_web = False
 
     def work(self, brief: model.Brief, read_page: Fetch, run_dir: str) -> Work:
         if self.name == "openscientist":
@@ -426,7 +436,7 @@ class Engine:
         if self.find is None:
             raise EngineFailure("setup")
         return lightweight(brief, read_page, run_dir, self._asked, self.find, failed,  # type: ignore[arg-type]
-                           self._earlier, self._given, self._kits)
+                           self._earlier, self._given, self._kits, web=self.searches_the_web)
 
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
         if self.name == "openscientist":

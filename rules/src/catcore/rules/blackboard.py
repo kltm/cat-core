@@ -49,6 +49,8 @@ from .view import View, incident_of, read
 
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
+#: The label on a request whose go-ahead is kept until it can be enacted.
+HELD = "held"
 
 _COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
              "/dismiss": "dismiss_incident", "/remove": "remove_content"}
@@ -85,6 +87,10 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
             done = method(self, *args, **kwargs)
             # What became of a part in this handling is told to its whole.
             self._tell_wholes()
+            # A run that ended in this handling left room for a go-ahead that waited for it.
+            if self._room_freed:
+                self._room_freed = False
+                self._launch_waiting()
             return done
 
     return within
@@ -131,6 +137,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._pins_read: dict[int, datetime] = {}
         #: The requests filed or ended in this handling: each may be a part.
         self._parts_changed: set[int] = set()
+        #: Set when a run ended in the handling under way.
+        self._room_freed = False
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
         self.note = note or (lambda *_, **__: None)
@@ -238,6 +246,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         # A part whose whole was not told, because the service stopped between the
         # two; telling it also starts a part that was waiting for this one.
         self._parts_changed.add(number)
+        if (view.held is not None) != (HELD in issue.labels):
+            # The label by which a kept go-ahead is found again, as the replies have it.
+            self.ledger.set_label(number, HELD, view.held is not None)
         if issue.author != self.own and (
             issue.node_id not in view.answered or self._hazards(view, issue, markers.find(markers.ASK, issue.body))
         ):
@@ -352,6 +363,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self.ledger.set_status(view.number, f"status:{reply.state}")
         if enacted and (kind == "request-filed" or reply.state in states.FINAL):
             self._parts_changed.add(view.number)
+        if enacted and reply.state in states.FINAL:
+            self._room_freed = True
+        # The label by which a go-ahead that is held is found again.
+        if enacted and kind == "launch-held":
+            self.ledger.set_label(view.number, HELD, True)
+        elif enacted and view.held is not None and kind in ("launch-recorded", "brief-accepted", "run-cancelled"):
+            self.ledger.set_label(view.number, HELD, False)
         self.note(
             "replied",
             request={"repository": self.ledger_name, "number": view.number},
@@ -625,7 +643,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             return
         others = [n for n in self.ledger.in_progress() if n != view.number]
         if len(others) >= self.settings.limits.runs_at_once:
-            self._refuse(view, answers, who, operation, "launch.limit-runs-at-once")
+            # As many runs as the installation runs at once: the go-ahead is
+            # kept, and enacted when one of them ends. Nobody gives it twice.
+            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for_room=True)
             return
         # A part that comes after others, all done: it is given what each returned.
         given = self._give_results(view, answers)
@@ -690,7 +710,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         core = self.settings.core
         brief_path, envelope_path = f"brief/{run_id}/brief.yaml", f"brief/{run_id}/envelope.yaml"
         brief_text = dump(brief)
-        earlier = self._earlier(view, run_id)
+        earlier = self._earlier(view, run_id, _sha(brief_text), outside.name if outside is not None else None)
         earlier_path, earlier_text = f"brief/{run_id}/earlier.yaml", dump(earlier) if earlier is not None else ""
         limits = brief.limits or definition.default_limits or model.Limits()
         kit_files, kits = self._render(run_id, self._kits(brief)[1])
@@ -736,6 +756,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             f".github/workflows/{WORKFLOW_FILE}": calling_workflow(
                 owner=core.owner, repository=core.repository, ref=core.tag, image=image,
                 model=self.settings.model, service_key=outside.key_secret if outside is not None else None,
+                search=self.settings.web_search if definition.searches_the_web else None,
             ),
         }
         if earlier is not None:
@@ -819,7 +840,23 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             outcome="cancelled" if running else None,
         )
         if running:
+            self._say_stopped(view)
             self._end_runner(view)
+
+    def _say_stopped(self, view: View) -> None:
+        """Say in the run's repository that a person stopped the run,
+        before its job is ended: a run whose work is done at an outside
+        service tells the service to stop only when it finds this. A run
+        ended for any other reason leaves its outside job for the run that
+        follows."""
+        brief = self._brief_of(view)
+        definition = self.classes.get(brief.runner_class) if brief is not None else None
+        repository = self.repository(view.number)
+        if definition is None or definition.service is None or not view.run_id:
+            return
+        if self.ledger.repository_exists(repository):
+            self.ledger.commit(repository, {f"blackboard/{view.run_id}/stopped": f"{view.run_id}\n"},
+                               f"Stopped {view.run_id}")
 
     def _end_runner(self, view: View) -> None:
         repository = self.repository(view.number)
@@ -945,9 +982,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if result is not None and result.deliverable is not None and not failed:
             document = deliverable_text(at_commit(result.deliverable.path) or b"")
 
+        if (result is not None and result.outside_job is not None and definition is not None
+                and result.outside_job.service != definition.service):
+            failed.append(Failed("result.outside-job-of-another-service", "outside_job"))
         if result is not None and result.failure is not None and not failed:
             # The runner says it could not finish, with a cause from the list.
-            self._ended(view, "failed", result.failure.cause, answers, who)
+            self._ended(view, "failed", result.failure.cause, answers, who, outside_job=result.outside_job)
             return
 
         named = f"directive.{self.directive.name}" if self.directive is not None else ""
@@ -1051,6 +1091,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             )
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",
                       state="done", run_id=run_id, outcome="done", pin=pin,
+                      outside_job=result.outside_job if result else None,
                       summary=result.summary if result else None, acceptance=acceptance, aside=aside)
         elif which == "fails-first":
             self._say(view, "result-sent-back", answers=answers, who=who, operation="submit_result",
@@ -1071,16 +1112,19 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
     # A run that ended with no accepted result
     # ------------------------------------------------------------------
 
-    def _ended(self, view: View, outcome: str, cause: str | None, answers: str, who: model.Actor) -> None:
+    def _ended(self, view: View, outcome: str, cause: str | None, answers: str, who: model.Actor, *,
+               outside_job: model.OutsideJob | None = None) -> None:
         """Record how the run ended. For a cause that starting again can
         fix, start it again, once."""
         self._say(view, "run-ended-without-result", answers=answers, who=who,
-                  state=outcome, run_id=view.run_id, outcome=outcome, cause=cause)
-        if outcome != "failed" or cause not in causes.RETRYABLE or view.automatic:
+                  state=outcome, run_id=view.run_id, outcome=outcome, cause=cause, outside_job=outside_job)
+        # A run that reached its time is started again like one that failed for a cause a second run may not meet.
+        again = (outcome == "failed" and cause in causes.RETRYABLE) or outcome == "timed-out"
+        if not again or view.automatic:
             return
         after = self._view(view.number)
         brief = self._brief_of(after)
-        if after.state == "failed" and brief is not None:
+        if after.state in ("failed", "timed-out") and brief is not None:
             self._launch(after, brief, f"retry:{view.run_id}", self._who(self.own), "retry", automatic=True)
 
     def run_ended(self, repository: str) -> None:
@@ -1090,12 +1134,30 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._watch(number)
 
     def tick(self) -> None:
-        """The timer: look at each run in progress."""
+        """The timer: look at each run in progress, and then at each
+        go-ahead that is kept until it can be enacted."""
         for number in self.ledger.in_progress():
             try:
                 self._watch(number)
             except Exception as err:  # noqa: BLE001 -- nothing is decided from what could not be read
                 self.note("watch-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
+        try:
+            self._held_pass()
+        except Exception as err:  # noqa: BLE001 -- a pass that could not be made is made at the next tick
+            self.note("held-pass-failed", error=type(err).__name__, detail=str(err)[:300])
+
+    @_handling
+    def _held_pass(self) -> None:
+        self._launch_waiting()
+
+    def _launch_waiting(self) -> None:
+        """Enact each go-ahead that is kept and can now be enacted, the
+        oldest request first. One that still waits is left as it is."""
+        for number in sorted(self.ledger.held()):
+            try:
+                self._launch_held(number)
+            except Exception as err:  # noqa: BLE001 -- one request never stops the rest
+                self.note("held-launch-failed", issue=number, error=type(err).__name__, detail=str(err)[:300])
 
     @_handling
     def _watch(self, number: int) -> None:

@@ -63,8 +63,9 @@ class Parts:
 
     def _launch_held(self: Blackboard, number: int) -> None:
         """Enact a go-ahead that was held, once every part this one comes
-        after is done: give it what each returned, and launch it in the name
-        of the person who gave the go-ahead. Safe to repeat."""
+        after is done and the installation has room for another run: give
+        it what each returned, and launch it in the name of the person who
+        gave the go-ahead. Safe to repeat."""
         view = self._view(number)
         if view.held is None or view.held_by is None or self._unmet(view):
             return
@@ -111,10 +112,19 @@ class Parts:
                            if one.path.endswith("/result.yaml")), None)
             if pin is None or pin.lost or result is None:
                 continue
+            origin = f"https://github.com/{self.ledger_name}/issues/{number}"
             files.append(model.GivenFile(
                 name=f"result-of-{number}.yaml", repository=pin.repository, commit=pin.commit, path=result.path,
-                sha256=result.sha256, origin=f"https://github.com/{self.ledger_name}/issues/{number}",
-                origin_version=earlier.run_id))
+                sha256=result.sha256, origin=origin, origin_version=earlier.run_id))
+            # A result that is a document (an outside service's report) is given as the document too:
+            # the part that follows is to work on what was returned, not on the record of it.
+            document = next((one for one in pin.files if one is not result and "/runs/" in f"/{one.path}"
+                             and not one.path.endswith(("/result.yaml", "/manifest.yaml"))), None)
+            if document is not None:
+                suffix = document.path.rsplit(".", 1)[-1] if "." in document.path.rsplit("/", 1)[-1] else "txt"
+                files.append(model.GivenFile(
+                    name=f"document-of-{number}.{suffix}", repository=pin.repository, commit=pin.commit,
+                    path=document.path, sha256=document.sha256, origin=origin, origin_version=earlier.run_id))
         return files
 
     def _tell_wholes(self: Blackboard) -> None:

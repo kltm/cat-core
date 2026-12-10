@@ -565,7 +565,7 @@ def _reply_carries_its_record(reply: model.Reply, ctx: Context, report: Report) 
         report.failed.append(Failed("reply.part-without-its-record", "part"))
     for index in _repeats([str(one.number) for one in reply.parts or []]):
         report.failed.append(Failed("reply.part-repeated", f"parts[{index}]"))
-    if kind == "launch-held" and reply.enacted and not reply.waits_for:
+    if kind == "launch-held" and reply.enacted and not reply.waits_for and not reply.waits_for_room:
         report.failed.append(Failed("reply.held-for-nothing", "waits_for"))
 
 

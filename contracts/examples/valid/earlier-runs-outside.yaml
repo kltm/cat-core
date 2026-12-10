@@ -1,0 +1,11 @@
+# Given to a run that the blackboard started again: the first run of the
+# same Brief left a job at the outside service, which this run asks after
+# before it asks for another.
+kind: EarlierRuns
+contract_version: "0.1"
+request: {repository: example-org/ledger, number: 12}
+runs:
+  - run_id: r-0012-01
+    outcome: failed
+    cause: outside-job-failed
+    outside_job: {service: openscientist, id: 7f3a2c9e-job}
