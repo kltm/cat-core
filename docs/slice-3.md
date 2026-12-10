@@ -712,8 +712,12 @@ other thing the plan gives the notebook.
 
 ## A document to carry out: a Google Doc shared with cat (2026-12-09)
 
-Built with a Drive held in memory; **not tried against Google**, because no
-installation has given cat a Google account yet.
+Built with a Drive held in memory. **Tried against Google in part**
+(2026-12-09, on C-BRAIN's host, as cat's own service user under the unit's
+restrictions, with the account the group's earlier cat read with): Google
+accepts the key and names the account, and a file never shared with the
+account is answered as not shared. **Not tried: reading a Doc**, its export
+to Markdown and to a PDF, which takes a Doc a person has shared.
 
 - **cat reads Drive as one Google account of its own** (a service account),
   with the right to read and no other. That account sees a file only when a
