@@ -912,7 +912,12 @@ def test_the_reusable_workflow_for_machines_chooses_for_itself_what_is_done_with
         assert steps[name]["env"]["MACHINE"] == "${{ steps.named.outputs.machine }}"
         rest = steps[name]["run"].replace('--name "$MACHINE"', "").replace('--name "$NETWORK"', "")
         rest = rest.replace('--name "$RG"', "").replace("--name refuse-all-in", "").replace("--query name", "")
+        # The network's one subnet and its rule set are named by the workflow too.
+        rest = rest.replace('--vnet-name "$NETWORK" --name default', "")
         assert '--name "$MACHINE"' in steps[name]["run"] and "--name" not in rest
+        # A network, a subnet, and a rule set are only ever the installation's own.
+        assert "--vnet-name" not in rest.replace('--vnet-name "$NETWORK"', "")
+        assert "--nsg-name" not in rest.replace('--nsg-name "$NETWORK"', "")
     # The image is held to this repository's own before anything is signed in to, and is pulled then.
     order = [step["name"] for step in job["steps"]]
     held = "Say how this job is named to the cloud, and hold the image to this repository's own"
@@ -940,6 +945,12 @@ def test_the_reusable_workflow_for_machines_chooses_for_itself_what_is_done_with
     assert "--priority 100 --direction Inbound --access Deny --protocol '*'" in script
     assert script.index("az network nsg rule create") < script.index("az network vnet create") < script.index("az vm create")
     assert '--nsg "$NETWORK"' in script and "--os-disk-delete-option Delete --nic-delete-option Delete" in script
+    # The subnet is given a way out (a new network's has none), and the rule that refuses every connection
+    # in is looked for again after that change, before any machine is made.
+    out = script.index("--default-outbound true")
+    assert script.index("az network vnet create") < out < script.index("az vm create")
+    assert out < script.index('[ "${guarded##*/}" = "$NETWORK" ]') < script.index("az vm create")
+    assert out < script.index('= "Deny Inbound 100" ]') < script.index("az vm create")
     # Where it is made is the resource group's own place.
     assert 'location="$(az group show --name "$RG" --query location -o tsv)"' in script and "LOCATION" not in script
     # The start data, which holds the token and the keys, is removed however the step ends, and is given

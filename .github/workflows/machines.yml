@@ -15,7 +15,8 @@
 #   another's machines, or anything that is not a run machine.
 # - The network is the installation's own, named the same way and made
 #   here once. It refuses every connection in. A machine has no public
-#   address and no rule set of its own.
+#   address and no rule set of its own; it reaches out by the cloud's own
+#   way out for such machines.
 # - The request's repository is the run's own, by its id; a token is
 #   minted for that repository and nothing else.
 # - The image that makes a machine's start data and the report each use
@@ -219,6 +220,21 @@ jobs:
               [ "$attempt" != 3 ] || { echo "::error::the network could not be made"; exit 1; }
               sleep 20
             done
+            # A machine has no address of its own, and must still reach the image's registry and its
+            # request's repository. The cloud makes a new network's subnet with no way out; this one is
+            # given the cloud's own way out for machines with no address. Nothing comes in by it: the
+            # rule above stands, and is looked for again after the change.
+            if [ "$(az network vnet subnet show --resource-group "$RG" --vnet-name "$NETWORK" --name default \
+                      --query defaultOutboundAccess -o tsv)" != true ]; then
+              az network vnet subnet update --resource-group "$RG" --vnet-name "$NETWORK" --name default \
+                --default-outbound true >/dev/null
+            fi
+            guarded="$(az network vnet subnet show --resource-group "$RG" --vnet-name "$NETWORK" --name default \
+              --query networkSecurityGroup.id -o tsv)"
+            [ "${guarded##*/}" = "$NETWORK" ] || { echo "::error::the network's subnet does not carry its rule"; exit 1; }
+            [ "$(az network nsg rule show --resource-group "$RG" --nsg-name "$NETWORK" --name refuse-all-in \
+                   --query "[access, direction, to_string(priority)] | join(' ', @)" -o tsv)" = "Deny Inbound 100" ] \
+              || { echo "::error::the network's rule is not the one that refuses every connection in"; exit 1; }
             # No public address, and no rule set of its own: the network's rule
             # stands. Its disk and its network interface go when it does.
             az vm create --resource-group "$RG" --name "$MACHINE" --image Ubuntu2404 --size "$SIZE" \

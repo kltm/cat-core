@@ -91,7 +91,8 @@ def show(client: Client, number: int, *, result: bool) -> int:
     if pin is not None:
         envelope = yaml.safe_load(client.ledger.read(pin.repository, f"brief/{view.run_id}/envelope.yaml", pin.commit))
         print("envelope:", envelope.get("runtime"), envelope.get("service") or "")
-        lines = client.ledger.read(pin.repository, ".github/workflows/run.yml", pin.commit).decode()
+        # A run on a machine is started by the installation's own workflow: its repository holds no calling lines.
+        lines = (client.ledger.read(pin.repository, ".github/workflows/run.yml", pin.commit) or b"").decode()
         print("calling lines:", [line.strip() for line in lines.splitlines()
                                  if "secrets" in line or "_provider" in line or "_key" in line])
         status = client.ledger.read(pin.repository, f"status/{view.run_id}.json", "run-status")
