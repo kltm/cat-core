@@ -132,7 +132,7 @@ CAT_STATE = "/var/lib/cat-cat"
 CAT_SECRETS = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
 #: Secrets cat may hold and can run without: the key of its web search, and
 #: the key it writes its notebook with.
-CAT_OPTIONAL_SECRETS = ("web-search-key", "notebook-key", "notebook-app-key.pem")
+CAT_OPTIONAL_SECRETS = ("web-search-key", "notebook-key", "notebook-app-key.pem", "drive-key.json")
 #: A file cat may hold that is no secret: the id of the App its notebook is written with.
 CAT_OPTIONAL_PLAIN = ("notebook-app-id",)
 

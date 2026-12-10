@@ -46,6 +46,7 @@ def _serve(args: argparse.Namespace) -> int:
     from catcore.model import make
 
     from .cat import Cat
+    from .drive import GoogleDrive
     from .service import create_app
     from .store import Store
     from .web import WebSlack
@@ -64,7 +65,8 @@ def _serve(args: argparse.Namespace) -> int:
                   group=settings.cat.group or organization, directive=cfg.directive,
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",
                   search=make_search(cfg.web_search_key) if cfg.web_search_key else None,
-                  notebook=_notebook(cfg, organization))
+                  notebook=_notebook(cfg, organization),
+                  drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None)
         cat.knows(_classes(cat, organization))
         try:
             cat.reads(client.documents(organization))

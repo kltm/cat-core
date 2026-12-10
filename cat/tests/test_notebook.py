@@ -217,3 +217,71 @@ def test_cat_is_given_the_notebook_its_installation_has(tmp_path) -> None:
     with_app = SimpleNamespace(notebook_app=("123", "a key"), notebook_key=tmp_path / "notebook-key",
                                state=tmp_path / "cat.db")
     assert isinstance(_notebook(with_app, "example-org"), AppNotebook)
+
+
+# ----- Google Drive, as cat's own account ---------------------------------------------------
+
+
+class Answer:
+    def __init__(self, status: int, body: object = None, content: bytes = b"") -> None:
+        self.status_code, self._body, self.content = status, body, content
+
+    def json(self):
+        return self._body
+
+
+class Session:
+    def __init__(self, answers: dict) -> None:
+        self.answers, self.asked = answers, []
+
+    def get(self, url: str, params: dict, timeout: int):
+        self.asked.append((url.rsplit("/files/", 1)[-1], dict(params)))
+        key = (url.rsplit("/files/", 1)[-1], params.get("mimeType") or params.get("alt") or "meta")
+        return self.answers.get(key, Answer(404))
+
+
+def test_an_address_of_googles_names_a_file_or_none() -> None:
+    from catcore.cat import drive
+
+    one = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    assert drive.file_id(f"https://docs.google.com/document/d/{one}/edit?tab=t.0") == one
+    assert drive.file_id(f"https://drive.google.com/file/d/{one}/view") == one
+    assert drive.file_id(f"https://drive.google.com/open?id={one}") == one
+    for other in (f"https://example.org/document/d/{one}/edit", "https://docs.google.com/document/u/0/",
+                  f"http://docs.google.com/document/d/{one}", ""):
+        assert drive.file_id(other) is None
+
+
+def test_a_google_doc_is_read_as_its_text_and_a_pdf_and_an_uploaded_file_as_it_is(tmp_path) -> None:
+    from catcore.cat import drive
+
+    key = tmp_path / "drive-key.json"
+    key.write_text('{"client_email": "cat@example-project.iam.gserviceaccount.com", "private_key": "not one"}')
+    meta = {"id": "D1", "name": "A brief", "mimeType": drive.DOCUMENT, "version": "7",
+            "webViewLink": "https://docs.google.com/document/d/D1/edit"}
+    session = Session({
+        ("D1", "meta"): Answer(200, meta),
+        ("D1/export", "text/markdown"): Answer(200, content=b"# A brief\n"),
+        ("D1/export", "application/pdf"): Answer(200, content=b"%PDF-1.4 ..."),
+        ("U1", "meta"): Answer(200, {"id": "U1", "name": "notes.md", "mimeType": "text/markdown", "version": "2",
+                                     "size": "9"}),
+        ("U1", "media"): Answer(200, content=b"Notes.\n"),
+        ("S1", "meta"): Answer(200, {"id": "S1", "name": "A sheet", "mimeType": "application/vnd.google-apps.spreadsheet"}),
+        ("B1", "meta"): Answer(200, {"id": "B1", "name": "big.pdf", "mimeType": "application/pdf", "size": "9000"}),
+        ("E1", "meta"): Answer(500),
+    })
+    made = drive.GoogleDrive(key, session=session)
+    assert made.account == "cat@example-project.iam.gserviceaccount.com"
+    doc = made.read("D1", 1000)
+    assert (doc.text, doc.content, doc.version, doc.name, doc.address) == (
+        "# A brief\n", b"%PDF-1.4 ...", "7", "A brief", "https://docs.google.com/document/d/D1/edit")
+    assert session.asked[0] == ("D1", {"fields": "id,name,mimeType,version,size,webViewLink", "supportsAllDrives": "true"})
+    uploaded = made.read("U1", 1000)
+    assert (uploaded.text, uploaded.content) == (None, b"Notes.\n")
+    for file, most, reason in (("N1", 1000, "not-shared"), ("S1", 1000, "kind-not-taken"), ("B1", 1000, "too-large"),
+                               ("D1", 5, "too-large"), ("E1", 1000, "not-reached")):
+        with pytest.raises(drive.DriveFailed) as failed:
+            made.read(file, most)
+        assert failed.value.reason == reason, file
+    # A file past the size is not fetched at all.
+    assert ("B1", {"alt": "media", "supportsAllDrives": "true"}) not in session.asked

@@ -30,7 +30,7 @@ DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
 #: The files of the directory that are credentials.
 CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
 #: A credential the directory may hold and cat can run without: the key of its web search.
-OPTIONAL_FILES = ("web-search-key", "notebook-key", "notebook-app-key.pem")
+OPTIONAL_FILES = ("web-search-key", "notebook-key", "notebook-app-key.pem", "drive-key.json")
 
 
 class ConfigError(Exception):
@@ -53,6 +53,9 @@ class Config:
     #: The key cat writes its notebook with, as a path: ssh reads it, and cat
     #: never does. None when the installation has given cat none.
     notebook_key: Path | None = None
+    #: The key of cat's own Google account, as a path: Google's library reads
+    #: it. None when the installation gave cat no such account.
+    drive_key: Path | None = None
     #: The App cat writes its notebook with, where the organization allows
     #: no such key: its id and its key. None when cat was given none.
     notebook_app: tuple[str, str] | None = field(default=None, repr=False)
@@ -119,6 +122,7 @@ def load(directory: str | Path | None = None) -> Config:
         directive=directive,
         web_search_key=_optional(directory, "web-search-key"),
         notebook_key=(directory / "notebook-key") if (directory / "notebook-key").exists() else None,
+        drive_key=(directory / "drive-key.json") if (directory / "drive-key.json").exists() else None,
         notebook_app=(_read(directory, "notebook-app-id"), _read(directory, "notebook-app-key.pem"))
         if (directory / "notebook-app-key.pem").exists() else None,
         credentials=tuple(name for name in CREDENTIAL_FILES + OPTIONAL_FILES if (directory / name).exists()),

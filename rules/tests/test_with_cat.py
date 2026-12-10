@@ -62,7 +62,7 @@ class World:
     but what each writes."""
 
     def __init__(self, *steps: object, limits: Limits | None = None, search: object = None,
-                 notebook: bool = False) -> None:
+                 notebook: bool = False, drive: object = None) -> None:
         self.ledger, self.board = make()
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
         self.model = Scripted(steps=list(steps))
@@ -71,7 +71,7 @@ class World:
         self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
                        classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
                        limits=limits, log=self.log, search=search,  # type: ignore[arg-type]
-                       notebook=InTheLedger(self.ledger) if notebook else None)
+                       notebook=InTheLedger(self.ledger) if notebook else None, drive=drive)
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):

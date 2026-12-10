@@ -710,6 +710,38 @@ cat commits (the blackboard reads it when the file is given, and the copy
 in the notebook then stays, which a removal says); notes of cat's own, the
 other thing the plan gives the notebook.
 
+## A document to carry out: a Google Doc shared with cat (2026-12-09)
+
+Built with a Drive held in memory; **not tried against Google**, because no
+installation has given cat a Google account yet.
+
+- **cat reads Drive as one Google account of its own** (a service account),
+  with the right to read and no other. That account sees a file only when a
+  person shares the file with it: what cat can reach in a group's Drive is
+  what its people chose to show it, one file at a time. The account's key is
+  one more optional file of cat's (`drive-key.json`), which Google's own
+  library reads; cat's health lists it.
+- **`take_google_doc`** takes a file by the address a person gave (never
+  from a direct message, never in a turn no person started). A Google Doc
+  is taken in two forms, Drive's export to Markdown and a PDF of it; a file
+  kept in Drive as it was uploaded is taken as it is. Both go the way of an
+  attachment: the identity guard reads the text, the files are committed to
+  the notebook, and they are given with a request by name, with the file's
+  address and its version in Drive as where it came from.
+- **A file not shared with cat's account** is refused with that account's
+  address, and cat asks the person to share the file with it as a viewer.
+  Drive says the same of a file that is not there, so cat does not say
+  which.
+- The tool is offered only where cat has both a Google account and a
+  notebook. Checked against Google's documentation, not against Google: the
+  export of a Doc to `text/markdown` and to `application/pdf`, the size
+  limit of an export (10 MB), and that reading needs no more than the scope
+  `drive.readonly`.
+
+Not built: a Sheet, Slides, or any other of Google's own kinds; a folder;
+comments and the history of a Doc; reading a file again when it changes
+(the person gives it again).
+
 ## A document to carry out: a removal takes the kept copies out (2026-12-09)
 
 Built after parts 1 and 2 below it in time, and tried only in tests.

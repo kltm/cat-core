@@ -13,6 +13,8 @@ dependencies = [
     "slack_sdk>=3.27",
     "PyGithub>=2.5",
     "pypdf>=5",
+    "google-auth>=2.30",
+    "requests>=2.32",
 ]
 
 [project.scripts]

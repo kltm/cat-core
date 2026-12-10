@@ -522,7 +522,7 @@ def test_cats_files_for_the_host_are_its_own_and_touch_nothing_of_the_blackboard
     # The key of cat's web search is installed when it is brought and removed
     # from the staging directory after, and the script never asks for it.
     assert script.count("web-search-key") == 2
-    assert "model-key web-search-key notebook-key notebook-app-key.pem; do" in script
+    assert "model-key web-search-key notebook-key notebook-app-key.pem drive-key.json; do" in script
     assert script.count("notebook-key") == 2 and script.count("notebook-app-id") == 1
     assert not any(("web-search-key" in line or "notebook-key" in line) and "missing" in line
                    for line in script.splitlines())
