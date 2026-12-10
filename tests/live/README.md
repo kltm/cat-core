@@ -12,6 +12,11 @@ installation's `runner-templates` for the checks with
 
     cat-install setup --settings settings.yaml --classes tests/live/classes
 
+`OnAMachine` and `SlowOnAMachine` are the first and the third of these on
+a cloud machine, for trying the machine runtime where the installation's
+settings name a cloud. Each run of one costs a small machine for some
+minutes.
+
 Three tools are kept here so that they are not written again each time:
 
 - `as_cat.py` files a marked test request, its Brief, and its go-ahead

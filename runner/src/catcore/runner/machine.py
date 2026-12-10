@@ -123,9 +123,19 @@ def looked(output: str) -> dict[str, Any]:
     two lines of fixed form and nothing else of it. A machine can print
     anything; only these are read."""
     found: dict[str, Any] = {}
-    # The tool prints the machine's lines inside JSON, where a line end is
-    # written as two characters, of either kind.
-    for line in (output or "").replace("\\r", "\n").replace("\\n", "\n").splitlines():
+    text, messages = output or "", None
+    try:
+        # The tool prints JSON that holds what the machine printed as messages.
+        said = json.loads(text)
+        values = said.get("value") if isinstance(said, dict) else None
+        if isinstance(values, list):
+            messages = "\n".join(str(one.get("message") or "") for one in values if isinstance(one, dict))
+    except ValueError:
+        pass
+    if messages is None:
+        # Not the tool's JSON: read as lines, where a line end may be written as two characters, of either kind.
+        messages = text.replace("\\r", "\n").replace("\\n", "\n")
+    for line in messages.splitlines():
         line = line.strip().strip('",')
         for key, form in _LOOKED.items():
             match = form.fullmatch(line)

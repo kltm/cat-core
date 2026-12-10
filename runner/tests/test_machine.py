@@ -75,6 +75,14 @@ def test_a_look_inside_reads_two_lines_of_fixed_form_and_nothing_else_the_machin
                           ) == {"script_alive": True, "start_state": "done"}
     assert machine.looked("script_alive=false\r\nstart_state=error\r\n") == {"script_alive": False, "start_state": "error"}
     assert machine.looked("nothing of the kind\nstart_state=DROP TABLE\n") == {}
+    # What the machine printed first may stand at the very start of the message, and the JSON on one line.
+    assert machine.looked('{"value": [{"message": "script_alive=true\\nstart_state=running\\n"}]}'
+                          ) == {"script_alive": True, "start_state": "running"}
+    assert machine.looked(json.dumps({"value": [{"message": "script_alive=false"}, {"message": "start_state=done"}]})
+                          ) == {"script_alive": False, "start_state": "done"}
+    # JSON of another shape, and what is cut short, are read as lines.
+    assert machine.looked('{"message": "x\\nscript_alive=true\\n"}') == {"script_alive": True}
+    assert machine.looked('{"value": [{"message": "[stdout]\\nscript_alive=false\\nstart_sta') == {"script_alive": False}
     # The first line of each form stands: a later one a machine printed does not replace it.
     assert machine.looked("script_alive=false\nscript_alive=true\n") == {"script_alive": False}
 

@@ -1,0 +1,15 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: SlowOnAMachine
+version: "1"
+description: >-
+  For trying the machine runtime, not for work. As Slow, on a cloud
+  machine of the installation: it waits ten minutes before it does
+  anything, so that its machine can be deleted from outside and the
+  blackboard seen to find the run gone and start it again.
+engine: slow
+runtimes: [cloud-vm]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 2400}

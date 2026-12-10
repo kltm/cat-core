@@ -6,9 +6,11 @@ from catcore.blackboard.ledger import (
     Issue,
     LabelChange,
     Ledger,
+    NoSuchIssue,
     NotKnownYet,
     Revision,
     WorkflowRun,
 )
 
-__all__ = ["Comment", "GitHubLedger", "Issue", "LabelChange", "Ledger", "NotKnownYet", "Revision", "WorkflowRun"]
+__all__ = ["Comment", "GitHubLedger", "Issue", "LabelChange", "Ledger", "NoSuchIssue", "NotKnownYet", "Revision",
+           "WorkflowRun"]

@@ -1467,7 +1467,7 @@ classes:
       gives the organization, so that no installation can name another's.
     attributes:
       provider: {range: CloudProvider, required: true}
-      resource_group: {required: true, pattern: "^[A-Za-z0-9._()-]{1,90}(?!\\n)$"}
+      resource_group: {required: true, pattern: "^[A-Za-z0-9_(]([A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?(?!\\n)$"}
       machine_size: {required: true, pattern: "^[A-Za-z0-9_]{1,40}(?!\\n)$"}
 
   MachineNote:

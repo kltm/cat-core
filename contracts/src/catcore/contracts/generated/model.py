@@ -3331,7 +3331,7 @@ class Cloud(ConfiguredBaseModel):
 
     @field_validator('resource_group')
     def pattern_resource_group(cls, v):
-        pattern=re.compile(r"^[A-Za-z0-9._()-]{1,90}(?!\n)$")
+        pattern=re.compile(r"^[A-Za-z0-9_(]([A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?(?!\n)$")
         if isinstance(v, list):
             for element in v:
                 if isinstance(element, str) and not pattern.search(element):

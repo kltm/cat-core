@@ -690,7 +690,7 @@
                     "$ref": "#/$defs/CloudProvider"
                 },
                 "resource_group": {
-                    "pattern": "^[A-Za-z0-9._()-]{1,90}(?!\\n)$",
+                    "pattern": "^[A-Za-z0-9_(]([A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?(?!\\n)$",
                     "type": "string"
                 }
             },

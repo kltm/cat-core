@@ -20,8 +20,17 @@ from .arrivals import Arrival
 LEFT_MAX_BYTES = 1_000_000
 
 
+#: How many of a repository's workflow runs are read, the newest first: of
+#: every workflow, and of one workflow alone.
+RUNS, RUNS_OF_ONE = 50, 100
+
+
 class NotKnownYet(Exception):
     """GitHub does not know the thing yet (a workflow committed seconds ago)."""
+
+
+class NoSuchIssue(LookupError):
+    """The ledger has no issue of this number: not one that could not be read."""
 
 
 @dataclass(frozen=True)
@@ -97,7 +106,8 @@ class Ledger(Protocol):
     # ----- the ledger's issues ------------------------------------------------
 
     def issue(self, number: int) -> Issue:
-        """An issue as it stands, with its comments in order."""
+        """An issue as it stands, with its comments in order. Raises a
+        LookupError when the ledger has no issue of this number."""
 
     def reply(self, number: int, text: str) -> Comment:
         """Write a comment, as the account this adapter acts as."""
@@ -213,8 +223,10 @@ class Ledger(Protocol):
         """Delete the logs GitHub keeps of the workflow runs with this
         name; how many runs."""
 
-    def runs(self, repository: str) -> list[WorkflowRun]:
-        """The repository's workflow runs, newest first."""
+    def runs(self, repository: str, workflow: str | None = None) -> list[WorkflowRun]:
+        """The repository's newest workflow runs, newest first: of every
+        workflow, or of the one whose file is named. A workflow GitHub does
+        not know has none."""
 
     def cancel(self, repository: str, run: int) -> None:
         """Ask GitHub to end a workflow run."""
@@ -310,6 +322,12 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   }
 }
 """
+
+
+def _says_not_found(answer: Any) -> bool:
+    """Whether GitHub's answer to a query says the thing asked for is not there."""
+    errors = answer.get("errors") if isinstance(answer, dict) else None
+    return isinstance(errors, list) and any(isinstance(one, dict) and one.get("type") == "NOT_FOUND" for one in errors)
 
 
 def _actor(node: dict[str, Any] | None) -> str:
@@ -484,10 +502,19 @@ class GitHubLedger:
         comments: list[Comment] = []
         after = None
         while True:
-            _, data = self._github.requester.graphql_query(
-                _ISSUE, {"owner": owner, "name": name, "number": number, "after": after}
-            )
-            found = data["data"]["repository"]["issue"]
+            try:
+                _, data = self._github.requester.graphql_query(
+                    _ISSUE, {"owner": owner, "name": name, "number": number, "after": after}
+                )
+            except Exception as err:
+                if _says_not_found(getattr(err, "data", None)):
+                    raise NoSuchIssue(number) from None
+                raise
+            if _says_not_found(data):
+                raise NoSuchIssue(number)
+            found = ((data.get("data") or {}).get("repository") or {}).get("issue")
+            if found is None:
+                raise NoSuchIssue(number)
             page = found["comments"]
             for node in page["nodes"]:
                 author = _actor(node["author"])
@@ -816,13 +843,27 @@ class GitHubLedger:
             if err.status != 422:  # the tag is already there
                 raise
 
-    def runs(self, repository: str) -> list[WorkflowRun]:
+    def runs(self, repository: str, workflow: str | None = None) -> list[WorkflowRun]:
+        from github import GithubException
+
+        repo = self._repo(repository)
+        if workflow is not None:
+            try:
+                _, listed = repo.requester.requestJsonAndCheck(
+                    "GET", f"{repo.url}/actions/workflows/{workflow}/runs", parameters={"per_page": RUNS_OF_ONE})
+            except GithubException as err:
+                if err.status == 404:  # GitHub does not know the workflow (yet)
+                    return []
+                raise
+            return [WorkflowRun(id=int(run["id"]), name=str(run.get("display_title") or ""), status=str(run["status"]),
+                                conclusion=run.get("conclusion"), created_at=str(run["created_at"]))
+                    for run in (listed or {}).get("workflow_runs") or []][:RUNS_OF_ONE]
         out: list[WorkflowRun] = []
         # Walked, not sliced: a slice of an empty listing raises.
-        for run in self._repo(repository).get_workflow_runs():
+        for run in repo.get_workflow_runs():
             out.append(WorkflowRun(id=run.id, name=run.display_title, status=run.status,
                                    conclusion=run.conclusion, created_at=_iso(run.created_at)))
-            if len(out) == 50:
+            if len(out) == RUNS:
                 break
         return out
 
@@ -832,6 +873,7 @@ class GitHubLedger:
     def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
         import io
         import zipfile
+        import zlib
 
         repo = self._repo(repository)
         _, listed = repo.requester.requestJsonAndCheck("GET", f"{repo.url}/actions/runs/{run}/artifacts")
@@ -845,11 +887,16 @@ class GitHubLedger:
                 packed += piece
                 if len(packed) > LEFT_MAX_BYTES:
                     return None
-            with zipfile.ZipFile(io.BytesIO(bytes(packed))) as archive:
-                inside = next((info for info in archive.infolist() if info.filename == name), None)
-                if inside is None or inside.file_size > LEFT_MAX_BYTES:
-                    return None
-                return archive.read(inside)
+            try:
+                with zipfile.ZipFile(io.BytesIO(bytes(packed))) as archive:
+                    inside = next((info for info in archive.infolist() if info.filename == name), None)
+                    if inside is None or inside.file_size > LEFT_MAX_BYTES:
+                        return None
+                    # No more is unpacked than the archive says the file holds.
+                    return archive.read(inside)
+            except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+                # Not an archive, or one that does not unpack as it says: nothing was left that can be read.
+                return None
         return None
 
     def commit_time(self, repository: str, commit: str) -> str | None:

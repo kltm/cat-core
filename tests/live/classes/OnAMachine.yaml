@@ -1,0 +1,14 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: OnAMachine
+version: "1"
+description: >-
+  For trying the machine runtime, not for work. As FirstSentence, on a
+  cloud machine of the installation: it asks no model, reads each page
+  the Brief allows, and reports the page's first sentence with a receipt.
+engine: first-sentence
+runtimes: [cloud-vm]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 1500}

@@ -171,7 +171,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         #: use asked for a moment ago may not be among the listed runs yet.
         self._machines_asked: dict[str, datetime] = {}
         #: The reports read, by the workflow run that left each, and the lists already acted on.
-        self._reports: dict[int, model.MachineReport] = {}
+        self._reports: dict[int, model.MachineReport | None] = {}
+        #: The machines whose requests could not be read, each with when that was first so.
+        self._not_read_since: dict[str, datetime] = {}
         self._lists_swept: set[int] = set()
         #: Writes to the log what the timer could not do, so that a request
         #: that stays where it is can be explained.
@@ -725,11 +727,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         True when it was asked now."""
         operations = self._operations()
         named = f"{use} {run_id}".strip()
-        like = [run for run in self.ledger.runs(operations) if run.name == named]
+        like = [run for run in self.ledger.runs(operations, MACHINES) if run.name == named]
         if any(run.status != "completed" for run in like):
             return False
-        # The fifty newest runs are listed, and one asked for a moment ago may
-        # not be among them yet: what this service asked is remembered too.
+        # The workflow's newest runs are listed, and one asked for a moment ago
+        # may not be among them yet: what this service asked is remembered too.
         asked = [_time(run.created_at) for run in like] + [at for at in (self._machines_asked.get(named),) if at]
         if asked and (since is None or max(asked) >= since):
             return False
@@ -776,12 +778,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         """What a use of the machines' workflow left when it ended, when
         that is a report of this use and, where one is named, of this run."""
         if run not in self._reports:
+            # A run that has ended leaves nothing more: what it left, or that it left nothing, is read once.
             raw = self.ledger.left_by(self._operations(), run, *REPORT)
-            if raw is None or not validate(raw, kind="MachineReport").ok:
-                return None
-            self._reports[run] = model.MachineReport.model_validate(yaml.safe_load(raw))
+            self._reports[run] = (model.MachineReport.model_validate(yaml.safe_load(raw))
+                                  if raw is not None and validate(raw, kind="MachineReport").ok else None)
         report = self._reports[run]
-        return report if report.use == use and (run_id is None or report.run_id == run_id) else None
+        if report is None or report.use != use or (run_id is not None and report.run_id != run_id):
+            return None
+        return report
 
     @_handling
     def _sweep_machines(self) -> None:
@@ -794,7 +798,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         installation whose runs are not on machines is never listed."""
         if self.settings.cloud is None:
             return
-        runs = self.ledger.runs(self._operations())
+        runs = self.ledger.runs(self._operations(), MACHINES)
         newest = next((run for run in runs if run.name == "list" and run.status == "completed"), None)
         left: int | None = None
         if newest is not None and newest.conclusion == "success":
@@ -821,14 +825,22 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             run_id = note.run_id or ""
             if not _RUN.fullmatch(run_id) or not note.name.endswith(f"-{run_id}"):
                 continue
+            # Its deletion may have been asked for as its run ended, moments before it was listed.
+            since = listed_at - timedelta(seconds=SWEEP_GRACE_S)
             try:
-                if self._accounted_for(run_id, note.created_at):
-                    continue
-                # Its deletion may have been asked for as its run ended, moments before it was listed.
-                if self._machine("delete", run_id, since=listed_at - timedelta(seconds=SWEEP_GRACE_S)):
+                accounted = self._accounted_for(run_id, note.created_at)
+                self._not_read_since.pop(run_id, None)
+                if not accounted and self._machine("delete", run_id, since=since):
                     self.note("machine-swept", run_id=run_id)
             except Exception as err:  # noqa: BLE001 -- one machine never stops the rest; the next list names it again
-                self.note("machine-not-swept", run_id=run_id, error=type(err).__name__)
+                # Its request could not be read. That is given as long as a run may take, counted from the
+                # first time, so that a machine whose own age is not known is not kept for ever either.
+                first = self._not_read_since.setdefault(run_id, self.now())
+                waited = (self.now() - first).total_seconds()
+                if waited > self.settings.limits.run_time_s + PAST_ITS_TIME_S and self._machine("delete", run_id, since=since):
+                    self.note("machine-swept", run_id=run_id, not_read=type(err).__name__)
+                else:
+                    self.note("machine-not-swept", run_id=run_id, error=type(err).__name__)
 
     def _accounted_for(self, run_id: str, made_at: datetime | None) -> bool:
         """Whether a machine is some run's: its run is the one in progress
@@ -843,27 +855,58 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         number = self.number_of(repository)
         if number is None or not self.ledger.repository_exists(repository):
             return False
-        view = self._view(number)
+        try:
+            view = self._view(number)
+        except LookupError:
+            # The ledger has no such request: nothing accounts for the machine.
+            return False
         return view.run_id == run_id and view.state in states.IN_PROGRESS
+
+    def _looked(self, view: View, since: datetime) -> str | None:
+        """What the newest look inside this run's machine says, when it
+        was made after `since`: `gone` (the machine is not there, is
+        stopped, or has done starting and holds no process of the run),
+        `there` (the run's process is alive, or the machine is still
+        starting), or None when no such look says either. A look that
+        could not see inside, or whose report cannot be read, says
+        neither."""
+        run_id = view.run_id or ""
+        looked = next((run for run in self.ledger.runs(self._operations(), MACHINES)
+                       if run.name == f"look {run_id}" and run.status == "completed" and _time(run.created_at) > since),
+                      None)
+        if looked is None or looked.conclusion != "success":
+            return None
+        try:
+            report = self._machine_report(looked.id, "look", run_id)
+        except Exception as err:  # noqa: BLE001 -- a report that cannot be fetched never stops the watch of a run
+            self.note("look-not-read", run_id=run_id, error=type(err).__name__)
+            return None
+        if report is None:
+            return None
+        if report.found is False or report.power in ("stopped", "deallocated"):
+            said: str | None = "gone"
+        elif report.script_alive is True:
+            said = "there"
+        elif report.script_alive is False:
+            said = "there" if report.start_state == "running" else "gone"
+        else:
+            said = None
+        if said == "gone":
+            self.note("machine-without-its-run", run_id=run_id, found=report.found,
+                      power=str(report.power) if report.power else None, script_alive=report.script_alive)
+        return said
 
     def _look(self, view: View, last_at: datetime, silent_after: float) -> None:
         """A run on a machine that has said nothing for a while: ask for a
         look inside, and end the run when a look made since its last word
-        found the machine gone, stopped, or without the run's process. A
-        run that is started again for this gets a machine of its own."""
+        found the machine gone. A run that is started again for this gets
+        a machine of its own."""
         run_id = view.run_id or ""
         now = self.now()
         word = max(last_at, self._status_at(view) or last_at)
         if (now - word).total_seconds() <= silent_after:
             return
-        looked = next((run for run in self.ledger.runs(self._operations())
-                       if run.name == f"look {run_id}" and run.status == "completed" and _time(run.created_at) > word),
-                      None)
-        report = self._machine_report(looked.id, "look", run_id) if looked is not None and looked.conclusion == "success" else None
-        if report is not None and (report.found is False or report.power in ("stopped", "deallocated")
-                                   or report.script_alive is False):
-            self.note("machine-without-its-run", run_id=run_id, found=report.found,
-                      power=str(report.power) if report.power else None, script_alive=report.script_alive)
+        if self._looked(view, word) == "gone":
             self._ended(view, "failed", "not-recorded", f"silent:{run_id}", self._who(self.own))
             return
         self._machine("look", run_id, since=now - timedelta(seconds=LOOK_EVERY_S))
@@ -1404,7 +1447,15 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._end_runner(view)
             self._ended(view, "timed-out", None, f"silent:{view.run_id}", own)
         elif view.state == "launching":
-            if (now - last_at).total_seconds() > silent_after:
+            silent = (now - last_at).total_seconds()
+            if silent > silent_after:
+                # A machine takes minutes to start. One that a look finds still starting is given time; one
+                # that cannot be looked into is given the silence twice over; one that is gone is given none.
+                said = (self._looked(view, last_at)
+                        if self.settings.cloud is not None and self._on_machine(view, view.run_id) else "gone")
+                if said == "there" or (said is None and silent <= 2 * silent_after):
+                    self._machine("look", view.run_id, since=now - timedelta(seconds=LOOK_EVERY_S))
+                    return
                 cell = states.cell("launching", "silent")
                 self._end_runner(view)
                 self._ended(view, cell.to or "failed", cell.cause, f"silent:{view.run_id}", own)

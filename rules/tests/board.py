@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import yaml
+from catcore.blackboard.ledger import RUNS, RUNS_OF_ONE
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.rules.arrivals import Arrival
 from catcore.rules.ledger import (
@@ -48,6 +49,8 @@ class MemoryLedger:
     issues: dict[int, Issue] = field(default_factory=dict)
     repos: dict[str, Repo] = field(default_factory=dict)
     dispatches: list[tuple[str, str, str, dict[str, str]]] = field(default_factory=list)
+    #: The workflow each run is of.
+    of_workflow: dict[int, str] = field(default_factory=dict)
     #: What workflow runs left when they ended.
     left: dict[tuple[str, int, str, str], bytes] = field(default_factory=dict)
     cancelled: list[tuple[str, int]] = field(default_factory=list)
@@ -375,11 +378,14 @@ class MemoryLedger:
         repo = self.repos[repository]
         # A workflow that handles machines names its runs by what they do and for which run.
         name = f"{inputs['use']} {inputs['run_id']}".strip() if "use" in inputs else inputs["run_id"]
-        repo.runs.insert(0, WorkflowRun(id=self._id(), name=name, status="queued", conclusion=None,
-                                        created_at=self._stamp()))
+        run = WorkflowRun(id=self._id(), name=name, status="queued", conclusion=None, created_at=self._stamp())
+        repo.runs.insert(0, run)
+        self.of_workflow[run.id] = workflow
 
-    def runs(self, repository: str) -> list[WorkflowRun]:
-        return list(self.repos[repository].runs)
+    def runs(self, repository: str, workflow: str | None = None) -> list[WorkflowRun]:
+        # As GitHub's adapter: the newest of every workflow, or more of one workflow alone.
+        listed = [run for run in self.repos[repository].runs if workflow is None or self.of_workflow.get(run.id) == workflow]
+        return listed[:RUNS if workflow is None else RUNS_OF_ONE]
 
     def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
         return self.left.get((repository, run, artifact, name))

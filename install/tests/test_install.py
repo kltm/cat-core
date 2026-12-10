@@ -950,5 +950,77 @@ def test_the_reusable_workflow_for_machines_chooses_for_itself_what_is_done_with
     # The report is left only if it is a plain file.
     assert steps["Leave the report"]["if"] == "always() && steps.report.outputs.plain == 'yes'"
     assert '[ -f "$f" ] && [ ! -L "$f" ]' in steps["Hold the report to a plain file"]["run"]
-    assert job["concurrency"] == {"group": "machines-${{ inputs.run_id || inputs.use }}", "cancel-in-progress": False}
+    assert job["concurrency"] == {"group": "machines-${{ inputs.use == 'list' && 'list' || inputs.run_id }}",
+                                  "cancel-in-progress": False}
     assert made["permissions"] == {"id-token": "write", "contents": "read"}
+
+
+def _step(name: str) -> str:
+    made = yaml.safe_load((Path(__file__).resolve().parents[2] / ".github/workflows/machines.yml").read_text())
+    return next(step["run"] for step in made["jobs"]["machines"]["steps"] if step["name"] == name)
+
+
+def _bash(script: str, tmp_path: Path, **env: str) -> tuple[int, str, str]:
+    import os
+    import subprocess
+
+    out = tmp_path / "out"
+    out.unlink(missing_ok=True)
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
+                          env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path),
+                               "GITHUB_OUTPUT": str(out), **env})
+    return done.returncode, out.read_text() if out.exists() else "", done.stdout
+
+
+def test_the_machines_workflows_own_lines_hold_what_is_asked_to_its_forms(tmp_path: Path) -> None:
+    forms = _step("Hold what was asked to its forms")
+    good = {"USE": "list", "OWNER_ID": "4242", "RG": "example-runs", "SIZE": "Standard_D2als_v7",
+            "IMAGE": "ghcr.io/example-owner/cat-core-runner@sha256:" + "a" * 64,
+            "CLIENT_ID": "01234567-89ab-cdef-0123-456789abcdef", "TENANT_ID": "01234567-89ab-cdef-0123-456789abcdef",
+            "SUBSCRIPTION_ID": "01234567-89AB-CDEF-0123-456789abcdef"}
+    assert _bash(forms, tmp_path, **good)[0] == 0
+    for change in ({"RG": "a"}, {"RG": "rg_(1).b-c"}, {"RG": "x" * 90}):
+        assert _bash(forms, tmp_path, **{**good, **change})[0] == 0, change
+    # What a command of the cloud's tool would read as an option, or the cloud would refuse, is not passed on.
+    for change in ({"RG": "-n"}, {"RG": "--debug"}, {"RG": "a."}, {"RG": "a b"}, {"RG": "a\\b"}, {"RG": "x" * 91},
+                   {"USE": "reboot"}, {"OWNER_ID": "12a"}, {"OWNER_ID": ""}, {"SIZE": "Standard D2"},
+                   {"IMAGE": "ghcr.io/example-owner/cat-core-runner:latest"}, {"CLIENT_ID": "not-an-id"},
+                   {"TENANT_ID": ""}, {"SUBSCRIPTION_ID": "01234567-89ab-cdef-0123-456789abcdef; id"}):
+        assert _bash(forms, tmp_path, **{**good, **change})[0] == 1, change
+
+    named = _step("Name the machine, its network, and the request's repository")
+    code, out, _ = _bash(named, tmp_path, USE="create", RUN_ID="r-0041-02", OWNER_ID="4242")
+    assert code == 0 and out.splitlines() == ["machine=cat-o4242-r-0041-02", "repository=r-0041",
+                                              "network=cat-o4242-runs", "tag=o4242"]
+    code, out, _ = _bash(named, tmp_path, USE="list", RUN_ID="", OWNER_ID="4242")
+    assert code == 0 and out.splitlines() == ["network=cat-o4242-runs", "tag=o4242"]
+    # A list is of no run, so that every list waits behind the one before it; every other use is of one run.
+    for use, run_id in (("list", "r-0041-02"), ("list", "anything"), ("delete", ""), ("look", "r-41-02"),
+                        ("create", "r-0041-02; id"), ("create", "q-0000041")):
+        assert _bash(named, tmp_path, USE=use, RUN_ID=run_id, OWNER_ID="4242")[0] == 1, (use, run_id)
+
+
+def test_the_workflow_says_a_machine_is_gone_only_when_the_cloud_says_so(tmp_path: Path) -> None:
+    import re
+
+    # A stand-in for the cloud's tool: it answers as its first line says, and never as the real one.
+    tool = tmp_path / "az"
+    tool.write_text('#!/usr/bin/env bash\ncase "$AZ_SAYS" in\n'
+                    '  there) echo the-machine ;;\n'
+                    '  gone) echo "ERROR: (ResourceNotFound) The Resource was not found." >&2; exit 3 ;;\n'
+                    '  *) echo "ERROR: could not reach the cloud" >&2; exit 1 ;;\nesac\n')
+    tool.chmod(0o755)
+    for name in ("Create the machine, and start the run on it", "Look inside the machine", "Delete the machine"):
+        step = _step(name)
+        there = re.search(r"there\(\) \{\n.*?\n\}\n", step, re.DOTALL)
+        assert there is not None, name
+        for says, found in (("there", "yes"), ("gone", "no"), ("nothing", "")):
+            code, _, printed = _bash(there.group(0) + 'echo "found=$(there)"', tmp_path,
+                                     AZ_SAYS=says, RG="example-runs", MACHINE="cat-o4242-r-0041-02")
+            assert code == 0 and printed.strip() == f"found={found}", (name, says)
+    # A look whose question got no answer says nothing of whether the machine is there; a deletion and a
+    # creation whose question got none fail, and so are asked for again.
+    assert '${found:+--found "$found"}' in _step("Look inside the machine")
+    for name in ("Create the machine, and start the run on it", "Delete the machine"):
+        assert 'echo "::error::the cloud could not be asked whether the machine is there"; exit 1' in _step(name)
+

@@ -324,27 +324,63 @@ def test_the_sweep_deletes_a_machine_no_record_accounts_for_and_only_such() -> N
     push_status(ledger, board, number)
     notes: list[tuple[str, dict]] = []
     board.note = lambda step, **fields: notes.append((step, fields))
-    # A request whose repository is there and whose issue cannot be read.
+    # A request whose repository is there and whose issue is not, and one whose issue cannot be read.
     ledger.create_repository("r-0007")
+    ledger.create_repository("r-0009")
+    truly = ledger.issue
+
+    def unreadable(asked_for: int):  # type: ignore[no-untyped-def]
+        if asked_for == 9:
+            raise RuntimeError("not reachable")
+        return truly(asked_for)
+
+    ledger.issue = unreadable  # type: ignore[method-assign]
     board.tick()
-    long_ago = "2026-12-01T00:00:00Z"
-    ends(ledger, "list", machines=[
+    listed = [
         machine("r-0001-01"),                          # the run in progress
         machine("r-0001-00"),                          # a run this request never had
         machine("r-0005-01"),                          # a request with no repository
-        machine("r-0007-01", created_at=ledger.now().strftime("%Y-%m-%dT%H:%M:%SZ")),  # unreadable, and new
-        machine("r-0007-02", created_at=long_ago),     # unreadable, and older than any run may be
+        machine("r-0007-01"),                          # a request the ledger does not have
+        machine("r-0009-01"),                          # a request that cannot be read, its machine's age not known
+        machine("r-0009-02", created_at="2026-12-01T00:00:00Z"),  # the same, and older than any run may be
         machine("r-0005-02") | {"name": "cat-o4242-r-0008-01"},  # a name that is not its run's
-    ])
+    ]
+    ends(ledger, "list", machines=listed)
     board.tick()
-    assert sorted(asked(ledger, "delete")) == [("delete", "r-0001-00"), ("delete", "r-0005-01"), ("delete", "r-0007-02")]
-    assert [fields["run_id"] for step, fields in notes if step == "machine-not-swept"] == ["r-0007-01"]
+    assert sorted(asked(ledger, "delete")) == [("delete", "r-0001-00"), ("delete", "r-0005-01"),
+                                               ("delete", "r-0007-01"), ("delete", "r-0009-02")]
+    assert [fields["run_id"] for step, fields in notes if step == "machine-not-swept"] == ["r-0009-01"]
     assert view(ledger, number).state == "running"
     # The list is acted on once: the timer's next rounds read no request because of it.
     ledger.later(60)
     board.tick()
     board.tick()
-    assert [fields["run_id"] for step, fields in notes if step == "machine-not-swept"] == ["r-0007-01"]
+    assert [fields["run_id"] for step, fields in notes if step == "machine-not-swept"] == ["r-0009-01"]
+    # A machine whose request stays unreadable, and whose age is not known, is not kept for ever: it is
+    # given as long as a run may take from the first time, and then deleted.
+    waited = 0
+    while waited <= WITH_CLOUD.limits.run_time_s + PAST_ITS_TIME_S:
+        assert ("delete", "r-0009-01") not in asked(ledger)
+        ledger.later(SWEEP_EVERY_S + 60)
+        waited += SWEEP_EVERY_S + 60
+        board.tick()
+        ends(ledger, "list", machines=[machine("r-0009-01")])
+        board.tick()
+    assert ("delete", "r-0009-01") in asked(ledger)
+    assert ("machine-swept", {"run_id": "r-0009-01", "not_read": "RuntimeError"}) in notes
+    # Once its request can be read, the first time it could not is forgotten.
+    assert "r-0009-01" in board._not_read_since
+    ledger.issue = truly  # type: ignore[method-assign]
+    while len(ledger.issues) < 9:
+        ledger.opens("another request")
+    for run in ledger.runs(OPERATIONS, "machines.yml"):
+        if run.status != "completed":
+            ledger.ends(OPERATIONS, run.id)
+    ledger.later(SWEEP_EVERY_S + 60)
+    board.tick()
+    ends(ledger, "list", machines=[machine("r-0009-01")])
+    board.tick()
+    assert "r-0009-01" not in board._not_read_since
 
 
 def test_a_machine_older_than_any_run_may_be_is_no_runs_whatever_its_request_says() -> None:
@@ -382,7 +418,7 @@ def test_a_list_that_could_not_be_made_or_read_is_asked_for_again_much_later() -
     notes: list[tuple[str, dict]] = []
     board.note = lambda step, **fields: notes.append((step, fields))
 
-    def fails(repository: str) -> list:
+    def fails(repository: str, workflow: str | None = None) -> list:
         raise RuntimeError("not reachable")
 
     ledger.runs = fails  # type: ignore[method-assign]
@@ -505,3 +541,139 @@ def test_a_run_that_is_a_job_is_never_looked_into() -> None:
     ledger.repos[board.repository(number)].runs.clear()
     board.tick()
     assert asked(ledger, "look") == [] and view(ledger, number).state == "running"
+
+def test_a_look_that_finds_the_machine_still_starting_ends_nothing() -> None:
+    ledger, board = installation()
+    number = running(ledger, board)
+    ledger.later(WITH_CLOUD.limits.silent_after_s + 60)
+    board.tick()
+    # The run's process is not there and the machine's own start is not over.
+    ends(ledger, "look", "r-0001-01", found=True, power="running", script_alive=False, start_state="running")
+    ledger.later(60)
+    board.tick()
+    assert view(ledger, number).state == "running" and view(ledger, number).run_id == "r-0001-01"
+
+
+def test_a_machine_that_is_slow_to_start_is_given_time_and_one_that_is_gone_is_given_none() -> None:
+    silent = WITH_CLOUD.limits.silent_after_s
+    # Still starting, as a look finds: the run is not ended for its silence.
+    ledger, board = installation()
+    number = launched(ledger, board)
+    ledger.later(silent + 60)
+    board.tick()
+    assert view(ledger, number).state == "launching" and asked(ledger, "look") == [("look", "r-0001-01")]
+    ends(ledger, "look", "r-0001-01", found=True, power="running", script_alive=False, start_state="running")
+    ledger.later(silent * 2)
+    board.tick()
+    assert view(ledger, number).state == "launching" and view(ledger, number).run_id == "r-0001-01"
+    assert len(asked(ledger, "look")) == 2
+    # Its process alive, as a look finds, and no word from it yet: the same.
+    ledger, board = installation()
+    number = launched(ledger, board)
+    ledger.later(silent + 60)
+    board.tick()
+    ends(ledger, "look", "r-0001-01", found=True, power="running", script_alive=True, start_state="running")
+    ledger.later(silent * 2)
+    board.tick()
+    assert view(ledger, number).state == "launching" and view(ledger, number).run_id == "r-0001-01"
+    # Gone, as a look finds: the run is ended as one that did not start, and started again.
+    ledger, board = installation()
+    number = launched(ledger, board)
+    ledger.later(silent + 60)
+    board.tick()
+    ends(ledger, "look", "r-0001-01", found=False)
+    ledger.later(60)
+    board.tick()
+    after = view(ledger, number)
+    assert (after.runs["r-0001-01"].outcome, after.runs["r-0001-01"].cause) == ("failed", "did-not-start")
+    assert after.run_id == "r-0001-02"
+    # Its start over and no process of the run: the same.
+    ledger, board = installation()
+    number = launched(ledger, board)
+    ledger.later(silent + 60)
+    board.tick()
+    ends(ledger, "look", "r-0001-01", found=True, power="running", script_alive=False, start_state="error")
+    ledger.later(60)
+    board.tick()
+    assert view(ledger, number).runs["r-0001-01"].cause == "did-not-start"
+    # No look that says either way: given the silence twice over, and no longer.
+    ledger, board = installation()
+    number = launched(ledger, board)
+    ledger.later(silent + 60)
+    board.tick()
+    ends(ledger, "look", "r-0001-01", conclusion="failure")
+    ledger.later(silent - 120)
+    board.tick()
+    assert view(ledger, number).state == "launching"
+    ledger.later(180)
+    board.tick()
+    assert view(ledger, number).runs["r-0001-01"].cause == "did-not-start"
+
+
+def test_a_run_that_is_a_job_and_says_nothing_at_its_start_is_ended_as_before() -> None:
+    ledger, board = installation(runtimes=["actions-job", "cloud-vm"])
+    number = launched(ledger, board)
+    ledger.later(WITH_CLOUD.limits.silent_after_s + 60)
+    board.tick()
+    assert view(ledger, number).runs["r-0001-01"].cause == "did-not-start" and asked(ledger, "look") == []
+
+
+def test_what_a_use_left_is_read_once_also_when_it_left_nothing() -> None:
+    ledger, board = installation()
+    number = running(ledger, board)
+    ledger.later(WITH_CLOUD.limits.silent_after_s + 60)
+    board.tick()
+    # The look ended well and left nothing.
+    look = next(run for run in ledger.runs(OPERATIONS, "machines.yml") if run.name == "look r-0001-01")
+    ledger.ends(OPERATIONS, look.id)
+    fetched: list[int] = []
+    truly = ledger.left_by
+
+    def counted(repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        fetched.append(run)
+        return truly(repository, run, artifact, name)
+
+    ledger.left_by = counted  # type: ignore[method-assign]
+    for _ in range(4):
+        ledger.later(30)
+        board.tick()
+    assert len(fetched) == 1 and view(ledger, number).state == "running"
+
+
+def test_a_report_that_cannot_be_fetched_is_noted_and_the_run_is_still_watched() -> None:
+    ledger, board = installation()
+    number = running(ledger, board)
+    ledger.later(WITH_CLOUD.limits.silent_after_s + 60)
+    board.tick()
+    ends(ledger, "look", "r-0001-01", found=False)
+    notes: list[tuple[str, dict]] = []
+    board.note = lambda step, **fields: notes.append((step, fields))
+
+    def fails(repository: str, run: int, artifact: str, name: str) -> bytes | None:
+        raise RuntimeError("not reachable")
+
+    ledger.left_by = fails  # type: ignore[method-assign]
+    ledger.later(60)
+    board.tick()
+    assert ("look-not-read", {"run_id": "r-0001-01", "error": "RuntimeError"}) in notes
+    assert view(ledger, number).state == "running"
+    # Its time limit still ends it.
+    ledger.later(WITH_CLOUD.limits.run_time_s)
+    board.tick()
+    assert view(ledger, number).runs["r-0001-01"].outcome == "timed-out"
+
+
+def test_the_runs_of_other_workflows_do_not_hide_the_machines_runs() -> None:
+    ledger, board = installation()
+    number = launched(ledger, board)
+    push_status(ledger, board, number)
+    # The installation's repository has many runs of a workflow of its own, all newer.
+    for _ in range(80):
+        ledger.dispatch(OPERATIONS, "something-else.yml", "main", {"run_id": "its-own"})
+    assert all(run.name == "its-own" for run in ledger.runs(OPERATIONS))
+    # Also by a service that remembers nothing it asked.
+    assert again(ledger)._machine("create", "r-0001-01") is False
+    again(ledger).tick()
+    assert asked(ledger, "list") == [("list", "")]
+    push_result(ledger, board, number)
+    assert asked(ledger) == [("create", "r-0001-01"), ("delete", "r-0001-01")]

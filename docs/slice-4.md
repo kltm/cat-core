@@ -685,6 +685,35 @@ nothing in the cloud has been changed:**
   told to trust (the issuer, the subject, and the audience), and refuses
   while the repository's jobs are not yet named by the workflow they run.
 
+**The second outside review (2026-12-10), of the rework.** Two models,
+four groups of claims each, eight parts, fourteen minutes; the run is
+kept on the operator's workstation (`20261210-133754-agy-stage-d-rework`).
+Both models found that the workflow's trust holds as written: no input a
+caller controls reaches a command, a query, or a name in a way that widens
+what the cloud's rights are used on; the image check has no gap; and the
+image, as it is run, cannot read the runner's cloud sign-in. Each finding
+below was tried against the code, and where it could be, by running
+something.
+
+| Finding | Raised by | Taken? |
+|---|---|---|
+| The sweep looked at the fifty newest runs of every workflow in `cat-operations`. Enough runs of other workflows, and a service started again, and it would see no machine ever asked for and stop | Both | **Confirmed.** The machines workflow's own runs are listed, a hundred of them, and the tests' ledger is held to the same numbers |
+| A request that cannot be read, with a machine whose age the cloud did not give, was never swept | Second model | **Confirmed.** A request the ledger does not have accounts for nothing. One that stays unreadable is given as long as a run may take, counted from the first time, and then its machine is deleted |
+| What a workflow's run left was fetched again at every round of the timer when it was nothing usable | First model | Confirmed. It is read once |
+| An archive that is not one, or does not unpack as it says, stopped the watch of its run with an error | Second model | Confirmed. It is nothing left; and a report that cannot be fetched is noted, and the run is still watched |
+| A machine slow to start was ended at the silence limit without a look; and the look took no account of whether the machine's own start was over | Both | Taken. A run still launching on a machine is looked into before it is given up: one found still starting is given time, one that cannot be looked into is given the silence twice over, one found gone is ended at once. A look that finds no process of the run on a machine still starting says the machine is there |
+| *(found in working through the two above)* The workflow said a machine was gone whenever the cloud's tool failed, for whatever reason | — | **Taken.** Gone is said only when the cloud says the machine is not found. A look that got no answer says nothing; a creation or a deletion that got none fails, and is asked for again |
+| A list given a run's id would wait in that run's line and not in the lists'; a resource group's name beginning with a hyphen would be read as an option; a failed request for the job's own token gave an unreadable error | Second model | Each taken |
+| The look's lines were not found when the tool's JSON put them first in the message | First model | Not so for the tool's real output, which the tests already held; the reading now understands the JSON itself all the same |
+| The exit trap does not run when the job is cancelled | First model (the other two parts that tried it found that it does) | **Not so.** Tried: bash runs the exit trap on a termination signal and on an interrupt |
+| Making the rule again fails once it exists, so a failure between the rule and the network would stop every later creation | Second model | **Not so.** Read in the tool's own source: making a rule is a create-or-replace |
+| An archive member that says it is small and unpacks large would exhaust memory | First model | **Not so.** Tried: no more is unpacked than the member says, and the archive is then refused |
+| A run whose Result awaits a person's verdict would be ended when its machine stops | First model | Not so: there is no such state. A run in progress is launching or running, and a run on a job is ended the same way when its job ends with no Result |
+| The run's status carries the machine's clock and the look GitHub's, so an old look could be taken for a new one | Both | Not taken. A look is asked for only after ten minutes of silence, and a look that found the process gone cannot be followed by a word from that process; what could mislead was a wrong "gone", which the row above closes |
+| The service started again between asking for a list and GitHub listing it asks for a second | Second model | Left: one list more |
+| A deletion that fails every time is asked for again at each list, with nothing that stops it | Second model, as a question | Left, and known: it is in the service's log each time. Nothing tells a person yet |
+| The list reads every machine of the resource group before it keeps its own; the subnet has room for 251 machines | First model | Left: nothing of the others is kept or shown, and an installation runs a few machines at once |
+
 **The choices these make:**
 
 - A list costs a short run of the workflow. Lists are asked for only while
