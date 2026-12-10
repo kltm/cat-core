@@ -32,7 +32,7 @@ installation lacks most, and by what the rest stands on:
 | # | Must show | Status |
 |---|---|---|
 | 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). Not shown for the classes of stage D |
-| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown |
+| 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Not shown for a machine. Shown on C-BRAIN's organization: the workflow signs in by its own name and lists the installation's machines, the blackboard reads its report, and a job of `cat-operations` that does not run that workflow is refused by the cloud |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
 
@@ -819,10 +819,21 @@ report cannot be fetched is noted and asked for again later, like one
 that could not be read. The fixed adapter read the real report from
 GitHub: no machines.
 
+**On C-BRAIN's host at `v0.1.0-rc33` since 14:46 PST**, the service reads
+that list's report at each round: the failed sweeps in its log, four of
+them a minute and a half apart, end with the restart, and none follows.
+
+**The trust is in the workflow, shown both ways (15:00 PST).** With the
+entry in the cloud's directory, the machines workflow's job signs in. A
+second workflow was put into `cat-operations` for one run, with the same
+right to ask GitHub for a token and the same sign-in ids, and no call of
+the machines workflow: GitHub named its job by its own file
+(`...:job_workflow_ref:<organization>/cat-operations/.github/workflows/trust-check.yml@refs/heads/main`),
+and the cloud's directory refused it. So what can write to
+`cat-operations` cannot sign in to the cloud by writing a workflow there.
+The file was removed after the run.
+
 **Not built yet:** the Builder class and its engine. **Not shown live:**
-the blackboard's own service reading a list's report, a job of
-`cat-operations` that does not run the machines workflow being refused
-once the trust exists, and a machine made, looked into, and deleted.
-Waiting on the operator: the entry in the cloud's directory
-(`operations/cloud-trust-azure.sh`), and the App's id and key as a
-variable and a secret of `cat-operations`.
+a machine made, looked into, and deleted. Waiting on the operator: the
+blackboard App's id and key as a variable and a secret of
+`cat-operations`, which a creation needs to mint the machine's token.
