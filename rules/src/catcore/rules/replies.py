@@ -97,13 +97,14 @@ CLEARED = {
     "replies-posted-again": "The replies that pinned replaced commits, or quoted the result, were deleted and posted again.",
     "workflow-logs-deleted": "The logs GitHub kept of the run's job were deleted.",
     "log-lines-cleared": "The lines of the blackboard's own log that held the input were cleared.",
+    "kept-copies-removed": "The copies of the files it gave were taken out of the request's repository, with what each run that was given them returned.",
 }
 LEFT = {
     "issue-edit-history": "The issue's earlier title and text stay in its edit history. Deleting the issue removes them; an organization's admin can do that where the organization allows it.",
     "old-commits": "The replaced commits stay reachable by their ids until GitHub Support removes them. Ask Support, naming the repository and these commits.",
     "notification-emails": "GitHub already sent the text by e-mail to the people watching the issue.",
     "model-provider": "What the model's provider retains of what it was sent.",
-    "given-files": "The copies of the files given with the request, under `request/` in its repository, and each file where the one who gave it had put it. Code does not take these out yet.",
+    "given-files-elsewhere": "Each file where the one who gave it had put it, and any copy given on to another request, such as a part of this one: report that request too.",
 }
 
 REMOVED_TITLE = "[removed]"
@@ -339,6 +340,9 @@ def _references(pin: model.Pin) -> str:
     return "\n".join(lines)
 
 
+_GIVEN_REMOVED = "A file given here was later removed from this record, on a person's confirmation."
+
+
 def _kept(kept: model.Kept) -> str:
     """The files given with a request, each as a link to its copy."""
     lines = [f"What was given with it is kept at commit `{kept.commit[:12]}` of `{kept.repository}`:"]
@@ -396,6 +400,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(_checks(reply.failed_checks))
     elif kind == "request-filed":
         parts.append("**Request filed.** It needs a Brief before anything can run.")
+        if reply.removed:
+            parts.append(_GIVEN_REMOVED)
         if reply.kept is not None:
             parts.append(_kept(reply.kept))
     elif kind in ("part-filed", "part-ended"):
@@ -409,6 +415,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(_parts(reply.parts or []))
     elif kind == "files-kept":
         parts.append("**Kept what was given.** A run launched from here on is given these files.")
+        if reply.removed:
+            parts.append(_GIVEN_REMOVED)
         if reply.kept is not None:
             parts.append(_kept(reply.kept))
     elif kind == "brief-accepted" and reply.state == "briefed":

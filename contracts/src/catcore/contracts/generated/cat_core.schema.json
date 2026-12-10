@@ -2524,6 +2524,16 @@
                         "null"
                     ]
                 },
+                "paths": {
+                    "description": "The kept files taken out of the repository's history, by path.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
                 "record": {
                     "$ref": "#/$defs/IssueRef"
                 },
@@ -2535,6 +2545,17 @@
                     "description": "The commits a rewrite replaced, each with the commit that stands in its place. The old ones are what GitHub Support is asked to remove.",
                     "items": {
                         "$ref": "#/$defs/Replaced"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "runs": {
+                    "description": "The runs whose files are taken out of the repository's history.",
+                    "items": {
+                        "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                        "type": "string"
                     },
                     "type": [
                         "array",
@@ -2563,7 +2584,8 @@
                 "tags-made-again",
                 "replies-posted-again",
                 "workflow-logs-deleted",
-                "log-lines-cleared"
+                "log-lines-cleared",
+                "kept-copies-removed"
             ],
             "title": "RemovalCleared",
             "type": "string"
@@ -2575,7 +2597,7 @@
                 "old-commits",
                 "notification-emails",
                 "model-provider",
-                "given-files"
+                "given-files-elsewhere"
             ],
             "title": "RemovalLeft",
             "type": "string"

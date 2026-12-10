@@ -1,0 +1,10 @@
+# fails: removal.path-not-a-kept-file
+kind: Removal
+contract_version: "0.1"
+incident: {repository: example-org/ledger, number: 50}
+record: {repository: example-org/ledger, number: 42}
+item: {item_kind: issue, node_id: I_42}
+confirmed_by: {actor_class: person, account: a-maintainer}
+removed_at: "2026-12-09T12:00:00Z"
+paths:
+  - brief/r-0042-01/brief.yaml

@@ -546,6 +546,9 @@ def _removal(removal: model.Removal, ctx: Context, report: Report) -> None:
     _item(removal.item, "removal", report)
     if removal.item.item_kind == "output":
         report.failed.append(Failed("removal.nothing-to-remove", "item"))
+    for index, path in enumerate(removal.paths or []):
+        if unsafe_path(path) or not path.startswith(f"{GIVEN_DIRECTORY}/"):
+            report.failed.append(Failed("removal.path-not-a-kept-file", f"paths[{index}]"))
 
 
 @_check("StatusRecord")

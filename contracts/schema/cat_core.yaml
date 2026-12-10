@@ -379,6 +379,10 @@ enums:
       replies-posted-again:
       workflow-logs-deleted:
       log-lines-cleared:
+      kept-copies-removed:
+        description: >-
+          The copies of the files it gave were taken out of the request's
+          repository, with what each run that was given them returned.
 
   RemovalLeft:
     description: What a removal leaves for a person, because code cannot reach it.
@@ -396,10 +400,10 @@ enums:
         description: The e-mail GitHub already sent to people watching the issue.
       model-provider:
         description: What a model provider retains of what it was sent.
-      given-files:
+      given-files-elsewhere:
         description: >-
-          The copies of the files given with the request, in its
-          repository, and each file where the one who gave it had put it.
+          Each file where the one who gave it had put it, and any copy
+          given on to another request, such as a part of this one.
 
 # ---------------------------------------------------------------------------
 # Slots shared by every structure that stands alone
@@ -1169,6 +1173,13 @@ classes:
         multivalued: true
         pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"
       directive: {pattern: "^[a-z][a-z0-9.:_/-]*(?!\\n)$"}
+      runs:
+        description: The runs whose files are taken out of the repository's history.
+        multivalued: true
+        pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
+      paths:
+        description: The kept files taken out of the repository's history, by path.
+        multivalued: true
       cleared: {range: RemovalCleared, multivalued: true}
       left_for_a_person: {range: RemovalLeft, multivalued: true}
       replaced:

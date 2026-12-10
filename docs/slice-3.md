@@ -629,8 +629,6 @@ only in tests so far unless a line below says otherwise.
 
 Not built, of a document to carry out:
 
-- **A removal does not take a kept copy out.** A removal of the issue or
-  comment that gave files says so (`given-files`, left for a person).
 - **A document cat cannot read where it is:** a file attached in Slack
   (cat has no place of its own to commit it to: the notebook), a Google
   Doc (no reading of a drive).
@@ -655,6 +653,29 @@ trying things (`cat-blackboard try given`): one commit holding a text, bytes
 that are no text, and a file of 1,280,000 bytes; each read back byte for
 byte at that commit, and its size had without reading it; a path and a
 repository that are not there said not to be.
+
+## A document to carry out: a removal takes the kept copies out (2026-12-09)
+
+Built after parts 1 and 2 below it in time, and tried only in tests.
+
+- **A confirmed removal of the issue or comment that gave files takes
+  their copies out of the request's repository's history,** by the same
+  rewriting a result's removal uses: which commit replaces which, and what
+  is taken out, is written on the incident's issue before the branch moves,
+  so a removal cut short is finished by the same input.
+- **What went with a file goes with it.** Every run that was given a
+  removed file has what it returned taken out too (its sources hold the
+  file's text, and its findings quote it), and is marked as a removed
+  result is. A kept file goes by its path, in every form it had: a later
+  file given under the same name goes with the name, and is given again.
+- **The replies stand where they stood.** One that kept a removed file is
+  posted again without it and says a file was removed; a pin that listed it
+  is posted again without it, at the commit that replaced its own.
+- **Not while a run is in progress,** as for a result.
+- **Left for a person, and said:** each file where the one who gave it had
+  put it, and any copy given on to another request, such as a part
+  (`given-files-elsewhere`); the replaced commits, until GitHub Support
+  removes them.
 
 ## A document to carry out, part 2: a request in parts (2026-12-09)
 

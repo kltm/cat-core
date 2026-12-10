@@ -604,6 +604,10 @@ class RemovalCleared(str, Enum):
     replies_posted_again = "replies-posted-again"
     workflow_logs_deleted = "workflow-logs-deleted"
     log_lines_cleared = "log-lines-cleared"
+    kept_copies_removed = "kept-copies-removed"
+    """
+    The copies of the files it gave were taken out of the request's repository, with what each run that was given them returned.
+    """
 
 
 class RemovalLeft(str, Enum):
@@ -626,9 +630,9 @@ class RemovalLeft(str, Enum):
     """
     What a model provider retains of what it was sent.
     """
-    given_files = "given-files"
+    given_files_elsewhere = "given-files-elsewhere"
     """
-    The copies of the files given with the request, in its repository, and each file where the one who gave it had put it.
+    Each file where the one who gave it had put it, and any copy given on to another request, such as a part of this one.
     """
 
 
@@ -2263,7 +2267,7 @@ class EarlierRuns(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
-    runs: list[EarlierRun] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['EarlierRuns']} })
+    runs: list[EarlierRun] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['EarlierRuns', 'Removal']} })
     kind: Literal["EarlierRuns"] = Field(default="EarlierRuns", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -2484,6 +2488,8 @@ class Removal(Record):
     removed_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
     checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
     directive: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
+    runs: Optional[list[str]] = Field(default=None, description="""The runs whose files are taken out of the repository's history.""", json_schema_extra = { "linkml_meta": {'domain_of': ['EarlierRuns', 'Removal']} })
+    paths: Optional[list[str]] = Field(default=None, description="""The kept files taken out of the repository's history, by path.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Removal', 'LaunchEnvelope']} })
     cleared: Optional[list[RemovalCleared]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
     left_for_a_person: Optional[list[RemovalLeft]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
     replaced: Optional[list[Replaced]] = Field(default=None, description="""The commits a rewrite replaced, each with the commit that stands in its place. The old ones are what GitHub Support is asked to remove.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
@@ -2513,6 +2519,19 @@ class Removal(Record):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid directive format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('runs')
+    def pattern_runs(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid runs format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid runs format: {v}"
             raise ValueError(err_msg)
         return v
 
@@ -2785,7 +2804,7 @@ class LaunchEnvelope(Record):
     runtime: Runtime = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'LaunchEnvelope']} })
     results_policy: ResultsPolicy = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope', 'Settings']} })
     limits: Limits = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope', 'Settings']} })
-    paths: ReportPaths = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
+    paths: ReportPaths = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal', 'LaunchEnvelope']} })
     earlier: Optional[FileRef] = Field(default=None, description="""What came of earlier runs of this request, when there were any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     given: Optional[list[KeptFile]] = Field(default=None, description="""The files given with the request, as kept in this repository. A runner reads one only when it is what this names.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     kind: Literal["LaunchEnvelope"] = Field(default="LaunchEnvelope", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })

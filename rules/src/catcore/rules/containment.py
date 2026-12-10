@@ -209,10 +209,11 @@ class Containment:
         elif incident.reason == "repeated-change":
             self._refuse(view, source.node_id, who, operation, "incident.nothing-to-remove")
         elif (
-            incident.item.item_kind == "result"
+            (incident.item.item_kind == "result" or self._gave(self._view(incident.record.number), incident.item))
             and self._view(incident.record.number).state in states.IN_PROGRESS
         ):
-            # Removing a result rewrites the repository a runner is working in.
+            # Removing a result, or a file a run was given, rewrites the
+            # repository a runner is working in.
             self._refuse(view, source.node_id, who, operation, "incident.run-in-progress")
         else:
             self._remove(view, incident, source.node_id, who)
@@ -318,9 +319,18 @@ class Containment:
         elif item.item_kind == "result":
             cleared, replaced = self._remove_result(origin, mine, incident, who)
             left += ["old-commits", "model-provider"] if replaced else ["model-provider"]
-        if item.node_id and any(reply.kept is not None and reply.answers == item.node_id for _, reply in origin.replies):
-            # The item gave files, and their copies are not taken out by code yet.
-            left.append("given-files")
+        gave = self._gave(origin, item)
+        begun = any(reply.event.event_kind == "removal-started" for _, reply in mine.replies)
+        if item.item_kind in ("issue", "comment") and (gave or begun):
+            # The item gave files: their copies go, and with them what each
+            # run that was given one returned, which holds its text.
+            given = {(one.path, one.sha256) for one in gave}
+            runs = [run for run, facts in origin.runs.items() if facts.launch is not None
+                    and any((file.path, file.sha256) in given for file in facts.launch.files)]
+            more, replaced = self._take_out(origin, mine, incident, who, runs=runs,
+                                            paths=sorted({one.path for one in gave}))
+            cleared += ["kept-copies-removed", *more]
+            left += ["old-commits", "given-files-elsewhere"]
         if item.node_id and self.forget(item.node_id):
             cleared.append("log-lines-cleared")
         removal = self._removal(mine, incident, who, replaced, cleared=cleared or None, left_for_a_person=left or None)
@@ -350,16 +360,36 @@ class Containment:
             **fields,
         )
 
+    def _gave(self: Blackboard, origin: View, item: model.ItemRef) -> list[model.KeptFile]:
+        """The files an issue or a comment gave, as the reply that answered
+        it kept them: those the request did not keep, as they are, before."""
+        before: dict[str, str] = {}
+        for _, reply in origin.replies:
+            if reply.kept is None:
+                continue
+            if item.node_id and reply.answers == item.node_id:
+                return [one for one in reply.kept.files if before.get(one.name) != one.sha256]
+            before = {one.name: one.sha256 for one in reply.kept.files}
+        return []
+
     def _remove_result(
         self: Blackboard, origin: View, mine: View, incident: model.Incident, who: model.Actor
     ) -> tuple[list[str], dict[str, str]]:
-        """Take a run's files out of its repository's history, and bring
-        what named the replaced commits up to date: tags, and replies.
+        """Take a run's files out of its repository's history."""
+        return self._take_out(origin, mine, incident, who, runs=[incident.item.run_id or ""], paths=[])
 
-        Which commit replaces which is written on the incident's issue
-        before the branch is moved. A removal done over reads it from there:
-        a runner can write to its repository and cannot write that."""
-        run_id = incident.item.run_id or ""
+    def _take_out(
+        self: Blackboard, origin: View, mine: View, incident: model.Incident, who: model.Actor, *,
+        runs: list[str], paths: list[str],
+    ) -> tuple[list[str], dict[str, str]]:
+        """Take runs' files, and kept files, out of a request's repository's
+        history, and bring what named the replaced commits up to date: tags,
+        and replies. A kept file goes by its path, in every form it had.
+
+        Which commit replaces which, and what is taken out, is written on
+        the incident's issue before the branch is moved. A removal done over
+        reads it from there: a runner can write to its repository and
+        cannot write that."""
         repository = self.repository(origin.number)
         cleared: list[str] = []
         if not self.ledger.repository_exists(repository):
@@ -368,11 +398,15 @@ class Containment:
                         if reply.event.event_kind == "removal-started" and reply.removal is not None), None)
         if started is not None:
             replaced = {pair.old: pair.new for pair in started.replaced or []}
+            runs, paths = list(started.runs or runs), list(started.paths or paths)
         else:
-            replaced = self.ledger.plan_rewrite(repository, [f"runs/{run_id}/", f"blackboard/{run_id}/"])
+            prefixes = [*paths, *(prefix for run in runs for prefix in (f"runs/{run}/", f"blackboard/{run}/"))]
+            replaced = self.ledger.plan_rewrite(repository, prefixes) if prefixes else {}
             if replaced:
                 self._say(mine, "removal-started", answers=f"removal:{mine.number}", who=who,
-                          operation="remove_content", removal=self._removal(mine, incident, who, replaced))
+                          operation="remove_content",
+                          removal=self._removal(mine, incident, who, replaced, runs=runs or None,
+                                                paths=paths or None))
         if replaced:
             head = self.ledger.head(repository)
             if head in replaced:
@@ -381,39 +415,51 @@ class Containment:
         tagged = False
         for name, facts in origin.runs.items():
             pin = facts.acceptance
-            if pin is None or not pin.tag or (pin.commit not in replaced and name != run_id):
+            if pin is None or not pin.tag or (pin.commit not in replaced and name not in runs):
                 continue
             self.ledger.delete_tag(repository, pin.tag)
-            if name != run_id:
+            if name not in runs:
                 self.ledger.tag(repository, pin.tag, replaced[pin.commit])
             tagged = True
         new = set(replaced.values())
         if tagged or any(f.acceptance is not None and f.acceptance.commit in new for f in origin.runs.values()):
             cleared.append("tags-made-again")
         for comment, reply in origin.replies:
-            quotes = reply.run_id == run_id and reply.event.event_kind == "result-accepted" and not reply.removed
-            moved = reply.pin is not None and reply.pin.commit in replaced
+            quotes = reply.run_id in runs and reply.event.event_kind == "result-accepted" and not reply.removed
+            again = reply
             if quotes:
-                again = reply.model_copy(update={"removed": True, "pin": None})
-            elif moved and reply.pin is not None:
-                again = reply.model_copy(
-                    update={"pin": reply.pin.model_copy(update={"commit": replaced[reply.pin.commit]})}
-                )
-            else:
+                again = again.model_copy(update={"removed": True, "pin": None})
+            elif reply.pin is not None and (reply.pin.commit in replaced
+                                            or any(file.path in paths for file in reply.pin.files)):
+                again = again.model_copy(update={"pin": reply.pin.model_copy(update={
+                    "commit": replaced.get(reply.pin.commit, reply.pin.commit),
+                    "files": [file for file in reply.pin.files if file.path not in paths]})})
+            if reply.kept is not None and (reply.kept.commit in replaced
+                                           or any(one.path in paths for one in reply.kept.files)):
+                still = [one for one in reply.kept.files if one.path not in paths]
+                # A reply that kept only what is taken out keeps nothing, and says so.
+                again = again.model_copy(update={
+                    "removed": True if len(still) < len(reply.kept.files) else again.removed,
+                    "kept": reply.kept.model_copy(update={
+                        "commit": replaced.get(reply.kept.commit, reply.kept.commit), "files": still})
+                    if still else None})
+            if again is reply:
                 continue
             # Posted again and then deleted, not edited: an edited comment
             # keeps its earlier text, and with it the old commit's id. The
             # new one first, so that a stop between the two loses no reply;
             # done over, the new one is found and only the old one goes.
-            if not any(other.event.id == again.event.id and other.removed == again.removed and other.pin == again.pin
-                       for _, other in origin.replies):
+            if not any(other.event.id == again.event.id and other.removed == again.removed
+                       and other.pin == again.pin and other.kept == again.kept for _, other in origin.replies):
                 self.ledger.reply(origin.number, replies.compose(again, **self._quoted(again)))
             self.ledger.delete_comment(comment.id)
         after = self._view(origin.number)
         if any(reply.removed or (reply.pin is not None and reply.pin.commit in new) for _, reply in after.replies):
             cleared.append("replies-posted-again")
-        had_logs = any(run.name == run_id for run in self.ledger.runs(repository))
-        self.ledger.delete_logs(repository, run_id)
+        had_logs = False
+        for run_id in runs:
+            had_logs = had_logs or any(run.name == run_id for run in self.ledger.runs(repository))
+            self.ledger.delete_logs(repository, run_id)
         if had_logs:
             cleared.append("workflow-logs-deleted")
         return cleared, replaced
