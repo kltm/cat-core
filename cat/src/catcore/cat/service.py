@@ -205,6 +205,7 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
             "release": release,
             "settings_sha256": settings_sha256,
             "credentials": list(credentials),
+            "documents": {name: one.version for name, one in dict(cat.documents).items()} if cat is not None else {},
             "started_at": state.started_at,
             "ready": state.ready,
             "start_error": state.start_error,

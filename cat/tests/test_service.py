@@ -7,6 +7,7 @@ import json
 import time
 
 from catcore.blackboard import signature
+from catcore.blackboard.documents import Document
 from catcore.cat import Cat
 from catcore.cat.arrivals import is_slacks, message_of
 from catcore.cat.service import HEALTH, SLACK, WEBHOOK, create_app
@@ -101,6 +102,18 @@ def test_a_message_from_slack_goes_through_the_queue_to_a_post() -> None:
         health = client.get(HEALTH).json()
     assert slack.posts == [("C0000000001", "1765300001.000100", "Here.")]
     assert (health["ok"], health["release"], health["received"], health["handled"]) == (True, "v0.0.0", 2, 1)
+
+
+def test_health_names_the_documents_cat_holds_and_the_commit_of_each() -> None:
+    cat, _, app = service()
+    with TestClient(app) as client:
+        assert settled(client, lambda health: health["ready"])
+        assert client.get(HEALTH).json()["documents"] == {}
+        cat.reads({"LAB": Document(name="LAB", text="Who the group is.", version="0a1b2c3d4e5f"),
+                   "INTENT": Document(name="INTENT", text="What it weighs.", version="0a1b2c3d4e5f")})
+        health = client.get(HEALTH).json()
+    assert health["documents"] == {"LAB": "0a1b2c3d4e5f", "INTENT": "0a1b2c3d4e5f"}
+    assert "Who the group is." not in json.dumps(health)
 
 
 def test_what_is_not_signed_is_refused_and_slacks_question_is_answered() -> None:

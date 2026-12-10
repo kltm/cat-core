@@ -524,6 +524,9 @@ Built after the group's first drafts of both were read and split.
   it needs goes into the Brief in cat's words. A place the group marked as
   not settled (`[@Name: fill in]`) is not known, and cat does not fill it.
 - **The log's line for a turn names the version of each** it was given.
+  cat's health names each document it holds and the commit it was read at
+  (never the text), so a person who edited one can see that cat has it
+  without asking cat anything.
 - **Tried against GitHub as cat's own App, reading only:** an organization
   with no `lab-intent` gives none and no error; the head commit of a
   repository and a file read at that commit; a file that is not there.

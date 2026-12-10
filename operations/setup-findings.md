@@ -117,7 +117,12 @@ and names each file there that cat's own account of what it holds lacks.
 **The group's LAB and INTENT** (2026-12-09). `setup` now makes the
 repository and says in it what belongs there. The two documents were put
 in by a person, as a commit of their own: no command writes them, by
-intent.
+intent. After that commit nothing said whether the running cat had them:
+its log names their versions only for a turn, and a failed reading is the
+only other line. cat's health now names each document it holds and the
+commit it was read at (`v0.1.0-rc17`). `check` does not compare that
+commit with the repository's newest, because cat reads again every ten
+minutes and a difference inside that time is expected.
 
 **At need**
 
