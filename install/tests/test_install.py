@@ -73,7 +73,8 @@ class FakeOrganization:
                 **self.cloud_names.get(repository, {})}
 
     def set_cloud_name(self, repository: str, keys: list[str]) -> None:
-        self.cloud_names[repository] = {"use_default": False, "include_claim_keys": list(keys)}
+        self.cloud_names[repository] = {"use_default": False, "include_claim_keys": list(keys),
+                                        "use_immutable_subject": True}
 
     def variable_names(self) -> list[str]:
         return list(self.variables)
@@ -798,7 +799,8 @@ def test_an_installation_with_a_cloud_gets_the_lines_that_handle_its_run_machine
     # Called at the branch the cloud trusts it at, which a release does not move.
     assert job["uses"] == "example-owner/cat-core/.github/workflows/machines.yml@machines"
     # The repository's jobs are named to the cloud by the workflow they run, and that name is what the cloud must trust.
-    assert org.cloud_names["cat-operations"] == {"use_default": False, "include_claim_keys": ["repo", "job_workflow_ref"]}
+    assert org.cloud_names["cat-operations"] == {"use_default": False, "include_claim_keys": ["repo", "job_workflow_ref"],
+                                                 "use_immutable_subject": True}
     assert machines.subject(SETTINGS, org.cloud_name("cat-operations")["sub_claim_prefix"]) == (
         "repo:example-org@1/cat-operations@2:job_workflow_ref:example-owner/cat-core/"
         ".github/workflows/machines.yml@refs/heads/machines")
@@ -814,7 +816,10 @@ def test_an_installation_with_a_cloud_gets_the_lines_that_handle_its_run_machine
                   {"use_default": True, "include_claim_keys": ["repo", "job_workflow_ref"],
                    "sub_claim_prefix": "repo:example-org@1/cat-operations@2"},
                   {"use_default": False, "include_claim_keys": ["repo"],
-                   "sub_claim_prefix": "repo:example-org@1/cat-operations@2"}):
+                   "sub_claim_prefix": "repo:example-org@1/cat-operations@2"},
+                  # Named by the workflow, and by names alone: a repository made later under the name would pass.
+                  {"use_default": False, "include_claim_keys": ["repo", "job_workflow_ref"],
+                   "use_immutable_subject": False, "sub_claim_prefix": "repo:example-org/cat-operations"}):
         with pytest.raises(ValueError):
             machines.trust(SETTINGS, named)
     assert made["permissions"] == {"id-token": "write", "contents": "read"}
@@ -866,6 +871,15 @@ def test_check_names_each_thing_the_machines_workflow_lacks() -> None:
         "cat-operations has no secret CAT_BLACKBOARD_APP_KEY, the key of the App a run's token is minted from"]
     del org.files[("cat-operations", machines.WORKFLOW)]
     assert check.organization(SETTINGS, org)[0] == "cat-operations has no .github/workflows/machines.yml"
+    # Named by the workflow, and by names alone and not by numbers: not as the trust needs; setup puts it right.
+    whole = FakeOrganization()
+    setup.setup(SETTINGS, whole)
+    whole.cloud_names["cat-operations"] = {"use_default": False, "include_claim_keys": ["repo", "job_workflow_ref"],
+                                           "use_immutable_subject": False}
+    assert check.organization(SETTINGS, whole) == [
+        "cat-operations's jobs are not named to the cloud by the workflow they run"]
+    assert "set how cat-operations's jobs are named to the cloud" in setup.setup(SETTINGS, whole)
+    assert check.organization(SETTINGS, whole) == []
 
 
 def test_the_reusable_workflow_for_machines_chooses_for_itself_what_is_done_with_the_clouds_rights() -> None:

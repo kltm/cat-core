@@ -115,10 +115,11 @@ class GitHubOrganization:
         return dict(found or {})
 
     def set_cloud_name(self, repository: str, keys: list[str]) -> None:
-        """Have this repository's jobs named to a cloud by these claims."""
+        """Have this repository's jobs named to a cloud by these claims,
+        with the repository named by its number and its owner's."""
         self._repo(repository).requester.requestJsonAndCheck(
             "PUT", f"/repos/{self._name}/{repository}/actions/oidc/customization/sub",
-            input={"use_default": False, "include_claim_keys": list(keys)})
+            input={"use_default": False, "include_claim_keys": list(keys), "use_immutable_subject": True})
 
     def in_progress(self, repository: str) -> list[int]:
         """The ledger's open requests whose status says a run is in progress."""

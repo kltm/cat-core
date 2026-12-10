@@ -60,12 +60,23 @@ def subject(settings: model.Settings, repository_prefix: str) -> str:
             f".github/workflows/machines.yml@refs/heads/{REF}")
 
 
+def named_by_the_workflow(named: dict[str, Any]) -> bool:
+    """Whether a repository's jobs are named to the cloud as the trust
+    needs: by the workflow they run, and by the repository's and its
+    owner's numbers, which a repository made later under the same name
+    would not have. (`named` is what GitHub says of the repository; a
+    GitHub that does not say whether the numbers are used is taken at the
+    name it gives.)"""
+    return (not named.get("use_default", True) and list(named.get("include_claim_keys") or []) == SUBJECT_KEYS
+            and named.get("use_immutable_subject") is not False)
+
+
 def trust(settings: model.Settings, named: dict[str, Any]) -> dict[str, str]:
     """What the cloud's directory must be told to trust for this
     installation's run machines, from how GitHub names the repository's jobs
     (`cloud_name`). Raises ValueError while the repository's jobs are not
     named by the workflow they run: a name given then would be the wrong one."""
-    if named.get("use_default", True) or list(named.get("include_claim_keys") or []) != SUBJECT_KEYS:
+    if not named_by_the_workflow(named):
         raise ValueError("the repository's jobs are not named to the cloud by the workflow they run")
     return {"issuer": ISSUER, "subject": subject(settings, str(named["sub_claim_prefix"])), "audience": AUDIENCE}
 

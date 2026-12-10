@@ -175,7 +175,7 @@ def setup(
         # run, so that the cloud can trust the machines workflow and not
         # whoever can write here.
         named = org.cloud_name(OPERATIONS)
-        if named.get("use_default", True) or list(named.get("include_claim_keys") or []) != machines.SUBJECT_KEYS:
+        if not machines.named_by_the_workflow(named):
             org.set_cloud_name(OPERATIONS, machines.SUBJECT_KEYS)
             did.append(f"set how {OPERATIONS}'s jobs are named to the cloud")
 

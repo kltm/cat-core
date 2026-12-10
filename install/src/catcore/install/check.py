@@ -76,7 +76,7 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
         elif kept != machines.calling_lines(settings):
             out.append(f"{setup.OPERATIONS}/{machines.WORKFLOW} differs from what the settings give")
         named = org.cloud_name(setup.OPERATIONS)
-        if named.get("use_default", True) or list(named.get("include_claim_keys") or []) != machines.SUBJECT_KEYS:
+        if not machines.named_by_the_workflow(named):
             out.append(f"{setup.OPERATIONS}'s jobs are not named to the cloud by the workflow they run")
         variables = set(org.variable_names())
         out += [f"the organization has no variable {name}, an id of the cloud sign-in"
