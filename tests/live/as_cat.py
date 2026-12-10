@@ -68,8 +68,10 @@ def file(client: Client, settings: Any, person: dict[str, str], args: argparse.N
              "request": {"repository": f"{settings.organization}/{settings.ledger}", "number": number},
              "task": args.task, "runner_class": args.runner_class, "latitude": args.latitude,
              "written_by": {"actor_class": "cat", "account": client.ledger.own_login()}}
-    if args.may_read:
-        brief["limits"] = {"may_read": args.may_read}
+    limits = {**({"may_read": args.may_read} if args.may_read else {}),
+              **({"time_s": args.time_s} if args.time_s else {})}
+    if limits:
+        brief["limits"] = limits
     asked = client.file_brief(number, brief)
     print("brief:", said(answered(client, number, asked.node_id)))
     if args.no_go:
@@ -135,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     filing.add_argument("--latitude", default="narrow")
     filing.add_argument("--title", default="")
     filing.add_argument("--may-read", action="append", default=[])
+    filing.add_argument("--time-s", type=int, default=0, help="the run's own time limit, in seconds")
     filing.add_argument("--by-retry", action="store_true", help="start it with a retry in place of a go-ahead")
     filing.add_argument("--no-go", action="store_true", help="file the request and its Brief, and give no go-ahead")
     going = sub.add_parser("go", help="go-aheads for several requests, one after another with no wait between")

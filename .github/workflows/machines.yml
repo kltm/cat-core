@@ -4,9 +4,14 @@
 # call this; it holds no cloud right itself. This job signs in to the cloud
 # through GitHub, with ids the installation keeps as variables.
 #
-# Every name, the machine's start data, and the report each use leaves are
-# made by the runner image (`cat-runner machine ...`), which holds them to
-# their forms. The steps here are the cloud tool's own commands.
+# The cloud is told to trust this workflow by its own name and ref
+# (`job_workflow_ref`), not the repository that calls it. So nothing here
+# that is done with the cloud's rights is chosen by the caller: a machine's
+# name is made by these lines from a run's id held to its form, every
+# command of the cloud's tool is given that name, and the one line a look
+# runs on a machine is written here. The runner image, which the caller
+# names, makes only what a machine is given at its start and the report a
+# use leaves; nothing it prints is read as a name or a command.
 name: machines
 on:
   workflow_call:
@@ -72,18 +77,38 @@ jobs:
       PREFIX: ${{ inputs.machine_prefix }}
       TAG: ${{ inputs.tag }}
     steps:
-      - name: Make a place for this job's files
+      - name: Hold what was asked to its forms
         run: |
           set -euo pipefail
           install -d -m 0700 "$RUNNER_TEMP/made"
           case "$USE" in create|look|delete|list) ;; *) echo "::error::not a use of this workflow"; exit 1 ;; esac
+          [[ "$PREFIX" =~ ^[a-z][a-z0-9]{0,11}$ ]] || { echo "::error::not a machine prefix"; exit 1; }
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]{1,60}$ ]] || { echo "::error::not a tag"; exit 1; }
+          [[ "$RG" =~ ^[A-Za-z0-9._()-]{1,90}$ ]] || { echo "::error::not a resource group"; exit 1; }
+          [[ "$LOCATION" =~ ^[a-z0-9]{2,30}$ ]] || { echo "::error::not a location"; exit 1; }
+          [[ "$NETWORK" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || { echo "::error::not a network"; exit 1; }
+          [[ "$SIZE" =~ ^[A-Za-z0-9_]{1,40}$ ]] || { echo "::error::not a machine size"; exit 1; }
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9][a-z0-9._/-]{0,200}@sha256:[0-9a-f]{64}$ ]] || { echo "::error::not an image by digest"; exit 1; }
+      # Made here, and by nothing the caller names: every command below is given this name.
       - name: Name the machine
         id: named
         if: inputs.use != 'list'
         run: |
           set -euo pipefail
-          machine="$(docker run --rm "$IMAGE" cat-runner machine name --prefix "$PREFIX" --run-id "$RUN_ID")"
-          echo "machine=$machine" >> "$GITHUB_OUTPUT"
+          [[ "$RUN_ID" =~ ^r-[0-9]{4,9}-[0-9]{2}$ ]] || { echo "::error::not a run"; exit 1; }
+          echo "machine=cat-$PREFIX-$RUN_ID" >> "$GITHUB_OUTPUT"
+      # How this job is named to the cloud: what the cloud's trust must name. It is not a secret.
+      - name: Say how this job is named to the cloud
+        run: |
+          set -euo pipefail
+          token="$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          python3 - "$token" <<'PY'
+          import base64, json, sys
+          body = sys.argv[1].split(".")[1]
+          claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+          print("named to the cloud as:", claims.get("sub"))
+          PY
       # A token is minted for a request's repository of this organization
       # and for nothing else, whatever this workflow was asked.
       - name: Name the request's repository
@@ -160,6 +185,11 @@ jobs:
         if: inputs.use == 'look'
         env:
           MACHINE: ${{ steps.named.outputs.machine }}
+          # The one line a look runs on a machine. It changes nothing there.
+          LOOK: >-
+            if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx cat-run;
+            then echo script_alive=true; else echo script_alive=false; fi;
+            echo "start_state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p' | tr -cd 'a-z-' | head -c 30)"
         run: |
           set -euo pipefail
           found=no
@@ -168,9 +198,8 @@ jobs:
             found=yes
             power="$(az vm get-instance-view --resource-group "$RG" --name "$MACHINE" \
               --query "instanceView.statuses[?starts_with(code, 'PowerState/')].code | [0]" -o tsv 2>/dev/null || true)"
-            script="$(docker run --rm "$IMAGE" cat-runner machine look-script)"
             az vm run-command invoke --resource-group "$RG" --name "$MACHINE" --command-id RunShellScript \
-              --scripts "$script" > "$RUNNER_TEMP/made/looked.json" 2>/dev/null || true
+              --scripts "$LOOK" > "$RUNNER_TEMP/made/looked.json" 2>/dev/null || true
           fi
           touch "$RUNNER_TEMP/made/looked.json"
           docker run --rm --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/made:/made" "$IMAGE" \

@@ -170,6 +170,15 @@ def setup(
         org.write_file(OPERATIONS, INVENTORY, inventory(settings), f"setup: {INVENTORY}")
         did.append(f"wrote {OPERATIONS}/{INVENTORY}")
 
+    if settings.cloud is not None:
+        # The repository's jobs are named to the cloud by the workflow they
+        # run, so that the cloud can trust the machines workflow and not
+        # whoever can write here.
+        named = org.cloud_name(OPERATIONS)
+        if named.get("use_default", True) or list(named.get("include_claim_keys") or []) != machines.SUBJECT_KEYS:
+            org.set_cloud_name(OPERATIONS, machines.SUBJECT_KEYS)
+            did.append(f"set how {OPERATIONS}'s jobs are named to the cloud")
+
     _ensure_repository(
         org, settings.ledger, "The ledger: requests, and the blackboard's replies" + note, did
     )

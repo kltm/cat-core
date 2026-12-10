@@ -31,6 +31,8 @@ class Organization(Protocol):
     def variable_names(self) -> list[str]: ...
     def repository_secret_names(self, repository: str) -> list[str]: ...
     def repository_variable_names(self, repository: str) -> list[str]: ...
+    def cloud_name(self, repository: str) -> dict[str, Any]: ...
+    def set_cloud_name(self, repository: str, keys: list[str]) -> None: ...
     def deploy_keys(self, repository: str) -> list[str]: ...
     def add_deploy_key(self, repository: str, title: str, key: str) -> None: ...
 
@@ -103,6 +105,20 @@ class GitHubOrganization:
     def repository_variable_names(self, repository: str) -> list[str]:
         """The names of one repository's own Actions variables."""
         return sorted(variable.name for variable in self._repo(repository).get_variables())
+
+    def cloud_name(self, repository: str) -> dict[str, Any]:
+        """How GitHub names this repository's jobs to a cloud: whether by
+        its default, the claims the name is made of when not, and the
+        repository's own part of the name."""
+        _, found = self._repo(repository).requester.requestJsonAndCheck(
+            "GET", f"/repos/{self._name}/{repository}/actions/oidc/customization/sub")
+        return dict(found or {})
+
+    def set_cloud_name(self, repository: str, keys: list[str]) -> None:
+        """Have this repository's jobs named to a cloud by these claims."""
+        self._repo(repository).requester.requestJsonAndCheck(
+            "PUT", f"/repos/{self._name}/{repository}/actions/oidc/customization/sub",
+            input={"use_default": False, "include_claim_keys": list(keys)})
 
     def in_progress(self, repository: str) -> list[int]:
         """The ledger's open requests whose status says a run is in progress."""

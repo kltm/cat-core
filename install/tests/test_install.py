@@ -65,6 +65,16 @@ class FakeOrganization:
     repository_variables: dict[str, list[str]] = field(
         default_factory=lambda: {"cat-operations": ["CAT_BLACKBOARD_APP_ID"]})
 
+    #: How GitHub names each repository's jobs to a cloud; its default until it is set.
+    cloud_names: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+    def cloud_name(self, repository: str) -> dict[str, Any]:
+        return {"use_default": True, "sub_claim_prefix": f"repo:example-org@1/{repository}@2",
+                **self.cloud_names.get(repository, {})}
+
+    def set_cloud_name(self, repository: str, keys: list[str]) -> None:
+        self.cloud_names[repository] = {"use_default": False, "include_claim_keys": list(keys)}
+
     def variable_names(self) -> list[str]:
         return list(self.variables)
 
@@ -785,7 +795,13 @@ def test_an_installation_with_a_cloud_gets_the_lines_that_handle_its_run_machine
     lines = org.files[("cat-operations", machines.WORKFLOW)]
     made = yaml.safe_load(lines)
     job = made["jobs"]["machines"]
-    assert job["uses"] == "example-owner/cat-core/.github/workflows/machines.yml@v0.1.0"
+    # Called at the branch the cloud trusts it at, which a release does not move.
+    assert job["uses"] == "example-owner/cat-core/.github/workflows/machines.yml@machines"
+    # The repository's jobs are named to the cloud by the workflow they run, and that name is what the cloud must trust.
+    assert org.cloud_names["cat-operations"] == {"use_default": False, "include_claim_keys": ["repo", "job_workflow_ref"]}
+    assert machines.subject(SETTINGS, org.cloud_name("cat-operations")["sub_claim_prefix"]) == (
+        "repo:example-org@1/cat-operations@2:job_workflow_ref:example-owner/cat-core/"
+        ".github/workflows/machines.yml@refs/heads/machines")
     assert made["permissions"] == {"id-token": "write", "contents": "read"}
     assert made["run-name"] == "${{ inputs.use }} ${{ inputs.run_id }}"
     assert sorted(made[True]["workflow_dispatch"]["inputs"]) == ["repository", "run_id", "search", "use"]
@@ -816,8 +832,10 @@ def test_check_names_each_thing_the_machines_workflow_lacks() -> None:
     org = FakeOrganization(variables=["AZURE_CLIENT_ID"], repository_secrets={}, repository_variables={})
     setup.setup(SETTINGS, org)
     org.files[("cat-operations", machines.WORKFLOW)] += "# changed by hand\n"
+    org.cloud_names["cat-operations"] = {"use_default": False, "include_claim_keys": ["repo"]}
     assert check.organization(SETTINGS, org) == [
         "cat-operations/.github/workflows/machines.yml differs from what the settings give",
+        "cat-operations's jobs are not named to the cloud by the workflow they run",
         "the organization has no variable AZURE_TENANT_ID, an id of the cloud sign-in",
         "the organization has no variable AZURE_SUBSCRIPTION_ID, an id of the cloud sign-in",
         "cat-operations has no variable CAT_BLACKBOARD_APP_ID, the id of the App a run's token is minted from",
@@ -833,6 +851,18 @@ def test_the_reusable_workflow_for_machines_holds_a_token_to_a_requests_reposito
     assert token["if"] == "inputs.use == 'create'"
     assert token["with"]["repositories"] == "${{ steps.asked.outputs.name }}"
     assert token["with"]["permission-contents"] == "write" and token["with"]["owner"] == "${{ github.repository_owner }}"
+    # A machine's name is made by the workflow's own lines, from a prefix and a run's id held to their
+    # forms: the cloud trusts this workflow, so nothing its caller names may choose what a command acts on.
+    named = steps["Name the machine"]["run"]
+    assert 'echo "machine=cat-$PREFIX-$RUN_ID"' in named and "^r-[0-9]{4,9}-[0-9]{2}$" in named
+    assert "docker" not in named and "^[a-z][a-z0-9]{0,11}$" in steps["Hold what was asked to its forms"]["run"]
+    from catcore.runner import machine as runner_machine
+
+    assert steps["Look inside the machine"]["env"]["LOOK"] == runner_machine.LOOK
+    for name in ("Create the machine, and start the run on it", "Look inside the machine", "Delete the machine"):
+        # Every command of the cloud's tool that acts on a machine is given the name made above.
+        assert steps[name]["env"]["MACHINE"] == "${{ steps.named.outputs.machine }}"
+        assert '--name "$MACHINE"' in steps[name]["run"] and "--name $" not in steps[name]["run"].replace('--name "$MACHINE"', "").replace('--name "$NETWORK"', "")
     asked = steps["Name the request's repository"]["run"]
     assert '[ "$owner" != "$GITHUB_REPOSITORY_OWNER" ]' in asked and "^r-[0-9]{4,9}$" in asked
     create = steps["Create the machine, and start the run on it"]["run"]
