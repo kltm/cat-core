@@ -454,9 +454,28 @@ name. For a question the literature would not answer, the plan was one
 web search; it found three pages; the answer's three findings each quote
 one of them; the Result was accepted, and the run took 16 seconds.
 
-Not shown live: a run picking up the job an earlier run left, a person's
-stop reaching the service, and the report given to a later part (each
-needs an outside job); a run that reaches its time.
+**The outside service's changes, shown live** at `v0.1.0-rc30` (requests
+41 and 42, the same day, on the operator's word for two jobs).
+
+Request 41, one job at the service from start to end. Its Brief gave the
+run 700 seconds, so a run gives the job up after 400. The first run took
+the job (its status named the job at once), gave it up, and ended
+`outside-job-failed`; its last step said the run was not stopped by a
+person and left the job as it was. Eight seconds later the blackboard
+started the run again by itself. The second run asked after the same job,
+found it under way, waited, and gave it up too; that failure was final.
+A run-again carried for a person started a third run, which picked the
+same job up, waited for it, and collected a report of 26,483 characters.
+The Result was accepted, and it and the blackboard's reply name the job.
+No second job was asked of the service.
+
+Request 42: a stop carried for a person while the job was under way. The
+blackboard wrote its word in the run's repository and ended the run's
+job; the run step was cancelled, and the last step found that word and
+told the service to stop, which the service took.
+
+Not shown live: the report given to a part that follows; a run that
+reaches its time.
 
 The live-check tools are now in this repository (`tests/live/as_cat.py`,
 `tests/live/probe_cat.py`, `tests/mutate.py`): they were written again
@@ -583,7 +602,30 @@ the caller names, and every command is given that name. What is left to a
 holder of the App's key is to make, look into, delete, and list run
 machines, named as run machines are.
 
-**Not built yet:** the trust in the workflow, as above; the blackboard
+**The outside review (2026-12-10).** The plan, the workflow, the code
+that makes a machine's start data, and the blackboard's part were put to
+an outside reviewer: two models, five groups of claims each, ten parts,
+eleven minutes. The run is kept on the operator's workstation
+(`20261210-124554-agy-stage-d-machines`). Each finding below was checked
+against the code before it was taken.
+
+| Finding | Raised by | Taken? |
+|---|---|---|
+| The trust in the workflow holds: a job whose steps its caller wrote is never named to the cloud as the trusted workflow, and no other repository can present the name | Both (from GitHub's documentation; neither ran it) | Stands. The first live run prints how its job is named |
+| **The image the caller names writes into a directory the job then reads.** It can leave a link there in place of the report or the start data, and the job would follow it to a file of the runner's own: the cloud's cached sign-in, uploaded as the report, or given to a machine | Both | **Confirmed.** The image is held to this repository's own runner image, whatever is asked; what it leaves is used only if it is a plain file; it is run with no network and nothing it can write but that directory |
+| **Another installation's machines can be named.** Two installations share one sign-in and resource group here, and the prefix that names an installation's machines was the caller's to give | First model | **Confirmed.** A machine is named by the number GitHub gives the calling organization, which the caller cannot choose; the prefix and the tag are no longer settings |
+| **The network was the caller's to name,** so a run machine could be put in the network a host is in; and the workflow made any network asked for | Both | **Confirmed.** The network is the installation's own, named by the workflow from the same number, and made by it once |
+| **"Nothing can connect in" was wrong.** With no rule added, the cloud's own default still lets every machine of a network reach every other | Both | **Confirmed.** The run machines' network refuses every connection in, at the network, and a machine has no rule set of its own (one was also left behind at each deletion) |
+| The start data, which holds the token and the model's key, stayed on the runner when the machine could not be made | Both | Confirmed. It is removed however the step ends |
+| The blackboard kept "this run's machine is to be deleted" only in memory: lost if the service stops, if the handling fails, or if the next run's launch fails; not asked at all for a run stopped before its launch was pinned; and a deletion that could not be asked for was not asked again | Both | Confirmed. The asking is made in every case the handling ends, without the pin, and before a run that is started again gets its machine; **the sweep is what makes it certain, and is built before any machine is made** |
+| "Asked once" looked only at the fifty newest runs of the installation's workflow, and a use asked for a moment ago may not be listed yet | Both | Confirmed, and harmless where it happens: a second create finds the machine and makes nothing, a second delete finds none. The blackboard also remembers what it asked while it runs |
+| The request's repository and the run's id were given separately and need not have agreed | Second model | Confirmed. The repository is no longer given: it is the run's own, by its id |
+| The size of a machine and where it is made are the caller's to give | Second model | Location: taken (the resource group's own). Size: left; a holder of the App's key can ask for a large machine. A limit on that is the cloud's to set |
+| The organization's name was compared by exact case; the sign-in's ids were not held to a form; a look's output with other line ends was not read; create and delete of one run could overlap; `setup` did not say what name the cloud must trust | Either | Each taken |
+| A key with a space at its end would be changed by trimming | First model | Not taken: a key read from a file ends in a line end far more often than a key ends in a space |
+| What a machine is given at its start can be read by any process on it through the cloud's metadata address | First model (not checked by it) | Not settled here. On a run machine the one process is the run's own, which is given the same things. It is looked at again with Builder, whose engine runs code a model wrote |
+
+**Not built yet:** the changes the review asks for, as above; the blackboard
 reading a look's report and acting on it, so a run on a machine that dies without a word is found only at its
 time limit; the sweep that deletes a machine no record accounts for; the
 Builder class and its engine.

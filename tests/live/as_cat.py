@@ -5,6 +5,7 @@
     python tests/live/as_cat.py result N              # what came back
     python tests/live/as_cat.py go N [N ...]          # go-aheads, one after another with no wait between
     python tests/live/as_cat.py stop N                # a stop, carried for the person
+    python tests/live/as_cat.py retry N               # run it again, carried for the person
 
 `CAT_LIVE_CREDENTIALS` names cat's credential directory (its settings and
 its App's id and key). `CAT_LIVE_PERSON` names the person the inputs are
@@ -142,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     filing.add_argument("--no-go", action="store_true", help="file the request and its Brief, and give no go-ahead")
     going = sub.add_parser("go", help="go-aheads for several requests, one after another with no wait between")
     going.add_argument("numbers", type=int, nargs="+")
-    for name in ("watch", "result", "stop"):
+    for name in ("watch", "result", "stop", "retry"):
         one = sub.add_parser(name)
         one.add_argument("number", type=int)
         if name == "watch":
@@ -155,6 +156,10 @@ def main(argv: list[str] | None = None) -> int:
         asked = [(number, client.approve_launch(number, asked_for=person)) for number in args.numbers]
         for number, one in asked:
             print(f"go-ahead for #{number}:", said(answered(client, number, one.node_id)))
+        return 0
+    if args.command == "retry":
+        asked = client.retry(args.number, asked_for=person)
+        print("retry:", said(answered(client, args.number, asked.node_id)))
         return 0
     if args.command == "stop":
         asked = client.cancel_run(args.number, asked_for=person)
