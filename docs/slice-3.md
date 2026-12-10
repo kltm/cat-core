@@ -747,6 +747,19 @@ and no later part needs a person in the turn when it starts:
   the person gave it (`file_part` with `after`); cat starts nothing later,
   and gives no go-ahead in a turn no person started. Prompt version 8.
 
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc20` (2026-12-09, requests
+26 to 28, through the client as cat's own App for a named person): request
+26 the whole; request 27 a first part; request 28 a part that comes after
+27. The go-ahead for 28 was given first and was kept (`launch-held`,
+waiting for 27); 27 was then given its go-ahead, ran, and was accepted; 25
+seconds later the blackboard gave 28 the accepted Result of 27, and 4
+seconds after that recorded 28's launch in the name of the person who had
+given the go-ahead; 28's runner read the document and `result-of-27.yaml`
+and its Result was accepted. Request 26 was told of each filing and ending.
+Not shown live: a part that waits on one that failed, a kept go-ahead ended
+by a stop or a new Brief, the wait for a free run, and a removal of given
+files.
+
 Not built, of a request in parts: an ending of the whole other than a run
 of its own or a stop; a whole that says which of its parts wait on which.
 
