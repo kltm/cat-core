@@ -33,3 +33,27 @@ What a removal leaves, which no script can do:
 
 Close the incident when those are done. The issue that held the item keeps
 its `contained` label until then.
+
+## What cat keeps, across an update
+
+cat keeps its conversations, its queue, and what it has seen in one file on
+its host, `/var/lib/cat-cat/cat.db`. An update leaves the file where it is,
+and the new release carries it forward.
+
+Before an update switches the release, it copies the file as it then stands
+into `/var/lib/cat-cat/copies/`, named for the release about to be
+installed and the time. If the copy cannot be made, nothing is switched and
+the earlier release keeps running. Copies are not removed by anything: a
+person removes old ones.
+
+To go back to a copy, on the host, as a person:
+
+1. `sudo systemctl stop cat-cat`
+2. Put the copy in the file's place:
+   `sudo install -m 0600 -o cat-cat -g cat-cat /var/lib/cat-cat/copies/<the copy> /var/lib/cat-cat/cat.db`
+3. Point `/opt/cat-core/cat/current` at the release the copy was taken
+   under, and `sudo systemctl start cat-cat`.
+
+What cat heard between the copy and the update is then not in what it
+keeps. A release does not open a file that a later release has kept: its
+health then says `StoreIsNewer`, and the file is left as it was.

@@ -238,6 +238,13 @@ if [ ! -x "$release/bin/cat-cat" ]; then
     "cat-core-blackboard @ {source}#subdirectory=blackboard" \\
     "cat-core-cat @ {source}#subdirectory=cat"
 fi
+# What cat keeps (its threads, its queue, what it has seen) is carried across
+# the release as it is. A copy is taken first, with the service still
+# running, and nothing is switched if the copy cannot be made.
+if [ -s {CAT_STATE}/cat.db ]; then
+  install -d -m 0700 -o {CAT_USER} -g {CAT_USER} {CAT_STATE}/copies
+  runuser -u {CAT_USER} -- "$release/bin/cat-cat" copy-store --to {CAT_STATE}/copies --label "before-{core.tag}"
+fi
 ln -sfn "$release" /opt/cat-core/cat/current
 install -m 0644 "$here/cat-cat.service" /etc/systemd/system/cat-cat.service
 systemctl daemon-reload

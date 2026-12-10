@@ -744,3 +744,16 @@ def test_setup_gives_the_class_that_wraps_the_outside_service_and_the_one_for_sm
     setup.setup(SETTINGS, org)
     for name in ("OpenScientist", "Lightweight"):
         assert validate(org.files[("runner-templates", f"classes/{name}.yaml")], kind="RunnerClassDefinition").ok
+
+
+def test_cats_install_script_copies_what_cat_keeps_before_it_switches_the_release() -> None:
+    script = host.cat_install_script(SETTINGS)
+    copy = script.index('"$release/bin/cat-cat" copy-store --to /var/lib/cat-cat/copies')
+    # The copy is made with the new release's command, as cat's user, only where a store is,
+    # after the release is installed and before anything is switched or restarted.
+    assert script.index("uv pip install") < copy < script.index('ln -sfn "$release" /opt/cat-core/cat/current')
+    assert copy < script.index("systemctl restart cat-cat.service")
+    assert "if [ -s /var/lib/cat-cat/cat.db ]; then" in script and "runuser -u cat-cat -- " in script
+    assert f'--label "before-{SETTINGS.core.tag}"' in script
+    # The script stops at the first command that fails, so a copy that cannot be made switches nothing.
+    assert "set -euo pipefail" in script

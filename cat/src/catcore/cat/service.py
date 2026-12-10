@@ -215,6 +215,9 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
             "refused": state.refused,
             "handled": state.handled,
             "waiting": cat.store.waiting() if cat is not None else 0,
+            # The form of what cat keeps, and the form it was in when this release opened it.
+            "store": ({"form": cat.store.schema, "found_in_form": cat.store.schema_found}
+                      if cat is not None and hasattr(cat.store, "schema") else {}),
             "workers": state.workers,
         }
 

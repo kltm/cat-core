@@ -8,6 +8,7 @@ ledger.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from dataclasses import asdict, dataclass, field
@@ -65,12 +66,64 @@ class Item:
     payload: dict[str, Any]
 
 
+#: The form of the store this code keeps, as the store itself records it
+#: (SQLite's `user_version`). A store made before forms were numbered reads
+#: as 0 and is in form 1 already.
+SCHEMA = 1
+#: What brings a store from each form to the next: MIGRATIONS[n] is the
+#: SQL that takes form n to form n + 1. The first is empty: form 0 is form 1.
+MIGRATIONS: tuple[str, ...] = ("",)
+TABLES = ("threads", "items", "facts")
+
+
+class StoreIsNewer(Exception):
+    """The store was last kept by a later release than this one. It is
+    left as it is: an earlier release does not know what a later one
+    wrote."""
+
+
+def copy(source: Path, directory: Path, label: str, stamp: str | None = None) -> tuple[Path, dict[str, int]]:
+    """A copy of a store, taken while it may be in use: the whole of it as
+    of one moment. Returns where the copy is and how many rows each table
+    of the copy holds. The source is opened for reading only."""
+    stamp = stamp or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", label) or not re.fullmatch(r"[A-Za-z0-9]{1,32}", stamp):
+        raise ValueError("a copy's label and stamp are plain words")
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{source.name}.{label}.{stamp}"
+    if target.exists():
+        raise FileExistsError(str(target))
+    kept = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    try:
+        made = sqlite3.connect(str(target))
+        try:
+            kept.backup(made)
+            made.commit()
+            if made.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                raise sqlite3.DatabaseError("the copy does not pass its own check")
+            present = {row[0] for row in made.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            counts = {name: made.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]  # the names are this module's own
+                      for name in TABLES if name in present}
+        finally:
+            made.close()
+    finally:
+        kept.close()
+    target.chmod(0o600)
+    return target, counts
+
+
 class Store:
     def __init__(self, path: Path | None = None) -> None:
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(path) if path is not None else ":memory:", check_same_thread=False)
         self._lock = threading.Lock()
+        found = self._db.execute("PRAGMA user_version").fetchone()[0]
+        if found > SCHEMA:
+            self._db.close()
+            raise StoreIsNewer(f"the store is in form {found}; this release keeps form {SCHEMA}")
+        #: The form the store was in when it was opened, and is in now.
+        self.schema_found, self.schema = found, SCHEMA
         with self._lock, self._db:
             self._db.executescript(
                 """
@@ -83,6 +136,11 @@ class Store:
                 CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                 """
             )
+            # Each step a store has not had, in order, and then its form's number.
+            for step in MIGRATIONS[found:]:
+                if step:
+                    self._db.executescript(step)
+            self._db.execute(f"PRAGMA user_version = {SCHEMA}")
 
     # ------------------------------------------------------------------
     # Threads

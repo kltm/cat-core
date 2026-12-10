@@ -1,6 +1,7 @@
 """`cat-cat`: run cat's service.
 
     cat-cat serve          # listen for Slack and for the blackboard, and work the queue
+    cat-cat copy-store     # a copy of what cat keeps, taken before a release is switched
 """
 from __future__ import annotations
 
@@ -90,15 +91,44 @@ def _serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _copy_store(args: argparse.Namespace) -> int:
+    """Copy cat's store, as it stands, into a directory. It reads no
+    credential and no settings: only where the store is."""
+    import os
+    from pathlib import Path
+
+    from .config import DEFAULT_STATE
+    from .store import copy
+
+    source = Path(args.store or os.environ.get("CAT_STATE") or DEFAULT_STATE)
+    if not source.is_file():
+        print(f"cat-cat: no store at {source}: nothing to copy")
+        return 0
+    try:
+        target, counts = copy(source, Path(args.to), args.label)
+    except Exception as err:  # noqa: BLE001 -- whatever stops the copy stops the update that asked for it
+        print(f"cat-cat: the store could not be copied ({type(err).__name__})", file=sys.stderr)
+        return 1
+    rows = ", ".join(f"{name} {count}" for name, count in counts.items())
+    print(f"cat-cat: copied the store to {target} ({rows})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cat-cat", description=__doc__.splitlines()[0])
     parser.add_argument("--config", help="the directory of cat's settings and credentials")
     sub = parser.add_subparsers(dest="command", required=True)
+    copied = sub.add_parser("copy-store", help="copy what cat keeps into a directory")
+    copied.add_argument("--to", required=True, help="the directory the copy is written into")
+    copied.add_argument("--label", default="copy", help="a word for the copy's name, such as the release it precedes")
+    copied.add_argument("--store", help="the store to copy (default: CAT_STATE, or cat's usual place)")
     serve = sub.add_parser("serve", help="run the service")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8792)
     serve.add_argument("--workers", type=int, default=2)
     args = parser.parse_args(argv)
+    if args.command == "copy-store":
+        return _copy_store(args)
     try:
         return _serve(args)
     except config_module.ConfigError as err:

@@ -333,4 +333,30 @@ Not built: a search of the installation's own corpus or of its preferred
 sources (the corpus tooling is stage E); the full text of an article; a
 choice of places by the group.
 
-Stages D and E are planned when their turn comes.
+## Stage E, the part built: what cat keeps, across an update (2026-12-10)
+
+The plan's words: "`update` migrating cat's stores, with the copy taken
+first". Built out of the stage's order because it needs nothing from a
+person and nothing from stage D.
+
+- **The store's form is numbered** in the store itself. A release brings a
+  store it opens to its own form, one step at a time, each step once. The
+  form of today is 1; a store from before forms were numbered is in it
+  already. **A release does not open a store that a later release kept:**
+  cat's service then does not become ready, its health names the reason,
+  and the file is left as it was.
+- **The install script copies the store before it switches the release:**
+  with the new release's own command, as cat's user, while the earlier
+  release still runs, as the whole store of one moment. The copy is
+  checked, counted, and kept beside the store under the name of the
+  release about to be installed. If it cannot be made the script stops
+  there: nothing is switched or restarted. Copies are not removed by
+  anything.
+- **cat's health** says the form its store is in and the form it was found
+  in. The installation's RUNBOOK says how to go back to a copy.
+
+Not built of stage E: the corpus tooling run from `cat-operations`, which
+stands on cat's corpus reader (slice 3's part D3, not built); the
+dashboard reading the records.
+
+Stage D is planned when its turn comes.
