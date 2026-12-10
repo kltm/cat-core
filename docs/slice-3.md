@@ -640,6 +640,18 @@ Not built, of a document to carry out:
   against GitHub (the harness asks for the blob when the contents come
   without it).
 
+**Shown live** on C-BRAIN's ledger at `v0.1.0-rc18` (2026-12-09, request
+22, filed through the client as cat's own App for a named person): a test
+document of 223 bytes in a repository made for trying things was named
+with the request; the blackboard filed it and kept the copy in the
+request's repository, byte for byte, with the checksum the request named;
+the launch pin lists `request/brief.md` beside the Brief and the envelope,
+and the envelope names it; the runner (the first-sentence engine, no
+model) read it as `given:brief.md`, quoted its first sentence with the
+standing `given`, and the Result was accepted. Not shown live: `give_files`,
+a refusal, the checkpoint on a given file, and cat reading a document in a
+conversation.
+
 Tried against GitHub as the blackboard's own App, in a repository made for
 trying things (`cat-blackboard try given`): one commit holding a text, bytes
 that are no text, and a file of 1,280,000 bytes; each read back byte for
