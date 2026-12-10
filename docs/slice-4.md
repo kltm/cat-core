@@ -410,6 +410,14 @@ request, the page takes it from there.
 - **It is not the repository's front page.** That file may be a person's;
   the dashboard is beside it under its own name.
 
+**Shown live.** Released as `v0.1.0-rc32`; on C-BRAIN's host since
+2026-12-10, 14:36 PST. The blackboard wrote the page into that
+installation's ledger repository at its first round of the timer
+(42 issues read, 36 requests on the page: none in progress, 3 waiting,
+5 ended with no result, 28 done), as the same page built on a workstation
+from the same records before the release, character for character in its
+length. Not shown yet: the page changing when a request does.
+
 Not built: the heat report and the lineage graph (slice 6), and a link to
 the page in what cat tells people.
 

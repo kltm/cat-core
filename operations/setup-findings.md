@@ -422,4 +422,9 @@ own tests where one is available.
   id is given as `--body "$(cat FILE)"`, which drops it.
 - **The probe of a new release's cat needs cat ready**, which took twelve
   seconds; six was too few, and one asking came back 503.
+- **A release can go in by halves and the host stays sound** when the two
+  releases read the same contracts: cat's service was at the new release
+  for some minutes while the blackboard's waited for a person to run its
+  install. `check` said so in one line. Each service's install is its own
+  command for this reason.
 
