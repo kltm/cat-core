@@ -12,6 +12,7 @@ dependencies = [
     "uvicorn>=0.30",
     "slack_sdk>=3.27",
     "PyGithub>=2.5",
+    "pypdf>=5",
 ]
 
 [project.scripts]

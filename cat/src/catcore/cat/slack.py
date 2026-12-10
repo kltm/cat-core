@@ -7,11 +7,28 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import parse_qs, urlparse
 
 MENTION = re.compile(r"<@([A-Z0-9]+)>")
 _ARCHIVE = re.compile(r"^/archives/([A-Z0-9]+)/p(\d{10})(\d+)$")
+
+
+@dataclass(frozen=True)
+class Attached:
+    """A file a person attached to a message."""
+
+    id: str
+    name: str
+    kind: str = ""
+    size: int = 0
+
+
+def attached(files: Any) -> list[Attached]:
+    """The files Slack lists on a message, each with a name."""
+    return [Attached(id=str(one["id"]), name=str(one["name"]), kind=str(one.get("mimetype") or ""),
+                     size=int(one.get("size") or 0))
+            for one in files or [] if isinstance(one, dict) and one.get("id") and one.get("name")]
 
 
 @dataclass(frozen=True)
@@ -24,6 +41,8 @@ class Message:
     thread: str = ""
     #: It was sent to cat alone, and not in a channel.
     direct: bool = False
+    #: The names of the files attached to it, as the event that brought it said.
+    files: tuple[str, ...] = ()
 
     @property
     def root(self) -> str:
@@ -48,6 +67,13 @@ class Slack(Protocol):
 
     def name(self, user: str) -> str:
         """A person's name, from their id."""
+
+    def files(self, channel: str, ts: str, thread: str = "") -> list[Attached]:
+        """The files attached to one message, as Slack now lists them."""
+
+    def download(self, file_id: str, most: int) -> bytes | None:
+        """A file's content. None when Slack does not give it to cat, or
+        it holds more than `most` bytes."""
 
 
 def thread_key(channel: str, root: str) -> str:
@@ -77,15 +103,34 @@ class Memory:
         self._threads: dict[str, str] = {}
         #: What cat posted: the channel, the thread or None, and the text.
         self.posts: list[tuple[str, str | None, str]] = []
+        #: The files people attached: by message time, and each one's content by its id.
+        self._attached: dict[str, list[Attached]] = {}
+        self._contents: dict[str, bytes] = {}
 
     def _ts(self) -> str:
         self._count += 1
         return f"{1765300000 + self._count}.{self._count:06d}"
 
-    def says(self, channel: str, user: str, text: str, thread: str = "", direct: bool = False) -> Message:
-        made = Message(channel=channel, ts=self._ts(), user=user, text=text, thread=thread, direct=direct)
+    def says(self, channel: str, user: str, text: str, thread: str = "", direct: bool = False,
+             files: dict[str, bytes] | None = None) -> Message:
+        ts = self._ts()
+        listed = []
+        for number, (name, content) in enumerate((files or {}).items(), start=1):
+            one = Attached(id=f"F{ts.replace('.', '')}{number}", name=name, size=len(content))
+            listed.append(one)
+            self._contents[one.id] = content
+        self._attached[ts] = listed
+        made = Message(channel=channel, ts=ts, user=user, text=text, thread=thread, direct=direct,
+                       files=tuple(one.name for one in listed))
         self._threads[made.ts] = thread
         return made
+
+    def files(self, channel: str, ts: str, thread: str = "") -> list[Attached]:
+        return list(self._attached.get(ts, []))
+
+    def download(self, file_id: str, most: int) -> bytes | None:
+        content = self._contents.get(file_id)
+        return content if content is not None and len(content) <= most else None
 
     def own_id(self) -> str:
         return self._own

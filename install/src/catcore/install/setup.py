@@ -17,6 +17,8 @@ OPERATIONS = "cat-operations"
 TEMPLATES = "runner-templates"
 #: Where the group keeps its LAB and INTENT; cat reads them under this name.
 DOCUMENTS = "lab-intent"
+#: The one repository cat itself writes.
+NOTEBOOK = "cat-notebook"
 
 
 def _root() -> Path:
@@ -111,6 +113,11 @@ def documents_files() -> dict[str, str]:
     return {"README.md": (_root() / "skeleton" / DOCUMENTS / "README.md").read_text()}
 
 
+def notebook_files() -> dict[str, str]:
+    """What `cat-notebook` starts with: a file that says what cat puts there."""
+    return {"README.md": (_root() / "skeleton" / NOTEBOOK / "README.md").read_text()}
+
+
 def workflow_pattern(settings: model.Settings) -> str:
     core = settings.core
     return f"{core.owner}/{core.repository}/.github/workflows/*@*"
@@ -179,6 +186,13 @@ def setup(
             if new or org.read_file(DOCUMENTS, path) is None:
                 org.write_file(DOCUMENTS, path, content, f"setup: {path}")
                 did.append(f"wrote {DOCUMENTS}/{path}")
+        new = org.repository(NOTEBOOK) is None
+        _ensure_repository(org, NOTEBOOK, "What cat itself writes: files given to it that are in no repository" + note,
+                           did)
+        for path, content in notebook_files().items():
+            if new or org.read_file(NOTEBOOK, path) is None:
+                org.write_file(NOTEBOOK, path, content, f"setup: {path}")
+                did.append(f"wrote {NOTEBOOK}/{path}")
 
     policy = org.actions_policy()
     pattern = workflow_pattern(settings)

@@ -33,6 +33,7 @@ def _serve(args: argparse.Namespace) -> int:
     from catcore.model import make
 
     from .cat import Cat
+    from .notebook import Notebook
     from .service import create_app
     from .store import Store
     from .web import WebSlack
@@ -50,7 +51,9 @@ def _serve(args: argparse.Namespace) -> int:
                   Store(cfg.state), account=settings.cat.account, ledger=cfg.ledger, classes={},
                   group=settings.cat.group or organization, directive=cfg.directive,
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",
-                  search=make_search(cfg.web_search_key) if cfg.web_search_key else None)
+                  search=make_search(cfg.web_search_key) if cfg.web_search_key else None,
+                  notebook=Notebook(organization, cfg.notebook_key, cfg.state.parent / "notebook")
+                  if cfg.notebook_key is not None else None)
         cat.knows(_classes(cat, organization))
         try:
             cat.reads(client.documents(organization))

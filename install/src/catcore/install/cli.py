@@ -19,6 +19,7 @@ from catcore.contracts import model, parse
 from . import check as check_module
 from . import host as host_module
 from . import manifest
+from . import notebook as notebook_module
 from . import setup as setup_module
 from . import slack as slack_module
 from . import update as update_module
@@ -95,6 +96,21 @@ def setup(
     for line in did:
         typer.echo(line)
     typer.echo(f"{len(did)} change(s)" if did else "nothing differed")
+
+
+@app.command("notebook-key")
+def notebook_key(
+    settings: SettingsFile,
+    cat_credentials: Annotated[Path, typer.Option(help="The directory of cat's own credentials.")],
+) -> None:
+    """Make the key cat writes its notebook with, and give it that right."""
+    conf = _settings(settings)
+    did = notebook_module.ensure(GitHubOrganization(conf.organization), cat_credentials)
+    for line in did:
+        typer.echo(line)
+    typer.echo(f"{len(did)} change(s)" if did else "nothing differed")
+    typer.echo(f"on the host, {notebook_module.KEY_FILE} goes with cat's other files: copy it to cat's staging "
+               "directory and run cat's install script.")
 
 
 @slack_commands.command("manifest")
@@ -236,6 +252,7 @@ def check(
                 secret.read_text().strip() if secret.exists() else "")
         else:
             typer.echo("not checked: cat's Slack app (no slack-bot-token)")
+        differences += notebook_module.differences(org, cat_credentials)
         if not skip_host:
             differences += check_module.cat_host(
                 conf, settings_sha256=_sha(settings),

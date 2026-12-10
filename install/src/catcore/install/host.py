@@ -130,8 +130,9 @@ CAT_LOG = "/var/log/cat-cat"
 CAT_STATE = "/var/lib/cat-cat"
 #: The files of cat's directory that are secrets.
 CAT_SECRETS = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
-#: A secret cat may hold and can run without: the key of its web search.
-CAT_OPTIONAL_SECRETS = ("web-search-key",)
+#: Secrets cat may hold and can run without: the key of its web search, and
+#: the key it writes its notebook with.
+CAT_OPTIONAL_SECRETS = ("web-search-key", "notebook-key")
 
 
 def cat_unit() -> str:

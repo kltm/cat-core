@@ -171,3 +171,9 @@ def test_cat_runs_without_a_web_search_key_and_holds_one_when_it_is_there(tmp_pa
     (tmp_path / "web-search-key").write_text("k-1\n")
     made = config.load(tmp_path)
     assert made.web_search_key == "k-1" and made.credentials[-1] == "web-search-key"
+    # The notebook's key is held as the place it is: ssh reads it, and cat never does.
+    assert made.notebook_key is None
+    (tmp_path / "notebook-key").write_text("a key cat does not read\n")
+    made = config.load(tmp_path)
+    assert made.notebook_key == tmp_path / "notebook-key" and made.credentials[-1] == "notebook-key"
+    assert "a key cat does not read" not in repr(made)

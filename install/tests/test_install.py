@@ -57,6 +57,14 @@ class FakeOrganization:
     def secret_names(self) -> list[str]:
         return list(self.secrets)
 
+    keys: dict[str, list[str]] = field(default_factory=dict)
+
+    def deploy_keys(self, repository: str) -> list[str]:
+        return list(self.keys.get(repository, []))
+
+    def add_deploy_key(self, repository: str, title: str, key: str) -> None:
+        self.keys.setdefault(repository, []).append(key)
+
 
 # ----- setup ------------------------------------------------------------------
 
@@ -140,6 +148,7 @@ def test_check_lists_what_differs_in_the_organization() -> None:
         "the repository ledger does not exist",
         "the repository runner-templates does not exist",
         "the repository lab-intent does not exist",
+        "the repository cat-notebook does not exist",
         "the organization allows only its own actions and reusable workflows",
     ]
     org = FakeOrganization()
@@ -512,8 +521,10 @@ def test_cats_files_for_the_host_are_its_own_and_touch_nothing_of_the_blackboard
     assert "cat-blackboard" not in script and "cat-blackboard" not in unit
     # The key of cat's web search is installed when it is brought and removed
     # from the staging directory after, and the script never asks for it.
-    assert script.count("web-search-key") == 2 and "model-key web-search-key; do" in script
-    assert not any("web-search-key" in line and "missing" in line for line in script.splitlines())
+    assert script.count("web-search-key") == 2 and "model-key web-search-key notebook-key; do" in script
+    assert script.count("notebook-key") == 2
+    assert not any(("web-search-key" in line or "notebook-key" in line) and "missing" in line
+                   for line in script.splitlines())
     assert 'then rm -f -- "${here:?}/${f:?}"' in script
     # The blackboard's files are as they were.
     assert set(host.render(SETTINGS)) == {"cat-blackboard.service", "Caddyfile.lines", "install-blackboard.sh"}
@@ -539,7 +550,8 @@ def test_the_slack_apps_manifest_asks_for_what_cat_needs_and_no_more() -> None:
     made = yaml.safe_load(slack.manifest(SETTINGS, "cat"))
     assert made["display_information"]["name"] == "cat" and made["features"]["bot_user"]["display_name"] == "cat"
     assert made["oauth_config"]["scopes"]["bot"] == [
-        "app_mentions:read", "chat:write", "channels:history", "groups:history", "im:history", "users:read"]
+        "app_mentions:read", "chat:write", "channels:history", "groups:history", "im:history", "users:read",
+        "files:read"]
     events = made["settings"]["event_subscriptions"]
     assert events["request_url"] == "https://cat.example.org/cat/slack/events"
     assert events["bot_events"] == ["app_mention", "message.channels", "message.groups", "message.im"]
@@ -557,8 +569,8 @@ def test_check_of_cats_slack_files() -> None:
         "Slack does not accept cat's token (invalid_auth)"]
     assert check.slack_token({**good, "scopes": [s for s in slack.SCOPES if s != "users:read"]}) == [
         "cat's Slack token lacks the scope users:read"]
-    assert check.slack_token({**good, "scopes": [*slack.SCOPES, "files:read"]}) == [
-        "cat's Slack token carries more than the manifest asks for: files:read"]
+    assert check.slack_token({**good, "scopes": [*slack.SCOPES, "files:write"]}) == [
+        "cat's Slack token carries more than the manifest asks for: files:write"]
     # An app-level token put where the signing secret belongs.
     assert check.slack_token(good, "xapp-1-A0-1-abc") == [
         "cat's slack-signing-secret holds a Slack token, not the app's signing secret"]
@@ -617,3 +629,56 @@ def test_a_new_inventory_lists_what_cat_holds_beside_what_the_blackboard_holds()
     # With no cat named in the settings, nothing of cat's is listed.
     without = yaml.safe_load(setup.inventory(SETTINGS.model_copy(update={"cat": None})))["credentials"]
     assert all(one["used_by"] != "cat" for one in without)
+
+
+# ----- cat's notebook -------------------------------------------------------------------
+
+
+def test_setup_makes_cats_notebook_and_says_in_it_what_cat_puts_there() -> None:
+    org = FakeOrganization()
+    did = setup.setup(SETTINGS, org)
+    assert "created the repository cat-notebook" in did and "wrote cat-notebook/README.md" in did
+    assert "files people gave cat that were in no repository" in org.files[("cat-notebook", "README.md")]
+    assert setup.setup(SETTINGS, org) == []
+    # An installation with no cat has no notebook.
+    none = FakeOrganization()
+    setup.setup(SETTINGS.model_copy(update={"cat": None}), none)
+    assert "cat-notebook" not in none.repositories
+
+
+def test_the_notebooks_key_is_made_once_kept_to_its_owner_and_given_the_right_to_write(tmp_path) -> None:
+    from catcore.cat import notebook as cats
+    from catcore.install import notebook
+
+    assert notebook.REPOSITORY == cats.REPOSITORY == setup.NOTEBOOK
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    did = notebook.ensure(org, tmp_path)
+    assert did == ["made notebook-key in cat's directory of credentials",
+                   "gave the key the right to write cat-notebook"]
+    path = tmp_path / "notebook-key"
+    assert path.stat().st_mode & 0o777 == 0o600 and path.read_bytes().startswith(b"-----BEGIN OPENSSH PRIVATE KEY-----")
+    (given,) = org.keys["cat-notebook"]
+    assert given.startswith("ssh-ed25519 ") and notebook.same(given, notebook.public_of(path.read_bytes()))
+    # Nothing of the private half is said, and a second run changes nothing.
+    assert path.read_text().split("\n")[1] not in " ".join(did)
+    kept = path.read_bytes()
+    assert notebook.ensure(org, tmp_path) == [] and path.read_bytes() == kept
+    # A key GitHub no longer holds is given again; the file is never made again.
+    org.keys["cat-notebook"] = ["ssh-ed25519 AAAAanother someone@example"]
+    assert notebook.differences(org, tmp_path) == ["notebook-key is not a key of cat-notebook"]
+    assert notebook.ensure(org, tmp_path) == ["gave the key the right to write cat-notebook"]
+    assert notebook.differences(org, tmp_path) == [] and path.read_bytes() == kept
+    # A directory with no key has nothing to differ; a file that is no key is said not to be one.
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert notebook.differences(org, empty) == []
+    (empty / "notebook-key").write_text("not a key\n")
+    assert notebook.differences(org, empty) == ["notebook-key is not a key"]
+
+
+def test_the_installation_and_cat_name_the_notebooks_key_alike() -> None:
+    from catcore.cat import config as cat_config
+    from catcore.install import notebook
+
+    assert notebook.KEY_FILE in cat_config.OPTIONAL_FILES and notebook.KEY_FILE in host.CAT_OPTIONAL_SECRETS

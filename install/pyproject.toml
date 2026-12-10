@@ -8,6 +8,7 @@ dependencies = [
     "cat-core-contracts",
     "typer>=0.12",
     "PyGithub>=2.5",
+    "cryptography>=42",
 ]
 
 [project.scripts]

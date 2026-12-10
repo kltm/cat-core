@@ -28,6 +28,8 @@ class Organization(Protocol):
     def allow_reusable_workflows(self, pattern: str) -> None: ...
     def in_progress(self, repository: str) -> list[int]: ...
     def secret_names(self) -> list[str]: ...
+    def deploy_keys(self, repository: str) -> list[str]: ...
+    def add_deploy_key(self, repository: str, title: str, key: str) -> None: ...
 
 
 def operator_token() -> str:
@@ -58,6 +60,14 @@ class GitHubOrganization:
             return None
         labels = {label.name: label.color for label in repo.get_labels()}
         return Repository(name=name, private=repo.private, has_issues=repo.has_issues, labels=labels)
+
+    def deploy_keys(self, repository: str) -> list[str]:
+        """The public keys that may reach one repository, and no other."""
+        return [str(key.key) for key in self._repo(repository).get_keys()]
+
+    def add_deploy_key(self, repository: str, title: str, key: str) -> None:
+        """Give a public key the right to read and write one repository."""
+        self._repo(repository).create_key(title, key, read_only=False)
 
     def create_repository(self, name: str, description: str) -> None:
         from github import GithubException

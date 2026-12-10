@@ -37,11 +37,32 @@ class Kept(Log):
         return made
 
 
+class InTheLedger:
+    """cat's notebook, as a repository of the ledger held in memory: what
+    cat commits there the blackboard can read, as it can on GitHub."""
+
+    repository = f"{ORG}/cat-notebook"
+
+    def __init__(self, ledger: object) -> None:
+        self._ledger = ledger
+        self.fail: str | None = None
+
+    def commit(self, files: dict[str, bytes], message: str) -> str:
+        from catcore.cat.notebook import NotebookFailed
+
+        if self.fail:
+            raise NotebookFailed(self.fail)
+        if not self._ledger.repository_exists(self.repository):  # type: ignore[attr-defined]
+            self._ledger.create_repository("cat-notebook")  # type: ignore[attr-defined]
+        return self._ledger._commit(self.repository, dict(files))  # type: ignore[attr-defined]
+
+
 class World:
     """cat, the blackboard, a ledger, and a Slack, with nothing between them
     but what each writes."""
 
-    def __init__(self, *steps: object, limits: Limits | None = None, search: object = None) -> None:
+    def __init__(self, *steps: object, limits: Limits | None = None, search: object = None,
+                 notebook: bool = False) -> None:
         self.ledger, self.board = make()
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
         self.model = Scripted(steps=list(steps))
@@ -49,7 +70,8 @@ class World:
         self.log = Kept()
         self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
                        classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
-                       limits=limits, log=self.log, search=search)  # type: ignore[arg-type]
+                       limits=limits, log=self.log, search=search,  # type: ignore[arg-type]
+                       notebook=InTheLedger(self.ledger) if notebook else None)
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):
@@ -59,8 +81,9 @@ class World:
         return next(((comment, reply) for comment, reply in self.client.read(number).replies
                      if reply.answers == node_id), None)
 
-    def says(self, user: str, text: str, thread: str = "", direct: bool = False):
-        message = self.slack.says("D0000000001" if direct else CHANNEL, user, text, thread, direct)
+    def says(self, user: str, text: str, thread: str = "", direct: bool = False,
+             files: dict[str, bytes] | None = None):
+        message = self.slack.says("D0000000001" if direct else CHANNEL, user, text, thread, direct, files=files)
         assert self.cat.hears(message)
         while self.cat.works():
             pass

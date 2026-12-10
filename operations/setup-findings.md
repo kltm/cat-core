@@ -124,6 +124,15 @@ commit it was read at (`v0.1.0-rc17`). `check` does not compare that
 commit with the repository's newest, because cat reads again every ten
 minutes and a difference inside that time is expected.
 
+**cat's notebook** (2026-12-09). Three steps after a release that has it,
+each safe to run twice: `setup` (makes `cat-notebook`); `cat-install
+notebook-key --settings … --cat-credentials DIR` (makes the key in cat's
+directory and gives it the right to write); then the key goes to the host
+with cat's other files, as any optional file does. The inventory entry for
+it is written by hand, as the web search's was. The Slack app's manifest
+gained a scope, so the app is saved and installed again in the workspace by
+a person; the token keeps its value.
+
 **At need**
 
 - **Going back to an earlier release** was a link moved by hand and a

@@ -654,6 +654,50 @@ that are no text, and a file of 1,280,000 bytes; each read back byte for
 byte at that commit, and its size had without reading it; a path and a
 repository that are not there said not to be.
 
+## A document to carry out: cat's notebook, and a file attached in Slack (2026-12-09)
+
+cat's App writes no repository. What cat must hand over as a file and is
+in no repository, it commits to a repository of its own and names there;
+the blackboard reads it like any file of the organization. Built, and tried
+only in tests unless a line below says otherwise.
+
+- **`cat-notebook`** is made by `setup`, private, with a file that says
+  what cat puts there, for an installation whose settings name a cat.
+  `check` says when it is not there.
+- **cat writes it with a key that can write that repository and nothing
+  else** (a deploy key). `cat-install notebook-key` makes the key on the
+  operator's machine, into cat's directory of credentials, readable by its
+  owner alone and never shown, and gives its public half the right to
+  write; `check` says when the key in the directory is not a key of the
+  repository. On the host it is one more optional file of cat's
+  (`notebook-key`); cat's health lists it. cat never reads the key: ssh is
+  given its path.
+- **The writing is git over ssh,** from a clone under cat's own state
+  directory. GitHub's host keys are taken from GitHub's API over TLS before
+  the first fetch, and ssh refuses any other host. A commit that arrived
+  meanwhile is built on, once. A failure names the step, never a program's
+  own words.
+- **`take_attachment`** takes one file attached to the message cat is
+  answering (never from a direct message, never in a turn no person
+  started): a text file as it is, or a PDF with its text beside it as a
+  second file, at most four million bytes. The identity guard reads the
+  text first, and a match keeps nothing. The file is committed under
+  `given/<channel>-<message>/`, and is then given with a request by name,
+  like a document cat read; a file and its text go together. The tool is
+  offered only where cat has a notebook.
+- **Slack:** the app's manifest asks for one more scope, `files:read`, and
+  `check` says when cat's token lacks it. cat's token is sent to Slack's own
+  file host and to no other address, whatever address Slack's answer names.
+  Where Slack does not give the file (no scope, too large) cat is told so.
+- **A person's message that has files says so to the model,** by their
+  names.
+
+Not built: a kind of file other than text and PDF; a file attached to an
+earlier message of the thread; a hazard directive read by a model before
+cat commits (the blackboard reads it when the file is given, and the copy
+in the notebook then stays, which a removal says); notes of cat's own, the
+other thing the plan gives the notebook.
+
 ## A document to carry out: a removal takes the kept copies out (2026-12-09)
 
 Built after parts 1 and 2 below it in time, and tried only in tests.

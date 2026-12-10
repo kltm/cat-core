@@ -12,7 +12,7 @@ import hashlib
 import hmac
 from typing import Any
 
-from .slack import Message
+from .slack import Message, attached
 
 #: How far a request's time may be from this host's, in seconds.
 TOLERANCE_S = 300
@@ -54,4 +54,5 @@ def message_of(event: dict[str, Any], own_id: str) -> tuple[Message | None, str]
     thread = event.get("thread_ts")
     return Message(channel=channel, ts=ts, user=user, text=str(event.get("text") or ""),
                    thread=thread if isinstance(thread, str) and thread != ts else "",
-                   direct=event.get("channel_type") == "im"), ""
+                   direct=event.get("channel_type") == "im",
+                   files=tuple(one.name for one in attached(event.get("files")))), ""

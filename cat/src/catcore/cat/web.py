@@ -1,12 +1,18 @@
 """Slack's own API, as cat's `Slack`.
 
-Four calls of Slack's Web API, through Slack's own client library: who cat
-is (`auth.test`), post a message (`chat.postMessage`), a message's lasting
-address (`chat.getPermalink`), and a person's name (`users.info`).
+Calls of Slack's Web API, through Slack's own client library: who cat is
+(`auth.test`), post a message (`chat.postMessage`), a message's lasting
+address (`chat.getPermalink`), a person's name (`users.info`), the files on
+a message (`conversations.replies`), and one file (`files.info`, then its
+private address with cat's token, which needs the scope `files:read`).
 """
 from __future__ import annotations
 
 from typing import Any
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+from .slack import Attached, attached
 
 
 class WebSlack:
@@ -16,7 +22,33 @@ class WebSlack:
 
             client = WebClient(token=token)
         self._client = client
+        self._token = token
         self._own = ""
+
+    def files(self, channel: str, ts: str, thread: str = "") -> list[Attached]:
+        found = self._client.conversations_replies(channel=channel, ts=thread or ts, latest=ts, oldest=ts,
+                                                   inclusive=True, limit=5)
+        return [one for message in found.get("messages") or [] if message.get("ts") == ts
+                for one in attached(message.get("files"))]
+
+    def download(self, file_id: str, most: int) -> bytes | None:
+        try:
+            info = self._client.files_info(file=file_id)["file"]
+        except Exception:  # noqa: BLE001 -- Slack refused: the scope is missing, or the file is gone
+            return None
+        address = str(info.get("url_private_download") or info.get("url_private") or "")
+        if not address.startswith("https://files.slack.com/") or int(info.get("size") or 0) > most:
+            return None
+        try:
+            with urlopen(Request(address, headers={"Authorization": f"Bearer {self._token}"}),
+                         timeout=60) as reply:
+                # Without the scope Slack answers with its sign-in page, not the file.
+                if "text/html" in (reply.headers.get("Content-Type") or "") and "html" not in str(info.get("mimetype")):
+                    return None
+                content = reply.read(most + 1)
+        except (URLError, OSError):
+            return None
+        return content if len(content) <= most else None
 
     def own_id(self) -> str:
         if not self._own:

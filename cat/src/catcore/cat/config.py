@@ -30,7 +30,7 @@ DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
 #: The files of the directory that are credentials.
 CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
 #: A credential the directory may hold and cat can run without: the key of its web search.
-OPTIONAL_FILES = ("web-search-key",)
+OPTIONAL_FILES = ("web-search-key", "notebook-key")
 
 
 class ConfigError(Exception):
@@ -50,6 +50,9 @@ class Config:
     state: Path
     #: The key of cat's web search; empty when the installation has none.
     web_search_key: str = ""
+    #: The key cat writes its notebook with, as a path: ssh reads it, and cat
+    #: never does. None when the installation has given cat none.
+    notebook_key: Path | None = None
     #: The hazard directive in the wording for cat; empty when the installation has none.
     directive: str = ""
     #: The credential files the directory holds, by name.
@@ -112,6 +115,7 @@ def load(directory: str | Path | None = None) -> Config:
         state=Path(os.environ.get("CAT_STATE") or DEFAULT_STATE),
         directive=directive,
         web_search_key=_optional(directory, "web-search-key"),
+        notebook_key=(directory / "notebook-key") if (directory / "notebook-key").exists() else None,
         credentials=tuple(name for name in CREDENTIAL_FILES + OPTIONAL_FILES if (directory / name).exists()),
         settings_sha256=hashlib.sha256((directory / "settings.yaml").read_bytes()).hexdigest(),
     )

@@ -45,13 +45,16 @@ class Cat:
                  log: Log | None = None, limits: turn.Limits | None = None,
                  answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
-                 documents: Mapping[str, Any] | None = None, search: Search | None = None) -> None:
+                 documents: Mapping[str, Any] | None = None, search: Search | None = None,
+                 notebook: Any = None) -> None:
         self.client, self.slack, self.model, self.store = client, slack, model, store
         self.account, self.ledger = account, ledger
         self._group, self._directive = group, directive
         self.documents: dict[str, Any] = dict(documents or {})
         #: The installation's web search, when it has one.
         self.search = search
+        #: cat's notebook, when the installation gave cat a key for one.
+        self.notebook = notebook
         self.knows(classes)
         self.log = log or Log(None, "cat")
         self.limits = limits or turn.Limits()
@@ -133,8 +136,11 @@ class Cat:
             if _answered(thread, entry):
                 return
             if not any(one.id == entry for one in thread.history):
+                said = self._words(message.text)
+                if message.files:
+                    said += "\n[files attached to this message: " + ", ".join(message.files) + "]"
                 thread.history.append(Entry(kind="person", id=entry, who=message.user, at=_at(message.ts),
-                                            text=self._words(message.text)))
+                                            text=said.strip()))
             self._turn(thread, message, None)
 
     def _words(self, text: str) -> str:
@@ -206,7 +212,7 @@ class Cat:
               run_id: str | None = None) -> None:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
-                            message=message, on_write=self._asked, search=self.search)
+                            message=message, on_write=self._asked, search=self.search, notebook=self.notebook)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,

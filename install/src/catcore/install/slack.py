@@ -12,9 +12,10 @@ import yaml
 from catcore.contracts import model
 
 #: What cat may do in Slack: hear a mention, read the messages of the
-#: channels and direct conversations it is in, post, and read a person's name.
+#: channels and direct conversations it is in, post, read a person's name,
+#: and read a file attached to a message it is given.
 SCOPES: tuple[str, ...] = ("app_mentions:read", "chat:write", "channels:history", "groups:history",
-                           "im:history", "users:read")
+                           "im:history", "users:read", "files:read")
 
 #: What Slack tells cat about: a mention, and a message in a public channel,
 #: a private channel, or a direct conversation that cat is in.
