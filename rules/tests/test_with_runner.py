@@ -288,3 +288,111 @@ def test_a_runner_ends_when_a_given_file_is_not_the_one_its_envelope_names() -> 
     after = view(ledger, number)
     assert (after.state, after.runs["r-0001-01"].cause) == ("failed", "setup")
     assert ledger.read(board.repository(number), "runs/r-0001-01/sources/page-1.txt") is None
+
+
+# ----- the Lightweight class's engine: it finds its own sources -------------------
+
+FOUND = engines.Page(reference="https://europepmc.org/article/MED/1", read_at="2026-12-08T12:00:00Z",
+                     text="A review of crotamine.\n\nCrotamine is a small basic polypeptide of rattlesnake venom.")
+PLAN = {"articles": [["crotamine"]], "encyclopedia": ["Crotamine"]}
+SHORT = {"summary": "Crotamine is a small basic polypeptide.",
+         "statements": [{"label": "finding", "text": "Crotamine is a small basic polypeptide.",
+                         "quotes": [{"page": 1, "quote": "Crotamine is a small basic polypeptide"}]}]}
+
+
+def lightly(answers, found=(FOUND,), notes=None, **options: Any):
+    import json
+
+    from catcore.model import Scripted
+
+    ledger, board, number, run = launched("lightweight", pages=[], **options)
+    run.asked = Scripted(answers=[a if isinstance(a, (str, Exception)) else json.dumps(a) for a in answers])
+    plans: list[dict[str, Any]] = []
+
+    def find(plan: dict[str, Any]):
+        plans.append(plan)
+        return list(found), notes if notes is not None else [{"place": "articles", "asked": ["crotamine"],
+                                                             "found": len(found)}]
+
+    run.find = find
+    return ledger, board, number, run, plans
+
+
+def test_a_small_question_is_answered_from_sources_the_run_finds_itself() -> None:
+    import json
+
+    ledger, board, number, run, plans = lightly([PLAN, SHORT])
+    assert run.go() == 0 and view(ledger, number).state == "done"
+    assert plans == [PLAN]
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    # The source the run found is in what it read, and the finding quotes it exactly.
+    assert [(one["reference"], one["standing"]) for one in result["read"]] == [(FOUND.reference, "open-web")]
+    receipt = result["statements"][0]["receipts"][0]
+    assert receipt["reference"] == FOUND.reference and receipt["quote"] in FOUND.text
+    assert "could_not" not in result and result["spent"]["model_calls"] == 2
+    # The model was asked first what to look for, then to answer shortly from what was found.
+    planned, answered = run.asked.asked
+    assert json.loads(planned[1])["question"].startswith("List the pathways") and "look-up" in planned[0]
+    shown = json.loads(answered[1])
+    assert shown["answer_shortly"] is True and shown["pages"][0]["text"] == FOUND.text
+    assert any(entry["body"] == "searched" and entry["attributes"]["place"] == "articles" for entry in run.log)
+
+
+def test_with_no_source_found_the_answer_holds_ideas_only_and_says_so() -> None:
+    ideas = {"summary": "Nothing was found.", "statements": [{"label": "idea", "text": "It may act on ion channels."}]}
+    ledger, board, number, run, _ = lightly([PLAN, ideas], found=())
+    assert run.go() == 0 and view(ledger, number).state == "done"
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert [one["label"] for one in result["statements"]] == ["idea"] and "read" not in result
+    assert result["could_not"] == [{"what": "Find a source for this question by this run's own searches.",
+                                    "why": "The searches found nothing, or none was made. What follows rests on "
+                                           "no source the run found."}]
+
+
+def test_a_place_that_did_not_answer_is_named_in_the_result() -> None:
+    notes = [{"place": "articles", "asked": ["crotamine"], "found": None},
+             {"place": "encyclopedia", "asked": "Crotamine", "found": 1}]
+    ledger, board, number, run, _ = lightly([PLAN, SHORT], notes=notes)
+    assert run.go() == 0
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert result["could_not"] == [{"what": "Search articles.", "why": "The place did not answer when this run asked."}]
+
+
+def test_a_claim_about_a_found_source_that_cannot_be_quoted_is_an_idea() -> None:
+    wrong = {"summary": "s", "statements": [{"label": "finding", "text": "Crotamine cures everything.",
+                                              "quotes": [{"page": 1, "quote": "crotamine cures everything"}]}]}
+    ledger, board, number, run, _ = lightly([PLAN, wrong, wrong, wrong])
+    assert run.go() == 0
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert [one["label"] for one in result["statements"]] == ["idea"] and result["spent"]["model_calls"] == 4
+
+
+def test_a_model_that_cannot_plan_the_look_up_ends_the_run_with_its_cause() -> None:
+    from catcore.model import ModelError
+
+    ledger, _, number, run, plans = lightly([ModelError("model-timeout")])
+    assert run.go() == 11 and plans == []
+    assert view(ledger, number).replies[-3][1].cause == "model-timeout"
+
+
+def test_the_lightweight_engine_needs_a_model() -> None:
+    ledger, _, number, run = launched("lightweight", pages=[])
+    assert run.go() == 15
+    assert view(ledger, number).replies[-1][1].cause == "setup"
+
+
+def test_what_the_brief_names_and_what_was_given_are_read_beside_what_is_found() -> None:
+    import json
+
+    answer = {"summary": "s", "statements": [{"label": "finding", "text": "From the found source.",
+                                              "quotes": [{"page": 3, "quote": "A review of crotamine."}]}]}
+    ledger, board, number, run = launched("lightweight", given={"plan.md": "Look at ion channels first.\n"})
+    from catcore.model import Scripted
+
+    run.asked = Scripted(answers=[json.dumps(PLAN), json.dumps(answer)])
+    run.find = lambda plan: ([FOUND], [])
+    assert run.go() == 0
+    shown = json.loads(run.asked.asked[1][1])
+    assert [page["reference"] for page in shown["pages"]] == ["given:plan.md", URL, FOUND.reference]
+    result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-01/result.yaml"))
+    assert result["statements"][0]["receipts"][0]["reference"] == FOUND.reference

@@ -23,7 +23,7 @@ installation lacks most, and by what the rest stands on:
 |---|---|---|
 | A | Kits: the format, validation, the index, rendering at launch, the hazard directive as a kit every run carries, kits recorded on runs; cat choosing kits | Nothing |
 | B | The outside service: its class (the external tool's wrapper) and its runtime (a broker job in the request's repository) | Nothing new: the organization holds the service's key as a secret |
-| C | Lightweight: a class for small work with a model, on the Actions job | Nothing |
+| C | Lightweight: a class for small questions, which finds a few sources itself and answers shortly, on the Actions job | Nothing |
 | D | The VM runtime (one workflow in `cat-operations`, four uses) and Builder, with its tests and failure report | The cloud sign-in the organization already has; a run on a machine costs money |
 | E | The corpus tooling run from `cat-operations`; `update` carrying cat's stores across a release with a copy taken first; the dashboard reading the records | Nothing |
 
@@ -275,4 +275,42 @@ installation has none); a report with a Mermaid block (this one had
 none); and cat choosing the class or reading the report in a
 conversation.
 
-Stages C to E are planned when their turn comes.
+## Stage C, as built: Lightweight (2026-12-10)
+
+The design's row for the class: "a small objective, quickly", returning "a
+short answer with its sources", checked by the receipt checks, on the
+Actions job. Before the rewrite the small runtime made one call to a model
+and read nothing, so it had no sources to give.
+
+- **The class finds its own sources, with no key** (the agent's choice, for
+  kltm to overrule). A model is asked what to look for and answers with up
+  to three searches of scholarly articles and up to two encyclopedia
+  titles. The run then asks two public places through their own open
+  interfaces: Europe PMC, for the articles whose title or abstract has
+  every keyword, the most cited first, four a search, each read as its
+  title, where it appeared, and its abstract; and Wikipedia, for the
+  article a phrase finds first, as plain text. At most five requests of
+  the one and four of the other are made in a run, and the run names
+  itself to both. Both interfaces were asked for their form on the day
+  the code was written, and the code reads the fields they returned.
+- **A keyword is plain words or it is not used:** what the model writes is
+  never read as a search's own syntax.
+- **The answer is made as the Researcher's is** (the same code): from what
+  was given with the request, the pages the Brief names, and what was
+  found, in that order; a finding quotes its source exactly, and a claim
+  that cannot be quoted is an idea. It is asked to be short: five
+  statements at most.
+- **With nothing found** the answer holds ideas only and the Result says
+  that no source was found. **A place that did not answer** is named under
+  "could not". Each search is a line of the run's log.
+- **A source found this way stands as the open web, read live.** An
+  article's address is its page at Europe PMC, where a person sees the
+  same abstract.
+- `setup` gives every installation the class. It needs the model the
+  installation already has, and nothing else.
+
+Not built: a search of the installation's own corpus or of its preferred
+sources (the corpus tooling is stage E); the full text of an article; a
+choice of places by the group.
+
+Stages D and E are planned when their turn comes.

@@ -739,7 +739,8 @@ def test_check_says_when_the_organization_lacks_an_outside_services_key() -> Non
         "cat-operations/settings.yaml differs from the settings given"]
 
 
-def test_setup_gives_the_class_that_wraps_the_outside_service() -> None:
+def test_setup_gives_the_class_that_wraps_the_outside_service_and_the_one_for_small_questions() -> None:
     org = FakeOrganization()
     setup.setup(SETTINGS, org)
-    assert validate(org.files[("runner-templates", "classes/OpenScientist.yaml")], kind="RunnerClassDefinition").ok
+    for name in ("OpenScientist", "Lightweight"):
+        assert validate(org.files[("runner-templates", f"classes/{name}.yaml")], kind="RunnerClassDefinition").ok

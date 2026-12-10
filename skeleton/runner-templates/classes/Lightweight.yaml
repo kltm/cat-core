@@ -1,0 +1,22 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Lightweight
+version: "1"
+description: >-
+  A short answer to a small question, in a minute or two, from a few
+  sources the run finds itself: the abstracts of the most cited scholarly
+  articles on the question's terms, and a general encyclopedia. Each claim
+  carries a passage quoted from its source; what no source supports is
+  given as an idea. For a quick look, not a survey.
+# A model says what to search for; the run asks Europe PMC for articles
+# whose title or abstract has the terms, most cited first, and Wikipedia for
+# an article, and reads what the Brief names and what was given with the
+# request beside them. It answers in at most five statements.
+engine: lightweight
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+default_limits: {time_s: 900}
+returns:
+  - {name: a short answer with its sources, check: result.finding-without-receipt}

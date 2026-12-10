@@ -22,7 +22,7 @@ from typing import Any
 import yaml
 from catcore.contracts import CONTRACT_VERSION, Context, causes, kits, log, model, validate
 
-from . import engines, service, status
+from . import engines, finders, service, status
 from .github import Repository
 
 #: The process's exit when the blackboard rejected the Result, and when no
@@ -60,6 +60,8 @@ class Run:
     job_noted: Callable[[str], None] | None = None
     #: How long before the run's time is used up the outside job is given up.
     margin_s: float = 300.0
+    #: How an engine that finds its own sources finds them.
+    find: engines.Find = finders.find
 
     def __post_init__(self) -> None:
         self.record = status.started(self.run_id, "actions-job")
@@ -103,6 +105,7 @@ class Run:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
                                     earlier=self._earlier(envelope), given=given, kits=guides)
             engine.at_service = self._at_service(envelope)
+            engine.find = self.find
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -289,6 +292,8 @@ class Run:
                                                   ("tokens_in", work.tokens_in),
                                                   ("tokens_out", work.tokens_out)) if v})
         result = {name: value for name, value in result.items() if value is not None}
+        for note in work.notes:
+            self._note(str(note.get("step") or "step"), **{k: v for k, v in note.items() if k != "step"})
         # The same validator the blackboard runs, on the files about to be
         # pushed. What it finds is written to the log; the Result is pushed
         # either way, and the blackboard decides.
