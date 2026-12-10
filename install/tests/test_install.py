@@ -90,6 +90,38 @@ def test_setup_adds_the_reusable_workflows_to_a_selected_list() -> None:
     assert check.organization(SETTINGS, org) == []
 
 
+def test_setup_makes_the_place_for_lab_and_intent_and_never_writes_either() -> None:
+    org = FakeOrganization()
+    did = setup.setup(SETTINGS, org)
+    assert "created the repository lab-intent" in did and "wrote lab-intent/README.md" in did
+    assert [path for name, path in org.files if name == "lab-intent"] == ["README.md"]
+    # What the group wrote, its own words about the place included, stays.
+    org.files[("lab-intent", "LAB.md")] = "who we are"
+    org.files[("lab-intent", "README.md")] = "the group's own words"
+    assert setup.setup(SETTINGS, org) == []
+    assert org.files[("lab-intent", "LAB.md")] == "who we are"
+    assert org.files[("lab-intent", "README.md")] == "the group's own words"
+    del org.files[("lab-intent", "README.md")]
+    assert setup.setup(SETTINGS, org) == ["wrote lab-intent/README.md"]
+
+
+def test_an_installation_with_no_cat_gets_no_place_for_lab_and_intent() -> None:
+    org = FakeOrganization()
+    alone = SETTINGS.model_copy(update={"cat": None})
+    assert not [line for line in setup.setup(alone, org) if "lab-intent" in line]
+    assert "lab-intent" not in org.repositories
+    assert check.organization(alone, org) == []
+
+
+def test_the_place_setup_makes_is_the_one_cat_reads() -> None:
+    from catcore.blackboard import documents
+
+    assert setup.DOCUMENTS == documents.REPOSITORY
+    said = setup.documents_files()["README.md"]
+    assert all(name in said for name in documents.FILES.values())
+    assert f"{documents.LIMIT:,}" in said
+
+
 def test_the_labels_cover_every_state_of_a_request() -> None:
     from catcore.contracts import model
 
@@ -107,6 +139,7 @@ def test_check_lists_what_differs_in_the_organization() -> None:
         "the repository cat-operations does not exist",
         "the repository ledger does not exist",
         "the repository runner-templates does not exist",
+        "the repository lab-intent does not exist",
         "the organization allows only its own actions and reusable workflows",
     ]
     org = FakeOrganization()

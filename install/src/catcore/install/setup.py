@@ -15,6 +15,8 @@ from .organization import Organization
 
 OPERATIONS = "cat-operations"
 TEMPLATES = "runner-templates"
+#: Where the group keeps its LAB and INTENT; cat reads them under this name.
+DOCUMENTS = "lab-intent"
 
 
 def _root() -> Path:
@@ -102,6 +104,13 @@ def templates_files(extra_classes: dict[str, str] | None = None) -> dict[str, st
     return files
 
 
+def documents_files() -> dict[str, str]:
+    """What `lab-intent` starts with: a file that says what belongs there.
+    The group's LAB and INTENT are its own to write, and are never written
+    here."""
+    return {"README.md": (_root() / "skeleton" / DOCUMENTS / "README.md").read_text()}
+
+
 def workflow_pattern(settings: model.Settings) -> str:
     core = settings.core
     return f"{core.owner}/{core.repository}/.github/workflows/*@*"
@@ -159,6 +168,17 @@ def setup(
         if kept is None or (refresh_classes and kept != content):
             org.write_file(TEMPLATES, path, content, f"setup: {path}")
             did.append(f"wrote {TEMPLATES}/{path}")
+
+    if settings.cat is not None:
+        new = org.repository(DOCUMENTS) is None
+        _ensure_repository(
+            org, DOCUMENTS, "What this group has written about itself: its LAB and INTENT, which cat reads" + note, did
+        )
+        for path, content in documents_files().items():
+            # A repository is made with a file of this name already in it.
+            if new or org.read_file(DOCUMENTS, path) is None:
+                org.write_file(DOCUMENTS, path, content, f"setup: {path}")
+                did.append(f"wrote {DOCUMENTS}/{path}")
 
     policy = org.actions_policy()
     pattern = workflow_pattern(settings)

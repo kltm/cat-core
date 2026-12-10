@@ -27,7 +27,7 @@ against a Slack held in memory, and nothing of cat is deployed.
 | `runner/` | The harness a piece of work runs in | `cat-core-runner`, and the runner image |
 | `install/` | `setup` and `check` for an installation | `cat-core-install` |
 | `forms/` | The labels and issue forms generated into a ledger repository | |
-| `skeleton/` | The starting content of a `cat-operations` | |
+| `skeleton/` | The starting content of a `cat-operations`, a `runner-templates`, and a `lab-intent` | |
 | `.github/workflows/runner.yml` | The reusable workflow a request's repository calls | |
 
 One version number covers all packages (`VERSION`). The Python packages

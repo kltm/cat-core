@@ -509,7 +509,10 @@ Built after the group's first drafts of both were read and split.
   of work is neither: it is asked of cat, and cat reads it with both.
 - **Where they are:** `LAB.md` and `INTENT.md` at the top of the
   organization's `lab-intent` repository, which the group writes. Neither
-  is required. `setup` does not make the repository yet.
+  is required. `setup` makes the repository, private, with one file that
+  says what belongs there, for an installation whose settings name a cat;
+  it never writes either document, and `check` says when the repository
+  is not there.
 - **cat is given them on every turn,** each between its own marks, with
   the commit it was read at, and no more than 24,000 characters of each (a
   longer one is cut and said to be). They are read at start and again with
@@ -525,9 +528,13 @@ Built after the group's first drafts of both were read and split.
   with no `lab-intent` gives none and no error; the head commit of a
   repository and a file read at that commit; a file that is not there.
 
+**One installation is one lab** (kltm, 2026-12-09, of C-BRAIN's: "for now and
+as designed"). There is one LAB and one INTENT, and nothing chooses between
+several.
+
 Not built: a rule in LAB binds nobody (cat reads it as context; what the
 system must hold to belongs in the hazard directive or in the limits);
-several LABs in one installation; RESOURCES and SOUL; and what a piece of
+RESOURCES and SOUL; and what a piece of
 work asked of cat is on the ledger when it is larger than one run.
 
 ## Stage D, part 3: web search, as built (2026-12-09)
