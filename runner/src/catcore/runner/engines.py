@@ -389,6 +389,18 @@ def lightweight(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model
     return work
 
 
+#: How long the engine that only waits does so, with no time limit in its Brief.
+SLOW_S = 600
+
+
+def slow_for(brief: model.Brief) -> int:
+    """How long the engine that only waits does so: a quarter of the
+    Brief's own time limit, and ten minutes at most, so that a trial that
+    needs a run to be there for a while need not take ten minutes."""
+    limit = brief.limits.time_s if brief.limits is not None else None
+    return SLOW_S if limit is None else max(1, min(SLOW_S, limit // 4))
+
+
 class Engine:
     """An engine by name. `work` does the run's work; `answer` does it again
     once, knowing the checks its Result failed."""
@@ -428,7 +440,7 @@ class Engine:
             return reader(brief, read_page, run_dir, self._asked, earlier=self._earlier,  # type: ignore[arg-type]
                           given=self._given, kits=self._kits)
         if self.name == "slow":
-            self._sleep(600)
+            self._sleep(slow_for(brief))
         return first_sentence(brief, read_page, run_dir, receipts=self.name not in ("careless", "stubborn"),
                               given=self._given)
 

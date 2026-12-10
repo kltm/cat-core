@@ -27,3 +27,31 @@ Three tools are kept here so that they are not written again each time:
   which changes anything) and prints its health.
 - `../mutate.py` changes one place of the code at a time and says whether
   the named tests then fail.
+
+## What to run when
+
+A full release and a run through the whole system for each fix is slow, and
+most of what it finds a smaller check finds in seconds (the operator,
+2026-12-10: "more partials with integration and end-to-ends at lower
+frequencies"). In order of cost:
+
+1. **The unit tests**, which include the machines workflow's own shell
+   steps run against a stand-in for the cloud's tool.
+2. **`probe_adapters.py SETTINGS BLACKBOARD_CREDENTIALS`**, before a
+   release: each reading of the ledger's adapter against the installation's
+   own organization, reading only. A stand-in for GitHub cannot show what
+   GitHub refuses (its 415 to a download asked for as a file was found only
+   after a release).
+3. **Whatever is new in the cloud, read back** as soon as it is made (a
+   new subnet had no way out, and one read of its settings would have said
+   so before two machines found it).
+4. **`../what_changed.py TAG_A TAG_B`**, before a release: which services'
+   code changed. Fixes are gathered into one release; cat's local trial is
+   left out when cat's code is the same.
+5. **One run through the whole system at the end of a stage**: a real
+   machine, a conversation in Slack. For a trial that needs a run to be
+   there for a while, the class `SlowOnAMachine` (or `Slow`) with
+   `--time-s 360` waits ninety seconds and not ten minutes. An
+   installation's own limits are never shortened for a trial: that would
+   end real runs early.
+
