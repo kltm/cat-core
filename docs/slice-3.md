@@ -551,6 +551,10 @@ pages a Brief names for a runner to read.
   prompt says nothing of searching, and a call is refused by name. The
   host's install script installs the key when it is brought and never asks
   for it; cat's health lists it among the credentials it holds.
+- **On a host since `v0.1.0-rc16`** (2026-12-09), with a key lent for the
+  trial. One search run there as cat's own user, under the unit's
+  restrictions, gave results; no search has yet been made by cat in a
+  conversation.
 - **What a search gives is places to look:** a title, an address, and the
   few lines the search engine quotes, at most eight, with the standing
   "open web" and a note that nothing was read or checked. cat is told to

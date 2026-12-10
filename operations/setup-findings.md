@@ -106,6 +106,19 @@ not done by hand.
 release's tag, finds its image's digest, writes both into the settings, and
 then does what `update` does.
 
+**A file the host did not hold before** (2026-12-09, the key of cat's web
+search). `update` writes the host's files and prints the copy, and names no
+file that is new and optional: the key was added to the copy command by
+hand, and the inventory entry for it was written by hand. The install
+script then installed it and removed the copy brought, and `check` found
+it held. **Proposal:** `update` is given cat's directory of credentials,
+and names each file there that cat's own account of what it holds lacks.
+
+**The group's LAB and INTENT** (2026-12-09). `setup` now makes the
+repository and says in it what belongs there. The two documents were put
+in by a person, as a commit of their own: no command writes them, by
+intent.
+
 **At need**
 
 - **Going back to an earlier release** was a link moved by hand and a
