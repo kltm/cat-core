@@ -6,6 +6,7 @@
     cat-blackboard try dispatch NAME          # a new private repository, a dispatch after the wait
     cat-blackboard try revisions NODE_ID      # every text an edited comment has had
     cat-blackboard try given NAME             # a commit that holds bytes, read back, in a trial repository
+    cat-blackboard try kit NAME               # a kit committed, listed, and read, in a trial repository
 """
 from __future__ import annotations
 
@@ -276,6 +277,38 @@ def _try_given(args: argparse.Namespace) -> int:
     return 0 if all(checks.values()) else 1
 
 
+def _try_kit(args: argparse.Namespace) -> int:
+    """In a repository made for trying things: commit a kit of three files,
+    one of them bytes, then list it and read it at that commit, as a launch
+    does. What rendering a kit relies on."""
+    from catcore.blackboard import kits as kept
+
+    cfg = config_module.load(args.config)
+    ledger = _ledger(cfg)
+    repository = f"{cfg.settings.organization}/{args.name}"
+    name = f"trial-kit-{int(time.time())}"
+    main = f"---\nname: {name}\ndescription: A kit made to try how one is read. Nothing of substance.\n---\n\nA line.\n"
+    files: dict[str, str | bytes] = {f"kits/{name}/SKILL.md": main, f"kits/{name}/references/more.md": "More.\n",
+                                     f"kits/{name}/assets/mark.bin": bytes(range(256))}
+    commit = ledger.commit(repository, files, "A trial: a kit")
+    listed = ledger.files(repository, f"kits/{name}", commit)
+    found, failed = kept.read(ledger, repository, name, commit=commit)
+    checks = {
+        "the kit's files are listed at the commit, each with its size": listed == {
+            "SKILL.md": len(main.encode()), "references/more.md": 5, "assets/mark.bin": 256},
+        "the kit is read as a kit": found is not None and failed == [] and found.kit.name == name,
+        "every file is read byte for byte": found is not None and found.files.get("assets/mark.bin") == bytes(range(256))
+        and found.files.get("SKILL.md") == main.encode(),
+        "a kit that is not there is said not to be": kept.read(ledger, repository, "no-such-kit")[1][0].check
+        == "kit.not-found",
+        "a directory that is not there lists nothing": ledger.files(repository, "kits/no-such-kit", commit) == {},
+        "the kit is among those found in the repository": name in [one["name"] for one in kept.find(ledger, [repository])],
+    }
+    for what, held in checks.items():
+        print(f"{'ok  ' if held else 'NOT '} {what}")
+    return 0 if all(checks.values()) else 1
+
+
 def _forget(args: argparse.Namespace) -> int:
     """Clear from the service's log the raw input of every line that names
     an issue or a comment. For a removal's leftovers. Run it while the
@@ -367,6 +400,9 @@ def main(argv: list[str] | None = None) -> int:
     rewrite = tries.add_parser("rewrite", help="take a directory out of a trial repository's history")
     rewrite.add_argument("name")
     rewrite.set_defaults(fn=_try_rewrite)
+    kit = tries.add_parser("kit", help="commit a kit to a trial repository, and list and read it as a launch does")
+    kit.add_argument("name")
+    kit.set_defaults(fn=_try_kit)
     given = tries.add_parser("given", help="commit a text, bytes, and a large file to a trial repository, and read each")
     given.add_argument("name")
     given.set_defaults(fn=_try_given)

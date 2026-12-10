@@ -46,7 +46,7 @@ class Cat:
                  answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
-                 notebook: Any = None, drive: Any = None) -> None:
+                 notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = ()) -> None:
         self.client, self.slack, self.model, self.store = client, slack, model, store
         self.account, self.ledger = account, ledger
         self._group, self._directive = group, directive
@@ -57,6 +57,8 @@ class Cat:
         self.notebook = notebook
         #: cat's reading of Google Drive, when the installation gave cat an account for it.
         self.drive = drive
+        #: The repositories the installation keeps its kits in.
+        self.kit_repositories = tuple(kit_repositories)
         self.knows(classes)
         self.log = log or Log(None, "cat")
         self.limits = limits or turn.Limits()
@@ -215,7 +217,7 @@ class Cat:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
-                            drive=self.drive)
+                            drive=self.drive, kit_repositories=self.kit_repositories)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,

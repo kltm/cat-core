@@ -19,6 +19,8 @@ TEMPLATES = "runner-templates"
 DOCUMENTS = "lab-intent"
 #: The one repository cat itself writes.
 NOTEBOOK = "cat-notebook"
+#: Where the group keeps its kits.
+KITS = "kits"
 
 
 def _root() -> Path:
@@ -113,6 +115,14 @@ def documents_files() -> dict[str, str]:
     return {"README.md": (_root() / "skeleton" / DOCUMENTS / "README.md").read_text()}
 
 
+def kits_files() -> dict[str, str]:
+    """What `kits` starts with: a file that says what a kit is, and one
+    example of the form. A kit the group wrote is never written over: only
+    a file that is missing is written."""
+    root = _root() / "skeleton" / KITS
+    return {str(path.relative_to(root)): path.read_text() for path in sorted(root.rglob("*")) if path.is_file()}
+
+
 def notebook_files() -> dict[str, str]:
     """What `cat-notebook` starts with: a file that says what cat puts there."""
     return {"README.md": (_root() / "skeleton" / NOTEBOOK / "README.md").read_text()}
@@ -175,6 +185,14 @@ def setup(
         if kept is None or (refresh_classes and kept != content):
             org.write_file(TEMPLATES, path, content, f"setup: {path}")
             did.append(f"wrote {TEMPLATES}/{path}")
+
+    new = org.repository(KITS) is None
+    _ensure_repository(org, KITS, "This group's kits: its own ways of doing a kind of work, which a runner follows" + note,
+                       did)
+    for path, content in kits_files().items():
+        if (new and path == "README.md") or org.read_file(KITS, path) is None:
+            org.write_file(KITS, path, content, f"setup: {path}")
+            did.append(f"wrote {KITS}/{path}")
 
     if settings.cat is not None:
         new = org.repository(DOCUMENTS) is None

@@ -123,7 +123,8 @@ def test_cat_is_told_what_a_document_to_carry_out_is() -> None:
     assert "file_whole" in told and "file_part" in told and "read_whole" in told
     assert "kept by the blackboard" in told and "a turn no person started" in told
     assert "take_attachment" in told and "take_google_doc" in told and "share the file with it" in told
-    assert prompt.PROMPT_VERSION == "10"
+    assert "find_kits" in told and "leave_off with the reason" in told
+    assert prompt.PROMPT_VERSION == "11"
 
 
 # ----- a document carried out in parts ---------------------------------------------------

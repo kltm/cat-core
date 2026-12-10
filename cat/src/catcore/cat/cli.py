@@ -66,7 +66,8 @@ def _serve(args: argparse.Namespace) -> int:
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",
                   search=make_search(cfg.web_search_key) if cfg.web_search_key else None,
                   notebook=_notebook(cfg, organization),
-                  drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None)
+                  drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None,
+                  kit_repositories=tuple(settings.kit_repositories or ()))
         cat.knows(_classes(cat, organization))
         try:
             cat.reads(client.documents(organization))

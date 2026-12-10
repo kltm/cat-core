@@ -57,6 +57,10 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
     for name in (setup.DOCUMENTS, setup.NOTEBOOK) if settings.cat is not None else ():
         if org.repository(name) is None:
             out.append(f"the repository {name} does not exist")
+    for listed in settings.kit_repositories or []:
+        owner, _, name = listed.partition("/")
+        if owner == settings.organization and org.repository(name) is None:
+            out.append(f"the kit repository {name} does not exist")
     if org.repository(setup.OPERATIONS) is not None:
         kept = org.read_file(setup.OPERATIONS, "settings.yaml")
         if kept is None:

@@ -268,3 +268,63 @@ def test_every_refusal_about_kits_has_its_sentence() -> None:
                   "brief.kit-repository-not-listed", "brief.kit-always-applied", "brief.kit-name-reserved",
                   "result.kits-differ"):
         assert replies.REFUSALS[check]
+
+
+# ----- cat and kits ----------------------------------------------------------------------------
+
+
+def test_cat_looks_for_kits_names_them_in_a_brief_and_the_run_carries_them() -> None:
+    from .test_document_for_cat import results
+    from .test_with_cat import ANA, World, calls
+
+    world = World(
+        calls("find_kits", query="literature search"),
+        calls("file_request", title="Which pathways does crotamine act on?", ask="Which pathways?",
+              task="List the pathways crotamine is reported to act on.", runner_class="Researcher",
+              kits=["literature-search"]),
+        "Filed as #1. The run will follow the group's literature-search kit. Shall I start it?",
+        calls("go_ahead", number=1),
+        "Started.",
+        kits=True,
+    )
+    kit(world.ledger, classes="Researcher")
+    kit(world.ledger, "writing-a-result", "How a result is written here.", "Lead with what was found.")
+    first = world.says(ANA, f"<@{world.slack.own_id()}> which pathways does crotamine act on?")
+    found = results(world, first.key)[0]
+    assert [(one["name"], one["for_classes"]) for one in found["kits"]] == [("literature-search", ["Researcher"])]
+    assert found["kits_in_all"] == 2
+    world.says(ANA, "go ahead", thread=first.ts)
+    (placed,) = envelope(world.ledger, world.board, 1).kits
+    # cat names the kit and its repository; the commit is the repository's newest when the run is launched.
+    assert (placed.name, placed.repository, placed.commit) == ("literature-search", KITS, world.ledger.head(KITS))
+
+
+def test_cat_names_only_a_kit_the_installation_has_and_leaves_one_off_only_with_its_reason() -> None:
+    from catcore.cat import tools
+
+    from .test_document_for_cat import results
+    from .test_with_cat import ANA, CAT, World, calls
+
+    asked = {"title": "A question", "ask": "A question?", "task": "Answer it.", "runner_class": "Researcher"}
+    world = World(
+        calls("file_request", kits=["no-such-kit"], **asked),
+        calls("file_request", leave_off=[{"name": "writing-a-result", "reason": ""}], **asked),
+        calls("file_request", leave_off=[{"name": "writing-a-result", "reason": "To compare without it."}], **asked),
+        "Filed.",
+        kits=True,
+    )
+    kit(world.ledger)
+    first = world.says(ANA, f"<@{world.slack.own_id()}> look into this")
+    told = results(world, first.key)
+    assert told[0] == {"refused": "kit-not-known", "not_known": ["no-such-kit"], "known": ["literature-search"]}
+    assert told[1] == {"refused": "a-kit-is-left-off-with-its-reason"}
+    assert len(world.ledger.issues) == 2  # the second was filed and then had no Brief: its kit was left off wrongly
+    brief_of = world.board._brief_of(world.board._view(2))
+    assert [(one.name, one.reason) for one in brief_of.kits_left_off] == [("writing-a-result", "To compare without it.")]
+    # Where an installation lists no kit repository, cat is not offered the tool.
+    plain = World("Nothing to look for.")
+    said = plain.says(ANA, f"<@{plain.slack.own_id()}> hello")
+    context = tools.Context(client=plain.client, slack=plain.slack, thread=plain.cat.store.thread(said.key), account=CAT,
+                            ledger="example-org/ledger", classes=(), answered=plain.answered, now=plain.ledger.now)
+    assert "find_kits" not in [tool.name for tool in tools.offered(context)]
+    assert tools.call(context, "find_kits", {}) == json.dumps({"refused": "kits-not-set-up"})

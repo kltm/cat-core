@@ -149,6 +149,7 @@ def test_check_lists_what_differs_in_the_organization() -> None:
         "the repository runner-templates does not exist",
         "the repository lab-intent does not exist",
         "the repository cat-notebook does not exist",
+        "the kit repository kits does not exist",
         "the organization allows only its own actions and reusable workflows",
     ]
     org = FakeOrganization()
@@ -703,3 +704,25 @@ def test_the_notebooks_app_writes_contents_of_chosen_repositories_and_is_told_of
         "the notebook's App is installed on all repositories, not on cat-notebook alone",
         "the notebook's App's permission contents is read, not write",
         "the notebook's App may do more than write contents: issues"]
+
+
+# ----- the group's kits --------------------------------------------------------------------
+
+
+def test_setup_makes_the_kits_repository_with_an_example_that_is_a_valid_kit_and_never_writes_over_one() -> None:
+    from catcore.contracts import kits
+
+    org = FakeOrganization()
+    did = setup.setup(SETTINGS, org)
+    assert "created the repository kits" in did and "wrote kits/kits/example-kit/SKILL.md" in did
+    made, failed = kits.parse(org.files[("kits", "kits/example-kit/SKILL.md")], "example-kit")
+    assert failed == [] and "example of a kit's form" in made.description
+    assert "cat-kits index ." in org.files[("kits", "README.md")]
+    # The group rewrites the example: it is theirs, and a second setup leaves it.
+    org.files[("kits", "kits/example-kit/SKILL.md")] = "---\nname: example-kit\ndescription: Ours now.\n---\n"
+    assert setup.setup(SETTINGS, org) == []
+    assert "Ours now." in org.files[("kits", "kits/example-kit/SKILL.md")]
+    # The settings list it, and check says when a listed repository of the organization is missing.
+    assert SETTINGS.kit_repositories == ["example-org/kits"]
+    del org.repositories["kits"]
+    assert "the kit repository kits does not exist" in check.organization(SETTINGS, org)

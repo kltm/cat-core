@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Any
 
 from catcore.blackboard import NotValid
+from catcore.blackboard import kits as kept
 from catcore.blackboard.client import Client, kept_name
 from catcore.blackboard.ledger import Comment
 from catcore.blackboard.view import View, after_of, part_of
@@ -88,6 +89,10 @@ class Context:
     notebook: Any = None
     #: cat's reading of Google Drive, where the installation gave cat an account for it.
     drive: Any = None
+    #: The repositories the installation keeps its kits in.
+    kit_repositories: tuple[str, ...] = ()
+    #: The kits found this turn, by name.
+    kits: dict[str, dict[str, Any]] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -369,10 +374,36 @@ def web_search(ctx: Context, query: str, domain: str = "") -> dict[str, Any]:
 # ----------------------------------------------------------------------
 
 
+def _known_kits(ctx: Context) -> dict[str, dict[str, Any]]:
+    """The installation's kits, by name, as its repositories list them now."""
+    if ctx.kits is None:
+        ctx.kits = {one["name"]: one for one in kept.find(ctx.client.ledger, ctx.kit_repositories)}
+    return ctx.kits
+
+
+def find_kits(ctx: Context, query: str = "") -> dict[str, Any]:
+    if not ctx.kit_repositories:
+        raise Refused("kits-not-set-up")
+    words = [word for word in query.lower().split() if len(word) > 2]
+    found = [one for one in _known_kits(ctx).values()
+             if not words or any(word in f"{one['name']} {one['description']}".lower() for word in words)]
+    ctx.reads.append({"kits": query, "found": [one["name"] for one in found]})
+    return {"kits": [{"name": one["name"], "what_it_is_for": plain(one["description"], 1100),
+                      "for_classes": one.get("classes") or "any"} for one in found[:25]],
+            "kits_in_all": len(_known_kits(ctx)),
+            "note": "A kit is the group's own way of doing a kind of work, which a runner follows. Name the "
+                    "ones that fit in a Brief's kits."}
+
+
 def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, context: str,
-           may_read: list[str], time_s: int) -> dict[str, Any]:
+           may_read: list[str], time_s: int, kits: list[str] | None = None,
+           leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
+    known = _known_kits(ctx) if kits else {}
+    missing = [name for name in kits or [] if name not in known]
+    if missing:
+        raise Refused("kit-not-known", not_known=missing, known=sorted(known))
     limits: dict[str, Any] = {"time_s": int(time_s or 900)}
     if may_read:
         limits["may_read"] = list(may_read)
@@ -383,6 +414,13 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
     }
     if context:
         brief["context"] = context
+    if kits:
+        brief["kits"] = [{"name": name, "repository": known[name]["repository"]} for name in dict.fromkeys(kits)]
+    left = [{"name": str(one.get("name") or ""), "reason": str(one.get("reason") or "")} for one in leave_off or []]
+    if any(not one["name"] or not one["reason"] for one in left):
+        raise Refused("a-kit-is-left-off-with-its-reason")
+    if left:
+        brief["kits_left_off"] = left
     return brief
 
 
@@ -408,24 +446,34 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, wh
 
 
 def _with_a_brief(ctx: Context, number: int, filed: tuple[Comment, contracts.Reply] | None, task: str,
-                  runner_class: str, context: str, may_read: list[str] | None, time_s: int) -> dict[str, Any]:
+                  runner_class: str, context: str, may_read: list[str] | None, time_s: int,
+                  kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     if filed is None or not filed[1].enacted:
         return {"number": number, "address": ctx.address(number), "request": _told(filed)}
-    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s)
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
     return {"number": number, "address": ctx.address(number), "brief": told,
             "next": "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
                     "Nothing runs until they say so."}
 
 
+def _kits_are_known(ctx: Context, kits: list[str] | None) -> None:
+    """Before anything is filed: a kit that is not one of the installation's."""
+    missing = [name for name in kits or [] if name not in _known_kits(ctx)] if kits else []
+    if missing:
+        raise Refused("kit-not-known", not_known=missing, known=sorted(_known_kits(ctx)))
+
+
 def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
                  may_read: list[str] | None = None, time_s: int = 900,
-                 documents: list[str] | None = None) -> dict[str, Any]:
+                 documents: list[str] | None = None, kits: list[str] | None = None,
+                 leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
+    _kits_are_known(ctx, kits)
     number, filed = _file(ctx, title, ask, _documents(ctx, documents))
-    return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)
+    return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off)
 
 
 def file_whole(ctx: Context, title: str, ask: str, documents: list[str] | None = None) -> dict[str, Any]:
@@ -476,14 +524,16 @@ def _from_the_whole(ctx: Context, whole: int, view: View, documents: list[str] |
 
 def file_part(ctx: Context, whole: int, title: str, ask: str, task: str, runner_class: str, context: str = "",
               may_read: list[str] | None = None, time_s: int = 900, documents: list[str] | None = None,
-              results_of: list[int] | None = None, after: list[int] | None = None) -> dict[str, Any]:
+              results_of: list[int] | None = None, after: list[int] | None = None,
+              kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
+    _kits_are_known(ctx, kits)
     view = ctx.client.read(whole)
     given = _from_the_whole(ctx, whole, view, documents, results_of)
     number, filed = _file(ctx, title, ask, given, whole=whole, after=after)
-    made = _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s)
+    made = _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off)
     if after and "brief" in made:
         made["next"] = ("Show the person the Brief in a few lines and ask whether to go ahead. Their go-ahead is "
                         "kept until the parts this one comes after are done; the blackboard then starts it.")
@@ -515,11 +565,12 @@ def give_documents(ctx: Context, number: int, documents: list[str]) -> dict[str,
 
 
 def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
-                 may_read: list[str] | None = None, time_s: int = 900) -> dict[str, Any]:
+                 may_read: list[str] | None = None, time_s: int = 900, kits: list[str] | None = None,
+                 leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
     view = ctx.client.read(number)
     count = 1 + sum(1 for _, reply in view.replies if _value(reply.operation) == "file_brief")
-    brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s)
+    brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s, kits, leave_off)
     return _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
 
 
@@ -620,6 +671,11 @@ def _tool(function: Callable[..., dict[str, Any]], description: str, required: l
 _NUMBER = {"type": "integer", "description": "The request's number on the ledger."}
 _TEXT = {"type": "string"}
 _PAGES = {"type": "array", "items": {"type": "string"}, "description": "The pages the runner may read, as addresses."}
+_KITS = {"type": "array", "items": {"type": "string"},
+         "description": "The kits the runner is to follow, by the names find_kits gave."}
+_LEAVE_OFF = {"type": "array", "description": "Kits the class brings that this run is to go without, each with why.",
+              "items": {"type": "object", "properties": {"name": {"type": "string"}, "reason": {"type": "string"}},
+                        "required": ["name", "reason"], "additionalProperties": False}}
 _DOCUMENTS = {"type": "array", "items": {"type": "string"},
               "description": "The documents to give with the request, by the names read_document gave this turn."}
 
@@ -650,7 +706,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           "start a run: the person's go-ahead does.", ["title", "ask", "task", "runner_class"],
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
-          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"}, documents=_DOCUMENTS),
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"}, documents=_DOCUMENTS,
+          kits=_KITS, leave_off=_LEAVE_OFF),
+    _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
+          "Brief names them. With no query, every kit.", [], query=_TEXT),
     _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
           "documents it is given. Nothing runs on it: its parts are filed with file_part.", ["title", "ask"],
           title=_TEXT, ask={"type": "string", "description": "What the person wants, in their terms."},
@@ -667,7 +726,8 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
                       "description": "Earlier parts whose accepted results this part's runner is to read, by number."},
           after={"type": "array", "items": {"type": "integer"},
                  "description": "Parts this one comes after, by number: it starts only when each is done, and its "
-                                "runner is then given what each returned."}),
+                                "runner is then given what each returned."},
+          kits=_KITS, leave_off=_LEAVE_OFF),
     _tool(read_whole, "Read where a request in parts stands: each part, its state, and how its runs ended.",
           ["number"], number=_NUMBER),
     _tool(give_documents, "Give a request the documents a person wants it to have, each read this turn: a "
@@ -675,7 +735,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           number=_NUMBER, documents=_DOCUMENTS),
     _tool(change_brief, "File a new Brief on an existing request, for the person who asked.",
           ["number", "task", "runner_class"], number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
-          may_read=_PAGES, time_s={"type": "integer"}),
+          may_read=_PAGES, time_s={"type": "integer"}, kits=_KITS, leave_off=_LEAVE_OFF),
     _tool(go_ahead, "Carry the person's go-ahead for a request to the blackboard. Only when they gave it.",
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
@@ -710,9 +770,10 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     has_search = ctx is not None and ctx.search is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
+    has_kits = ctx is not None and bool(ctx.kit_repositories)
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "take_attachment" or has_notebook)
-            and (tool.name != "take_google_doc" or has_drive)]
+            and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)]
 
 
 def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:

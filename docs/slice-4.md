@@ -82,6 +82,64 @@ runner classes the kit is for, separated by spaces.
   its own files, which are copied with it. A reference to code in another
   repository is not followed in this stage.
 
+## Stage A, as built (2026-12-09)
+
+Built as planned above, with these particulars. Tried in tests unless a
+line says otherwise.
+
+- **Where the code is.** The plan gives kits a package of their own. They
+  are three modules instead: the form (`contracts/kits.py`, which reads
+  text and nothing else), reading kits from repositories
+  (`blackboard/kits.py`, used by the blackboard and by cat), and the rules
+  for a run's kits (`rules/kitting.py`). The command is `cat-kits check`
+  and `cat-kits index`, for a kit repository's own use.
+- **Contracts:** `RenderedKit` (a kit as placed for one run: where it came
+  from, and each file with its checksum), `LaunchEnvelope.kits`,
+  `KitIndex` with `KitEntry`, and a kit's name held to the format's form
+  wherever one is named.
+- **A Brief is checked for its kits twice:** when it is filed, and again at
+  the go-ahead, since a kit may have changed or gone between the two. The
+  refusal names the place (`kits[1]`, or the class that brings the kit)
+  and one of: not found, not valid, too large (40 files, 400,000 bytes),
+  its repository not listed, named twice, the reserved name, the directive's
+  kit left off.
+- **A kit named with no repository** is looked for in each listed
+  repository in turn. **One named with no commit** is read at the newest
+  commit when the run is launched, and the envelope records which that was.
+- **At acceptance** a kit's files are among what the launch pinned, so one a
+  runner changed is put back. What a launch pinned is now put back as
+  bytes: before, a pinned file that was not text would have stopped the
+  acceptance (a kept file given with a request could have been one).
+- **The runner** reads each kit's files from its own repository against the
+  envelope's checksums and ends the run (`setup`) when one is not as named:
+  a kit may be the group's rule for what a result must not hold. The reader
+  engine is given each kit's name, what it is for, and its text, as an
+  instruction to follow and never as a page to quote. The harness writes
+  the run's kits into the Result; the blackboard sends back a Result that
+  names others.
+- **Not passed through the hazard checkpoint:** a kit is the group's own
+  reviewed writing, and the directive's kit describes hazardous content by
+  its nature.
+- **`setup` makes a `kits` repository** with a file on the form and one
+  example kit, and never writes over a kit. `check` says when a kit
+  repository the settings list in the organization is not there. The
+  settings name the repositories (`kit_repositories`); with none named a
+  run still carries the directive's kit where there is a directive, and
+  cat is not offered `find_kits`.
+- **cat:** `find_kits`, and `kits` and `leave_off` on `file_request`,
+  `file_part`, and `change_brief`. A kit cat names must be one the
+  installation has; one is left off only with its reason. Prompt version
+  11.
+- **Not tried against GitHub by its own trial:** the adapter's new call,
+  which lists a directory at a commit (`cat-blackboard try kit` is written
+  and was not run; the trial repository awaits the operator's scan). The
+  live check below exercises the same call through the service.
+
+Not built in this stage: a draft kit of cat's own, and the question cat
+asks before using one; code in another repository that a kit points to;
+the two-run comparison that measures a kit; a workflow in the kit
+repository that rebuilds its index.
+
 ## Stage B, as planned: the outside service
 
 - **The class** wraps one outside tool: it sends the Brief's task, waits,
