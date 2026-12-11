@@ -771,6 +771,15 @@
                         "null"
                     ]
                 },
+                "cycle_every_s": {
+                    "description": "How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's, and with RESOURCES it is what decides how much cat can start in a stretch. Where it is left out the code's own figure holds.",
+                    "maximum": 3600,
+                    "minimum": 60,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
                 "group": {
                     "description": "The group's name, as cat says it.",
                     "type": [

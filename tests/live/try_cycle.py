@@ -172,7 +172,7 @@ def main(argv: list[str]) -> int:
             break
         if not started:
             print("\n(nothing is out: the next cycle is woken by the clock, an hour on)")
-            ledger.later(cat_module.QUIET_EVERY_S + 60)
+            ledger.later(world.cat.quiet_every_s + 60)
             world.cat.ticks()
             while world.cat.works():
                 pass

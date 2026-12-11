@@ -5056,6 +5056,7 @@ class CatSettings(ConfiguredBaseModel):
                        'Settings']} })
     zone: Optional[str] = Field(default=None, description="""The time zone cat gives times in, by its IANA name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
     channel: Optional[str] = Field(default=None, description="""The Slack channel cat reports to in autonomous mode, by its id: where it says that a meeting is called and where a report is. Without one, a report is on the ledger alone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
+    cycle_every_s: Optional[int] = Field(default=None, description="""How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's, and with RESOURCES it is what decides how much cat can start in a stretch. Where it is left out the code's own figure holds.""", ge=60, le=3600, json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
 
     @field_validator('account')
     def pattern_account(cls, v):

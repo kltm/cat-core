@@ -62,8 +62,14 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     assert report.startswith("# The meeting's report") and "because what RESOURCES grants for a stretch is spent" in report
     assert f"each cycle's decision record is at [#{stretch}]" in report and "cat started 1 of the 1 runs" in report
     assert "## What was done, and what was found\n\nOne follow-up ran (#4)" in report
-    assert "## From the records" in report and "### Lines of work people started or marked" in report
-    assert f"[#{FIRST}]" in report and "a-person-spoke (+3)" in report
+    # cat's own short line leads the report, and the reckoning of every
+    # line is the dashboard's, not the report's: the first report on C-BRAIN
+    # listed forty-one lines and buried the two that mattered.
+    assert report.splitlines()[2].startswith("> One follow-up ran")
+    assert "## What changed" in report and "### The warmest lines of work now" in report
+    assert "is on the dashboard: [DASHBOARD.md](https://github.com/example-org/ledger/blob/main/DASHBOARD.md)" in report
+    assert "### Lines of work people started or marked" not in report
+    assert "a-person-spoke (+3)" not in report and f"[#{FIRST}]" in report
     assert f"- [#{follow}](https://github.com/example-org/ledger/issues/{follow}) Which of those pathways are in muscle?: done" in report
     assert "## To clear this report" in report
     # No decision record was written for the meeting's turn, and the model was asked for nothing else.

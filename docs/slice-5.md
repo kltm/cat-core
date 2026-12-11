@@ -753,3 +753,53 @@ time, about six seconds each, and each reply it writes is itself a webhook
 event: forty-five comments made by hand became some ninety inputs and about
 ten minutes of queue. And a stretch ends on the grant being spent long before
 its period, which is what `stretch_s` being a backstop means.
+
+## A report a person reads, and why the ledger cannot simply say less
+
+kltm, 2026-12-11, on the first meeting's report: "the report format is not
+great: because it is blended with the blackboard commentary, etc., it's not a
+great read. As well, the 'From the records' section it already pretty
+unreadable and should probably be reduced or folded away. Better would be a
+nice executive summary, exploratory artifact, or at least a link to the
+meaningful parts of the ledger." And on the ledger itself: "I am beginning to
+worry about the ledger being too verbose as an API... Is this verbosity
+useful to CAT?"
+
+**The report.** Rewritten. cat's own short line leads it as a block quote;
+then its three sections in its own words; then **What changed**, which names
+at most six warm lines (`WARMEST`) and says in one sentence how many lines
+there are, how many are warm, and that every line with the rules that gave
+it its heat is on `DASHBOARD.md`, which the blackboard already keeps current.
+The per-line listing is deleted, not capped: a cap had been added earlier the
+same day and a shorter unreadable table is still unreadable. What a person
+must answer, what cat started, marks, incidents, and draft kits stay, being
+short and actionable.
+
+**Is the prose useful to cat?** No. cat reads the hidden markers, not the
+sentences; the prose is for people. But the **comments** are not narration,
+and this was found by trying to remove one. A run reporting that it has
+started answers nobody: no person asked and cat is not waiting, so it looked
+free to drop from the ledger and leave in the journal. With the comment gone
+the record stayed at `launching` for ever. `view.state` is reconstructed by
+parsing the blackboard's reply comments; the `status:*` label is a projection
+of that and not its source. So a reply with no comment loses the state it
+carries, and the same reasoning kills every cheap way of saying less:
+dropping a progress notice, editing one comment in place (its markers are
+lost, and `next_seq` derives event ids from them), and combining cat's three
+asks into one (the three replies are three states).
+
+The note is now in `_say` itself: every reply is a comment, so fewer comments
+means several replies in one comment, never a reply without one.
+
+**What that leaves, measured.** One simple run (#54) carries ten comments,
+seven of them the blackboard's. Of those seven, four answer an ask cat is
+waiting on and three answer a synthetic id nobody waits on, but all seven
+carry a state or a pin. The way to a few comments in a thread is therefore to
+let one comment body carry more than one reply marker, and to have the
+blackboard write one comment per handling pass rather than one per reply.
+That is contained — only `view.reply_of` and `client.py` build replies from a
+comment, and of thirty-nine readers of `view.replies` only `tools.py`'s
+`the_blackboard_said` would repeat itself — but it changes how every reply in
+the system is read, so it is not in this release, which also carries a
+hundred-run stretch: a failure then could not be attributed to either. It is
+the next change.

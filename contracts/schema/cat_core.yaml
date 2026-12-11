@@ -2441,6 +2441,15 @@ classes:
           where it says that a meeting is called and where a report is.
           Without one, a report is on the ledger alone.
         pattern: "^[CG][A-Z0-9]{8,20}(?!\\n)$"
+      cycle_every_s:
+        description: >-
+          How long cat leaves between two cycles of autonomous mode, in
+          seconds. How often cat wakes is pacing, which is the group's, and
+          with RESOURCES it is what decides how much cat can start in a
+          stretch. Where it is left out the code's own figure holds.
+        range: integer
+        minimum_value: 60
+        maximum_value: 3600
 
   Settings:
     is_a: Record

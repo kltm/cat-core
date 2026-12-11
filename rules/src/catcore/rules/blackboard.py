@@ -444,7 +444,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         **fields: Any,
     ) -> None:
         """Write one reply, and leave the status label as the reply's state.
-        A reply takes the next number, or the place of one that was deleted."""
+        A reply takes the next number, or the place of one that was deleted.
+
+        Every reply is a comment, and that is not narration: `view.state` is
+        reconstructed by reading these comments, so a reply with no comment
+        loses the state it carries. Fewer comments therefore means several
+        replies in one comment, never a reply without one."""
         place = seq or view.next_seq
         event = model.Event(
             kind="Event",

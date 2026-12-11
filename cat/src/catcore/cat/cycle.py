@@ -40,11 +40,11 @@ EVENTS = 40
 LINES = 12
 #: How many records of one line are shown with it, newest first.
 RECORDS = 8
-#: How many lines of work a report lists, on each of its two lists, warmest
-#: first. The first meeting's report on C-BRAIN listed forty-one lines, of
-#: which thirty-eight were the system's own test requests at the same heat,
-#: and the two real lines were lost among them (2026-12-11).
-REPORTED = 10
+#: How many of the warmest lines a report names. The rest are the
+#: dashboard's: the first report on C-BRAIN listed forty-one lines, of which
+#: thirty-eight were the system's own test requests at the same heat, and
+#: the two real lines were lost among them (2026-12-11).
+WARMEST = 6
 #: The events a cycle is told of. What cat did by itself is never among them.
 TELLS = frozenset({
     "request-filed", "brief-accepted", "result-accepted", "result-rejected", "run-ended-without-result",
@@ -411,6 +411,10 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     def link(number: int) -> str:
         return f"[#{number}]({address}/{number})"
 
+    # `address` is the ledger's issues; the dashboard is a file of the same
+    # repository, which the blackboard keeps current.
+    dashboard = f"[DASHBOARD.md]({address.rsplit('/issues', 1)[0]}/blob/main/DASHBOARD.md)"
+
     def section(head: str, text: str) -> list[str]:
         return [f"## {head}", "", plain(text, 6000) or "_Nothing was said here._", ""]
 
@@ -437,44 +441,36 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
                      f"stretch (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")
     if intent_version:
         about.append(f"It worked under INTENT as of `{intent_version[:7]}`.")
+    short = str(said.get("in_short") or "").strip()
+    if short:
+        out += ["> " + "\n> ".join(short.splitlines()), ""]
     out += [" ".join(one for one in about if one), "",
-            ("The first three sections are cat's own words. Everything under \"From the records\" was put together "
-            "by code from the ledger."), ""]
+            ("What follows is cat's own words, down to \"What changed\", which code put together from the "
+             "ledger."), ""]
     out += section("What was done, and what was found", str(said.get("found") or ""))
     out += section("What failed, and why", str(said.get("failed") or ""))
     out += section("What cat proposes", str(said.get("proposes") or ""))
 
     given = facts(made)
-    out += ["## From the records", ""]
+    out += ["## What changed", ""]
 
-    def line_row(one: lines_of.Line) -> str:
-        heat = made.heats[one.root]
-        rules = ", ".join(f"{rule.rule} ({rule.weight:+d})" for rule in heat.applied) or "no rule applied"
-        mark = f"; a mark by {'a person' if heat.mark.a_persons else 'cat'} ({heat.from_mark:+d})" if heat.mark else ""
-        decision = f"; marked to {heat.decision}" if heat.decision else ""
-        return (f"- {link(one.root)} {made.views[one.root].issue.title[:90]}: heat {heat.total} "
-                f"({rules}{mark}{decision}); {len(one.members)} record{'s' if len(one.members) != 1 else ''}"
-                + (f", {len(one.open)} not ended" if one.open else ""))
-
-    ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, -made.heats[one.root].total, one.root))
-
-    def rows(cats_own: bool) -> list[str]:
-        """The warmest lines, and a line saying how many colder ones there
-        are. A ledger grows without bound, and a report a person cannot read
-        to the end tells them nothing."""
-        held = [one for one in ordered if one.cats_own is cats_own]
-        shown_rows = [line_row(one) for one in held[:REPORTED]]
-        if len(held) > REPORTED:
-            left = held[REPORTED:]
-            coldest, warmest = made.heats[left[-1].root].total, made.heats[left[0].root].total
-            shown_rows.append(f"- and {len(left)} colder line{'s' if len(left) != 1 else ''}, "
-                              f"heat {warmest} down to {coldest}, not listed here. "
-                              f"The dashboard has every line.")
-        return shown_rows
-
-    out += listed("Lines of work people started or marked", rows(False), "None.")
-    out += listed("Lines cat started by itself, which no person has taken up", rows(True),
-                  "None. A person takes one up by marking it, and stops one by marking it to avoid.")
+    # Every line with its heat is the dashboard's job, and the blackboard
+    # keeps that current. A report says what moved in this stretch and
+    # points at the rest: the first one listed forty-one lines, thirty-eight
+    # of them the system's own test requests at the same heat, and the two
+    # real lines were lost in it (kltm, 2026-12-11: "the 'From the records'
+    # section it already pretty unreadable and should probably be reduced or
+    # folded away").
+    warm = [one for one in made.lines if not made.heats[one.root].cold]
+    hottest = sorted(warm, key=lambda one: (-made.heats[one.root].total, one.root))[:WARMEST]
+    if hottest:
+        out += listed("The warmest lines of work now", [
+            f"- {link(one.root)} {made.views[one.root].issue.title[:90]}: heat "
+            f"{made.heats[one.root].total}, {'cat' if one.cats_own else 'a person'} started it"
+            for one in hottest])
+    out += ["", (f"Of {len(made.lines)} line{'s' if len(made.lines) != 1 else ''} of work, {len(warm)} "
+                 f"{'is' if len(warm) == 1 else 'are'} warm. Every line, with the rules that gave it its heat, "
+                 f"is on the dashboard: {dashboard}."), ""]
     out += listed("What cat started by itself in this stretch", [
         f"- {link(one['number'])} {one['title']}: {one['outcome'] or one['state']}"
         + (f"; cat's own assessment: {one['cats_assessment']}" if one["cats_assessment"] else "")

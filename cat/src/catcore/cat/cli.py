@@ -78,7 +78,8 @@ def _serve(args: argparse.Namespace) -> int:
                   drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None,
                   kit_repositories=tuple(settings.kit_repositories or ()),
                   channel=settings.cat.channel or "",
-                  spending_path=str(cfg.spending) if cfg.spending else None)
+                  spending_path=str(cfg.spending) if cfg.spending else None,
+                  cycle_every_s=settings.cat.cycle_every_s)
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))

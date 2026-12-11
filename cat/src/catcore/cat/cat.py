@@ -41,10 +41,11 @@ TOLD = frozenset({"incident-opened", "run-cancelled"})
 CYCLE = "cycle"
 #: How long cat goes without a cycle, in autonomous mode, when no event wakes it.
 CYCLE_EVERY_S = 900
-#: With nothing new on the ledger, how long cat leaves between two looks.
-QUIET_EVERY_S = 3600
+#: With nothing new on the ledger, how long cat leaves between two looks, as
+#: a multiple of the cycle: an hour at the cycle above.
+QUIET_IN_CYCLES = 4
 #: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
-CYCLE_LIMITS = turn.Limits(steps=30, seconds=600, question_steps=10_000, context=40_000)
+CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context=40_000)
 
 MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by myself; what you ask of me goes on "
                   "as always.{waits}")
@@ -72,7 +73,15 @@ class Cat:
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
-                 channel: str = "", spending_path: str | None = None) -> None:
+                 channel: str = "", spending_path: str | None = None,
+                 cycle_every_s: int | None = None) -> None:
+        #: How long cat leaves between two cycles. The group's, from the
+        #: settings; with none, the figure here.
+        self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
+        #: With nothing new on the ledger, how long cat leaves between two
+        #: looks: four cycles' worth, so that a group which quickens the
+        #: cycle quickens this with it.
+        self.quiet_every_s = self.cycle_every_s * QUIET_IN_CYCLES
         #: Where the host's keeper of the spending says whether cat may
         #: start work of its own. cat reads it and cannot write it. None:
         #: this installation does not watch its spending.
@@ -158,13 +167,13 @@ class Cat:
         now = self.now()
         looked = self.store.fact("cycle-looked")
         # Until the mode has been read once, it is asked for again after a minute, and no sooner.
-        every = CYCLE_EVERY_S if self._mode is not None else 60
+        every = self.cycle_every_s if self._mode is not None else 60
         if looked and (now - datetime.fromisoformat(looked)).total_seconds() < every:
             return False
         self.store.note("cycle-looked", now.isoformat())
         self._mode = self.client.mode()
         last = self.store.fact("cycle-at")
-        if last and (now - datetime.fromisoformat(last)).total_seconds() < CYCLE_EVERY_S:
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cycle_every_s:
             return False
         return self.wakes("the clock")
 
@@ -361,7 +370,7 @@ class Cat:
                     self._meeting(made, item, documents, reason=due)
                 return
             quiet = not made.events and woke_on == "the clock"
-            if quiet and last and (now - datetime.fromisoformat(last)).total_seconds() < QUIET_EVERY_S:
+            if quiet and last and (now - datetime.fromisoformat(last)).total_seconds() < self.quiet_every_s:
                 self.log.write("cycle left alone", reason="nothing new")
                 return
             self.store.note("cycle-at", now.isoformat())

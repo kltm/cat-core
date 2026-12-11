@@ -11,7 +11,7 @@ from catcore.contracts import markers
 
 from .board import ORG
 from .drive import grant, push_result, push_status, say
-from .test_with_cat import ANA, CAT, CHANNEL, World, asks_and_approves, calls
+from .test_with_cat import ANA, CAT, CHANNEL, LEDGER, World, asks_and_approves, calls
 
 #: The request `asks_and_approves` files, and the one a cycle then files after the mode's issue and the stretch's.
 FIRST = 1
@@ -161,7 +161,7 @@ def test_a_cycle_runs_only_in_autonomous_mode_and_not_twice_for_what_one_has_see
     assert world.cat.ticks() and world.cat.works()
     assert sorted(decisions(world, mode)) == [1] and (asked is None or world.model.asked == asked)
     # Two wakes for what one cycle sees: the second does nothing.
-    world.ledger.later(cat_module.QUIET_EVERY_S)
+    world.ledger.later(world.cat.quiet_every_s)
     world.model.steps += [calls("decide", summary="Still nothing to start.")]
     assert world.cat.wakes("an event", "cycle:a") and world.cat.wakes("an event", "cycle:b")
     while world.cat.works():
@@ -204,3 +204,20 @@ def test_only_the_warmest_lines_are_shown_and_the_rest_are_counted() -> None:
         made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
                                      -made.heats[one.root].total, one.root))][:LINES]
     assert RECORDS >= 1
+
+
+def test_how_often_cat_wakes_is_the_groups_and_the_quiet_pace_follows_it() -> None:
+    """kltm, 2026-12-11, asking for a cat-heavy stretch: with a hundred runs
+    granted, what binds is how often cat wakes, not the grant. So the cycle's
+    period is the group's, in the settings."""
+    from catcore.cat.cat import CYCLE_EVERY_S, QUIET_IN_CYCLES, Cat
+    from catcore.cat.store import Store
+
+    world = World()
+    assert (world.cat.cycle_every_s, world.cat.quiet_every_s) == (CYCLE_EVERY_S,
+                                                                  CYCLE_EVERY_S * QUIET_IN_CYCLES)
+    quick = Cat(world.client, world.slack, world.model, Store(), account=CAT, ledger=LEDGER,
+                classes=("Researcher",), answered=world.answered, now=world.ledger.now,
+                cycle_every_s=300)
+    # A group that quickens the cycle quickens the quiet pace with it.
+    assert (quick.cycle_every_s, quick.quiet_every_s) == (300, 1200)
