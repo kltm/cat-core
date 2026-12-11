@@ -68,10 +68,24 @@ section for a part before changing that part.
 
 Gate on the exit codes, not on a piped `tail`.
 
+## Before a release
+
+- **Check in parts first.** `tests/live/README.md`, "What to run when":
+  the unit tests, then `tests/live/probe_adapters.py` against the real
+  organization (reading only), then `tests/what_changed.py TAG_A TAG_B`.
+  Gather fixes into one release. One run through the whole system at a
+  stage's end, not for each fix.
+- **The branch `machines` is what an installation's cloud trusts.** Its
+  one file that matters is `.github/workflows/machines.yml`. It is moved
+  only on the operator's word, and only when that workflow changes; a
+  release's tag does not move it.
+- **Whatever is new in a cloud is read back when it is made.** A default
+  of the cloud's may not be what an older installation had.
+
 ## Where things stand
 
-`docs/slice-1.md`, `docs/slice-2.md`, and `docs/slice-3.md`: what each slice
-must show, what has been shown, and the choices the code makes.
+`docs/slice-1.md` to `docs/slice-4.md`: what each slice must show, what has
+been shown, and the choices the code makes.
 
 `operations/setup-findings.md`: what was mistaken, and what was done by hand,
 in setting up and updating the first installation. Add to it when an

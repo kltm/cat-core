@@ -418,6 +418,11 @@ installation's ledger repository at its first round of the timer
 from the same records before the release, character for character in its
 length. Not shown yet: the page changing when a request does.
 
+**A gap seen on the first installation's page:** a request that is
+carried out in parts stays `filed` itself, and the page lists it as
+waiting for a Brief, which it is not: it waits for its parts, or is over
+when they are. The row for such a request should say how its parts stand.
+
 Not built: the heat report and the lineage graph (slice 6), and a link to
 the page in what cat tells people.
 
