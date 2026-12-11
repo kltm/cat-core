@@ -115,6 +115,43 @@ enums:
         description: Failed checks are named; the runner may answer once.
       rejected:
 
+  MarkKind:
+    description: >-
+      A mark on a record, or on the line of work that descends from it.
+      Heat moves the weight a line carries when attention is divided; keep
+      and avoid are decisions about it.
+    permissible_values:
+      heat:
+        description: Raise or lower the line's heat by a number, with the reason.
+      keep:
+        description: It must not go without attention.
+      avoid:
+        description: Give it nothing, on purpose, with the reason.
+      clear:
+        description: Take the marks off.
+
+  KnownKind:
+    description: >-
+      What a group knows not to be so, across runs. Four states that are
+      not to be confused.
+    permissible_values:
+      refuted:
+        description: A claim was tested and found false.
+      attempted:
+        description: A line of work was tried.
+      avoid:
+        description: Judged not worth pursuing now.
+      unknown:
+        description: Looked for and not found.
+
+  Standing:
+    description: What a person says of a record of what is known not to be so.
+    permissible_values:
+      confirmed:
+        description: A person stands behind it; it is no longer provisional.
+      withdrawn:
+        description: It no longer holds - it was wrong, or what it depended on changed.
+
   ModeState:
     description: >-
       The mode of an installation: one state for the whole of it.
@@ -326,6 +363,16 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      set_mark:
+        description: >-
+          Mark a record, or the line of work that descends from it - heat
+          with its reason, keep, or avoid. A person's, or cat's own, which
+          never replaces a person's.
+      record_state:
+        description: >-
+          Record what is known not to be so - refuted, attempted, to be
+          avoided, or looked for and not found - with its evidence; or, on
+          such a record, confirm or withdraw it.
       set_mode:
         description: Turn autonomous mode on or off, for the installation. A person's.
       interrupt:
@@ -396,6 +443,14 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      mark-set:
+        description: A record, or its line, was marked, or its marks were taken off.
+      state-recorded:
+        description: What is known not to be so was recorded.
+      state-confirmed:
+        description: A person confirmed a record of what is known not to be so.
+      state-withdrawn:
+        description: A record of what is known not to be so was withdrawn.
       mode-opened:
         description: The issue that holds the installation's mode was opened.
       mode-set:
@@ -1146,6 +1201,50 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  MarkNote:
+    description: A mark, as the blackboard's reply states it.
+    attributes:
+      mark: {range: MarkKind, required: true}
+      heat:
+        range: integer
+        minimum_value: -3
+        maximum_value: 3
+      whole_line: {range: boolean}
+
+  Evidence:
+    description: What stands behind a record of what is known not to be so.
+    attributes:
+      reference:
+        description: Where it is - an address, or a record of the ledger by its number as `#12`.
+        required: true
+      quote:
+        description: The exact text there that bears on it, when there is one.
+
+  Known:
+    is_a: Record
+    description: >-
+      What a group knows not to be so, kept as a closed issue that the
+      ledger's search finds: a claim that was refuted, a line of work that
+      was attempted, something judged not worth pursuing now, or something
+      looked for and not found. It describes what is known across runs, as
+      an outcome describes one run. A negative needs evidence as a positive
+      does: a wrong one stops good work, and nothing would reopen it.
+    attributes:
+      known: {range: KnownKind, required: true}
+      claim:
+        description: >-
+          What is false; what was tried and what came of it; what is to be
+          avoided; or what was looked for.
+        required: true
+      evidence: {range: Evidence, multivalued: true, inlined_as_list: true}
+      condition:
+        description: What it depends on, and what would change it.
+      about:
+        description: The records it is about, by number. They place it in a line of work.
+        range: integer
+        multivalued: true
+      recorded_at: {range: datetime, required: true}
+
   Resources:
     is_a: Record
     description: >-
@@ -1186,6 +1285,15 @@ classes:
         required: true
         minimum_cardinality: 1
         pattern: "^[A-Za-z][A-Za-z0-9-]{0,63}(?!\\n)$"
+      own_lines_share:
+        description: >-
+          How much of a stretch's runs may go to lines of work cat started
+          itself and no person has taken up, as a share of
+          `runs_per_stretch` from 0 to 1. Where it is left out, cat's own
+          lines may have whatever the lines people started leave.
+        range: float
+        minimum_value: 0
+        maximum_value: 1
 
   Kept:
     is_a: Record
@@ -1320,6 +1428,27 @@ classes:
           On the issue that holds the installation's mode: the mode as of
           this reply. The newest such reply says what the mode is.
         range: ModeState
+      descends_from:
+        description: >-
+          The records this one came from, by number, as the blackboard
+          checked them when it accepted a Brief or recorded what is known
+          not to be so. The newest such reply says what the record descends
+          from.
+        range: integer
+        multivalued: true
+      mark:
+        description: A mark as it now stands on this record, or its marks taken off.
+        range: MarkNote
+      known:
+        description: On a record of what is known not to be so, which of the four it is.
+        range: KnownKind
+      provisional:
+        description: >-
+          cat recorded it by itself, and no person has confirmed it yet.
+        range: boolean
+      standing:
+        description: A person's word on a record of what is known not to be so.
+        range: Standing
       resources_version:
         description: >-
           For a launch cat started by itself, and for autonomous mode turned
@@ -1638,6 +1767,27 @@ classes:
       run_id:
         description: For a hazard report, the run whose result is reported.
         pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
+      mark:
+        description: For `set_mark`, the mark.
+        range: MarkKind
+      heat:
+        description: For a mark of heat, how far the line's heat is moved, up or down.
+        range: integer
+        minimum_value: -3
+        maximum_value: 3
+      rationale:
+        description: For a mark of heat or of avoid, the reason, in a sentence or two.
+      whole_line:
+        description: >-
+          For a mark: whether it is on the record and all that descends
+          from it. Where it is left out, it is.
+        range: boolean
+      known:
+        description: For `record_state` on a new record, what is known not to be so.
+        range: Known
+      standing:
+        description: For `record_state` on a record that exists, a person's word on it.
+        range: Standing
       mode:
         description: For `set_mode`, the mode asked for - event-driven or autonomous.
         range: ModeState

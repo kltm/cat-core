@@ -26,6 +26,8 @@ from catcore.contracts import model
 
 from . import compose
 from .ledger import Comment, Ledger
+from .lines import Line
+from .lines import lines as lines_of
 from .view import MODE_LABEL, View, mode_of, read, reply_of
 
 _SLACK_ID = re.compile(r"<[@#!][A-Z0-9][^>\s]*>|\b[UWCG][A-Z0-9]{8,11}\b")
@@ -119,6 +121,23 @@ class Client:
         return {"name": name or kept_name(path), "repository": repository, "commit": commit, "path": path,
                 "sha256": hashlib.sha256(content).hexdigest(),
                 "origin": f"https://github.com/{repository}/blob/{commit}/{path}", "origin_version": commit}
+
+    # Lines of work: a mark on a record, and what is known not to be so.
+
+    def set_mark(self, number: int, mark: str, text: str, *, heat: int | None = None, rationale: str | None = None,
+                 whole_line: bool | None = None, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "set_mark", text, mark=mark, heat=heat, rationale=rationale, whole_line=whole_line,
+                        asked_for=asked_for)
+
+    def record_state(self, title: str, known: Mapping[str, Any], text: str, *,
+                     asked_for: Mapping[str, Any] | None = None) -> int:
+        """Open a record of what is known not to be so: an issue that carries it. Its number."""
+        body = compose("record_state", tidy(text), known=known, asked_for=asked_for)
+        return self.ledger.open_issue(tidy(title), body, [])
+
+    def stand(self, number: int, standing: str, text: str, *, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        """A word on a record of what is known not to be so: confirmed, or withdrawn."""
+        return self.ask(number, "record_state", text, standing=standing, asked_for=asked_for)
 
     # The mode. Each is written on the one issue that holds it.
 
@@ -266,6 +285,17 @@ class Client:
             return content.decode("utf-8")
         except UnicodeDecodeError:
             return None
+
+    def records(self, since: datetime) -> dict[int, View]:
+        """Every open issue, and every issue changed since a time, as the
+        blackboard's replies give each: what the lines of work are reckoned from."""
+        numbers = {*self.ledger.open_issues(), *self.ledger.changed(since)}
+        return {number: self.read(number) for number in sorted(numbers)}
+
+    def lines(self, since: datetime) -> tuple[list[Line], dict[int, View]]:
+        """The lines of work among those records, with the records."""
+        views = self.records(since)
+        return lines_of(views), views
 
     def mode_at(self) -> int | None:
         """The issue that holds the installation's mode: the first one the

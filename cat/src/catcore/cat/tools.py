@@ -14,10 +14,10 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from catcore.blackboard import NotValid
+from catcore.blackboard import NotValid, lines
 from catcore.blackboard import kits as kept
 from catcore.blackboard.client import Client, kept_name
 from catcore.blackboard.ledger import Comment
@@ -35,6 +35,8 @@ from .web_search import Search, SearchFailed
 
 #: How much of one text a tool's result carries.
 TEXT = 3000
+#: How far back the lines of work are reckoned from: every open record, and what changed in this many days.
+LINES_DAYS = 30
 #: How many web searches one turn may make.
 SEARCHES = 4
 #: How much of a document one reading gives.
@@ -175,7 +177,10 @@ def search_ledger(ctx: Context, query: str) -> dict[str, Any]:
     for number in ctx.client.search(query)[:6]:
         view = ctx.client.read(number)
         found.append({"number": number, "title": view.issue.title, "open": view.issue.open,
-                      "kind": "answer" if view.answer else "request", "state": view.state,
+                      "kind": "known-not-so" if view.known else "answer" if view.answer else "request",
+                      "state": (view.known + (", withdrawn" if view.withdrawn else
+                                              ", provisional" if view.provisional else ""))
+                      if view.known else view.state,
                       "filed_at": view.issue.created_at, "labels": sorted(view.issue.labels)})
     ctx.reads.append({"search": query, "found": [one["number"] for one in found]})
     return {"found": found}
@@ -186,7 +191,11 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
     ctx.reads.append({"request": number})
     return {
         "number": number, "address": ctx.address(number), "title": view.issue.title, "open": view.issue.open, "state": view.state,
-        "kind": "answer" if view.answer else "request", "filed_at": view.issue.created_at,
+        "kind": "known-not-so" if view.known else "answer" if view.answer else "request",
+        "known": view.known, "provisional": view.provisional or None, "withdrawn": view.withdrawn or None,
+        "came_from": lines.parents_of(view) or None,
+        "marks": [_mark_of(ctx, view, one) for one in view.marks.values()] or None,
+        "filed_at": view.issue.created_at,
         "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
         "part_of": named.number if (named := part_of(view.issue)) is not None else None,
         "parts": sorted(view.parts) or None,
@@ -484,7 +493,38 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
         raise Refused("a-kit-is-left-off-with-its-reason")
     if left:
         brief["kits_left_off"] = left
+    came_from = _came_from(ctx, number)
+    if came_from:
+        brief["descends_from"] = [{"repository": ctx.ledger, "number": one} for one in came_from]
     return brief
+
+
+#: The tools that read one record of the ledger, by its number.
+_READS_A_RECORD = frozenset({"read_request", "read_result", "read_whole"})
+
+
+def _came_from(ctx: Context, number: int) -> list[int]:
+    """The records a Brief came from: those read in this conversation
+    before it was written, by this turn or an earlier one of the thread.
+    Code fills this in from what was read, and the model has no say in it."""
+    read: list[int] = []
+    for entry in ctx.thread.history:
+        for call in entry.calls if entry.kind == "call" else []:
+            named = (call.get("arguments") or {}).get("number")
+            if call.get("name") in _READS_A_RECORD and isinstance(named, int):
+                read.append(named)
+    for one in ctx.reads:
+        read += [named for key in ("request", "result", "whole") if isinstance(named := one.get(key), int)]
+    found: list[int] = []
+    for one in dict.fromkeys(read):
+        if one == number:
+            continue
+        try:
+            if lines.is_record(ctx.client.read(one)):
+                found.append(one)
+        except Exception:  # noqa: BLE001, S112 -- a record that cannot be read now is not named
+            continue
+    return sorted(found)
 
 
 def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, whole: int | None = None,
@@ -653,6 +693,87 @@ def run_again(ctx: Context, number: int) -> dict[str, Any]:
     person = ctx.person()
     return _ask(ctx, number, "retry", lambda: ctx.client.retry(
         number, f"{person['person']} asked cat in Slack to run this again.", asked_for=person))
+
+
+# ----------------------------------------------------------------------
+# Lines of work: marks, and what is known not to be so
+# ----------------------------------------------------------------------
+
+def _mark_of(ctx: Context, view: View, mark: Any) -> dict[str, Any]:
+    source = view.source(mark.source)
+    return {"mark": mark.mark, "heat": mark.heat, "on_the_whole_line": mark.whole_line,
+            "by": "a person" if mark.a_persons else "you", "at": mark.at,
+            "reason": plain(markers.worded(source.body, markers.MARK_COMMANDS)[1]
+                            if source is not None and markers.worded(source.body, markers.MARK_COMMANDS)
+                            else getattr(source, "body", ""), 400) or None}
+
+
+def read_lines(ctx: Context) -> dict[str, Any]:
+    found, views = ctx.client.lines(ctx.now() - timedelta(days=LINES_DAYS))
+    ctx.reads.append({"lines": len(found)})
+
+    def one(number: int) -> dict[str, Any]:
+        view = views[number]
+        kind = "known-not-so" if view.known else "answer" if view.answer else "request"
+        said = {"number": number, "address": ctx.address(number), "title": view.issue.title, "kind": kind,
+                "state": view.known if view.known else view.state,
+                "provisional": True if view.provisional and not view.withdrawn else None,
+                "came_from": lines.parents_of(view) or None}
+        own = [_mark_of(ctx, view, mark) for mark in view.marks.values()]
+        return {**{name: value for name, value in said.items() if value is not None}, **({"marks": own} if own else {})}
+
+    return {"lines": [{
+        "starts_at": line.root, "whose": "your own" if line.cats_own else "a person's",
+        "marks_on_the_line": [_mark_of(ctx, views[line.root], mark) for mark in line.marks.values()] or None,
+        "running": line.running or None, "not_ended": line.open or None,
+        "records": [one(number) for number in line.members if not views[number].withdrawn],
+    } for line in found], "note": "A record that drew on several things is in each of their lines."}
+
+
+def mark(ctx: Context, number: int, mark: str, reason: str = "", heat: int = 0,
+         this_record_only: bool = False) -> dict[str, Any]:
+    person = ctx.person()
+    words = {"heat": f"{person['person']} moved the heat here", "keep": f"{person['person']} marked this to keep",
+             "avoid": f"{person['person']} marked this to avoid",
+             "clear": f"{person['person']} took the marks here off"}.get(mark, "A mark")
+    text = f"{words}, through cat in Slack." + (f"\n\nThe reason, as cat took it: {plain(reason, 600)}" if reason.strip() else "")
+    return _ask(ctx, number, "set_mark", lambda: ctx.client.set_mark(
+        number, mark, text, heat=int(heat) if mark == "heat" else None,
+        rationale=plain(reason, 600) if mark in ("heat", "avoid") and reason.strip() else None,
+        whole_line=False if this_record_only and mark != "clear" else None, asked_for=person))
+
+
+def record_known(ctx: Context, known: str, claim: str, evidence: list[dict[str, Any]], condition: str = "",
+                 about: list[int] | None = None) -> dict[str, Any]:
+    person = ctx.person()
+    record: dict[str, Any] = {
+        "kind": "Known", "contract_version": CONTRACT_VERSION, "known": known, "claim": plain(claim, 1200),
+        "evidence": [{name: plain(str(value), 600) for name, value in one.items()
+                      if name in ("reference", "quote") and value} for one in evidence or []],
+        "recorded_at": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if condition.strip():
+        record["condition"] = plain(condition, 600)
+    if about:
+        record["about"] = sorted({int(number) for number in about})
+    head = {"refuted": "Refuted", "attempted": "Attempted", "avoid": "To avoid", "unknown": "Not found"}.get(known, known)
+    lines_of = [f"{head}: {record['claim']}", "", "Evidence:",
+                *(f"- {one.get('reference', '')}" + (f": \"{one['quote']}\"" if one.get("quote") else "")
+                  for one in record["evidence"])]
+    if record.get("condition"):
+        lines_of += ["", f"It depends on: {record['condition']}"]
+    lines_of += ["", f"Recorded for {person['person']}, through cat in Slack."]
+    title = f"{head}: {record['claim']}"
+    number = ctx.client.record_state(title[:120], record, "\n".join(lines_of), asked_for=person)
+    node_id = ctx.client.read(number).issue.node_id
+    ctx.written(number, "record_state", node_id)
+    return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id))}
+
+
+def stand_on_known(ctx: Context, number: int, standing: str) -> dict[str, Any]:
+    person = ctx.person()
+    word = "confirmed" if standing == "confirmed" else "withdrew"
+    return _ask(ctx, number, "record_state", lambda: ctx.client.stand(
+        number, standing, f"{person['person']} {word} this record, through cat in Slack.", asked_for=person))
 
 
 # ----------------------------------------------------------------------
@@ -879,6 +1000,28 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(read_lines, "Read the lines of work on the ledger: each line's first record and what descends from it, "
+          "whose the line is, the marks on it with their reasons, and what is known not to be so in it.", []),
+    _tool(mark, "Carry the person's mark on a record, and on what descends from it: heat (how far to raise or "
+          "lower it, with the reason), keep (it must not go without attention), avoid (give it nothing, with the "
+          "reason), or clear (take the marks off). Only when they said so.", ["number", "mark"], number=_NUMBER,
+          mark={"type": "string", "enum": ["heat", "keep", "avoid", "clear"]}, reason=_TEXT,
+          heat={"type": "integer", "minimum": -3, "maximum": 3,
+                "description": "For heat: how far to move it. Above zero raises it."},
+          this_record_only={"type": "boolean"}),
+    _tool(record_known, "Record, for the person, what the group now knows not to be so: a claim refuted, a line "
+          "of work attempted, something to avoid for now, or something looked for and not found. It needs "
+          "evidence, as a finding does.", ["known", "claim", "evidence"],
+          known={"type": "string", "enum": ["refuted", "attempted", "avoid", "unknown"]}, claim=_TEXT,
+          evidence={"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
+              "reference": {"type": "string", "description": "An address, or a record of the ledger as #12."},
+              "quote": _TEXT}, "required": ["reference"], "additionalProperties": False}},
+          condition={"type": "string", "description": "What it depends on, and what would change it. Needed for avoid."},
+          about={"type": "array", "items": {"type": "integer"},
+                 "description": "The records of the ledger it is about, by number."}),
+    _tool(stand_on_known, "Carry the person's word on a record of what is known not to be so: confirmed, or "
+          "withdrawn because it no longer holds.", ["number", "standing"], number=_NUMBER,
+          standing={"type": "string", "enum": ["confirmed", "withdrawn"]}),
     _tool(read_mode, "Read the installation's mode: event-driven or autonomous, and whether a meeting is called "
           "or its report awaits clearance; and what the group's RESOURCES grants you to start by yourself.", []),
     _tool(set_mode, "Carry the person's word to turn autonomous mode on or off. Only when they said so.",

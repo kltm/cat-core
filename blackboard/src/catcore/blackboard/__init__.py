@@ -34,9 +34,9 @@ def compose(operation: str, text: str, **carried: Any) -> str:
            **{name: value for name, value in carried.items() if value is not None}}
     report = validate(ask, kind="Ask")
     failed = list(report.failed)
-    for name in ("brief", "request"):
+    for name in ("brief", "request", "known"):
         if name in ask and not failed:
-            # The checks a Brief or a Request has in its own right.
+            # The checks a Brief, a Request, or a record of what is known not to be so has in its own right.
             failed += validate(ask[name], kind=name.capitalize()).failed
     if failed:
         raise NotValid(sorted(set(failed)))

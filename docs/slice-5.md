@@ -187,3 +187,57 @@ Built 2026-12-10, not yet released or shown live.
 - **Not in this stage:** the rule for how much cat's own lines may draw
   beside the lines people started (it needs lines, stage C), and the floor
   and the turn of a waiting line (the cycle, stage D).
+
+## Stage C, as built
+
+Built 2026-12-10, not yet released or shown live.
+
+- **Descent.** A Brief's `descends_from` (in the contract since slice 2, and
+  never filled) is now filled by cat's tools, from the records read in the
+  thread before the Brief was written: the model has no say in it. The
+  blackboard checks each: a record of this ledger (a request, a recorded
+  answer, or a record of what is known not to be so), and not the record
+  itself. One that already descends from the record is left out, so the
+  links never close a circle. What it checked is stated in its reply
+  (`descends_from`), which is where every reader takes descent from. A part
+  descends from its whole as well.
+- **Lines** (`blackboard/lines.py`, pure functions over views, used by the
+  blackboard and by cat's client alike). A line is a record with nothing
+  before it and all that descends from it; a record that drew on several
+  things is in each of their lines. A line is **cat's own** when cat started
+  every line the record is in by itself and no person's mark holds for it;
+  otherwise it is a person's. Nothing is stored: the graph is made from the
+  records when it is asked for.
+- **Marks** (`set_mark`): heat, as a number from -3 to 3 by which the line's
+  heat is moved, with the reason; keep; avoid, with the reason; and clear.
+  One mark of heat and one of keep or avoid stand on a record at a time, on
+  the record alone or (as a rule) on all that descends from it; for a record
+  the nearest counts. A person sets one with a command on a line by itself
+  (`/hotter`, `/cooler`, `/keep`, `/avoid`, `/unmark`), the rest of the
+  comment being the reason, or through cat. cat may set its own, which never
+  replaces a person's, and takes off only its own. A person takes up one of
+  cat's own lines by marking it.
+- **What is known not to be so** (`record_state`): a closed issue that
+  carries a `Known` record (refuted, attempted, avoid, or unknown; the
+  claim; its evidence, which is required; what it depends on, required for
+  avoid; the records it is about), labelled `kind:state` and `known:…`, and
+  found by the ledger's search. It is in the line of what it is about. One
+  cat records with no person named is provisional (and labelled so) until a
+  person confirms it (`/confirm`); a person withdraws any (`/withdraw`),
+  and cat only its own that no person confirmed. Its labels and its being
+  closed are put back when changed by hand.
+- **RESOURCES gains `own_lines_share`:** the share of a stretch's runs that
+  may go to lines cat itself started and no person has taken up. Left out,
+  those lines may have what the people's lines leave, which is then cat's
+  to plan. The blackboard refuses past it by name.
+- **cat** has `read_lines`, `mark`, `record_known`, and `stand_on_known`,
+  each of the last three for a person who said so; reading a request shows
+  what it came from and its marks.
+- **Choices made here:** heat on a mark is a movement and not a level, so
+  that the part code computes from rules (stage D) and a person's or cat's
+  adjustment stay apart, as the design asks. `record_state` on a record
+  that exists carries a `standing` (confirmed or withdrawn); the plan
+  names no operation for those.
+- **Not in this stage:** the heat a line has (computed from rules, in stage
+  D); the graph drawn for a report (stage F); a `Known` record lapsing by
+  itself when its condition changes.

@@ -1,0 +1,5 @@
+# fails: mark.with-another-operation, state.one-of-record-or-standing
+kind: Ask
+contract_version: "0.1"
+operation: record_state
+whole_line: true

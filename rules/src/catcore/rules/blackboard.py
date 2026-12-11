@@ -47,6 +47,7 @@ from .launch import (
     replay_workflow,
 )
 from .ledger import Comment, Issue, Ledger
+from .lines import Lines
 from .mode import SUSPENDED, Modes
 from .parts import Parts
 from .plain import Plain
@@ -85,6 +86,25 @@ _RUN = re.compile(r"r-\d{4,9}-\d{2}")
 _COMMANDS = {"/go": "approve_launch", "/stop": "cancel_run", "/retry": "retry",
              "/dismiss": "dismiss_incident", "/remove": "remove_content"}
 _OPERATIONS = frozenset(operation.value for operation in model.Operation)
+
+
+def _worded(text: str, *, known: bool) -> dict[str, Any] | None:
+    """What a comment asks with a command that has words to go with it, as
+    the typed input it stands for: a mark, with what else the comment says
+    as its reason; or, on a record of what is known not to be so, a
+    person's word on it."""
+    ask: dict[str, Any] = {"kind": "Ask", "contract_version": CONTRACT_VERSION}
+    stood = markers.worded(text, markers.KNOWN_COMMANDS) if known else None
+    if stood is not None:
+        return {**ask, "operation": "record_state", "standing": markers.KNOWN_COMMANDS[stood[0]]}
+    marked = markers.worded(text, markers.MARK_COMMANDS)
+    if marked is None:
+        return None
+    mark, heat = markers.MARK_COMMANDS[marked[0]]
+    carried = {"mark": mark, "heat": heat, "rationale": marked[1] or None}
+    if mark in ("keep", "clear"):
+        carried["rationale"] = None
+    return {**ask, "operation": "set_mark", **{name: value for name, value in carried.items() if value is not None}}
 #: The operations about hazardous content. They are asked in a comment.
 _ABOUT_HAZARD = frozenset({"report_hazard", "dismiss_incident", "remove_content"})
 #: The operations about a result. They are asked in a comment on its request.
@@ -133,7 +153,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced, Lines):
     def __init__(
         self,
         ledger: Ledger,
@@ -332,7 +352,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             if held is not None and held.status != "dismissed":
                 continue
             data = markers.find(markers.ASK, comment.body)
-            asks = data is not None or markers.command(comment.body) is not None
+            asks = (data is not None or markers.command(comment.body) is not None
+                    or _worded(comment.body, known=view.known is not None) is not None)
             # Only a comment that asks for something and has no answer, one
             # the checkpoint would hold, or one in plain words that has not
             # been read, is looked at again.
@@ -519,10 +540,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 self._mode_input(view, source)
             return
         word = markers.command(source.body) if data is None else None
-        if data is None and word is None and not is_issue:
-            self._plain(view, source)
-            return
         bare = word is not None and markers.without(source.body).strip().strip("`").strip() == word
+        if data is None and word is None and not is_issue:
+            data = _worded(source.body, known=view.known is not None)
+            if data is None:
+                self._plain(view, source)
+                return
+            # A mark with its reason, or a word on a record of what is known not to be so.
+            bare = not data.get("rationale")
         if (self.directive is not None and not bare
                 and f"directive.{self.directive.name}" not in self._set_aside(view, source.node_id)):
             # An input that is typed, or a command, or an issue's own text:
@@ -573,6 +598,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             return
         if view.answer:
             return  # an answer record: nothing on it is a request
+        if is_issue and named == "record_state" and view.state is None and view.known is None:
+            self._record_known(view, who, data or {}, aside)
+            return
+        if view.known is not None:
+            # A record of what is known not to be so: a word on its standing, or a mark.
+            if not is_issue:
+                self._known_input(view, source.node_id, who, data, aside)
+            return
 
         if view.state is None:
             if not is_issue and not self._checkpoint(view, issue, markers.find(markers.ASK, issue.body)):
@@ -600,6 +633,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                                   message=ask.asked_for.message)
             if operation in _ABOUT_A_RESULT:
                 (self._assess if operation == "record_assessment" else self._correct)(view, source, who, ask)
+                return
+            if operation == "set_mark":
+                self._mark(view, source.node_id, who, ask)
                 return
         else:
             operation = _COMMANDS[word or ""]
@@ -683,6 +719,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if cell.effect == "refuse":
             self._refuse(view, answers, who, "file_brief", cell.check or "", "brief-refused")
             return
+        # What the Brief says it came from: each a record of this ledger, stated here as checked.
+        parents, past = self._descent(view, list(filed.descends_from or []))
+        if past:
+            self._refuse(view, answers, who, "file_brief", [Failed(past, "descends_from")], "brief-refused")
+            return
         self._say(
             view,
             "brief-accepted",
@@ -691,6 +732,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             operation="file_brief",
             state=cell.to if cell.effect == "move" else view.state,
             brief_source=answers,
+            descends_from=parents or None,
         )
 
     # ------------------------------------------------------------------

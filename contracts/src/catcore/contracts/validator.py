@@ -53,6 +53,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Kept,
         model.Mode,
         model.Resources,
+        model.Known,
         model.KitIndex,
         model.MachineReport,
         model.StatusRecord,
@@ -618,6 +619,39 @@ def _ask_of_the_mode(ask: model.Ask, ctx: Context, report: Report) -> None:
         report.failed.append(Failed("report.with-another-operation", "report_kind"))
     if ask.operation == "record_report" and (ask.report_kind == "meeting-call") != (ask.meeting_reason is not None):
         report.failed.append(Failed("report.call-and-reason-disagree", "meeting_reason"))
+
+
+@_check("Ask")
+def _ask_of_a_mark_or_a_state(ask: model.Ask, ctx: Context, report: Report) -> None:
+    """A mark says what it is and why; a record of what is known not to be
+    so is given whole, or is a person's word on one that exists."""
+    marking = ask.operation == "set_mark"
+    if marking and ask.mark is None:
+        report.failed.append(Failed("mark.kind-missing", "mark"))
+    if marking and ask.mark == "heat" and not ask.heat:
+        report.failed.append(Failed("mark.heat-missing", "heat"))
+    if marking and ask.mark != "heat" and ask.heat is not None:
+        report.failed.append(Failed("mark.heat-with-another-mark", "heat"))
+    if marking and ask.mark in ("heat", "avoid") and not (ask.rationale or "").strip():
+        report.failed.append(Failed("mark.no-rationale", "rationale"))
+    if not marking and any(one is not None for one in (ask.mark, ask.heat, ask.rationale, ask.whole_line)):
+        report.failed.append(Failed("mark.with-another-operation", "mark"))
+    recording = ask.operation == "record_state"
+    if recording and (ask.known is None) == (ask.standing is None):
+        report.failed.append(Failed("state.one-of-record-or-standing", "known"))
+    if not recording and (ask.known is not None or ask.standing is not None):
+        report.failed.append(Failed("state.with-another-operation", "known"))
+
+
+@_check("Known")
+def _known(known: model.Known, ctx: Context, report: Report) -> None:
+    if not known.evidence:
+        report.failed.append(Failed("state.no-evidence", "evidence"))
+    if known.known == "avoid" and not (known.condition or "").strip():
+        # What is to be avoided is so only until something changes: the record says what.
+        report.failed.append(Failed("state.avoid-without-condition", "condition"))
+    for index in _repeats(list(known.about or [])):
+        report.failed.append(Failed("state.about-repeated", f"about[{index}]"))
 
 
 @_check("Pin")

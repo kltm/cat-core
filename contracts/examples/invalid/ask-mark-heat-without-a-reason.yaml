@@ -1,0 +1,5 @@
+# fails: mark.heat-missing, mark.no-rationale
+kind: Ask
+contract_version: "0.1"
+operation: set_mark
+mark: heat

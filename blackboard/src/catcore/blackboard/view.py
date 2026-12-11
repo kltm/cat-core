@@ -14,6 +14,8 @@ removal or a repair stands where the first one stood.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
 
 from catcore.contracts import markers, model, validate
 
@@ -33,6 +35,31 @@ class RunFacts:
     cause: str | None = None
     #: What the run returned was taken out by a removal.
     removed: bool = False
+
+
+@dataclass(frozen=True)
+class MarkFact:
+    """One mark as it stands on a record."""
+
+    #: `heat`, `keep`, or `avoid`.
+    mark: str
+    #: For heat: how far the line's heat is moved.
+    heat: int | None
+    #: On the record and all that descends from it.
+    whole_line: bool
+    by: model.Actor
+    at: datetime
+    #: The input that set it, whose own text carries the reason.
+    source: str
+
+    @property
+    def a_persons(self) -> bool:
+        return by_a_person(self.by)
+
+
+def by_a_person(who: model.Actor | None) -> bool:
+    """A person, directly, or through cat, which then names them."""
+    return who is not None and (who.actor_class == "person" or (who.actor_class == "cat" and bool(who.person)))
 
 
 @dataclass
@@ -80,6 +107,18 @@ class View:
     #: the input that gave it, and who.
     held: str | None = None
     held_by: model.Actor | None = None
+    #: Who filed the record: the person who asked, cat for a person, or cat by itself.
+    filed_by: model.Actor | None = None
+    #: The records this one came from, by number, as the blackboard last checked them.
+    parents: list[int] = field(default_factory=list)
+    #: The marks standing on this record: one of heat (`heat`), and one of keep or avoid (`decision`).
+    marks: dict[str, MarkFact] = field(default_factory=dict)
+    #: On a record of what is known not to be so: which of the four it is,
+    #: whether cat recorded it by itself with no person's confirmation yet,
+    #: and whether it was withdrawn.
+    known: str | None = None
+    provisional: bool = False
+    withdrawn: bool = False
 
     @property
     def number(self) -> int:
@@ -155,6 +194,23 @@ def assessor(who: model.Actor) -> str:
     return who.account or who.actor_class
 
 
+def _value(given: object) -> Any:
+    return getattr(given, "value", given)
+
+
+def _marked(view: View, reply: model.Reply) -> None:
+    """A mark set, or the marks taken off. A person takes off every mark;
+    cat, by itself, only its own."""
+    note, who = reply.mark, reply.event.asked_by
+    kind = _value(note.mark)
+    if kind == "clear":
+        view.marks = {} if by_a_person(who) else {name: one for name, one in view.marks.items() if one.a_persons}
+        return
+    fact = MarkFact(mark=kind, heat=note.heat, whole_line=note.whole_line is not False, by=who,
+                    at=reply.event.time, source=reply.answers)
+    view.marks["heat" if kind == "heat" else "decision"] = fact
+
+
 def _count(run_id: str) -> int:
     """A run's place among its request's runs: the number its id ends in."""
     tail = run_id.rsplit("-", 1)[-1]
@@ -191,6 +247,19 @@ def read(issue: Issue, own_login: str) -> View:
             continue
         if reply.event.event_kind == "answer-recorded":
             view.answer = True
+        if reply.event.event_kind in ("request-filed", "answer-recorded", "state-recorded") and view.filed_by is None:
+            view.filed_by = reply.event.asked_by
+        if reply.event.event_kind in ("brief-accepted", "state-recorded"):
+            # What the record came from is what the newest Brief, or the record itself, was checked to name.
+            view.parents = list(reply.descends_from or [])
+        if reply.event.event_kind == "state-recorded":
+            view.known, view.provisional = _value(reply.known), bool(reply.provisional)
+        elif reply.event.event_kind == "state-confirmed":
+            view.provisional = False
+        elif reply.event.event_kind == "state-withdrawn":
+            view.withdrawn = True
+        if reply.mark is not None:
+            _marked(view, reply)
         if reply.assessment is not None:
             given = reply.assessment
             if given.withdrawn:

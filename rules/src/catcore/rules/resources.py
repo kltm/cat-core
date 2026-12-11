@@ -65,23 +65,27 @@ class Resourced:
             was = now
         return began
 
-    def _cats_own(self: Blackboard, since: datetime, but: int) -> tuple[int, int]:
+    def _cats_own(self: Blackboard, since: datetime, but: int) -> tuple[int, int, int]:
         """What cat started by itself, read from the ledger: how many runs
-        since a time, and how many are out now or kept to be started. The
-        request being decided is left out of the second."""
-        started = out = 0
+        since a time; how many are out now or kept to be started; and how
+        many of the first were on lines cat itself started and no person
+        has taken up. The request being decided is left out of the second."""
+        started = out = on_its_own = 0
         for number in self.ledger.changed(since):
             view = self._view(number)
             mine = [reply for _, reply in view.replies
                     if reply.enacted and reply.event.event_kind == "launch-recorded"
                     and by_cat_alone(reply.event.asked_by) and not reply.automatic]
-            started += sum(1 for reply in mine if reply.event.time >= since)
+            here = sum(1 for reply in mine if reply.event.time >= since)
+            started += here
+            if here and self._cats_own_line(number):
+                on_its_own += here
             if number == but:
                 continue
             running = view.state in states.IN_PROGRESS and any(reply.run_id == view.run_id for reply in mine)
             if running or (view.held is not None and by_cat_alone(view.held_by)):
                 out += 1
-        return started, out
+        return started, out, on_its_own
 
     def _not_granted(self: Blackboard, view: View, brief: model.Brief) -> tuple[Failed | None, str]:
         """Why RESOURCES does not allow cat to start this run by itself: the
@@ -107,11 +111,16 @@ class Resourced:
             return no("launch.not-autonomous")
         if (self.now() - since).total_seconds() > grant.stretch_s:
             return no("resources.stretch-over")
-        started, out = self._cats_own(since, view.number)
+        started, out, on_its_own = self._cats_own(since, view.number)
         if started >= grant.runs_per_stretch:
             return no("resources.runs-per-stretch")
         if out >= grant.runs_at_once:
             return no("resources.runs-at-once")
+        # People's lines come first: a line cat started itself has the share the grant gives such lines.
+        share = grant.own_lines_share
+        if (share is not None and on_its_own >= int(share * grant.runs_per_stretch)
+                and self._cats_own_line(view.number)):
+            return no("resources.own-lines-share")
         return None, granted.version
 
 

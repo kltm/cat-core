@@ -1,0 +1,11 @@
+# A person, through cat, marks a line of work as worth more attention.
+kind: Ask
+contract_version: "0.1"
+operation: set_mark
+mark: heat
+heat: 2
+rationale: Two runs reached the same pathway from different sources.
+asked_for:
+  actor_class: person
+  person: Ana Lopez
+  message: https://example.slack.com/archives/C0000000001/p1765300001000100

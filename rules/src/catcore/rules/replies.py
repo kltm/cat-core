@@ -23,6 +23,13 @@ _OPERATIONS = {
     "correct_outcome": "the correction",
     "record_answer": "the answer record",
     "give_files": "the files given",
+    "set_mode": "the change of mode",
+    "interrupt": "the call of a meeting",
+    "request_report": "the request for a report",
+    "record_report": "the report",
+    "clear_report": "the clearance",
+    "set_mark": "the mark",
+    "record_state": "the record of what is known not to be so",
 }
 
 #: What each named refusal means, in a sentence.
@@ -110,6 +117,25 @@ REFUSALS = {
     "resources.runs-per-stretch": "cat has started as many runs by itself in this stretch as RESOURCES grants.",
     "resources.runs-at-once": "As many runs that cat started by itself are out, or kept to be started, as "
                               "RESOURCES grants at once.",
+    "resources.own-lines-share": "As much of this stretch has gone to lines of work cat started itself as RESOURCES "
+                                 "grants them. A line a person takes up, by marking it, is no longer counted so.",
+    "descent.not-a-record-here": "What this names as where it came from is not a record of this ledger.",
+    "descent.names-itself": "It names itself as where it came from.",
+    "mark.not-yours-to-set": "A mark is a person's to set, directly or through cat, or cat's own.",
+    "mark.a-persons-stands": "A person's mark stands here. cat's own never replaces it.",
+    "mark.nothing-to-take-off": "There is no mark here to take off.",
+    "mark.kind-missing": "The mark does not say what it is: heat, keep, or avoid.",
+    "mark.heat-missing": "A mark of heat says how far it moves the heat, up or down.",
+    "mark.no-rationale": "A mark of heat or of avoid gives its reason: write it in the same comment.",
+    "state.no-evidence": "A record of what is known not to be so needs its evidence, as a finding does: a wrong one "
+                         "stops good work.",
+    "state.avoid-without-condition": "What is to be avoided is so only until something changes: the record says "
+                                     "what it depends on.",
+    "state.not-yours-to-record": "Such a record is a person's to make, directly or through cat, or cat's own.",
+    "state.a-persons-to-confirm": "Only a person confirms it.",
+    "state.not-provisional": "It is not provisional: a person made it or already confirmed it.",
+    "state.a-persons-stands": "A person made or confirmed this record. cat withdraws only its own.",
+    "state.withdrawn": "This record was withdrawn. What is known now is recorded anew.",
     "mode.a-persons-to-ask": "The mode, a meeting, a report asked for, and a clearance are a person's to ask, "
                              "directly or through cat with the person named.",
     "report.not-from-cat": "A report is cat's to record.",
@@ -193,6 +219,22 @@ def mode_body(record: model.Mode) -> str:
     states = "\n".join(f"- **{name.replace('-', ' ') if name == 'awaiting-clearance' else name}**: {says}"
                        for name, says in _MODES.items())
     return "\n\n".join([what, states, _MODE_HELP, markers.encode(markers.MODE, record)])
+
+
+_KNOWN = {"refuted": "refuted: a claim that was tested and found false",
+          "attempted": "attempted: a line of work that was tried",
+          "avoid": "to be avoided: judged not worth pursuing now",
+          "unknown": "unknown: looked for and not found"}
+
+
+def _alone(reply: model.Reply) -> bool:
+    who = reply.event.asked_by
+    return who.actor_class == "cat" and not who.person
+
+
+def _came_from(reply: model.Reply, words: str = "It came from") -> list[str]:
+    named = ", ".join(f"#{number}" for number in reply.descends_from or [])
+    return [f"{words} {named}."] if named else []
 
 
 REMOVED_TITLE = "[removed]"
@@ -521,8 +563,40 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
             parts.append(_kept(reply.kept))
     elif kind == "brief-accepted" and reply.state == "briefed":
         parts.append("**Brief accepted.** `/go` launches it.")
+        parts += _came_from(reply)
     elif kind == "brief-accepted":
         parts.append(f"**Brief kept for the next run.** The request has ended as `{reply.state}`; `/retry` runs it again with this Brief.")
+        parts += _came_from(reply)
+    elif kind == "mark-set" and reply.mark is not None:
+        note = reply.mark
+        mark = str(getattr(note.mark, "value", note.mark))
+        where = "this record and what descends from it" if note.whole_line is not False else "this record alone"
+        whose = "cat's own mark" if _alone(reply) else "A person's mark"
+        if mark == "clear":
+            parts.append("**The marks here were taken off.**" if not _alone(reply)
+                         else "**cat took its own marks off.** A person's stay.")
+        elif mark == "heat":
+            way = "raised" if (note.heat or 0) > 0 else "lowered"
+            parts.append(f"**Heat {way} by {abs(note.heat or 0)}** on {where}. {whose}; the reason is in the comment "
+                         "this answers.")
+        elif mark == "keep":
+            parts.append(f"**Marked to keep:** {where} is not to go without attention. {whose}.")
+        else:
+            parts.append(f"**Marked to avoid:** {where} is given nothing, on purpose. {whose}; the reason is in "
+                         "the comment this answers.")
+    elif kind == "state-recorded":
+        what = _KNOWN.get(str(getattr(reply.known, "value", reply.known)), "known not to be so")
+        parts.append(f"**Recorded as {what}.** It is kept closed, and the ledger's search finds it.")
+        if reply.provisional:
+            parts.append("cat recorded it by itself, so it is provisional: a person confirms it with `/confirm`, or "
+                         "withdraws it with `/withdraw`.")
+        else:
+            parts.append("`/withdraw` withdraws it, when it no longer holds.")
+        parts += _came_from(reply, "It is about")
+    elif kind == "state-confirmed":
+        parts.append("**Confirmed.** A person stands behind this record; it is no longer provisional.")
+    elif kind == "state-withdrawn":
+        parts.append("**Withdrawn.** This record no longer holds.")
     elif kind == "launch-recorded" and reply.pin is None:
         again = " The blackboard is starting it again by itself, once." if reply.automatic else ""
         parts.append(f"**Launch recorded** for run {run}. The runner is being started.{again}")

@@ -111,6 +111,30 @@ def mode_command(text: str) -> str | None:
     return next((word for word in ("/event-driven", "/meeting", "/clear", "/autonomous", "/report") if word in seen), None)
 
 
+#: The commands that mark a record, or the line that descends from it: each
+#: with the mark and, for heat, how far it moves. What else the comment
+#: says is the reason.
+MARK_COMMANDS = {"/keep": ("keep", None), "/avoid": ("avoid", None), "/hotter": ("heat", 2), "/cooler": ("heat", -2),
+                 "/unmark": ("clear", None)}
+#: The commands a person answers a record of what is known not to be so with.
+KNOWN_COMMANDS = {"/confirm": "confirmed", "/withdraw": "withdrawn"}
+
+
+def worded(text: str, commands: dict[str, Any]) -> tuple[str, str] | None:
+    """One of a set of commands, when a text gives it on a line by itself
+    in its own words, with what else the text says. None when it gives
+    none of them. Of several, the first counts."""
+    found = None
+    rest: list[str] = []
+    for line in own_words(without(text)).splitlines():
+        word = line.strip().strip("`").strip()
+        if found is None and word in commands:
+            found = word
+        else:
+            rest.append(line)
+    return (found, "\n".join(rest).strip()) if found is not None else None
+
+
 def command(text: str) -> str | None:
     """The command a text gives in its own words, or None. A command is a
     line by itself, plain or as inline code. When a text gives several, a

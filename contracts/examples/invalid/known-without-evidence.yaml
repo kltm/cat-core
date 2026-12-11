@@ -1,0 +1,6 @@
+# fails: state.avoid-without-condition, state.no-evidence
+kind: Known
+contract_version: "0.1"
+known: avoid
+claim: Reading the journal's archive by script.
+recorded_at: "2026-12-10T22:00:00Z"

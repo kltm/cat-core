@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import yaml
-from catcore.blackboard.ledger import RUNS, RUNS_OF_ONE
+from catcore.blackboard.ledger import RUNS, RUNS_OF_ONE, NoSuchIssue
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.rules.arrivals import Arrival
 from catcore.rules.ledger import (
@@ -157,6 +157,8 @@ class MemoryLedger:
         return OWN
 
     def issue(self, number: int) -> Issue:
+        if number not in self.issues:
+            raise NoSuchIssue(number)  # as GitHub's adapter says it
         return self.issues[number]
 
     def reply(self, number: int, text: str) -> Comment:

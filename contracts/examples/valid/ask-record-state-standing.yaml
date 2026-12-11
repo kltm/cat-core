@@ -1,0 +1,5 @@
+# A person confirms a record of what is known not to be so, on that record.
+kind: Ask
+contract_version: "0.1"
+operation: record_state
+standing: confirmed

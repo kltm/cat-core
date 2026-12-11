@@ -663,3 +663,40 @@ def tools_call(world: World, name: str, **arguments: object) -> str:
                         account=CAT, ledger=LEDGER, classes=("Researcher",), answered=world.answered,
                         now=world.ledger.now)
     return tools.call(ctx, name, dict(arguments))
+
+
+def test_cat_says_what_a_request_came_from_and_carries_a_persons_mark_and_what_is_known() -> None:
+    world, first, thread = asks_and_approves()
+    push_status(world.ledger, world.board, first)
+    push_result(world.ledger, world.board, first)
+    world.model.steps += [
+        "The result is back.",
+        calls("read_result", number=first),
+        calls("file_request", title="Which of those pathways are in muscle?", ask="Which are in muscle cells?",
+              task="Of the pathways found, say which are reported in muscle cells.", runner_class="Researcher"),
+        "Filed as a follow-up. Go ahead?",
+        calls("mark", number=first, mark="heat", heat=2, reason="Two sources agree on the first pathway."),
+        calls("record_known", known="refuted", claim="Crotamine acts only on sodium channels.",
+              evidence=[{"reference": f"#{first}", "quote": "It also acts on potassium channels."}], about=[first]),
+        calls("read_lines"),
+        "Marked, and recorded.",
+    ]
+    world.events(first)
+    world.says(ANA, "follow that up for muscle cells", thread)
+    second = max(world.ledger.issues)
+    # The follow-up names what was read before its Brief was written. The model wrote none of it.
+    assert world.client.read(second).parents == [first]
+    world.says(BEN, "that first pathway is worth more attention, two sources agree; and record that the "
+                    "sodium-only claim is refuted by the result", thread)
+    marked = world.client.read(first).marks["heat"]
+    assert (marked.heat, marked.a_persons, marked.by.person) == (2, True, "Ben Okafor")
+    known = max(world.ledger.issues)
+    seen = world.client.read(known)
+    assert (seen.known, seen.provisional, seen.parents, seen.filed_by.person) == ("refuted", False, [first], "Ben Okafor")
+    history = world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history
+    read = next(json.loads(entry.text) for entry in reversed(history) if entry.kind == "result" and "lines" in entry.text)
+    line = read["lines"][0]
+    assert (line["starts_at"], line["whose"]) == (first, "a person's")
+    assert [one["number"] for one in line["records"]] == [first, second, known]
+    assert line["marks_on_the_line"][0]["reason"].endswith("Two sources agree on the first pathway.")
+    assert line["records"][2]["kind"] == "known-not-so"

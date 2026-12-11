@@ -1,0 +1,12 @@
+# What a group knows not to be so: here, a claim that was tested and found false.
+kind: Known
+contract_version: "0.1"
+known: refuted
+claim: Crotamine enters cells only through clathrin-coated pits.
+evidence:
+  - reference: "#14"
+    quote: Uptake was unchanged when clathrin-mediated endocytosis was blocked.
+  - reference: https://example.org/papers/crotamine-uptake
+condition: Shown in the two cell lines the paper used; not tested in muscle cells.
+about: [12, 14]
+recorded_at: "2026-12-10T22:00:00Z"

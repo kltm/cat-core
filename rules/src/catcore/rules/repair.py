@@ -213,6 +213,9 @@ class Repairs:
         if mode_of(view.issue, self.own) is not None:
             self._cohere_mode(view)
             return
+        if view.known is not None:
+            self._cohere_known(view)
+            return
         if not view.replies:
             return
         for rule in (self._rule_2, self._rule_5, self._rule_1, self._rule_4, self._rule_7, self._rule_3):
