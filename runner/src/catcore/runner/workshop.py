@@ -21,6 +21,8 @@ for a machine's data; the machine's start script closes it, and
 from __future__ import annotations
 
 import base64
+import binascii
+import errno
 import json
 import os
 import selectors
@@ -38,8 +40,9 @@ BUILDER_UID = 10001
 ROOT = Path("/work")
 #: How much of what a command printed is kept: its start and its end.
 HEAD_BYTES, TAIL_BYTES = 20_000, 60_000
-#: Where the cloud gives a machine its own data, and the address a machine asks its cloud's agent at.
-METADATA = (("169.254.169.254", 80), ("168.63.129.16", 80))
+#: Where the cloud gives a machine its own data, and the address (and the two ports) a machine asks
+#: its cloud's agent at.
+METADATA = (("169.254.169.254", 80), ("168.63.129.16", 80), ("168.63.129.16", 32526))
 
 #: The most a product may hold, and the most one file of it may.
 MAX_FILES, MAX_BYTES, MAX_FILE_BYTES = 300, 5_000_000, 1_000_000
@@ -258,10 +261,11 @@ class Workshop:
         self.root.mkdir(parents=True, exist_ok=True)
         if self._uid is not None:
             os.chown(self.root, self._uid, self._uid)
-        made = self.run(["/bin/sh", "-c", 'mkdir -p "$HOME/product" "$HOME/tmp" "$HOME/given"'], timeout=30)
+        made = self.run(["/bin/sh", "-c", 'mkdir -p "$HOME/product" "$HOME/tmp" "$HOME/given" "$HOME/agent"'], timeout=30)
         if made.exit != 0:
             return False
-        if not (self.venv / "bin" / "python").exists():
+        # Asked by a command, like everything else about the directory: the harness looks at no path in it.
+        if self.run(["/bin/sh", "-c", 'test -x "$1"', "sh", str(self.venv / "bin" / "python")], timeout=30).exit != 0:
             made = self.run([sys.executable, "-I", "-m", "venv", str(self.venv)], timeout=180)
         return made.exit == 0
 
@@ -282,8 +286,10 @@ class Workshop:
             failed = json.loads(ran.output) if ran.exit == 0 else None
         except ValueError:
             failed = None
+        # What a helper printed is read as what it should be and nothing more: something a
+        # command left running can write into a helper's output.
         if not isinstance(failed, list):
-            return list(files)
+            return [str(base / name) for name in files]
         return [str(one[0]) for one in failed if isinstance(one, list) and one]
 
     def read(self, paths: list[str]) -> dict[str, tuple[bytes | None, str | None]]:
@@ -295,8 +301,13 @@ class Workshop:
             found = {}
         out: dict[str, tuple[bytes | None, str | None]] = {}
         for path in paths:
-            content, why = found.get(path) or (None, "invalid_path")
-            out[path] = (base64.b64decode(content) if content is not None else None, why)
+            said = found.get(path) if isinstance(found, dict) else None
+            content, why = said if isinstance(said, list) and len(said) == 2 else (None, "invalid_path")
+            try:
+                raw = base64.b64decode(content, validate=True) if isinstance(content, str) else None
+            except (binascii.Error, ValueError):
+                raw = None
+            out[path] = (raw, None) if raw is not None else (None, why if isinstance(why, str) else "invalid_path")
         return out
 
     def take(self, directory: Path | str | None = None) -> tuple[dict[str, bytes], list[str]]:
@@ -312,29 +323,64 @@ class Workshop:
         files = found.get("files") if isinstance(found, dict) else None
         if not isinstance(files, dict):
             return {}, []
-        return ({str(name): base64.b64decode(content) for name, content in files.items()},
-                [str(name) for name in found.get("left") or []])
+        left = found.get("left")
+        taken: dict[str, bytes] = {}
+        out = [str(name) for name in left] if isinstance(left, list) else []
+        total = 0
+        for name, content in files.items():
+            # Held again here to what a product may be, whatever the helper printed: a plain path
+            # under the product's directory, and no more files or bytes than a product may hold.
+            try:
+                raw = base64.b64decode(content, validate=True) if isinstance(content, str) else None
+            except (binascii.Error, ValueError):
+                raw = None
+            if (raw is None or not _plain_name(name) or len(raw) > MAX_FILE_BYTES or len(taken) >= MAX_FILES
+                    or total + len(raw) > MAX_BYTES):
+                out.append(str(name)[:200])
+                continue
+            total += len(raw)
+            taken[name] = raw
+        return taken, out[:200]
 
     def clear(self, directory: Path | str) -> None:
         """Remove a directory under the workshop, and make it again, empty."""
         self.run(["/bin/sh", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "sh", str(directory)], timeout=60)
 
-    def install(self, directory: Path | str | None = None) -> Ran:
+    def install(self, directory: Path | str | None = None, *, timeout: float = 300) -> Ran:
         """Install the packages the product names, where it names any: a
         `requirements.txt` at its root. Done the same way wherever the
         product's tests are run."""
         return self.run('if [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt; fi',
-                        cwd=directory or self.product, timeout=600)
+                        cwd=directory or self.product, timeout=timeout)
 
 
-def metadata_closed(timeout: float = 2.0) -> bool:
-    """Whether the cloud's address for a machine's own data is closed to
-    this process: no connection to it is made. On a machine that is not a
-    cloud's there is nothing at the address, which reads the same."""
+def _plain_name(name: object) -> bool:
+    """A file's path under a directory, in its plainest form: relative,
+    with no step up, no empty step, and nothing a shell or an address
+    would read."""
+    if not isinstance(name, str) or not name or len(name) > 400 or name.startswith(("/", "~")):
+        return False
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in name) or "\\" in name:
+        return False
+    return all(part not in ("", ".", "..") for part in name.split("/"))
+
+
+#: The ways a connection fails at once when nothing may be reached: refused, or no way there.
+_CLOSED = (errno.ECONNREFUSED, errno.ENETUNREACH, errno.EHOSTUNREACH)
+
+
+def metadata_closed(timeout: float = 3.0) -> bool:
+    """Whether the cloud's addresses for a machine's own data are closed
+    to this process: a connection to each is refused at once, as the
+    machine's start script makes it be, or there is no way to the address
+    at all. A connection that is made says open; one that only runs out
+    of time says nothing, and is not taken for closed."""
     for address in METADATA:
         try:
             with socket.create_connection(address, timeout=timeout):
                 return False
-        except OSError:
-            continue
+        except OSError as err:
+            if isinstance(err, ConnectionRefusedError) or err.errno in _CLOSED:
+                continue
+            return False
     return True

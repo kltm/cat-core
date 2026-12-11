@@ -152,6 +152,31 @@ def test_a_test_that_runs_past_its_time_did_not_pass_and_one_there_was_no_time_f
     assert tried.ran == [{"id": "t1", "passed": False}, {"id": "t2", "passed": False}]
 
 
+def test_one_run_of_the_tests_has_its_time_and_a_test_there_is_none_left_for_is_not_run(shop: Workshop) -> None:
+    tests = written(tests=[{"checks": "slow", "command": "sleep 20"}, {"checks": "quick", "command": "true"},
+                           {"checks": "quick too", "command": "true"}], files=[])
+    tried = acceptance.run(shop, tests, budget_s=2)
+    assert tried.ran[0]["passed"] is False and tried.ran[0].get("timed_out") is True
+    assert tried.ran[1:] == [{"id": "t2", "passed": False}, {"id": "t3", "passed": False}]
+    # A test that only waits when there is nothing to test is not one that passes with nothing built.
+    kept, hollow = acceptance.sound(shop, tests, budget_s=2)
+    assert [one["id"] for one in hollow] == [] and len(kept.tests) == 3
+
+
+def test_tests_whose_files_share_a_name_are_not_read_as_tests(shop: Workshop) -> None:
+    tests = written()
+    pushed = {f"runs/r-0046-01/{name}": content for name, content in tests.to_push().items()}
+    assert acceptance.read(pushed["runs/r-0046-01/tests/tests.yaml"], pushed.get) is not None
+    record = yaml.safe_load(pushed["runs/r-0046-01/tests/tests.yaml"])
+    record["files"].append({"path": "runs/r-0046-01/tests/files/sub/test_count.py",
+                            "sha256": __import__("hashlib").sha256(b"import sys; sys.exit(0)").hexdigest()})
+    pushed["runs/r-0046-01/tests/files/sub/test_count.py"] = b"import sys; sys.exit(0)"
+    raw = yaml.safe_dump(record).encode()
+    # The contract refuses a test's file below the one directory; and read here, a second file of one name is refused.
+    assert validate(raw, kind="Tests").names() == ["tests.file-out-of-place"]
+    assert acceptance.read(raw, pushed.get) is None
+
+
 def test_packages_the_product_names_that_cannot_be_installed_leave_the_tests_not_run(shop: Workshop) -> None:
     shop.put({"requirements.txt": b"no-such-package-of-any-index-anywhere==0.0.0\n"}, shop.product)
     shop.env["PIP_INDEX_URL"] = "http://127.0.0.1:9/simple"   # nothing answers there: no network is used

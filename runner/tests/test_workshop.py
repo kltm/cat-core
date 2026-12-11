@@ -103,12 +103,38 @@ def test_the_directory_is_made_ready_with_an_interpreters_environment_of_its_own
     assert list(shop.product.iterdir()) == []
 
 
-def test_the_clouds_address_for_a_machines_data_reads_closed_where_nothing_answers(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refused(address, timeout):  # type: ignore[no-untyped-def]
-        raise OSError("no route")
+def test_the_clouds_addresses_read_closed_only_when_a_connection_is_refused_or_has_no_way(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    import errno
 
-    monkeypatch.setattr(workshop.socket, "create_connection", refused)
+    tried: list[tuple[str, int]] = []
+
+    def answering(how):  # type: ignore[no-untyped-def]
+        def connect(address, timeout):  # type: ignore[no-untyped-def]
+            tried.append(address)
+            return how(address)
+        return connect
+
+    def refused(address):  # type: ignore[no-untyped-def]
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "refused")
+
+    monkeypatch.setattr(workshop.socket, "create_connection", answering(refused))
     assert workshop.metadata_closed()
+    # Each address is tried, and the agent's address at both of its ports.
+    assert tried == [("169.254.169.254", 80), ("168.63.129.16", 80), ("168.63.129.16", 32526)]
+
+    def no_way(address):  # type: ignore[no-untyped-def]
+        raise OSError(errno.ENETUNREACH, "no way there")
+
+    monkeypatch.setattr(workshop.socket, "create_connection", answering(no_way))
+    assert workshop.metadata_closed()
+
+    # One that only runs out of time says nothing: it may be open and slow. Nothing is built then.
+    def slow(address):  # type: ignore[no-untyped-def]
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(workshop.socket, "create_connection", answering(slow))
+    assert not workshop.metadata_closed()
 
     class Open:
         def __enter__(self):  # type: ignore[no-untyped-def]
@@ -117,5 +143,39 @@ def test_the_clouds_address_for_a_machines_data_reads_closed_where_nothing_answe
         def __exit__(self, *_):  # type: ignore[no-untyped-def]
             return False
 
-    monkeypatch.setattr(workshop.socket, "create_connection", lambda address, timeout: Open())
+    def second_open(address):  # type: ignore[no-untyped-def]
+        if address == ("168.63.129.16", 32526):
+            return Open()
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "refused")
+
+    monkeypatch.setattr(workshop.socket, "create_connection", answering(second_open))
     assert not workshop.metadata_closed()
+
+
+def test_what_a_helper_printed_is_read_as_what_it_should_be_and_nothing_more(shop: Workshop,
+                                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """Something a command left running can write into a helper's output. Whatever is read there
+    is held to its form: nothing raises, and a product's file has a plain path under its directory."""
+    import base64
+    import json
+
+    def printing(text: str):  # type: ignore[no-untyped-def]
+        return lambda *args, **kwargs: workshop.Ran(exit=0, output=text)
+
+    b64 = base64.b64encode(b"x").decode()
+    monkeypatch.setattr(shop, "_python", printing(json.dumps({
+        "files": {"ok.txt": b64, "../../tests/tests.yaml": b64, "/etc/passwd": b64, "a//b": b64, "a/./b": b64,
+                  "not-base64": "!!!", "a-number": 7, "sub/ok.txt": b64},
+        "left": "not a list"})))
+    assert shop.take() == ({"ok.txt": b"x", "sub/ok.txt": b"x"},
+                           ["../../tests/tests.yaml", "/etc/passwd", "a//b", "a/./b", "not-base64", "a-number"])
+    for text in ("[]", '{"files": []}', '{"files": {"a": 1}, "left": 3}', "not json", '"a string"'):
+        monkeypatch.setattr(shop, "_python", printing(text))
+        files, left = shop.take()
+        assert files == {} and isinstance(left, list)
+        assert shop.read(["/work/x"]) == {"/work/x": (None, "invalid_path")}
+        assert shop.put({"a.txt": b"x"}, shop.product) in ([], [str(shop.product / "a.txt")])
+    monkeypatch.setattr(shop, "_python", printing(json.dumps({"/work/x": ["!!!", None], "/work/y": [b64, None],
+                                                              "/work/z": "not a pair"})))
+    assert shop.read(["/work/x", "/work/y", "/work/z"]) == {
+        "/work/x": (None, "invalid_path"), "/work/y": (b"x", None), "/work/z": (None, "invalid_path")}

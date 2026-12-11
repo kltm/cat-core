@@ -1278,19 +1278,27 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if (result is not None and result.outside_job is not None and definition is not None
                 and result.outside_job.service != definition.service):
             failed.append(Failed("result.outside-job-of-another-service", "outside_job"))
-        tests, not_passed = None, False
+        tests, replay, not_passed = None, None, False
         if (result is not None and definition is not None and definition.builds and result.tests is not None
                 and not failed):
             # A product with its tests, or a report that it does not pass them. Neither is taken on
             # the run's word: the tests are held to be the ones pushed before the building, and are run again.
-            tests, changed = self._tests_as_pushed(repository, commit, run_id)
+            answering = view.sent_back or bool((earlier_verdict := self._verdict(repository, run_id, commit))
+                                               and earlier_verdict.verdict == "sent-back")
+            tests, changed = self._tests_as_pushed(repository, commit, run_id, may_add=answering)
             failed += changed
             if tests is not None and not failed:
                 replay = self._replayed(repository, commit, run_id, result.tests)
                 if replay is None:
                     return  # asked for, or under way: decided when it has ended
+                if replay is False:
+                    failed.append(Failed("builder.replay-not-made"))
+            if tests is not None and not failed and replay:
                 again = {one.id: one.passed for one in replay.ran or []} if replay.prepared else {}
                 failing = [one.id for one in tests.tests if not again.get(one.id)]
+                # A report of failure is right when the tests, run again, do not all pass: whether one
+                # fails, or nothing could be prepared to run them (a product whose packages cannot
+                # be installed has failed in just that way).
                 if result.failure is not None and failing:
                     not_passed = True
                     failed += [Failed("builder.test-fails-when-run-again", f"tests[{name}]") for name in failing]
@@ -1432,12 +1440,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
     # A product and its tests
     # ------------------------------------------------------------------
 
-    def _tests_as_pushed(self, repository: str, commit: str, run_id: str) -> tuple[model.Tests | None, list[Failed]]:
+    def _tests_as_pushed(self, repository: str, commit: str, run_id: str, *,
+                         may_add: bool = False) -> tuple[model.Tests | None, list[Failed]]:
         """The tests a Result names, as they are at its commit, held to be
         the ones the run pushed before it built anything: first pushed in
-        an earlier commit than this one, and every test of that first push
-        still there unchanged. Tests may have been added since, with an
-        answer to a Result that was sent back; none may have been changed
+        a commit that held no Result yet, and every test of that first push
+        still there, unchanged, first, and in its order. Tests may have
+        been added after them with an answer to a Result that was sent
+        back (`may_add`), and at no other time; none may have been changed
         or left out."""
         path = f"{run_directory(run_id)}/{TESTS_FILE}"
         raw = self.ledger.read(repository, path, commit)
@@ -1445,25 +1455,31 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             return None, [Failed("tests.missing", "tests")]
         now = model.Tests.model_validate(yaml.safe_load(raw))
         first = self.ledger.first_commit(repository, path)
-        if first is None or first == commit:
+        if (first is None or first == commit
+                or self.ledger.read(repository, f"{run_directory(run_id)}/result.yaml", first) is not None):
             return now, [Failed("builder.tests-not-pushed-before", "tests")]
         raw_first = self.ledger.read(repository, path, first)
         if raw_first is None or not validate(raw_first, kind="Tests").ok:
             return now, [Failed("builder.tests-changed", "tests")]
         before = model.Tests.model_validate(yaml.safe_load(raw_first))
-        kept = {one.id: one for one in now.tests}
         files = {(one.path, one.sha256) for one in now.files or []}
-        if (any(kept.get(one.id) != one for one in before.tests)
+        if (list(now.tests[:len(before.tests)]) != list(before.tests)
                 or any((one.path, one.sha256) not in files for one in before.files or [])):
             return now, [Failed("builder.tests-changed", "tests")]
+        added = len(now.tests) > len(before.tests) or len(now.files or []) > len(before.files or [])
+        if added and not may_add:
+            return now, [Failed("builder.tests-added-unasked", "tests")]
         return now, []
 
-    def _replayed(self, repository: str, commit: str, run_id: str, tests: model.FileRef) -> model.ReplayReport | None:
+    def _replayed(self, repository: str, commit: str, run_id: str,
+                  tests: model.FileRef) -> model.ReplayReport | None | bool:
         """What running the product's tests again found, for the push at
         this commit. None while that is not known: a replay is asked for,
         once, and when one has ended and left nothing usable, again, a few
-        times in all. The blackboard runs nothing a run built: the replay
-        is a job of the request's repository, which holds no key."""
+        times in all. False when that many ended and none left anything
+        usable: the Result then fails a check of its own, and is not left
+        to the run's time. The blackboard runs nothing a run built: the
+        replay is a job of the request's repository, which holds no key."""
         named = f"replay {run_id} {commit}"
         runs = [run for run in self.ledger.runs(repository, REPLAY_FILE) if run.name == named]
         for run in runs:
@@ -1479,12 +1495,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             if (report is not None and report.run_id == run_id and report.commit == commit
                     and (report.tests.path, report.tests.sha256) == (tests.path, tests.sha256)):
                 return report
+        if len(runs) >= REPLAYS:
+            # Asked as often as it is, and each ended with nothing usable left.
+            self.note("replay-not-made", run_id=run_id, commit=commit, asked=len(runs))
+            return False
         asked = self._replays_asked.get(named)
-        if len(runs) >= REPLAYS or (asked is not None and not runs and (self.now() - asked).total_seconds() < 300):
-            # Asked a moment ago and not listed yet; or asked as often as it is, with nothing usable left.
-            if len(runs) >= REPLAYS:
-                self.note("replay-not-made", run_id=run_id, commit=commit, asked=len(runs))
-            return None
+        if asked is not None and not runs and (self.now() - asked).total_seconds() < 300:
+            return None  # asked a moment ago, and not listed yet
         attempts = dispatch_when_known(self.ledger, repository, REPLAY_FILE, self.ledger.default_branch(repository),
                                        {"run_id": run_id, "commit": commit}, sleep=self.sleep)
         self._replays_asked[named] = self.now()
@@ -1533,7 +1550,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         number = self.number_of(repository)
         if number is not None:
             # A replay of a product's tests is a workflow run too: a Result that waited for it is decided now.
-            self._result_waiting(number)
+            try:
+                self._result_waiting(number)
+            except Exception as err:  # noqa: BLE001 -- what could not be decided now is decided at the timer's pass
+                self.note("result-not-decided", issue=number, error=type(err).__name__, detail=str(err)[:300])
             self._watch(number)
 
     def tick(self) -> None:

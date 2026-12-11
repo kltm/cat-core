@@ -79,6 +79,10 @@ def test_the_agents_file_tools_and_shell_all_reach_the_workshop_through_one_plac
     assert backend.grep("splitlines", str(shop.product)).matches
     found = backend.download_files([path, str(shop.product / "none")])
     assert found[0].content is not None and found[1].error == "file_not_found"
+    # What the framework keeps for itself goes beside the product, where the workshop's user can write.
+    assert backend.artifacts_root == str(shop.root / "agent")
+    assert backend.write(f"{backend.artifacts_root}/large_tool_results/call_1", "a long result").error is None
+    assert "large_tool_results" not in {name.split("/")[0] for name in shop.take()[0]}
 
 
 def test_a_product_that_passes_its_tests_comes_back_as_the_product_with_them(shop: Workshop) -> None:

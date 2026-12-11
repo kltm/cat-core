@@ -57,6 +57,15 @@ section for a part before changing that part.
 - **What destroys something is repeatable.** A removal is done over from the
   start by the same input when it was cut short, so each of its steps must
   be safe to do twice.
+- **A builder's commands are never run as the harness.** The harness of a
+  run that builds something holds the run's token and the model's key.
+  Whatever touches the builder's directory (a file put there, read there,
+  or taken from there, as much as a command) goes through
+  `runner/.../workshop.py`, as the workshop's user and with its
+  environment. The harness itself opens no path inside that directory.
+- **A product's tests are the harness's copy, and the blackboard's
+  replay.** Nothing decides from a copy of the tests that a builder's
+  command could have changed, or from what a run says of its own tests.
 - **Nothing is specific to a group.** Names of organizations, hosts, and
   people do not belong in this repository; examples use `example-org`.
 - **Credentials are files outside this repository.** The code names the file

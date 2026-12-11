@@ -98,6 +98,31 @@ A machine is named `cat-o<the organization's number>-<the run's id>`. A
 machine that has stopped itself is still paid for until it is deleted. The
 network and its rule set (`cat-o<number>-runs`) are made once and stay.
 
+## A run that builds something
+
+The class `Builder` builds a small program, a script, or a static page,
+on a cloud machine: it can be launched only where the settings name a
+cloud. Nothing is to be set up for it beyond the machines.
+
+What the system does by itself: the run writes tests from the Brief and
+pushes them before it builds anything; it builds until they pass or its
+time is used; the blackboard then has the tests run again, in a job of the
+request's repository named `replay <run> <commit>`, which holds no key,
+and decides from that job's report. A product is in the request's
+repository under `runs/<run>/product/`, its tests under
+`runs/<run>/tests/`.
+
+A run that ends `failed` with the cause `tests-not-passed` built something
+that does not pass: the reply names the failing tests, and
+`runs/<run>/result.yaml` has the run's own report of what it tried and
+what would be needed. It is not started again by the system. A person
+reads the report and then says `/retry`, or files a new Brief.
+
+A builder's commands are written by a model. On the machine they are run
+as a user who can read neither the run's token nor the model's key, with
+the cloud's addresses for the machine's own data closed, and with the
+network otherwise open: a product may call public services.
+
 ## The state of the work
 
 The blackboard keeps one page, `DASHBOARD.md` in the ledger's repository:

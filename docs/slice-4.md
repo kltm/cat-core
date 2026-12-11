@@ -924,5 +924,151 @@ before with jobs; it is not of this stage.
 The two test classes were taken out of the installation's runner classes
 after the trials; they are kept in `tests/live/classes`.
 
-**Stage D's runtime is shown.** Not built: the Builder class and its
-engine.
+**Stage D's runtime is shown.** The Builder class and its engine follow.
+
+## Stage D, continued: Builder
+
+Started 2026-12-10, on the operator's word for this design: a run returns a
+product whose tests pass, or a failure report; the tests are written from
+the Brief before any building, by a step that sees nothing of what is
+built; the blackboard has the tests run again in a job that holds no key
+before it accepts either; the builder's commands cannot read the run's
+token, the model's key, or the machine's start data. The operator added:
+"builder products are more than free to reach out into the internet", so
+the network is open to the builder's commands, to the product, and to its
+tests wherever they are run.
+
+**A class that builds says so** (`builds: true` in its definition). The
+class shipped is `Builder`: engine `builder`, on a cloud machine, fifty
+minutes unless the Brief names a time.
+
+**What a run does, in order** (`runner/.../harness.py`, `_build`):
+
+| Step | What | Where it is kept |
+|---|---|---|
+| The tests | A model is shown the Brief (its task, its context, what was given with the request, its kits) and nothing else, and writes at most twelve tests: each a command run in the product's directory and the exit it must end with, and the files the commands use | `runs/<run>/tests/tests.yaml`, `runs/<run>/tests/files/` |
+| Their soundness | The tests are run on an empty directory. One that passes there checks nothing (a command that must end with 2 does, when the program it names is not there): such tests are written again once, and any that still pass are left out | The run's log |
+| The first push | The tests, before anything is built | A commit of its own |
+| The building | An agent (Deep Agents, carried from the build agent of the system before this one) with file tools and a shell works in one directory until the tests pass, at most four times round, or until half the run's time is used | The workshop, on the machine |
+| The run's own check | The tests are run on a copy of the product, with the tests' files laid into the copy from the harness's own memory, in an interpreter's environment made again for it, so that nothing is installed that the product's `requirements.txt` does not name | |
+| The Result | The product's files (`runs/<run>/product/`), the tests by checksum, how each test ended, and, when they do not all pass, a failure report: what was tried, where it stopped, the failing tests with the end of what they printed, and what would be needed | One commit |
+| The wait | For the blackboard's verdict; and one answer if the work is sent back | |
+
+**What the blackboard does with it** (`rules/.../blackboard.py`):
+
+- It holds the tests at the Result's commit to be the ones first pushed:
+  first pushed in an earlier commit, and each test and each file of that
+  first push still there unchanged. Tests may be added with an answer;
+  none may be changed or left out.
+- It asks for the tests to be run again: a workflow of the request's
+  repository (`replay.yml`, placed there at launch, calling this
+  repository's own at the release's tag), which is given no secret, checks
+  the repository out at the Result's commit, and runs
+  `cat-runner replay` in the runner image. The blackboard runs nothing a
+  run built. It reads the report the job leaves, which has fixed fields
+  only, and takes it only when it is of that run, that commit, and those
+  tests. A replay that left nothing is asked for again, three times in all.
+- It decides from the replay, not from what the run said:
+
+| The run returned | Run again, the tests | Then |
+|---|---|---|
+| A product | all pass | The conformance reading, which for a product is also shown what each test checks and may say that the Brief asks for something no test checks; then accepted |
+| A product | some fail, or could not be prepared | Sent back once; rejected the second time |
+| A failure report | some fail | The report is right: the run ends `failed`, cause `tests-not-passed`, with the failing tests named. It is not started again by the blackboard: the report is for a person, or cat, to read first |
+| A failure report | all pass | Sent back once: the run tries its tests again and returns the product if they pass |
+
+- A reading that the tests miss something sends the work back; the run has
+  tests added (none changed), builds to them, and returns both together.
+
+**The builder's commands are run apart from the harness**
+(`runner/.../workshop.py`). The harness is root in its container and holds
+the token and the key in its own memory; it takes them out of its
+environment before the work starts. A command is run as another user, who
+owns one directory, with an environment that names nothing the run was
+given. The agent's file tools are commands too (Deep Agents' own base
+class for a sandbox, of which only "run a command" is written here), and
+the harness never opens a path in that directory itself: it puts files
+there, reads them, and takes the product by commands run as that user, so
+a link left there leads it nowhere. The product is plain files only, at
+most 300 and five megabytes.
+
+**On a machine, the cloud's addresses for the machine's own data are
+closed to containers** (`machine.py`): the start script puts a rule before
+Docker's own that refuses everything to the metadata address and
+everything but the name service to the cloud's agent address, and starts
+no run when it could not. The harness tries the addresses itself and
+builds nothing unless each refuses it at once. This settles what the first outside review of the
+machines left open.
+
+**Found by trying, before any release:**
+
+| Found | By | What was done |
+|---|---|---|
+| A test can pass with no product at all | A unit test whose own example did | The soundness step above |
+| What a test writes into the product's directory would be returned as the product | A unit test | Tests are run on a copy |
+| Tests added after a Result was sent back, pushed by themselves, were taken by the blackboard for the run's answer | A test of the blackboard and the harness together | They are pushed with the answer |
+| A command that ended while something it started held its output open would have been waited on until its time was up | Reading | It is waited on a moment and no more, and what it started is ended |
+| cat could not say where a product is or what it was held to | Reading | cat's reading of a result gives a product's files, their address, and what each test checks, and says that nobody has looked at it |
+| The agent's packages need a newer model adapter than the earlier system used | The lock | Deep Agents stays at the earlier system's version; the adapter is one that works with the model package already here |
+
+**Tried with the installation's real model, in the image built locally,
+with no repository and no machine** (`tests/live/try_builder.py`): a small
+program (tests in 14 seconds, built in 14, 2 of 2 passing and passing again
+on the product alone; a third test, of the exit for a missing file, passed
+with nothing built and was left out, which is what led to writing such
+tests again); and a static page whose JavaScript asks a public service for
+a Gene Ontology term (four tests, three of which drive the page's script
+under Node with a stand-in for the page; built in 30 seconds; the script
+matches what the service really returns). In the image the builder's user
+could not read the harness's environment, its memory, or its files, nor
+write outside its directory.
+
+**The outside review (2026-12-10), before any release.** The separation
+of a builder's commands from the run's credentials, the tests' keeping,
+the replay, and the blackboard's verdicts were put to an outside reviewer:
+two models, five groups of claims each, ten parts, seventeen minutes. The
+run is kept on the operator's workstation
+(`20261210-173735-agy-builder-stage-d`). Each finding was checked against
+the code before it was taken.
+
+| Finding | Raised by | Taken? |
+|---|---|---|
+| A builder's command cannot read the harness's environment, memory, or files, and every tool of the agent reaches the file system through the workshop | Both (one ran it) | Stands |
+| **The tests' runs had no share of the run's time.** Twelve tests of up to five minutes each, and the installing, could run past the hour a machine's token lasts; and the last wait for a verdict could end at once | Both | **Confirmed.** One run of the tests has a tenth of the run's time, and each test what is left of it; the building has half, an answer may build until three quarters are used; the wait for a verdict is four minutes at least |
+| **What a helper of the workshop prints was read too trustingly.** Something a command left running can write into a helper's output: the harness could be stopped by it, or handed a product's file named with a step up out of the product's directory | Both | **Confirmed.** What is read is held to its form, and a product's file to a plain path under its directory, a second time, by the harness |
+| A test's file below the one directory would take another's place by its name where the tests are laid out | Second model (ran it) | **Confirmed.** The contract holds a test's file to a plain name there, and the tests are not read when two files share one |
+| Tests could be put before the first ones, and would then be run before them; tests could be added with a first Result; tests first pushed together with a Result passed the "pushed before" check at the second push | Second model | **Confirmed**, each. The first-pushed tests stay first and in their order; tests are added only with an answer to a Result that was sent back; and the tests' first push is one made when no Result was there |
+| The check of the cloud's addresses took a connection that only ran out of time for closed, and tried one port of the agent's address | Both | Taken. The start script refuses connections where it dropped them, so that closed is told at once; a connection that runs out of time says nothing, and nothing is built; both ports are tried. Tried in a container with a firewall of its own |
+| A replay that never leaves a usable report left the Result to the run's time | First model | Taken. After three, the Result fails a check of its own (`builder.replay-not-made`) |
+| The container has no init process, so what a command left behind is never reaped | First model | Taken (`--init`, on the machine and in the replay) |
+| The framework's own files (a tool's result too large to hold) went to the root of the file system, where the workshop's user cannot write | Second model; found here the same hour | Taken: they have a place beside the product |
+| A file tool given a path written another way could be told a failed write succeeded | Second model | Taken |
+| A report of failure is taken for right when the replay could not prepare the product | Second model | **Not taken.** A product whose packages cannot be installed has failed in just that way; sent back, it would end as a rejected Result and not as what it is |
+| A holder of the run's token could rewrite the repository's history, and so the first push of the tests | Both | Not taken. The token's holder is the harness, which wrote the tests; a builder's command never holds it. A record of the tests' first commit kept by the blackboard, apart from the repository, would close it, and is not built |
+| A run stopped by its step limit is reported as `tests-not-passed` | First model | Not taken: that is how it ended, and the report says where it stopped |
+| A model that cannot be asked for the reading leaves the Result undecided for ever | Second model | **Not so**: the timer's pass decides it. The handler that hears of a replay's end no longer lets such an error stop the watch that follows it |
+| Docker gives a container a public name service in place of the machine's | First model; the second says the opposite | Not settled, and nothing rests on it: both are open to a container |
+| No rule for IPv6 | First model | Not taken: the cloud's addresses for a machine's data have none (the second model, from the cloud's documentation) |
+
+**Also in this release:**
+
+- The runner image is built from the repository's lock, so a run has the
+  packages the tests ran with. It grew from 148 to 364 megabytes with the
+  agent's packages and Node.js.
+- A Brief that names no time has its class's time; before, it had the
+  installation's most. cat names no time unless a person asked for one
+  (it named fifteen minutes always).
+- cat is not told of a class that runs only on a machine where the
+  installation names no cloud.
+
+**Limits of this version, known:**
+
+- No browser: a page's script is tried under Node, and nothing looks at the
+  page. The build agent of the earlier system had a browser.
+- Python and Node.js only, with no npm packages.
+- A run on a machine is held to under an hour, the life of its token.
+- The tests and the product are run as one user while the tests run, so a
+  product written to do so could change a test's file as it runs. It could
+  not change what is pushed.
+- The product's files are not read at the hazard checkpoint; the Result's
+  own text is.

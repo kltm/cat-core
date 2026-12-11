@@ -110,7 +110,9 @@ REFUSALS = {
     "tests.missing": "The tests the result names are not among the run's files.",
     "tests.not-as-named": "The tests' file is not the one the result names.",
     "builder.tests-not-pushed-before": "The tests were not pushed before the result that names them.",
-    "builder.tests-changed": "A test was changed, or left out, after it was first pushed. Tests may be added, never changed.",
+    "builder.tests-changed": "A test was changed, moved, or left out after it was first pushed. Tests may be added, never changed.",
+    "builder.tests-added-unasked": "Tests were added to the ones first pushed, and not with an answer to a result that was sent back.",
+    "builder.replay-not-made": "The tests could not be run again: the job that runs them left no report, each time it was asked for.",
     "builder.not-prepared": "Run again, the product and its tests could not be laid out, or the packages the "
                             "product names could not be installed.",
     "builder.test-fails-when-run-again": "A test of the product did not pass when the blackboard had the tests run again.",

@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,9 @@ MAX_TEST_FILES = 8
 MAX_TEST_FILE_CHARS = 30_000
 #: How long one test may take when it names no time, and the most it may name.
 TEST_S, MAX_TEST_S = 120, 300
+#: How long one run of all the tests may take, with the making of its environment, when the caller
+#: names no time: a product's tests take seconds, and a run's time is not theirs to use up.
+RUN_S = 600.0
 _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 
 #: What the product and its tests are run with, said to whoever writes either.
@@ -237,9 +241,11 @@ def read(raw: bytes, read_file: Callable[[str], bytes | None]) -> Written | None
     files: dict[str, bytes] = {}
     for one in record.get("files") or []:
         content = read_file(one["path"])
-        if content is None or _sha(content) != one["sha256"]:
+        name = one["path"].rsplit("/", 1)[1]
+        # One file for one name: a second would take the first one's place where the tests are laid out.
+        if content is None or _sha(content) != one["sha256"] or name in files or not _FILE_NAME.fullmatch(name):
             return None
-        files[one["path"].rsplit("/", 1)[1]] = content
+        files[name] = content
     return Written(record=record, files=files)
 
 
@@ -272,7 +278,7 @@ def show(workshop: Workshop, written: Written) -> None:
 
 
 def run(workshop: Workshop, written: Written, *, beat: Callable[[], None] | None = None,
-        over: Callable[[], bool] | None = None, clean: bool = False) -> Tried:
+        over: Callable[[], bool] | None = None, clean: bool = False, budget_s: float = RUN_S) -> Tried:
     """Run the tests on the product as it stands in the workshop.
 
     They are run on a copy of the product's directory, made for the
@@ -280,8 +286,17 @@ def run(workshop: Workshop, written: Written, *, beat: Callable[[], None] | None
     tests' own files are laid into `acceptance/` of that copy from the copy
     the harness keeps, and the packages the product names are installed;
     with `clean`, into an environment made again for it, so that nothing is
-    there that the product does not name."""
+    there that the product does not name.
+
+    The whole of it has `budget_s`: what is left of that is the most the
+    installing and each test may take, and a test there is no time left
+    for is not run, which is not passing."""
     tried = Tried()
+    ends = time.monotonic() + budget_s
+
+    def left() -> float:
+        return ends - time.monotonic()
+
     trial = workshop.root / "trial"
     copied = workshop.run(["/bin/sh", "-c", 'rm -rf -- "$2" && mkdir -p -- "$1" && cp -a -- "$1" "$2"', "sh",
                            str(workshop.product), str(trial)], timeout=300)
@@ -291,19 +306,19 @@ def run(workshop: Workshop, written: Written, *, beat: Callable[[], None] | None
             or (clean and not workshop.renew())):
         tried.prepared = False
         return tried
-    installed = workshop.install(trial)
+    installed = workshop.install(trial, timeout=max(5.0, min(300.0, left())))
     if installed.exit != 0:
         tried.prepared = False
         tried.printed["requirements.txt"] = installed.output[-3000:]
         return tried
     for test in written.tests:
-        if over is not None and over():
+        if (over is not None and over()) or left() < 1:
             # No time is left for it: a test that was not run did not pass.
             tried.ran.append({"id": test["id"], "passed": False})
             continue
         if beat is not None:
             beat()
-        ran = workshop.run(test["command"], cwd=trial, timeout=float(test.get("timeout_s") or TEST_S))
+        ran = workshop.run(test["command"], cwd=trial, timeout=min(float(test.get("timeout_s") or TEST_S), left()))
         passed = not ran.timed_out and ran.exit == int(test.get("expect_exit") or 0)
         note: dict[str, Any] = {"id": test["id"], "passed": passed, "seconds": int(ran.seconds)}
         if ran.exit is not None:
@@ -318,14 +333,15 @@ def run(workshop: Workshop, written: Written, *, beat: Callable[[], None] | None
     return tried
 
 
-def sound(workshop: Workshop, written: Written) -> tuple[Written, list[dict[str, Any]]]:
+def sound(workshop: Workshop, written: Written, *, budget_s: float = 120.0) -> tuple[Written, list[dict[str, Any]]]:
     """The tests without those that pass when there is no product at all,
     and those. Such a test checks nothing: a command that must end with 2
     does, for one, when the program it names is not there. The product's
     directory is emptied for this, so it is done before anything is built.
     What comes back may hold no test at all; that is for the caller."""
     workshop.clear(workshop.product)
-    passing = {one["id"] for one in run(workshop, written).ran if one["passed"]}
+    # With nothing to test, a test ends at once; one that waits is cut off, and is not one that passes.
+    passing = {one["id"] for one in run(workshop, written, budget_s=budget_s).ran if one["passed"]}
     if not passing:
         return written, []
     kept = [test for test in written.tests if test["id"] not in passing]

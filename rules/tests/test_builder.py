@@ -156,6 +156,14 @@ def test_a_product_is_accepted_when_its_tests_pushed_before_it_pass_when_run_aga
     # The runner said where it was as it went.
     notes = [entry["body"] for entry in trial.run.log]
     assert notes.index("tests-pushed") < notes.index("tests-run") < notes.index("pushed")
+    # A caller reads the product as the pin vouches for it: where it is, its files, what its tests check.
+    from catcore.blackboard.client import Client
+
+    from .board import OWN
+
+    product = Client(trial.ledger, blackboard=OWN).product(trial.number)
+    assert product is not None and product["files"] == ["count.py"] and product["directory"] == f"runs/{RUN}/product"
+    assert product["commit"] == pin.commit and product["tests"][0]["checks"].startswith("count.py prints")
 
 
 def test_nothing_is_decided_until_the_tests_have_been_run_again(tmp_path: Path) -> None:
@@ -285,13 +293,79 @@ def test_a_replay_that_leaves_nothing_is_asked_for_again_a_few_times_and_no_more
     trial = Trial(tmp_path, [{"count.py": COUNT}], replays=["nothing", None])
     assert trial.run.go() == 0
     assert len([d for d in trial.ledger.dispatches if d[1] == "replay.yml"]) == 2 and trial.view.state == "done"
+    # Three that left nothing: the Result fails a check of its own, and is not left to the run's time.
     notes: list[tuple[str, dict]] = []
-    never = Trial(tmp_path / "b", [{"count.py": COUNT}], replays=["nothing"] * 9,
+    never = Trial(tmp_path / "b", [{"count.py": COUNT}, None], replays=["nothing"] * 9,
                   note=lambda step, **fields: notes.append((step, fields)))
-    never.run.clock = iter(range(0, 10_000_000, 100)).__next__
-    assert never.run.go() != 0
-    assert len([d for d in never.ledger.dispatches if d[1] == "replay.yml"]) == 3
-    assert never.view.state == "running" and any(step == "replay-not-made" for step, _ in notes)
+    assert never.run.go() == EXIT_REJECTED
+    assert never.kinds[-2:] == ["result-sent-back", "result-rejected"]
+    assert [c.name for c in never.view.replies[-1][1].failed_checks] == ["builder.replay-not-made"]
+    assert len([d for d in never.ledger.dispatches if d[1] == "replay.yml"]) == 6
+    assert any(step == "replay-not-made" for step, _ in notes)
+
+
+def _pushing(trial: Trial, change):  # type: ignore[no-untyped-def]
+    """Have the Result's push carry the tests' record changed by `change`, as a runner gone wrong might."""
+    import hashlib
+
+    commit = trial.repository.commit
+
+    def pushing(files: dict[str, bytes], message: str) -> str | None:
+        if message.startswith("Result"):
+            record = change(trial.read(f"runs/{RUN}/tests/tests.yaml"))
+            text = yaml.safe_dump(record).encode()
+            sha = hashlib.sha256(text).hexdigest()
+            result = yaml.safe_load(files[f"runs/{RUN}/result.yaml"])
+            result["tests"]["sha256"] = sha
+            result["tested"] = [{"id": one["id"], "passed": True} for one in record["tests"]]
+            body = yaml.safe_dump(result, sort_keys=False).encode()
+            manifest = yaml.safe_load(files[f"runs/{RUN}/manifest.yaml"])
+            for entry in manifest["files"]:
+                if entry["path"].endswith("tests/tests.yaml"):
+                    entry["sha256"], entry["bytes"] = sha, len(text)
+                if entry["path"].endswith("result.yaml"):
+                    entry["sha256"], entry["bytes"] = hashlib.sha256(body).hexdigest(), len(body)
+            files = {**files, f"runs/{RUN}/tests/tests.yaml": text, f"runs/{RUN}/result.yaml": body,
+                     f"runs/{RUN}/manifest.yaml": yaml.safe_dump(manifest, sort_keys=False).encode()}
+        return commit(files, message)
+
+    trial.repository.commit = pushing  # type: ignore[method-assign]
+
+
+def test_the_first_tests_stay_first_and_none_is_added_but_with_an_answer(tmp_path: Path) -> None:
+    extra = {"id": "t9", "checks": "It is there.", "command": "true"}
+    # A test put before the first ones would be run before them: they are not what they were.
+    before = Trial(tmp_path, [{"count.py": COUNT}])
+    _pushing(before, lambda record: {**record, "tests": [extra, *record["tests"]]})
+    before.run.go()
+    assert "builder.tests-changed" in [c.name for _, reply in before.view.replies for c in reply.failed_checks or []]
+    assert not before.replayed
+    # One added after them, with a first Result that nothing sent back, was not asked for.
+    after = Trial(tmp_path / "b", [{"count.py": COUNT}])
+    _pushing(after, lambda record: {**record, "tests": [*record["tests"], extra]})
+    after.run.go()
+    assert "builder.tests-added-unasked" in [c.name for _, reply in after.view.replies for c in reply.failed_checks or []]
+    assert not after.replayed
+
+
+def test_tests_first_pushed_together_with_a_result_are_never_tests_pushed_before(tmp_path: Path) -> None:
+    trial = Trial(tmp_path, [{"count.py": COUNT}, None])
+    commit = trial.repository.commit
+    held: dict[str, bytes] = {}
+
+    def late(files: dict[str, bytes], message: str) -> str | None:
+        if message.startswith("Tests"):
+            held.update(files)   # not pushed when they were written
+            return "0" * 40
+        if message.startswith("Result") and held:
+            files = {**held, **files}   # pushed with the first Result, and so with every later one
+        return commit(files, message)
+
+    trial.repository.commit = late  # type: ignore[method-assign]
+    assert trial.run.go() == EXIT_REJECTED
+    failed = [[c.name for c in reply.failed_checks or []] for _, reply in trial.view.replies[-2:]]
+    # The second push does not mend it: when the tests were first pushed, a Result was there.
+    assert failed == [["builder.tests-not-pushed-before"], ["builder.tests-not-pushed-before"]] and not trial.replayed
 
 
 def test_a_reading_that_finds_something_asked_for_and_untested_has_tests_added_and_none_changed(tmp_path: Path) -> None:

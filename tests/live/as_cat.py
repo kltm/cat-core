@@ -114,6 +114,10 @@ def show(client: Client, number: int, *, result: bool) -> int:
     print("read:", [(one["reference"], one.get("standing")) for one in found.get("read") or []])
     print("outside_job:", found.get("outside_job"), "| deliverable:", (found.get("deliverable") or {}).get("path"))
     print("artifacts:", len(found.get("artifacts") or []), "| could_not:", found.get("could_not"))
+    if found.get("tests"):
+        # A product: its files, and how each of its tests ended when the run ran them.
+        print("product:", [one["path"].rsplit("/product/", 1)[-1] for one in found.get("artifacts") or []])
+        print("tested:", [(one["id"], one["passed"]) for one in found.get("tested") or []])
     print("spent:", found.get("spent"))
     document = client.returned_document(number)
     if document is not None:
@@ -122,7 +126,7 @@ def show(client: Client, number: int, *, result: bool) -> int:
     log = client.ledger.read(accepted.repository, f"runs/{view.run_id}/logs/run.jsonl", accepted.commit)
     for line in (log or b"").decode().splitlines():
         entry = json.loads(line)
-        if entry["body"] == "searched" or entry["body"].startswith("outside-job"):
+        if entry["body"] == "searched" or entry["body"].startswith(("outside-job", "tests-", "sent-back")):
             print(f"log: {entry['body']}", entry.get("attributes"))
     verdict = yaml.safe_load(client.ledger.read(accepted.repository, f"blackboard/{view.run_id}/acceptance.yaml",
                                                 accepted.commit))

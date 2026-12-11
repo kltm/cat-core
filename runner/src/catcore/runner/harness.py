@@ -156,6 +156,11 @@ class Run:
         if self.builds is None or self.asked is None:
             return self._failed(envelope, run_dir, "setup")
         limit = envelope.limits.time_s or 3000
+        # The shares of the run's time. The first building has half; one run of the tests, which is
+        # what decides and is counted apart, a tenth; an answer to work that was sent back may build
+        # until three quarters are used. The rest is for the pushes and for the tests to be run
+        # again by the blackboard, twice over.
+        tests_s = max(60.0, 0.1 * limit)
 
         def used() -> float:
             return self.clock() - self.began
@@ -169,14 +174,14 @@ class Run:
                                        brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256})
             # A test that passes with nothing built checks nothing. Such tests are written again,
             # once, and any that still pass with nothing built are left out.
-            written, hollow = acceptance.sound(workshop, written)
+            written, hollow = acceptance.sound(workshop, written, budget_s=min(120.0, tests_s))
             if hollow:
                 self._note("tests-hollow", passing_with_no_product=[one["id"] for one in hollow])
                 try:
                     again = acceptance.write(brief, self.asked, run_id=self.run_id, given=given, kits=guides,
                                              brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256},
                                              so_far=written, hollow=hollow)
-                    written, hollow = acceptance.sound(workshop, again)
+                    written, hollow = acceptance.sound(workshop, again, budget_s=min(120.0, tests_s))
                 except acceptance.NoTests:
                     pass
                 if hollow:
@@ -201,11 +206,9 @@ class Run:
         self._status(phase="building")
         earlier = self._earlier(envelope)
         try:
-            # The first building has a little over half of the run's time; the rest is for the
-            # tests to be run again, and for one answer if the work is sent back.
             built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
-                                  over=lambda: used() > 0.55 * limit, given=given, kits=guides, earlier=earlier,
-                                  agent=self.agent)
+                                  over=lambda: used() > 0.5 * limit, given=given, kits=guides, earlier=earlier,
+                                  agent=self.agent, tests_s=tests_s)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
         work = builder.as_work(built, written, brief, self.asked, run_dir)
@@ -213,7 +216,7 @@ class Run:
         if commit is None:
             self._status(state="failed")
             return causes.EXIT_CODES["unknown"]
-        verdict = self._wait(envelope, commit)
+        verdict = self._wait(envelope, commit, at_least_s=240)
         if verdict is not None and verdict.verdict == "sent-back":
             failed = sorted({f"{check.name} at {check.where}" if check.where else check.name
                              for check in verdict.checks if not check.passed})
@@ -238,8 +241,8 @@ class Run:
                         self._note("tests-added", tests=len(written.tests))
                 self._status(phase="answering")
                 built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
-                                      over=lambda: used() > 0.85 * limit, given=given, kits=guides, earlier=earlier,
-                                      sent_back=[*failed, *reasons], fresh=False, agent=self.agent)
+                                      over=lambda: used() > 0.75 * limit, given=given, kits=guides, earlier=earlier,
+                                      sent_back=[*failed, *reasons], fresh=False, agent=self.agent, tests_s=tests_s)
             except engines.EngineFailure as failure:
                 return self._failed(envelope, run_dir, failure.cause)
             work = builder.as_work(built, written, brief, self.asked, run_dir)
@@ -247,7 +250,9 @@ class Run:
                 work.files.update({path.removeprefix(f"{run_dir}/"): content for path, content in work.listed.items()})
                 work.listed = {}
             commit = self._push(envelope, run_dir, work, attempts=2)
-            verdict = self._wait(envelope, commit) if commit else None
+            # The tests are run again before there is a verdict: that is waited for a few minutes
+            # at least, however much of the run's time the answer used.
+            verdict = self._wait(envelope, commit, at_least_s=240) if commit else None
 
         if verdict is None:
             self._status(state="failed")
@@ -467,11 +472,11 @@ class Run:
         self._status(state="failed")
         return code
 
-    def _wait(self, envelope: model.LaunchEnvelope, commit: str) -> model.Acceptance | None:
+    def _wait(self, envelope: model.LaunchEnvelope, commit: str, *, at_least_s: float = 0) -> model.Acceptance | None:
         """Wait for the blackboard's verdict on this push, up to the run's
-        own time limit."""
+        own time limit; and for `at_least_s` from now, when that is later."""
         self._status(phase="waiting")
-        limit = envelope.limits.time_s or 3600
+        limit = max(envelope.limits.time_s or 3600, self.clock() - self.began + at_least_s)
         polls = 0
         while self.clock() - self.began < limit:
             raw = self.repository.read(envelope.paths.verdict)

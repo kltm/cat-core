@@ -13,3 +13,8 @@ returns that service's report. It can be launched only where the
 installation's settings (`services` in `cat-operations/settings.yaml`) name
 that service: its address, and the organization secret that holds its key.
 A run of such a class costs whatever the service charges for one job.
+
+A class that says `builds: true` returns something a run built, with the
+tests it was built to. It runs on a cloud machine, and can be launched
+only where the settings name a cloud (`cloud`). The blackboard has a
+product's tests run again before it accepts it.

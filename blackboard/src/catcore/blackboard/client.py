@@ -150,6 +150,35 @@ class Client:
         made = yaml.safe_load(content)
         return made if isinstance(made, dict) else None
 
+    def product(self, number: int, run_id: str | None = None) -> dict[str, Any] | None:
+        """The product a run's accepted Result returns: where its files
+        are, their names, and what each of its tests checks, read from the
+        tests' file the acceptance pin vouches for. None when the Result
+        returns no product, and whenever `result` is None."""
+        found = self.result(number, run_id)
+        named = found.get("tests") if found is not None else None
+        if found is None or not isinstance(named, dict):
+            return None
+        view = self.read(number)
+        facts = view.runs.get(run_id or view.run_id or "")
+        pin = facts.acceptance if facts is not None else None
+        if pin is None:
+            return None
+        directory = f"runs/{found.get('run_id')}/product"
+        tests: list[dict[str, Any]] = []
+        if any((one.path, one.sha256) == (named.get("path"), named.get("sha256")) for one in pin.files):
+            raw = self.ledger.read(pin.repository, str(named.get("path")), pin.commit)
+            if raw is not None and hashlib.sha256(raw).hexdigest() == named.get("sha256"):
+                record = yaml.safe_load(raw)
+                listed = record.get("tests") if isinstance(record, dict) else None
+                tests = [one for one in listed or [] if isinstance(one, dict)]
+        return {
+            "repository": pin.repository, "commit": pin.commit, "directory": directory,
+            "files": [str(one.get("path") or "").removeprefix(f"{directory}/")
+                      for one in found.get("artifacts") or [] if isinstance(one, dict)],
+            "tests": [{"id": one.get("id"), "checks": one.get("checks"), "command": one.get("command")} for one in tests],
+        }
+
     def returned_document(self, number: int, run_id: str | None = None) -> str | None:
         """The document a run's accepted Result returns, as text: the file
         the acceptance pin vouches for, read at the pinned commit. None

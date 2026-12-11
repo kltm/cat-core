@@ -487,9 +487,11 @@ def _tests(tests: model.Tests, ctx: Context, report: Report) -> None:
         report.failed.append(Failed("tests.id-repeated", f"tests[{index}]"))
     for index in _repeats([one.path for one in tests.files or []]):
         report.failed.append(Failed("tests.file-repeated", f"files[{index}]"))
+    # Each a plain name in the one directory: a file further down would take another's place by
+    # its name where the tests are laid out.
     under = f"{run_directory(tests.run_id)}/{TEST_FILES_DIRECTORY}/"
     for index, one in enumerate(tests.files or []):
-        if not one.path.startswith(under):
+        if not one.path.startswith(under) or "/" in one.path[len(under):]:
             report.failed.append(Failed("tests.file-out-of-place", f"files[{index}]"))
 
 

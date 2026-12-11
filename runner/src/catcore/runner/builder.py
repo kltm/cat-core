@@ -21,6 +21,7 @@ import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from catcore.contracts import ACCEPTANCE_DIRECTORY, PRODUCT_DIRECTORY, TESTS_FILE, model
@@ -138,8 +139,10 @@ def _backend(workshop: Workshop) -> Any:
             return ExecuteResponse(output=ran.output, exit_code=ran.exit, truncated=ran.truncated)
 
         def upload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
-            failed = set(workshop.put({path: content for path, content in files}, "/"))
-            return [FileUploadResponse(path=path, error="permission_denied" if path in failed else None)
+            # By each path as the workshop names it, so that one written another way is not taken for written.
+            named = {path: str(Path("/") / path) for path, _ in files}
+            failed = set(workshop.put({named[path]: content for path, content in files}, "/"))
+            return [FileUploadResponse(path=path, error="permission_denied" if named[path] in failed else None)
                     for path, _ in files]
 
         def download_files(self, paths: list[str]) -> list[FileDownloadResponse]:
@@ -147,7 +150,12 @@ def _backend(workshop: Workshop) -> Any:
             return [FileDownloadResponse(path=path, content=found[path][0], error=found[path][1])  # type: ignore[arg-type]
                     for path in paths]
 
-    return WorkshopBackend()
+    # The framework keeps files of its own (a tool's result too large to hold, a long conversation's
+    # earlier part), by default at the root of the file system. They are given a place the workshop's
+    # user can write, beside the product and not in it.
+    from deepagents.backends.composite import CompositeBackend
+
+    return CompositeBackend(default=WorkshopBackend(), routes={}, artifacts_root=str(workshop.root / "agent"))
 
 
 def _task(brief: model.Brief, written: acceptance.Written, given: list[Page] | None, kits: list[Guide] | None,
@@ -220,11 +228,13 @@ def build(brief: model.Brief, *, chat: Any, workshop: Workshop, written: accepta
           over: Callable[[], bool], beat: Callable[[], None] | None = None,
           given: list[Page] | None = None, kits: list[Guide] | None = None,
           earlier: list[dict[str, Any]] | None = None, sent_back: list[str] | None = None,
-          fresh: bool = True, agent: Any = None) -> Built:
+          fresh: bool = True, agent: Any = None, tests_s: float = acceptance.RUN_S) -> Built:
     """Build the product for a Brief, to its tests. `over` says when the
-    time for building is used up. With `fresh` false the workshop is taken
-    as an earlier call left it, for work that was sent back. `agent` stands
-    in for the agent, for a test of everything around it."""
+    time for building is used up; `tests_s` is the most one run of the
+    tests may take, which is counted apart, since the last run of them is
+    what decides. With `fresh` false the workshop is taken as an earlier
+    call left it, for work that was sent back. `agent` stands in for the
+    agent, for a test of everything around it."""
     if fresh and not workshop.open():
         raise EngineFailure("setup")
     if given:
@@ -243,7 +253,7 @@ def build(brief: model.Brief, *, chat: Any, workshop: Workshop, written: accepta
     def run_acceptance_tests() -> str:
         """Run every acceptance test on a copy of the product as it stands, as they will be run when the
         work is checked. Says which pass, and for each that does not, the end of what it printed."""
-        tried = acceptance.run(workshop, written, beat=alive)
+        tried = acceptance.run(workshop, written, beat=alive, budget_s=tests_s)
         tried_by_tool.append(tried)
         if tried.passed:
             return f"Every one of the {len(tried.ran)} acceptance tests passes."
@@ -264,7 +274,7 @@ def build(brief: model.Brief, *, chat: Any, workshop: Workshop, written: accepta
     if not fresh and sent_back and all(one.startswith("builder.failure-not-found") for one in sent_back):
         # The run said its tests fail, and run again they passed. They are run here once more
         # before anything is changed: a product that passes is returned as it is.
-        built.tried = acceptance.run(workshop, written, beat=alive, clean=True)
+        built.tried = acceptance.run(workshop, written, beat=alive, clean=True, budget_s=tests_s)
         notes.append({"step": "tests-run", "round": 0, "passed": built.tried.passed,
                       "failing": built.tried.failing or None})
     for round_ in range(1, ROUNDS + 1) if not built.tried.passed else ():
@@ -286,7 +296,7 @@ def build(brief: model.Brief, *, chat: Any, workshop: Workshop, written: accepta
                 notes.append({"step": "builder-stopped", "error_class": type(err).__name__, "round": round_})
         workshop.end_all()
         # As the tests will be run again: with nothing installed but what the product names.
-        built.tried = acceptance.run(workshop, written, beat=alive, clean=True)
+        built.tried = acceptance.run(workshop, written, beat=alive, clean=True, budget_s=tests_s)
         notes.append({"step": "tests-run", "round": round_, "passed": built.tried.passed,
                       "failing": built.tried.failing or None, "stopped": built.stopped or None})
         if built.tried.passed or failure is not None or built.stopped == "time" or over():
