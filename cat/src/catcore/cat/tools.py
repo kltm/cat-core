@@ -224,8 +224,8 @@ def read_result(ctx: Context, number: int, run: str = "", start: int = 0) -> dic
             "what_its_tests_check": [plain(str(one.get("checks") or ""), 400) for one in product["tests"][:12]],
             "note": "A product a run built: its files are at `where`, in the request's repository. Each of its "
                     "tests was written before it was built, and was run again by the blackboard and passed. "
-                    "The tests say what it was held to; nobody has looked at it or used it. A page among its "
-                    "files was not opened in a browser. Say so when you relay it, and give the address.",
+                    "The tests say what it was held to; no person has looked at it or used it. Say so when "
+                    "you relay it, and give the address.",
         }
     if document is not None:
         # What the run returns is a document, not findings with receipts.

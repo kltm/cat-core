@@ -54,6 +54,10 @@ frequencies"). In order of cost:
    run again on the product alone, with no repository and no machine. Its
    head says how it is run. It costs what a short run costs at the model,
    and a few minutes.
+   After any accepted product, read its files, and open a page among
+   them in a browser: the first two products accepted on a machine each
+   passed every check and were wrong (one had changed how its tests ran,
+   one showed nothing in a browser).
 6. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with

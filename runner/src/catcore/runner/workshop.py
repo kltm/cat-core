@@ -45,6 +45,9 @@ HEAD_BYTES, TAIL_BYTES = 20_000, 60_000
 #: its cloud's agent at.
 METADATA = (("169.254.169.254", 80), ("168.63.129.16", 80), ("168.63.129.16", 32526))
 
+#: Where the runner image keeps the browser a page is tested in.
+BROWSERS = "/opt/browsers"
+
 #: The most a product may hold, and the most one file of it may.
 MAX_FILES, MAX_BYTES, MAX_FILE_BYTES = 300, 5_000_000, 1_000_000
 #: Directories of a product that are made again wherever it is used, and are not part of it.
@@ -165,6 +168,8 @@ class Workshop:
             "PIP_DISABLE_PIP_VERSION_CHECK": "1",
             "PIP_NO_INPUT": "1",
             "NO_COLOR": "1",
+            # Where the runner image keeps the browser a page is tested in.
+            "PLAYWRIGHT_BROWSERS_PATH": BROWSERS,
         }
 
     # ----- running ------------------------------------------------------------
@@ -266,7 +271,10 @@ class Workshop:
     def open(self) -> bool:
         """Make the directory ready: its parts, and an interpreter's
         environment of its own, so that what a command installs is the
-        directory's and not the harness's. False when it could not be made."""
+        directory's and not the harness's. The environment sees what the
+        image's own Python has beside it, which is the driver of the
+        browser and nothing of the harness's. False when it could not be
+        made."""
         # The one thing the harness does to the directory itself: it is the user's from here on.
         self.root.mkdir(parents=True, exist_ok=True)
         if self._uid is not None:
@@ -276,7 +284,7 @@ class Workshop:
             return False
         # Asked by a command, like everything else about the directory: the harness looks at no path in it.
         if self.run(["/bin/sh", "-c", 'test -x "$1"', "sh", str(self.venv / "bin" / "python")], timeout=30).exit != 0:
-            made = self.run([sys.executable, "-I", "-m", "venv", str(self.venv)], timeout=180)
+            made = self.run([sys.executable, "-I", "-m", "venv", "--system-site-packages", str(self.venv)], timeout=180)
         return made.exit == 0
 
     def renew(self) -> bool:
@@ -284,7 +292,7 @@ class Workshop:
         installed and the product does not name is then no longer there, as
         it will not be where the product's tests are run again."""
         self.run(["/bin/sh", "-c", 'rm -rf -- "$1"', "sh", str(self.venv)], timeout=120)
-        return self.run([sys.executable, "-I", "-m", "venv", str(self.venv)], timeout=180).exit == 0
+        return self.run([sys.executable, "-I", "-m", "venv", "--system-site-packages", str(self.venv)], timeout=180).exit == 0
 
     def put(self, files: dict[str, bytes], under: Path | str | None = None) -> list[str]:
         """Write files, each by its path under `under` (the directory

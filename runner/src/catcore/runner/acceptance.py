@@ -53,8 +53,12 @@ _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 WHERE_IT_RUNS = """\
 - The product is one directory of files. Every command is run from that directory by `sh -c`, as an \
 ordinary user, on Linux.
-- What is there to run things with: Python 3.12 (`python`), Node.js (`node`, with no npm packages), and \
-a POSIX shell with the usual small tools. Nothing else is installed, and there is no browser.
+- What is there to run things with: Python 3.12 (`python`), Node.js (`node`, with no npm packages), a \
+POSIX shell with the usual small tools, and a browser with no window: Chromium, driven from Python by \
+Playwright (`from playwright.sync_api import sync_playwright`; `chromium.launch()`). Nothing else is installed.
+- A page is opened in that browser from its file: `"file://" + os.path.abspath("index.html")`, from the \
+product's directory. What its scripts fetch from public services really is fetched, unless a test stands \
+in for a service with `page.route`.
 - A product that needs Python packages names them in `requirements.txt` at its root; they are installed \
 with pip before the tests are run. Nothing else is installed for a product.
 - Files are plain files without the executable bit: run a script with its interpreter \
@@ -98,10 +102,16 @@ file it must hold and check the parts the brief asks for.
 - Do not test what the brief does not ask for. Do not require exact wording, layout, or styling unless \
 the brief does.
 - A test that calls a public service checks the shape of what comes back, not values that change.
-- Write a test in the language of what it tests: a test of JavaScript is a Node script \
-(`node acceptance/check.mjs`), a test of a Python program a Python script. Do not have a script of one \
-start the other's interpreter. Keep each test's own machinery small: a test that is itself wrong can be \
-passed by no product, and the whole run is then done over.
+- A test of a page is a Python script that opens the page in the browser and uses it as a person would: \
+it types, clicks, waits for what should appear, and reads what the page then shows (`inner_text`). Never \
+test a page by running its script against a stand-in for the page or the browser: a page that passes \
+that way may show nothing in a real one. To make a test's outcome sure, stand in for the public service \
+with `page.route` and answer as the service does; make one test without that, if the brief's service is \
+public, so that the real one is tried.
+- A test of a program that is not a page is written in the program's own language: a Node script for \
+JavaScript, a Python script for Python. Do not have a script of one start the other's interpreter.
+- Keep each test's own machinery small: a test that is itself wrong can be passed by no product, and the \
+whole run is then done over.
 - "earlier_runs", when there, says how earlier runs of this brief ended. One that ended `tests-unsound` \
 had a test that was itself wrong.
 - Every test ends within its "timeout_s" (at most {MAX_TEST_S}). None waits for input.

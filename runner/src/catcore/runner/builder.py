@@ -66,6 +66,8 @@ never run from it.
 - Write files with the file tools, not with the shell's `echo`.
 - Before you write code against a public service, call it once from the shell (with Python's `urllib`) \
 and look at what comes back. Do not assume an address or a field exists.
+- A page is for a browser. Look at yours in the one that is here before you call it done: open it with \
+Playwright from a short Python script, use it as a person would, and read what it shows.
 - A Python package the product needs goes in `requirements.txt`, one package to a line by its name \
 (with versions if you must), and nothing else: a line with a path, an address, or an option is refused. \
 Install them yourself with `python -m pip install -r requirements.txt` as you work. Anything not named \

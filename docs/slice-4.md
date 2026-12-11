@@ -1117,6 +1117,41 @@ in its own words ("the harness script reads JSON from `process.argv[2]`
 it, and what came back was the page's two files and a report with the
 cause `tests-unsound`.
 
+**Released as `v0.1.0-rc35`, on C-BRAIN's host since 19:23 PST. The
+second run on a machine (request 47, 19:24 to 19:31 PST)**, the same task:
+four tests, each a Node script this time; the product `index.html` and
+`app.js` and nothing else; the tests run again in the request's
+repository's job; accepted; the machine deleted. Seven minutes.
+
+**And the page did not work.** Opened in a browser on the operator's
+workstation, it showed nothing, whatever was typed. Its script set the
+result's text and on the next line emptied the result (`innerHTML = ''`).
+The tests had run the script under Node against a stand-in for a page, in
+which those are two unrelated properties; in a browser the second undoes
+the first. The product passed its tests honestly, and the tests could not
+have told. "No browser" was a limit of this version as it was designed,
+and the first page built showed that a page cannot be held to tests
+without one.
+
+**So the image has a browser (`v0.1.0-rc36`).** Chromium with no window,
+driven from Python by Playwright, in the runner image, where the builder's
+user can run it. Playwright is the image's own Python's, apart from the
+harness's packages, and a workshop's environment is made to see it. The
+one who writes the tests is told that a test of a page opens the page in
+the browser and uses it as a person would, and never runs a page's script
+against a stand-in; that it may stand in for a public service
+(`page.route`) to make an outcome sure, and makes one test against the
+real one. The builder is told to look at its page in the browser before it
+calls it done. The image is 1.18 gigabytes with it.
+
+Tried in the image built locally: as the builder's user the browser opened
+request 47's page and read the same empty result; and with the real model
+and the same task, five tests were written, four of which drive the page
+in the browser (one against the public service itself), the product passed
+them and passed again alone, and the page, opened in a browser on the
+workstation, showed the term for a known id and a plain message for the
+other two.
+
 **Also in this release:**
 
 - The runner image is built from the repository's lock, so a run has the
@@ -1130,8 +1165,8 @@ cause `tests-unsound`.
 
 **Limits of this version, known:**
 
-- No browser: a page's script is tried under Node, and nothing looks at the
-  page. The build agent of the earlier system had a browser.
+- A page is tried in a browser with no window by tests, and no person or
+  model looks at how it appears.
 - Python and Node.js only, with no npm packages.
 - A run on a machine is held to under an hour, the life of its token.
 - The tests and the product are run as one user while the tests run, so a
