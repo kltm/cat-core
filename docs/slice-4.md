@@ -889,6 +889,32 @@ machine of its own, and a machine for about four minutes in all.
 created, looked into (request 43), and deleted, with no cloud right on the
 host; and a run on a machine did its work and was accepted (request 44).
 
-**Not built yet:** the Builder class and its engine. **Not shown live
-yet:** a machine deleted from outside in the middle of a run (request 45,
-under way as this is written).
+**A machine deleted from outside in the middle of its run (request 45,
+15:38 to 16:10 PST).** A second test class, which waits ten minutes
+before it works:
+
+| When (PST) | What |
+|---|---|
+| 15:41:53 | The run at work on its machine |
+| 15:43:00 | The machine deleted from outside, by hand, through the installation's own workflow |
+| 15:53:04 | Eleven minutes after the run's last word, the blackboard asked for a look. It found no machine |
+| 15:54:18 | The run ended as `not-recorded` |
+| 15:54:25 | Started again by the blackboard, on a machine of its own; at work there by 15:57:12 |
+| 16:07:19 | The second run's Result sent back once by the conformance reading; the run, still on its machine, answered |
+| 16:09:00 | The answer rejected: `result-rejected`, which is final |
+| 16:09:10 | The machine's deletion asked for; nothing left a minute later |
+
+Everything of the machine's handling did what it should, with nobody
+acting after the deletion: the look, the end, the restart on a new
+machine, the handshake held with a run on a machine, the deletion. The
+rejection is of the test class's own content: its "first sentence" of
+that page is the page's navigation text, which the conformance reading
+accepted in request 44 and refused twice here. That the same content
+passes one reading and fails another is the reading's own variance, seen
+before with jobs; it is not of this stage.
+
+The two test classes were taken out of the installation's runner classes
+after the trials; they are kept in `tests/live/classes`.
+
+**Stage D's runtime is shown.** Not built: the Builder class and its
+engine.
