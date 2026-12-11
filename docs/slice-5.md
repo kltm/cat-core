@@ -551,3 +551,118 @@ Not done: the start-up sweep still reads each issue in turn (one at a time,
 about two seconds each), which is what is left of the five minutes on a
 ledger with fifty open test requests. Reading them at once would need the
 adapter to be driven by more than one thread, which nothing here does yet.
+
+## Money is a keeper's, not cat's (after the slice, 2026-12-11)
+
+kltm, 2026-12-11, having separated the two kinds of balance RESOURCES was
+being asked to carry: financial resources, and "control surface resources
+that deal with timing, fan-out, and starvation". The first is "about how
+much time or money we can spend on something"; the second "about how cat and
+the agents 'control' and 'feel'". On where the money belongs: "there are
+budget-enforcers in the system (a la our budget-enforcer repo) that can take
+care of runaway and not get the actual money into the agent headspace", and
+on how its word arrives: "a hook or cron on the machine that has cat that
+just runs budget enforcer scripts and keeps the flag(s) fresh there, where
+cat (and/or blackboard api, which is also a real gatekeeper) can see it, but
+cannot necessarily mess with it... why not a third keeper-of-the-budget".
+Agreed with one correction of his own: "a separated financial service, not an
+agent".
+
+Why the two could not share RESOURCES' clock. Its counts are per stretch, and
+a stretch restarts whenever a person clears a meeting's report
+(`view.stretch_began`, and the test that says so). That is right for pacing,
+since the meeting is the re-authorization, and it means `runs_per_stretch`
+can never bound a day: three meetings in a day is three times the runs. So
+money cannot be counted there, and is not in RESOURCES at all.
+
+What was built:
+
+- **A `Spending` record** in the contracts: a state (`ok` or `stopped`), a
+  `good_until`, and optionally the keeper's own sentence and its name. No
+  amount, and no money, anywhere in it.
+- **A file of the host** (`/var/lib/cat-spending/spending.yaml`), which both
+  installs create wedged to `ok` with a `good_until` ten years out and leave
+  untouched if it is already there, so an update never re-opens a stop. It is
+  root's to write and everyone's to read: the directory is in each service's
+  `ReadOnlyPaths` and in neither's `ReadWritePaths`, so cat and the
+  blackboard read the keeper's word and the kernel stops either from changing
+  it. Until a keeper is installed it says so in its own `reason`.
+- **A reader** (`blackboard/spending.py`), used by both services as both
+  already read RESOURCES for themselves. It fails safe: a file that is
+  missing, unreadable, not a valid record, or past its `good_until` stops
+  cat. A keeper that dies, a host that loses its network, or a credential
+  that lapses therefore stops the spending it was watching, rather than
+  leaving it unwatched. An installation whose environment names no file
+  (`CAT_BLACKBOARD_SPENDING`, `CAT_SPENDING`) is not watched and behaves as
+  before.
+- **The blackboard refuses by name.** `_not_granted` reads the spending
+  before the grant, because it holds whatever RESOURCES allows, and refuses
+  with `resources.spending-stopped`. It is read only there, so a stop holds
+  back what cat starts by itself and nothing else: a run a person asks for
+  goes on, which is the soft tier. The hard tier stays where
+  budget-enforcer already puts it, at the provider, since disabling a key is
+  the only thing that reaches a run already out with the organization secret
+  in hand.
+- **cat is told, and spends nothing finding out.** A cycle that cannot start
+  anything is left alone before the model is asked: it costs no model call,
+  which matters when what is stopped is model spend. The group is told once
+  per change in its channel, never per cycle. What cat is shown says that it
+  may start nothing now, what the keeper said, that this is not cat's to put
+  right, and that what people ask of it goes on; no amount reaches cat, and
+  its instructions say not to reason about cost or to choose smaller work to
+  save a run (`prompt.py`, version 18), which is what kltm asked be kept out
+  of "the agent headspace".
+
+Tests: `rules/tests/test_spending.py` (the reader's five cases, cat's own
+request refused when stopped and when stale, a person's request going on, a
+file that goes missing and comes back, and the spending being read before the
+grant), `rules/tests/test_cat_spending.py` (a cycle left alone with no model
+call, one message per change, no `$` in what cat says, and an unwatched
+installation saying nothing), and one in `install/tests/test_install.py` for
+the file's mode, the wedged record's validity, and each unit having the
+directory read-only and not writable.
+
+Not built, and deliberately: the keeper itself. kltm, on the order of work:
+"we should have a dummy service put in place that is just wedged to 'okay'
+and we can test manually toggling it. The next build stage would be having
+that driven by some budget-enforcer system and RESOURCEs." There is no dummy
+service, because the file and its contract are the whole interface: stage two
+adds a unit that writes the same file on a timer, and the blackboard cannot
+tell the difference. budget-enforcer today covers Vertex and Bedrock, and
+this system's spend is Azure for the model and Azure VMs for machines, so an
+Azure arm is needed before there is anything to enforce.
+
+## Wanted, not built: a status report with the accounting in it
+
+kltm, 2026-12-11: "we'll probably want to be able to ask for more 'meaty'
+status reports at some point, to get an idea of what has been hot, how many
+agents (and what kind) have been thrown at problems, etc. Not a meeting and
+not asking anything to stop or be synthesized."
+
+The channel for it exists: a report is a short line in Slack and a document
+on the ledger, and the document already carries each line with its heat and
+the rules that gave it, what cat started in the stretch with each outcome,
+what waits on a person, disputed results, marks, draft kits, incidents, and
+every cycle's decision. So this needs no new `ReportKind` and no `/report
+full`: the semantics are the status report's own (it stops nothing and asks
+nothing), and a document on the ledger has no reason to be terse.
+
+Three gaps against what he described:
+
+- **No runner accounting at all.** `runner_class` appears nowhere in
+  `cat/cycle.py`. A count by class, for the stretch and per line, with
+  outcomes broken out by class, is the one thing named that is simply absent,
+  and `facts()` already walks the launch records it would be counted from.
+- **No consumption totals.** A run's `Work` carries `model_calls`,
+  `tokens_in`, and `tokens_out`, and nothing sums them into a report. This is
+  the home for "what did this cost in countable units", with no money in it.
+- **Heat's history is already on the ledger and nothing reads it back.** Each
+  cycle's decision record stores per-line heat and the rules that applied, so
+  "what has been hot" is a read of the stretch's own decision records in
+  sequence, not a new record.
+
+It stays code-written, in the records section: a model summarizing its own
+activity gives numbers that are a recollection, which is the one thing that
+cannot be used to judge whether the system works. When the ledger is long the
+per-line rows will need a cutoff, ordered by heat with the full count stated;
+the per-class counts and the totals stay cheap.

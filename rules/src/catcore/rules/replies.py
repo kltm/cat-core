@@ -123,6 +123,10 @@ REFUSALS = {
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "
                                 "clearance: cat starts nothing by itself until a person clears it.",
+    "resources.spending-stopped": "What this installation may spend is watched by a keeper of its host, and that "
+                                  "keeper says to stop, or has stopped saying. cat starts nothing by itself until "
+                                  "it says otherwise; what a person asks for goes on as always. This is not cat's "
+                                  "to put right, and starting the run again will not.",
     "resources.not-written": "This group has written no RESOURCES (`RESOURCES.md` in its `lab-intent` repository), "
                              "so cat is granted nothing to start by itself.",
     "resources.not-valid": "The group's RESOURCES cannot be read as a grant: the lines between the two `---` at "

@@ -454,6 +454,20 @@ class RepositoryKind(str, Enum):
     """
 
 
+class SpendingState(str, Enum):
+    """
+    Whether what cat starts by itself may spend. A service of the host that cat and the blackboard cannot write says which.
+    """
+    ok = "ok"
+    """
+    Spending is within what the installation allows.
+    """
+    stopped = "stopped"
+    """
+    Spending has reached what the installation allows. cat starts nothing by itself; what a person asks for goes on.
+    """
+
+
 class ClaimVerdict(str, Enum):
     """
     How a claim came out of an Antagonist's attempt to break it. The Antagonist can be wrong: a person reads a sample.
@@ -1218,7 +1232,7 @@ class PartNote(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     number: int = Field(default=..., description="""The part's own number on the ledger.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef', 'PartNote']} })
-    state: RequestState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'StatusRecord', 'Reply']} })
+    state: RequestState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'Spending', 'StatusRecord', 'Reply']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'ClaimRef',
                        'Result',
@@ -1479,6 +1493,7 @@ class KitLeftOff(ConfiguredBaseModel):
                        'RunnerClassDefinition',
                        'Credential']} })
     reason: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -3140,6 +3155,27 @@ class Resources(Record):
         return v
 
 
+class Spending(Record):
+    """
+    Whether what cat starts by itself may spend, as a service of the host writes it to a file that cat and the blackboard can read and neither can write. It carries no amount and no money: the blackboard reads only the state and how long it holds, and refuses a run cat would start by itself when spending is stopped or the file has gone stale. A file that is missing, unreadable, or past `good_until` stops cat, so that a keeper which dies stops the spending it was watching.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    state: SpendingState = Field(default=..., description="""Whether spending is within what the installation allows.""", json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'Spending', 'StatusRecord', 'Reply']} })
+    good_until: datetime  = Field(default=..., description="""How long this holds. Past it the state is not trusted and cat starts nothing by itself, whatever the state says.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Spending']} })
+    reason: Optional[str] = Field(default=None, description="""Why spending is stopped, in the keeper's own words, for a person to read. No amount belongs here: cat is shown this.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
+                       'Assessment',
+                       'Correction',
+                       'IncidentNote',
+                       'Incident',
+                       'Ask']} })
+    keeper: Optional[str] = Field(default=None, description="""What wrote the file, for a person tracing where a stop came from.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Spending']} })
+    kind: Literal["Spending"] = Field(default="Spending", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True,
+         'domain_of': ['Record', 'RepositoryAsked', 'Made', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+
 class Kept(Record):
     """
     The files given with a request, as the blackboard keeps them: a commit of the request's repository and each file in it. A file it does not list is not vouched for, whatever directory it is in.
@@ -3244,7 +3280,7 @@ class StatusRecord(Record):
                        'MachineNote',
                        'MachineReport']} })
     runtime: Runtime = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'LaunchEnvelope']} })
-    state: RunState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'StatusRecord', 'Reply']} })
+    state: RunState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'Spending', 'StatusRecord', 'Reply']} })
     phase: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     started_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Running', 'StatusRecord']} })
     phase_started_at: Optional[datetime ] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
@@ -3316,7 +3352,7 @@ class Reply(Record):
     brief_source: Optional[str] = Field(default=None, description="""The comment or issue (a node id) that holds the accepted Brief.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     automatic: Optional[bool] = Field(default=None, description="""The blackboard started this run again by itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     contained: Optional[bool] = Field(default=None, description="""The issue holds an item under containment.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
-    state: Optional[RequestState] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'StatusRecord', 'Reply']} })
+    state: Optional[RequestState] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'Spending', 'StatusRecord', 'Reply']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'ClaimRef',
                        'Result',
@@ -3596,6 +3632,7 @@ class Assessment(Record):
                        'MachineReport']} })
     value: Optional[AssessmentValue] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ReadOperation', 'Assessment', 'Ask']} })
     reason: Optional[str] = Field(default=None, description="""The assessor's own words. Kept in the request's repository; the blackboard's reply on the issue carries the assessment without them.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -3671,6 +3708,7 @@ class Correction(Record):
                        'EarlierRun',
                        'Ask']} })
     reason: Optional[str] = Field(default=None, description="""The corrector's own words. Kept in the request's repository; the blackboard's reply on the issue carries the correction without them.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -3912,6 +3950,7 @@ class IncidentNote(ConfiguredBaseModel):
                        'MachineNote',
                        'MachineReport']} })
     reason: IncidentReason = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -3969,6 +4008,7 @@ class Incident(Record):
     record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Written', 'Event', 'Incident', 'Removal']} })
     item: ItemRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReadOperation', 'IncidentNote', 'Incident', 'Removal', 'Ask']} })
     reason: IncidentReason = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -4217,6 +4257,7 @@ class Ask(Record):
                        'Kept',
                        'Ask']} })
     reason: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['KitLeftOff',
+                       'Spending',
                        'Assessment',
                        'Correction',
                        'IncidentNote',
@@ -5188,6 +5229,7 @@ MarkNote.model_rebuild()
 Evidence.model_rebuild()
 Known.model_rebuild()
 Resources.model_rebuild()
+Spending.model_rebuild()
 Kept.model_rebuild()
 KitIndex.model_rebuild()
 StatusRecord.model_rebuild()

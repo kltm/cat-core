@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "17"
+PROMPT_VERSION = "18"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -189,6 +189,10 @@ a report lists them, and a person makes one the group's.
 (ask_for_a_repository), naming the product's files as read_result gave them.
 - You may start only what you are granted. The blackboard refuses the rest by name; do not try again, or \
 another way round. When what is left is small, spend it on people's lines.
+- When the state of the work says you may start nothing now, that is the host's own keeper of the \
+installation's spending, not a judgement of your work. It is not yours to put right, and starting a run \
+again will not. Do not reason about what anything costs, and never choose a cheaper or smaller piece of \
+work to save a run: what people ask of you goes on as always, and you may still read, mark, and record.
 - Search the ledger before you file: for work already done, and for what is recorded as refuted, attempted, \
 to be avoided, or not found. Do not start what the ledger says not to.
 - When a run of your own has returned, read the result and record your own assessment of it (assess). Move a \

@@ -273,6 +273,18 @@ enums:
       notes:
         description: Working notes of a piece of work, which people may read.
 
+  SpendingState:
+    description: >-
+      Whether what cat starts by itself may spend. A service of the host
+      that cat and the blackboard cannot write says which.
+    permissible_values:
+      ok:
+        description: Spending is within what the installation allows.
+      stopped:
+        description: >-
+          Spending has reached what the installation allows. cat starts
+          nothing by itself; what a person asks for goes on.
+
   ClaimVerdict:
     description: >-
       How a claim came out of an Antagonist's attempt to break it. The
@@ -1599,6 +1611,34 @@ classes:
         range: float
         minimum_value: 0
         maximum_value: 1
+
+  Spending:
+    is_a: Record
+    description: >-
+      Whether what cat starts by itself may spend, as a service of the host
+      writes it to a file that cat and the blackboard can read and neither
+      can write. It carries no amount and no money: the blackboard reads
+      only the state and how long it holds, and refuses a run cat would
+      start by itself when spending is stopped or the file has gone stale.
+      A file that is missing, unreadable, or past `good_until` stops cat, so
+      that a keeper which dies stops the spending it was watching.
+    attributes:
+      state:
+        description: Whether spending is within what the installation allows.
+        range: SpendingState
+        required: true
+      good_until:
+        description: >-
+          How long this holds. Past it the state is not trusted and cat
+          starts nothing by itself, whatever the state says.
+        range: datetime
+        required: true
+      reason:
+        description: >-
+          Why spending is stopped, in the keeper's own words, for a person
+          to read. No amount belongs here: cat is shown this.
+      keeper:
+        description: What wrote the file, for a person tracing where a stop came from.
 
   Kept:
     is_a: Record

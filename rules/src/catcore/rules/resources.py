@@ -14,6 +14,11 @@ start by itself is refused.
 What the blackboard counts is what it dispatches: runs, and the time each
 may take. It reads them from the ledger at the moment they are needed, and
 keeps no count of its own.
+
+Money is not here and is not in RESOURCES. What an installation spends is
+watched by a keeper of the host, which writes a state to a file the
+blackboard reads and cannot write (`catcore.blackboard.spending`). That
+state is read before the grant, because it holds whatever RESOURCES allows.
 """
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from catcore.blackboard import documents, lines
+from catcore.blackboard import spending as spending_of
 from catcore.contracts import Failed, model
 
 from .view import View, stretch_began
@@ -44,9 +50,19 @@ class Resourced:
         """What cat started by itself since a time, read from the ledger."""
         return lines.drawn(self.ledger.changed(since), self._view_or_none, since, but)
 
+    def spending(self: Blackboard) -> spending_of.Allowed:
+        """Whether what cat starts by itself may spend, as the host's keeper
+        says. An installation that names no file is not watched."""
+        return spending_of.read(self.spending_path, self.now())
+
     def _not_granted(self: Blackboard, view: View, brief: model.Brief) -> tuple[Failed | None, str]:
         """Why RESOURCES does not allow cat to start this run by itself: the
         check that fails, or None. With it, the commit RESOURCES was read at."""
+        # The host's keeper of the spending comes first: it holds whatever
+        # RESOURCES grants, and a stop of it is not cat's to reason about.
+        allowed = self.spending()
+        if not allowed.ok:
+            return Failed("resources.spending-stopped", allowed.check), ""
         granted = self.resources()
         grant = granted.record
         if grant is None:

@@ -5279,6 +5279,63 @@
             "title": "SourceStanding",
             "type": "string"
         },
+        "Spending": {
+            "additionalProperties": false,
+            "description": "Whether what cat starts by itself may spend, as a service of the host writes it to a file that cat and the blackboard can read and neither can write. It carries no amount and no money: the blackboard reads only the state and how long it holds, and refuses a run cat would start by itself when spending is stopped or the file has gone stale. A file that is missing, unreadable, or past `good_until` stops cat, so that a keeper which dies stops the spending it was watching.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "good_until": {
+                    "description": "How long this holds. Past it the state is not trusted and cat starts nothing by itself, whatever the state says.",
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "keeper": {
+                    "description": "What wrote the file, for a person tracing where a stop came from.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Spending"
+                    ],
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Why spending is stopped, in the keeper's own words, for a person to read. No amount belongs here: cat is shown this.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "state": {
+                    "$ref": "#/$defs/SpendingState",
+                    "description": "Whether spending is within what the installation allows."
+                }
+            },
+            "required": [
+                "state",
+                "good_until",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Spending",
+            "type": "object"
+        },
+        "SpendingState": {
+            "description": "Whether what cat starts by itself may spend. A service of the host that cat and the blackboard cannot write says which.",
+            "enum": [
+                "ok",
+                "stopped"
+            ],
+            "title": "SpendingState",
+            "type": "string"
+        },
         "Spent": {
             "additionalProperties": false,
             "description": "",

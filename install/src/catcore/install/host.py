@@ -8,13 +8,42 @@ runs them.
 """
 from __future__ import annotations
 
-from catcore.contracts import model
+from datetime import UTC, datetime
+
+from catcore.contracts import CONTRACT_VERSION, dump, model
 
 USER = "cat-blackboard"
 PORT = 8791
 CONFIG = "/etc/cat-blackboard"
 LOG = "/var/log/cat-blackboard"
 STATE = "/var/lib/cat-blackboard"
+#: Where the host's keeper of the spending says whether cat may spend. It is
+#: owned by root and outside both services' ReadWritePaths: cat and the
+#: blackboard read it and neither can write it. Until a keeper is installed,
+#: the install writes it as `ok` with a far `good_until`, so that it says
+#: plainly what it says and can be turned over by hand to try the refusal.
+SPENDING = "/var/lib/cat-spending"
+SPENDING_FILE = f"{SPENDING}/spending.yaml"
+
+
+#: How far ahead the install's own state holds, in years. A keeper writes a
+#: short one; this one is long because nothing is refreshing it yet.
+WEDGED_YEARS = 10
+
+
+def wedged_spending(now: datetime | None = None) -> str:
+    """The spending's state as the install writes it before a keeper is
+    installed: spending is allowed, and says so in its own words."""
+    at = now or datetime.now(UTC)
+    good_until = at.replace(year=at.year + WEDGED_YEARS)
+    return dump(model.Spending(
+        kind="Spending",
+        contract_version=CONTRACT_VERSION,
+        state="ok",
+        good_until=good_until,
+        reason="No keeper of the budget is installed on this host yet, so nothing stops cat here.",
+        keeper="cat-install",
+    )).rstrip()
 
 
 def unit() -> str:
@@ -30,6 +59,7 @@ User={USER}
 Group={USER}
 Environment="CAT_BLACKBOARD_CONFIG={CONFIG}"
 Environment="CAT_BLACKBOARD_STATE={STATE}/settled.json"
+Environment="CAT_BLACKBOARD_SPENDING={SPENDING_FILE}"
 ExecStart=/opt/cat-core/current/bin/cat-blackboard serve --host 127.0.0.1 --port {PORT}
 Restart=on-failure
 RestartSec=5
@@ -39,7 +69,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateDevices=true
 ReadWritePaths={LOG} {STATE}
-ReadOnlyPaths={CONFIG}
+ReadOnlyPaths={CONFIG} {SPENDING}
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
@@ -78,6 +108,7 @@ def install_script(settings: model.Settings) -> str:
     directive = settings.hazard_directive or ""
     needed = f"settings.yaml app-id cat-blackboard.service {directive}".strip()
     installed = f"settings.yaml app-id app-key.pem webhook-secret model-key {directive}".strip()
+    wedged = wedged_spending()
     return f"""\
 #!/usr/bin/env bash
 # Installs the blackboard service at {core.tag}. Creates the user {USER},
@@ -97,6 +128,18 @@ id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexi
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
 install -d -m 0750 -o {USER} -g {USER} {STATE}
+# The spending's state: root's to write, everyone's to read. Until a keeper
+# of the budget is installed here, it says `ok` and nothing stops. An
+# existing file is left exactly as it is, so an update never re-opens a stop.
+install -d -m 0755 -o root -g root {SPENDING}
+if [ ! -s {SPENDING_FILE} ]; then
+  umask 022
+  cat > {SPENDING_FILE} <<'SPENDING'
+{wedged}
+SPENDING
+  chown root:root {SPENDING_FILE}
+  chmod 0644 {SPENDING_FILE}
+fi
 for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done
@@ -154,6 +197,7 @@ Group={CAT_USER}
 Environment="CAT_CONFIG={CAT_CONFIG}"
 Environment="CAT_LOG={CAT_LOG}/cat.jsonl"
 Environment="CAT_STATE={CAT_STATE}/cat.db"
+Environment="CAT_SPENDING={SPENDING_FILE}"
 ExecStart=/opt/cat-core/cat/current/bin/cat-cat serve --host 127.0.0.1 --port {CAT_PORT}
 Restart=on-failure
 RestartSec=5
@@ -163,7 +207,7 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateDevices=true
 ReadWritePaths={CAT_LOG} {CAT_STATE}
-ReadOnlyPaths={CAT_CONFIG}
+ReadOnlyPaths={CAT_CONFIG} {SPENDING}
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
@@ -202,6 +246,7 @@ def cat_install_script(settings: model.Settings) -> str:
     optional = " ".join(CAT_OPTIONAL_SECRETS)
     plain = " ".join(CAT_OPTIONAL_PLAIN)
     installed = f"settings.yaml app-id {plain} {secrets} {optional} {directive}".strip()
+    wedged = wedged_spending()
     return f"""\
 #!/usr/bin/env bash
 # Installs cat's service at {core.tag}. Creates the user {CAT_USER}, writes
@@ -221,6 +266,18 @@ done
 id -u {CAT_USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {CAT_USER}
 install -d -m 0750 -o root -g {CAT_USER} {CAT_CONFIG}
 install -d -m 0750 -o {CAT_USER} -g {CAT_USER} {CAT_LOG} {CAT_STATE}
+# The spending's state: cat reads it and cannot write it. The blackboard's
+# own install writes it; here the directory is only made sure of, so that
+# cat's service starts on a host where cat is installed first.
+install -d -m 0755 -o root -g root {SPENDING}
+if [ ! -s {SPENDING_FILE} ]; then
+  umask 022
+  cat > {SPENDING_FILE} <<'SPENDING'
+{wedged}
+SPENDING
+  chown root:root {SPENDING_FILE}
+  chmod 0644 {SPENDING_FILE}
+fi
 for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {CAT_USER} "$here/$f" {CAT_CONFIG}/$f; fi
 done

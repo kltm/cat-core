@@ -62,7 +62,7 @@ def _serve(args: argparse.Namespace) -> int:
             return classes.load(ledger, organization)
 
         return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
-                          settled=Settled(cfg.state),
+                          settled=Settled(cfg.state), spending_path=cfg.spending,
                           conformance=conforms, forget=journal.forget, reads=plain,
                           directive=cfg.directive, directive_holds=holds)
 

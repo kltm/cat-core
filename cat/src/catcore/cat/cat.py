@@ -16,6 +16,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from catcore.blackboard import spending
 from catcore.blackboard.client import Client
 from catcore.blackboard.view import by_cat_alone
 from catcore.contracts import markers
@@ -51,6 +52,11 @@ MEETING_REPORTED = ("*The meeting's report is recorded:* <{address}|read it on t
                     "I start nothing by myself until one of you clears it: reply in this thread with a go-ahead, "
                     "or with what to do differently.")
 STATUS_REPORTED = "*A status report is recorded:* <{address}|read it on the ledger>.\n{short}\nNothing has stopped."
+SPENDING_STOPPED = ("What this installation may spend has been stopped by the keeper of its budget on my host, so I "
+                    "am starting nothing by myself until it says otherwise. What you ask of me goes on as always."
+                    "{said}")
+SPENDING_RESUMED = ("The keeper of the budget on my host allows spending again. I am starting work by myself once "
+                    "more, within what RESOURCES grants.")
 
 INCIDENT = ("Something on request #{number} was set aside as possibly hazardous, and incident #{incident} "
             "was opened for it. A person answers on that incident's issue, with `/remove` or `/dismiss` on a "
@@ -66,7 +72,11 @@ class Cat:
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
-                 channel: str = "") -> None:
+                 channel: str = "", spending_path: str | None = None) -> None:
+        #: Where the host's keeper of the spending says whether cat may
+        #: start work of its own. cat reads it and cannot write it. None:
+        #: this installation does not watch its spending.
+        self.spending_path = spending_path
         self.client, self.slack, self.model, self.store = client, slack, model, store
         self.account, self.ledger = account, ledger
         self._group, self._directive = group, directive
@@ -311,7 +321,7 @@ class Cat:
             intent = documents.get("INTENT")
             if item.payload.get("report") == "status":
                 made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
-                                     whatever_the_mode=True)
+                                     whatever_the_mode=True, spending_path=self.spending_path)
                 made.drafts = self._drafts()
                 self._report("status", made, item, documents, where(str(item.payload.get("asked_in") or "")))
                 return
@@ -320,7 +330,8 @@ class Cat:
                 return  # a cycle that began after this one was asked for has seen what it would see
             now = self.now()
             made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
-                                 since=datetime.fromisoformat(last) if last else None)
+                                 since=datetime.fromisoformat(last) if last else None,
+                                 spending_path=self.spending_path)
             made.drafts = self._drafts()
             self._mode = made.mode
             if made.mode == "meeting" and made.stretch is not None:
@@ -334,6 +345,15 @@ class Cat:
             if grant is None:
                 self.log.write("cycle left alone", reason=made.granted.check)
                 return
+            # The host's keeper of the spending says to stop, or has stopped
+            # saying: cat starts nothing by itself, and a cycle that cannot
+            # start anything is not worth the model call it would cost. What
+            # people ask for is handled as always, elsewhere.
+            if not made.spending.ok:
+                self._spending_changed(made.spending)
+                self.log.write("cycle left alone", reason=made.spending.check)
+                return
+            self._spending_changed(made.spending)
             due = cycle.meeting_reason(made, self.store.waiting())
             if due is not None:
                 self.store.note("cycle-at", now.isoformat())
@@ -400,6 +420,22 @@ class Cat:
         except Exception as err:  # noqa: BLE001 -- a report without them is better than none
             self.log.write("drafts not read", error_class=type(err).__name__)
             return []
+
+    def _spending_changed(self, allowed: spending.Allowed) -> None:
+        """Say it in the group's channel when the host's keeper of the
+        spending starts or stops allowing what cat begins by itself. Said
+        once per change, never per cycle, and never with an amount."""
+        if not allowed.watched:
+            return
+        was = self.store.fact("spending")
+        now = allowed.check if not allowed.ok else "ok"
+        if was == now:
+            return
+        self.store.note("spending", now)
+        if was is None:
+            return   # the first reading is not news
+        said = f"\n{allowed.said}" if allowed.said else ""
+        self._tell(SPENDING_STOPPED.format(said=said) if not allowed.ok else SPENDING_RESUMED)
 
     def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> bool:
         """cat's own call of a meeting, with its reason from the fixed

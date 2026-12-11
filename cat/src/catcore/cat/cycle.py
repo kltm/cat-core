@@ -20,6 +20,7 @@ from typing import Any
 
 from catcore.blackboard import heat as heat_of
 from catcore.blackboard import lines as lines_of
+from catcore.blackboard import spending as spending_of
 from catcore.blackboard.client import Client
 from catcore.blackboard.documents import Granted
 from catcore.blackboard.view import View, by_a_person, by_cat_alone, stretch_began
@@ -49,6 +50,9 @@ class Prepared:
     began: datetime | None = None
     cycle: int = 1
     granted: Granted = field(default_factory=Granted)
+    #: Whether the host's keeper of the spending allows what cat starts by
+    #: itself. Not watched where the installation names no keeper.
+    spending: spending_of.Allowed = field(default_factory=lambda: spending_of.NOT_WATCHED)
     drawn: lines_of.Drawn = field(default_factory=lines_of.Drawn)
     lines: list[lines_of.Line] = field(default_factory=list)
     heats: dict[int, heat_of.Heat] = field(default_factory=dict)
@@ -77,7 +81,8 @@ class Prepared:
 
 
 def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
-            since: datetime | None = None, whatever_the_mode: bool = False) -> Prepared:
+            since: datetime | None = None, whatever_the_mode: bool = False,
+            spending_path: str | None = None) -> Prepared:
     """Read the ledger, and reckon what a cycle is given. `since` is when
     the last cycle was prepared; with none, the stretch's start. Outside a
     stretch nothing more than the mode is read, unless a report asks for
@@ -96,6 +101,7 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     if not under_way and not whatever_the_mode:
         return made
     made.granted = client.resources(organization)
+    made.spending = spending_of.read(spending_path, now)
     if under_way:
         made.stretch, made.began = mode_view.stretch, began
         cleared = next((reply for _, reply in reversed(mode_view.replies)
@@ -178,6 +184,14 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
             "may_start": own_cap, "started_so_far": made.drawn.on_its_own_lines,
             "left": max(0, own_cap - made.drawn.on_its_own_lines)},
     }
+    if not made.spending.ok:
+        # No amount is ever shown here: only that this holds, and that it is
+        # neither cat's doing nor cat's to put right.
+        granted = {**granted, "you_may_start_nothing_now": {
+            "why": "the host's keeper of the spending says to stop, or has stopped saying",
+            "said": made.spending.said or None,
+            "this_is_not_yours_to_put_right": True,
+            "what_people_ask_of_you": "goes on as always"}}
 
     def record(number: int) -> dict[str, Any]:
         view = made.views[number]

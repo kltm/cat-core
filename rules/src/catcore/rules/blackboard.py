@@ -16,6 +16,7 @@ import re
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -172,7 +173,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         directive: model.HazardDirective | None = None,
         directive_holds: Callable[[str, Mapping[str, str]], bool] | None = None,
         settled: Settled | None = None,
+        spending_path: Path | str | None = None,
     ) -> None:
+        #: Where the host's keeper of the spending writes its state. None:
+        #: this installation does not watch its spending, and nothing of
+        #: that kind holds cat back.
+        self.spending_path = spending_path
         #: Reads a plain comment as what it asks for (`reading.read`, with
         #: its model). Without it a plain comment asks for nothing.
         self.reads = reads

@@ -24,6 +24,9 @@ DEFAULT_DIRECTORY = "/etc/cat-blackboard"
 DEFAULT_JOURNAL = "/var/log/cat-blackboard/blackboard.jsonl"
 #: Where what a pass settled is kept, so that a restart does not read every issue again.
 DEFAULT_STATE = "/var/lib/cat-blackboard/settled.json"
+#: Where the host's keeper of the spending writes its state. An installation
+#: whose environment names none does not watch its spending.
+SPENDING_ENV = "CAT_BLACKBOARD_SPENDING"
 
 
 class ConfigError(Exception):
@@ -43,6 +46,9 @@ class Config:
     journal: Path
     #: Where the stamps of what a pass settled are kept. None: in the process only.
     state: Path | None = None
+    #: Where the host's keeper of the spending says whether cat may spend.
+    #: None: this installation does not watch its spending.
+    spending: Path | None = None
     #: Empty when the directory holds no key for a model.
     model_key: str = ""
     #: The installation's hazard directive, when its settings name one.
@@ -96,5 +102,6 @@ def load(directory: str | Path | None = None) -> Config:
         webhook_secret=_read(directory, "webhook-secret").encode(),
         journal=Path(os.environ.get("CAT_BLACKBOARD_JOURNAL") or DEFAULT_JOURNAL),
         state=Path(os.environ.get("CAT_BLACKBOARD_STATE") or DEFAULT_STATE),
+        spending=Path(os.environ[SPENDING_ENV]) if os.environ.get(SPENDING_ENV) else None,
         model_key=_read(directory, "model-key") if (directory / "model-key").exists() else "",
     )

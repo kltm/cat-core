@@ -79,3 +79,39 @@ frequencies"). In order of cost:
    installation's own limits are never shortened for a trial: that would
    end real runs early.
 
+
+## Turning the spending's stop over by hand
+
+The state the host's keeper of the spending writes is
+`/var/lib/cat-spending/spending.yaml`, root's to write and read-only to both
+services. Until a keeper is installed, the install writes it wedged to `ok`,
+so nothing of it stops anything. To see the refusal and cat's own message on
+a host, with autonomous mode on, turn it over and then back:
+
+```bash
+# Stop it: cat starts nothing by itself, and says so once in its channel.
+sudo tee /var/lib/cat-spending/spending.yaml >/dev/null <<'YAML'
+kind: Spending
+contract_version: '0.1'
+state: stopped
+good_until: '2036-01-01T00:00:00Z'
+reason: Turned over by hand, to see the refusal.
+keeper: by-hand
+YAML
+
+# Allow it again (a far good_until, as no keeper is refreshing it).
+sudo tee /var/lib/cat-spending/spending.yaml >/dev/null <<'YAML'
+kind: Spending
+contract_version: '0.1'
+state: ok
+good_until: '2036-01-01T00:00:00Z'
+reason: No keeper of the budget is installed on this host yet.
+keeper: by-hand
+YAML
+```
+
+Neither service is restarted for this: both read the file as they need it. A
+`good_until` in the past is the other half worth trying, since that is what a
+keeper that has died looks like, and it must stop cat exactly as `stopped`
+does. What a person asks of cat goes on throughout; only what cat starts by
+itself is held back.

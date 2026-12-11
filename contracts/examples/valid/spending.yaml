@@ -1,0 +1,6 @@
+kind: Spending
+contract_version: '0.1'
+state: stopped
+good_until: '2026-12-11T22:30:00Z'
+reason: The month's budget for this installation is spent.
+keeper: cat-budget

@@ -1035,3 +1035,27 @@ def test_the_workflow_says_a_machine_is_gone_only_when_the_cloud_says_so(tmp_pat
     for name in ("Create the machine, and start the run on it", "Delete the machine"):
         assert 'echo "::error::the cloud could not be asked whether the machine is there"; exit 1' in _step(name)
 
+
+
+def test_the_spendings_state_is_installed_wedged_to_ok_and_neither_service_can_write_it() -> None:
+    files = host.render(SETTINGS)
+    both = (files["install-blackboard.sh"], host.render_cat(SETTINGS)["install-cat.sh"])
+    for script in both:
+        # Root's to write, everyone's to read, and an existing file is left
+        # exactly as it is, so an update never re-opens a stop.
+        assert "install -d -m 0755 -o root -g root /var/lib/cat-spending" in script
+        assert "if [ ! -s /var/lib/cat-spending/spending.yaml ]; then" in script
+        assert "chmod 0644 /var/lib/cat-spending/spending.yaml" in script
+    # What the install writes is a valid Spending that allows spending, and
+    # says in its own words that no keeper is installed yet.
+    written = yaml.safe_load(host.wedged_spending())
+    assert validate(written, kind="Spending").ok
+    assert written["state"] == "ok" and written["keeper"] == "cat-install"
+    # Each service names the file and has the directory read-only: the
+    # keeper's word cannot be changed by what it holds back.
+    for unit, name in ((files["cat-blackboard.service"], "CAT_BLACKBOARD_SPENDING"),
+                       (host.render_cat(SETTINGS)["cat-cat.service"], "CAT_SPENDING")):
+        assert f'Environment="{name}=/var/lib/cat-spending/spending.yaml"' in unit
+        read_only = next(line for line in unit.splitlines() if line.startswith("ReadOnlyPaths="))
+        write = next(line for line in unit.splitlines() if line.startswith("ReadWritePaths="))
+        assert "/var/lib/cat-spending" in read_only and "/var/lib/cat-spending" not in write

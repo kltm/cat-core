@@ -26,6 +26,9 @@ from catcore.contracts import model, parse
 DEFAULT_DIRECTORY = "/etc/cat-cat"
 DEFAULT_LOG = "/var/log/cat-cat/cat.jsonl"
 DEFAULT_STATE = "/var/lib/cat-cat/cat.db"
+#: Where the host's keeper of the spending says whether cat may start work
+#: of its own. An installation whose environment names none is not watched.
+SPENDING_ENV = "CAT_SPENDING"
 
 #: The files of the directory that are credentials.
 CREDENTIAL_FILES = ("app-key.pem", "webhook-secret", "slack-bot-token", "slack-signing-secret", "model-key")
@@ -48,6 +51,9 @@ class Config:
     model_key: str
     log: Path
     state: Path
+    #: Where the host's keeper of the spending says whether cat may start
+    #: work of its own. None: this installation does not watch its spending.
+    spending: Path | None = None
     #: The key of cat's web search; empty when the installation has none.
     web_search_key: str = ""
     #: The key cat writes its notebook with, as a path: ssh reads it, and cat
@@ -119,6 +125,7 @@ def load(directory: str | Path | None = None) -> Config:
         model_key=_read(directory, "model-key"),
         log=Path(os.environ.get("CAT_LOG") or DEFAULT_LOG),
         state=Path(os.environ.get("CAT_STATE") or DEFAULT_STATE),
+        spending=Path(os.environ[SPENDING_ENV]) if os.environ.get(SPENDING_ENV) else None,
         directive=directive,
         web_search_key=_optional(directory, "web-search-key"),
         notebook_key=(directory / "notebook-key") if (directory / "notebook-key").exists() else None,
