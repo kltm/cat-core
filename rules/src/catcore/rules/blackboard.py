@@ -616,6 +616,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if is_issue and named == "record_synthesis" and view.state is None and not view.synthesis:
             self._record_synthesis(view, who, data or {}, aside)
             return
+        if is_issue and named == "start_procedure" and view.state is None and view.procedure is None:
+            self._start_procedure(view, who, data or {}, aside)
+            return
+        if view.procedure is not None:
+            # The record of work under a procedure: cat's changes to it, and marks.
+            if not is_issue:
+                self._procedure_input(view, source.node_id, who, data, aside)
+            return
         if view.synthesis:
             # A record that joins others: a mark may be set on it, and nothing else is asked there.
             if not is_issue and data is not None and data.get("operation") == "set_mark":

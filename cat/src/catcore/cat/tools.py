@@ -26,11 +26,14 @@ from catcore.blackboard.view import View, after_of, part_of
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.contracts import kits as form
 from catcore.contracts import model as contracts
+from catcore.contracts import validate as contracts_validate
 from catcore.contracts.identity import find_identity_data
+from catcore.contracts.validator import identity_failures as find_identity_failures
 from catcore.model import Tool
 
 from . import drive as google
 from . import notebook as notebook_module
+from . import procedure
 from .notebook import NotebookFailed
 from .slack import Message, Slack
 from .store import Thread
@@ -98,6 +101,9 @@ class Context:
     kit_repositories: tuple[str, ...] = ()
     #: The kits found this turn, by name.
     kits: dict[str, dict[str, Any]] | None = None
+    #: The procedures found this turn, by name, and the files that are in their place and are not ones.
+    procedures: dict[str, Any] | None = None
+    procedures_wrong: list[str] = field(default_factory=list)
     #: A cycle of autonomous mode: a turn no person started, in which cat acts by itself.
     alone: bool = False
     #: In a cycle: what the model said it decided, which ends the turn.
@@ -953,6 +959,120 @@ def decide(ctx: Context, summary: str, leads: list[dict[str, Any]] | None = None
 
 
 # ----------------------------------------------------------------------
+# Procedures: the steps of a piece of the group's business
+# ----------------------------------------------------------------------
+
+
+def _procedures(ctx: Context) -> dict[str, Any]:
+    if ctx.procedures is None:
+        ctx.procedures, ctx.procedures_wrong = procedure.find(
+            ctx.client.ledger, ctx.ledger.partition("/")[0],
+            notebook=_notebook_repository(ctx) if ctx.notebook is not None else None)
+    return ctx.procedures
+
+
+def find_procedures(ctx: Context) -> dict[str, Any]:
+    found = _procedures(ctx)
+    ctx.reads.append({"procedures": sorted(found)})
+    return {"procedures": [{"name": name, "what_it_is_for": plain(one.procedure.description, 800),
+                            "steps": len(one.procedure.steps), "whose": one.whose}
+                           for name, one in sorted(found.items())],
+            **({"files_that_are_not_procedures": ctx.procedures_wrong} if ctx.procedures_wrong else {}),
+            "note": "A procedure is the steps of a piece of this group's business, for you to keep: read one, "
+                    "then open a record for the piece of work with start_procedure."}
+
+
+def read_procedure(ctx: Context, name: str) -> dict[str, Any]:
+    found = _procedures(ctx).get(name)
+    if found is None:
+        raise Refused("procedure-not-known", known=sorted(_procedures(ctx)))
+    ctx.reads.append({"procedure": name, "version": found.procedure.version})
+    return {"name": name, "version": found.procedure.version, "whose": found.whose,
+            "what_it_is_for": plain(found.procedure.description, 1500),
+            "what_you_cannot_do": [plain(one, 400) for one in found.procedure.cannot or []],
+            "steps": [{"key": one.key, "task": plain(one.task, 1500),
+                       **({"who": one.who} if one.who else {}),
+                       **({"sources": list(one.sources)} if one.sources else {})}
+                      for one in found.procedure.steps],
+            "note": "Tell the person what is next, in their own terms, and say plainly what you cannot do. "
+                    "A step's sources are pages: read one with fetch_url or browse_page where you have them."}
+
+
+def start_procedure(ctx: Context, name: str, about: str, steps: list[str] | None = None) -> dict[str, Any]:
+    person = ctx.person()
+    found = _procedures(ctx).get(name)
+    if found is None:
+        raise Refused("procedure-not-known", known=sorted(_procedures(ctx)))
+    wanted = [one for one in found.procedure.steps if not steps or one.key in steps]
+    if not wanted:
+        raise Refused("no-step-of-this-procedure", steps=[one.key for one in found.procedure.steps])
+    running = {"kind": "Running", "contract_version": CONTRACT_VERSION, "procedure": name,
+               "procedure_version": found.procedure.version, "about": plain(about, 600),
+               "steps": [{"key": one.key, "task": plain(one.task, 1500)} for one in wanted],
+               "started_at": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    number = ctx.client.start_procedure(running["about"][:100], running,
+                                        f"{running['about']}\n\nUnder the procedure `{name}`.", asked_for=person)
+    node_id = ctx.client.read(number).issue.node_id
+    ctx.written(number, "start_procedure", node_id)
+    return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id)),
+            "note": "Keep this record as the work goes on: update_record for a step done, a step added, or a "
+                    "line of the log. It holds status only."}
+
+
+def update_record(ctx: Context, number: int, done: list[str] | None = None, undone: list[str] | None = None,
+                  added: list[dict[str, str]] | None = None, note: str = "", close: bool = False) -> dict[str, Any]:
+    """Change the record of work under a procedure. The blackboard holds
+    the work and writes the record's text; cat only says what changed."""
+    person = ctx.asker()
+    change: dict[str, Any] = {"kind": "Change", "contract_version": CONTRACT_VERSION,
+                              **{name: value for name, value in {
+        "done": list(done or []), "undone": list(undone or []),
+        "added": [{"key": str(one.get("key") or ""), "task": plain(str(one.get("task") or ""), 1500)}
+                  for one in added or []],
+        "note": plain(note, 600), "close": True if close else None}.items() if value}}
+    for one in change.get("added") or []:
+        if not form.is_name(one["key"]):
+            raise Refused("a-step-added-needs-a-name-in-the-form", takes="lower-case words joined by hyphens")
+    held = sorted({one.check for one in find_identity_failures(change)})
+    if held:
+        # Such a record holds status only. Nothing is written, and nothing of it is said back.
+        raise Refused("identity-data", classes=held,
+                      note="Such a record holds status only. Nothing of what you wrote was kept. Tell the "
+                           "person to send it to whoever needs it, directly, and say that you keep status only.")
+    return _ask(ctx, number, "update_procedure", lambda: ctx.client.update_procedure(
+        number, change, "What has changed, for the record above.", asked_for=person))
+
+
+def draft_procedure(ctx: Context, name: str, what_it_is_for: str, steps: list[dict[str, Any]],
+                    cannot: list[str] | None = None) -> dict[str, Any]:
+    """Write, or write over, one of cat's own draft procedures in its notebook."""
+    if ctx.notebook is None:
+        raise Refused("no-notebook")
+    if not form.is_name(name):
+        raise Refused("procedure-name-not-in-the-form", takes="lower-case words joined by hyphens")
+    made = {"kind": "Procedure", "contract_version": CONTRACT_VERSION, "name": name, "version": "draft",
+            "description": plain(what_it_is_for, 1500),
+            **({"cannot": [plain(one, 400) for one in cannot]} if cannot else {}),
+            "steps": [{"key": str(one.get("key") or ""), "task": plain(str(one.get("task") or ""), 2000),
+                       **({"who": plain(str(one["who"]), 200)} if one.get("who") else {}),
+                       **({"sources": [str(two) for two in one["sources"]][:8]} if one.get("sources") else {})}
+                      for one in steps or []]}
+    failed = contracts_validate(made, kind="Procedure").failed
+    if failed:
+        raise Refused("procedure-not-in-the-form", failed_checks=sorted({one.check for one in failed}))
+    try:
+        commit = ctx.notebook.commit({f"{procedure.DIRECTORY}/{name}.yaml": yaml_module.safe_dump(
+            made, sort_keys=False, allow_unicode=True).encode()}, f"A draft procedure: {name}")
+    except NotebookFailed as err:
+        raise Refused("notebook-not-written", step=err.step) from None
+    ctx.procedures = None
+    ctx.written(0, "draft_procedure", None)
+    return {"procedure": name, "commit": commit[:7],
+            "note": "It is a draft in your notebook, which you may use like any procedure. A person makes it the "
+                    "group's by moving it into the procedures of its settings repository."}
+
+
+# ----------------------------------------------------------------------
 # The mode
 # ----------------------------------------------------------------------
 
@@ -1200,6 +1320,31 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(stand_on_known, "Carry the person's word on a record of what is known not to be so: confirmed, or "
           "withdrawn because it no longer holds.", ["number", "standing"], number=_NUMBER,
           standing={"type": "string", "enum": ["confirmed", "withdrawn"]}),
+    _tool(find_procedures, "List the procedures this installation has: the steps of a piece of the group's "
+          "business, for you to keep.", []),
+    _tool(read_procedure, "Read one procedure: its steps, each with how to do it and what it rests on, and what "
+          "you cannot do in it.", ["name"], name=_TEXT),
+    _tool(start_procedure, "Open the record of one piece of work under a procedure, for the person who asked: "
+          "its checklist and the log of what has happened.", ["name", "about"], name=_TEXT,
+          about={"type": "string", "description": "What this piece of work is, in a line."},
+          steps={"type": "array", "items": {"type": "string"},
+                 "description": "The steps to put on the checklist, by key. Leave it out for all of them."}),
+    _tool(update_record, "Change the record of work under a procedure: steps done or undone, a step added, a "
+          "line of the log, or the work closed.", ["number"], number=_NUMBER,
+          done={"type": "array", "items": {"type": "string"}}, undone={"type": "array", "items": {"type": "string"}},
+          added={"type": "array", "items": {"type": "object", "properties": {"key": _TEXT, "task": _TEXT},
+                                            "required": ["key", "task"], "additionalProperties": False}},
+          note={"type": "string", "description": "A line for the log: what has happened."},
+          close={"type": "boolean"}),
+    _tool(draft_procedure, "Write one of your own draft procedures, from what the group told you and what its "
+          "pages say. A person makes it the group's.", ["name", "what_it_is_for", "steps"],
+          name={"type": "string", "description": "Lower-case words joined by hyphens."}, what_it_is_for=_TEXT,
+          steps={"type": "array", "items": {"type": "object", "properties": {
+              "key": {"type": "string", "description": "Lower-case words joined by hyphens."}, "task": _TEXT,
+              "who": _TEXT, "sources": {"type": "array", "items": {"type": "string"}}},
+              "required": ["key", "task"], "additionalProperties": False}},
+          cannot={"type": "array", "items": {"type": "string"},
+                  "description": "What you cannot do in this procedure, and so must say plainly."}),
     _tool(read_mode, "Read the installation's mode: event-driven or autonomous, and whether a meeting is called "
           "or its report awaits clearance; and what the group's RESOURCES grants you to start by yourself.", []),
     _tool(set_mode, "Carry the person's word to turn autonomous mode on or off. Only when they said so.",

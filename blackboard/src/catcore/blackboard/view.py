@@ -130,6 +130,8 @@ class View:
     withdrawn: bool = False
     #: The issue is a record that joins what several records found.
     synthesis: bool = False
+    #: On the record of work under a procedure: which procedure it is under.
+    procedure: str | None = None
 
     @property
     def number(self) -> int:
@@ -290,11 +292,13 @@ def read(issue: Issue, own_login: str) -> View:
             continue
         if reply.event.event_kind == "answer-recorded":
             view.answer = True
-        if (reply.event.event_kind in ("request-filed", "answer-recorded", "state-recorded", "synthesis-recorded")
-                and view.filed_by is None):
+        if (reply.event.event_kind in ("request-filed", "answer-recorded", "state-recorded", "synthesis-recorded",
+                                       "procedure-started") and view.filed_by is None):
             view.filed_by = reply.event.asked_by
         if reply.event.event_kind == "synthesis-recorded":
             view.synthesis = True
+        if reply.procedure is not None:
+            view.procedure = reply.procedure
         if reply.event.event_kind in ("brief-accepted", "state-recorded", "synthesis-recorded"):
             # What the record came from is what the newest Brief, or the record itself, was checked to name.
             view.parents = list(reply.descends_from or [])

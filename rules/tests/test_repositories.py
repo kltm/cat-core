@@ -5,21 +5,14 @@ import json
 
 import yaml
 from catcore.contracts import CONTRACT_VERSION, markers
-from catcore.model import Call, Step
 from catcore.rules.repositories import ASKED, name_of
 
 from .board import ORG, MemoryLedger, ask, brief, place
 from .drive import SETTINGS, grant, push_result, push_status, say, to, view
 from .test_lines import last, refused
-from .test_with_cat import CAT, CHANNEL, World, calls
+from .test_with_cat import CAT, CHANNEL, World, calling, calls
 
 ANA = {"actor_class": "person", "person": "Ana Lopez", "message": "https://example.slack.com/archives/C1/p1"}
-
-
-def drafts(name: str, what_it_is_for: str, body: str) -> Step:
-    """A call of `draft_kit`, whose own first argument is called `name`."""
-    return Step(calls=(Call(id="call-draft", name="draft_kit",
-                            arguments={"name": name, "what_it_is_for": what_it_is_for, "body": body}),))
 
 
 def asked(kind: str = "product", **changes: object) -> str:
@@ -109,7 +102,8 @@ def test_a_run_asks_by_a_file_of_its_own_repository_and_is_answered_once() -> No
 def test_cat_writes_a_draft_kit_in_its_notebook_and_only_its_own_runs_carry_it() -> None:
     body = ("## How to do this work\n\n" + "Read the group's own pages before the open web. " * 10)
     world = World(
-        drafts("venom-literature", "How this group reads the venom literature.", body),
+        calling("draft_kit", {"name": "venom-literature", "body": body,
+                              "what_it_is_for": "How this group reads the venom literature."}),
         calls("find_kits"),
         "I wrote a draft kit.",
         notebook=True)

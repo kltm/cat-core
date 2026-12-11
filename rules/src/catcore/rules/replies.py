@@ -7,6 +7,8 @@ run's own summary, from its pinned Result.
 """
 from __future__ import annotations
 
+import json
+
 from catcore.contracts import causes, markers, model, states
 
 _OPERATIONS = {
@@ -30,6 +32,8 @@ _OPERATIONS = {
     "clear_report": "the clearance",
     "set_mark": "the mark",
     "request_repository": "the repository asked for",
+    "start_procedure": "the record of this work",
+    "update_procedure": "the change to this record",
     "record_decision": "the decision record",
     "record_synthesis": "the record that joins others",
     "record_state": "the record of what is known not to be so",
@@ -151,6 +155,12 @@ REFUSALS = {
     "state.withdrawn": "This record was withdrawn. What is known now is recorded anew.",
     "brief.kit-is-cats-draft": "A kit of cat's notebook is a draft of cat's own. It is carried only by a run cat "
                                "started itself; a person promotes a draft by a pull request in the kits repository.",
+    "procedure.not-yours-to-start": "The record of work under a procedure is cat's to open, for a person who asked.",
+    "procedure.not-yours-to-change": "Such a record is cat's to keep. Tell cat what has happened, and it changes it.",
+    "procedure.record-cannot-be-read": "The work this record holds cannot be read: nothing was changed.",
+    "procedure.step-not-in-this-record": "A step named is not on this record's checklist.",
+    "procedure.step-repeated": "A step added has the name of one that is already on the checklist.",
+    "procedure.record-is-closed": "This work is over. Its record takes no more; start another.",
     "repository.not-said": "What is asked for does not say what it is for, or is not readable.",
     "repository.not-yours-to-ask": "This is for an agent that cannot make a repository itself. A person makes one.",
     "repository.before-a-launch": "Nothing has run on this record yet: there is nothing to keep.",
@@ -277,6 +287,27 @@ def _came_from(reply: model.Reply, words: str = "It came from") -> list[str]:
     named = ", ".join(f"#{number}" for number in reply.descends_from or [])
     return [f"{words} {named}."] if named else []
 
+
+def running_body(running: model.Running, log: list[str], for_whom: str = "") -> str:
+    """The text of the record of work under a procedure: what the work is,
+    its checklist, and the log of what has happened. The blackboard writes
+    it from the record it holds, so that the two never differ."""
+    done = sum(1 for one in running.steps if one.done)
+    out = [running.about, "",
+           f"Under the procedure `{running.procedure}` (version {running.procedure_version}), kept by cat"
+           + (f" for {for_whom}." if for_whom else "."), "",
+           f"## Steps ({done} of {len(running.steps)} done)", ""]
+    out += [f"- [{'x' if one.done else ' '}] **{one.key}** — {one.task}" for one in running.steps]
+    out += ["", "## What has happened", ""]
+    out += [f"- {one}" for one in log] or ["- Nothing yet."]
+    out += ["", _STATUS_ONLY, "", markers.encode(markers.ASK, {
+        "kind": "Ask", "contract_version": running.contract_version, "operation": "start_procedure",
+        "running": json.loads(running.model_dump_json(exclude_none=True))})]
+    return "\n".join(out)
+
+
+_STATUS_ONLY = ("This record holds status only: no passport or identity number, no date of birth, and no home "
+                "address. Those go to whoever needs them, directly, and never here.")
 
 REMOVED_TITLE = "[removed]"
 REMOVED_BODY = "This issue's title and text were removed. The blackboard's reply below says when, and by whom."
@@ -634,6 +665,12 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         else:
             parts.append("`/withdraw` withdraws it, when it no longer holds.")
         parts += _came_from(reply, "It is about")
+    elif kind == "procedure-started":
+        parts.append(f"**This work is under the procedure `{reply.procedure}`.** Its checklist and the log of "
+                     "what has happened are in the text above, which cat keeps. It holds status only: nothing "
+                     "of a person's identity goes here.")
+    elif kind == "procedure-updated":
+        parts.append("**This record was changed.** The text above is how it now stands.")
     elif kind == "repository-made" and reply.made is not None:
         made = reply.made
         kept = ", ".join(f"`{one}`" for one in (made.files or [])[:12]) or "nothing but its README"

@@ -383,6 +383,15 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      start_procedure:
+        description: >-
+          Open the record of one piece of the group's business carried out
+          under a procedure: a checklist of its steps, and a log of what has
+          happened. cat's, for a person who asked.
+      update_procedure:
+        description: >-
+          Change such a record: a step done or undone, a step added, a line
+          of the log, or the record closed. cat's.
       request_repository:
         description: >-
           Ask the blackboard for a repository: for a product, or for notes.
@@ -476,6 +485,10 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      procedure-started:
+        description: The record of a piece of work under a procedure was opened.
+      procedure-updated:
+        description: Such a record was changed - a step, a line of its log, or its closing.
       repository-made:
         description: A repository was made for a record, as its caller asked.
       synthesis-recorded:
@@ -1269,6 +1282,87 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  ProcedureStep:
+    description: "One step of a procedure: what to do, how, and what it rests on."
+    attributes:
+      key: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      task:
+        description: What is to be done, and how. Written for cat to tell a person.
+        required: true
+      sources:
+        description: The pages it rests on, as addresses.
+        multivalued: true
+      who:
+        description: Who does it, when it is not the person cat is helping.
+
+  Procedure:
+    is_a: Record
+    description: >-
+      The steps of one piece of a group's business, each with how to do it
+      and what it rests on. It is for cat, which tells a person what to do
+      and keeps the record; it is not a kit, which is for a runner. Built-in
+      procedures ship with cat-core; a group keeps its own with its
+      settings; cat drafts one in its notebook, and a person approves it by
+      moving it there.
+    attributes:
+      name: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      description: {required: true}
+      cannot:
+        description: >-
+          What cat cannot do in this procedure, and so must say plainly: a
+          form it cannot submit, a system it cannot reach.
+        multivalued: true
+      steps: {range: ProcedureStep, multivalued: true, inlined_as_list: true, required: true}
+      version: {required: true}
+
+  Running:
+    is_a: Record
+    description: >-
+      One piece of work carried out under a procedure, kept as an issue on
+      the ledger: its checklist and the log of what has happened. It holds
+      status only: never a passport number, a date of birth, or a home
+      address. Those go to the person who needs them, directly.
+    attributes:
+      procedure: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      procedure_version: {required: true}
+      about:
+        description: What this piece of work is, in a line.
+        required: true
+      steps:
+        description: The steps as they stand, in order.
+        range: RunningStep
+        multivalued: true
+        inlined_as_list: true
+        required: true
+      started_at: {range: datetime, required: true}
+
+  RunningStep:
+    attributes:
+      key: {required: true, pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"}
+      task: {required: true}
+      done: {range: boolean}
+
+  Change:
+    is_a: Record
+    description: One change to the record of work under a procedure.
+    attributes:
+      done:
+        description: The steps now done, by their keys.
+        multivalued: true
+      undone:
+        description: The steps no longer done, by their keys.
+        multivalued: true
+      added:
+        description: Steps added to the checklist.
+        range: RunningStep
+        multivalued: true
+        inlined_as_list: true
+      note:
+        description: A line for the log.
+      close:
+        description: The work is over, and the record is closed.
+        range: boolean
+
   RepositoryAsked:
     description: >-
       A repository asked for on a record: what it is for, and the files, by
@@ -1661,6 +1755,16 @@ classes:
       made:
         description: A repository the blackboard made for this record.
         range: Made
+      procedure:
+        description: >-
+          On the record of work under a procedure: which procedure it is
+          under.
+        pattern: "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$"
+      running:
+        description: >-
+          On such a record: the work as it now stands, after this reply.
+          The blackboard holds it and writes the issue's text from it.
+        range: Running
       known:
         description: On a record of what is known not to be so, which of the four it is.
         range: KnownKind
@@ -1998,6 +2102,12 @@ classes:
       repository:
         description: For `request_repository`, what is asked for.
         range: RepositoryAsked
+      running:
+        description: For `start_procedure`, the piece of work to be carried out.
+        range: Running
+      change:
+        description: For `update_procedure`, what is to change.
+        range: Change
       mark:
         description: For `set_mark`, the mark.
         range: MarkKind

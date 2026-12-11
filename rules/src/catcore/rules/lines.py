@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 from catcore.blackboard import lines
 from catcore.contracts import Failed, identity_failures, markers, model, validate
 
+from . import replies
 from .ledger import NoSuchIssue
 from .view import View, by_a_person, by_cat_alone
 
@@ -33,6 +34,8 @@ if TYPE_CHECKING:
 KNOWN_LABEL, PROVISIONAL, WITHDRAWN = "kind:state", "provisional", "withdrawn"
 #: The label of a record that joins what several records found.
 SYNTHESIS_LABEL = "kind:synthesis"
+#: The label of the record of one piece of work under a procedure.
+PROCEDURE_LABEL = "kind:procedure"
 
 
 class Lines:
@@ -213,6 +216,140 @@ class Lines:
             self._mark(view, answers, who, ask)
         else:
             self._refuse(view, answers, who, None, "input.not-asked-this-way")
+
+    def _start_procedure(self: Blackboard, view: View, who: model.Actor, data: dict[str, Any],
+                         aside: set[str]) -> None:
+        """An issue that is the record of one piece of work under a
+        procedure: checked, labelled, and said to be open."""
+        operation, answers = "start_procedure", view.issue.node_id
+        issue = view.issue
+        failed = identity_failures({"title": issue.title, "body": markers.without(issue.body)})
+        failed += validate(data, kind="Ask").failed
+        if not failed:
+            failed = list(validate(data.get("running"), kind="Running").failed)
+        failed = self._allowed(failed, aside)
+        asked_for = data.get("asked_for") or {}
+        if who.actor_class == "cat" and isinstance(asked_for, dict) and asked_for.get("person"):
+            who = model.Actor(actor_class="cat", account=who.account, person=asked_for["person"],
+                              message=asked_for.get("message"))
+        if not failed and who.actor_class != "cat":
+            failed = [Failed("procedure.not-yours-to-start")]
+        if failed:
+            self._refuse(view, answers, who, operation, sorted(set(failed), key=lambda one: (one.check, one.where)))
+            return
+        running = model.Running.model_validate(data["running"])
+        self.ledger.set_label(view.number, PROCEDURE_LABEL, True)
+        self._write_running(view, running, [], who)
+        self._say(self._view(view.number), "procedure-started", answers=answers, who=who, operation=operation,
+                  procedure=running.procedure, running=running)
+
+    def _procedure_input(self: Blackboard, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None,
+                         aside: set[str]) -> None:
+        """A comment on such a record: a change to its checklist or its
+        log, which is cat's; or a mark, as on any record."""
+        if data is None:
+            return
+        failed = self._allowed(validate(data, kind="Ask").failed, aside)
+        named = data.get("operation")
+        if failed:
+            self._refuse(view, answers, who, named if named in ("update_procedure", "set_mark") else None, failed)
+            return
+        if isinstance(data.get("change"), dict):
+            # The change itself: its own checks, which the Ask's form does not make.
+            wrong = self._allowed(validate(data["change"], kind="Change").failed, aside)
+            if wrong:
+                self._refuse(view, answers, who, "update_procedure", wrong)
+                return
+        ask = model.Ask.model_validate(data)
+        if who.actor_class == "cat" and ask.asked_for is not None:
+            who = model.Actor(actor_class="cat", account=who.account, person=ask.asked_for.person,
+                              message=ask.asked_for.message)
+        if ask.operation == "set_mark":
+            self._mark(view, answers, who, ask)
+            return
+        if ask.operation != "update_procedure" or ask.change is None:
+            self._refuse(view, answers, who, None, "input.not-asked-this-way")
+            return
+        if who.actor_class != "cat":
+            self._refuse(view, answers, who, "update_procedure", "procedure.not-yours-to-change")
+            return
+        if not view.issue.open:
+            self._refuse(view, answers, who, "update_procedure", "procedure.record-is-closed")
+            return
+        if identity_failures({"note": ask.change.note or ""}) or any(
+                identity_failures({"task": one.task}) for one in ask.change.added or []):
+            # Such a record holds status only. Nothing of it is written, and nothing of it is said back.
+            self._refuse(view, answers, who, "update_procedure", "identity-data")
+            return
+        running, log = self._running_of(view)
+        if running is None:
+            self._refuse(view, answers, who, "update_procedure", "procedure.record-cannot-be-read")
+            return
+        change = ask.change
+        unknown = sorted((set(change.done or []) | set(change.undone or [])) - {one.key for one in running.steps})
+        if unknown:
+            self._refuse(view, answers, who, "update_procedure", "procedure.step-not-in-this-record")
+            return
+        added = {one.key for one in change.added or []}
+        if added & {one.key for one in running.steps}:
+            self._refuse(view, answers, who, "update_procedure", "procedure.step-repeated")
+            return
+        steps = [one.model_copy(update={"done": True if one.key in (change.done or []) else
+                                        None if one.key in (change.undone or []) else one.done})
+                 for one in running.steps]
+        running = running.model_copy(update={"steps": [*steps, *(change.added or [])]})
+        day = self.now().strftime("%Y-%m-%d")
+        if change.note:
+            log = [*log, f"{day}: {change.note}"]
+        if change.close:
+            log = [*log, f"{day}: this work is over; the record is closed."]
+            self.ledger.close(view.number)
+        self._write_running(view, running, log, who)
+        self._say(self._view(view.number), "procedure-updated", answers=answers, who=who,
+                  operation="update_procedure", procedure=view.procedure, running=running)
+
+    def _running_of(self: Blackboard, view: View) -> tuple[model.Running | None, list[str]]:
+        """The work as it stands, from the blackboard's newest reply about
+        it, and the lines of its log, from the notes of the changes made."""
+        running = next((reply.running for _, reply in reversed(view.replies)
+                        if reply.enacted and reply.running is not None), None)
+        if running is None:
+            return None, []
+        log: list[str] = []
+        for _, reply in view.replies:
+            if not reply.enacted or reply.event.event_kind != "procedure-updated":
+                continue
+            data = markers.find(markers.ASK, getattr(view.source(reply.answers), "body", "") or "") or {}
+            change = data.get("change") if isinstance(data.get("change"), dict) else {}
+            day = reply.event.time.strftime("%Y-%m-%d")
+            if change.get("note"):
+                log.append(f"{day}: {change['note']}")
+            if change.get("close"):
+                log.append(f"{day}: this work is over; the record is closed.")
+        return running, log
+
+    def _write_running(self: Blackboard, view: View, running: model.Running, log: list[str],
+                       who: model.Actor) -> None:
+        """Write the record's text from the work as it stands. The
+        blackboard owns the text: cat asks, and this writes."""
+        body = replies.running_body(running, log, who.person or "")
+        if view.issue.body != body:
+            self.ledger.edit_issue(view.number, view.issue.title, body)
+
+    def _cohere_procedure(self: Blackboard, view: View) -> None:
+        """The record of work under a procedure: its label, its text as the
+        blackboard wrote it, and open until cat says the work is over."""
+        if PROCEDURE_LABEL not in view.issue.labels:
+            self.ledger.set_label(view.number, PROCEDURE_LABEL, True)
+        running, log = self._running_of(view)
+        closed = any(line.endswith("the record is closed.") for line in log)
+        if closed != (not view.issue.open):
+            (self.ledger.close if closed else self.ledger.reopen)(view.number)
+        if running is not None:
+            who = next((reply.event.asked_by for _, reply in view.replies
+                        if reply.event.event_kind == "procedure-started"), None)
+            self._write_running(self._view(view.number), running, log, who or self._who(self.own))
+        self._rule_2(self._view(view.number))
 
     def _cohere_synthesis(self: Blackboard, view: View) -> None:
         """A record that joins others: its label, and closed."""

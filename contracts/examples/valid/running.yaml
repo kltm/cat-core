@@ -1,0 +1,13 @@
+# One piece of work carried out under a procedure, as the record on the ledger carries it.
+kind: Running
+contract_version: "0.1"
+procedure: lab-visit
+procedure_version: "1"
+about: A visit by two researchers from another institute, 14 to 16 January.
+steps:
+  - key: host
+    task: Check that the host is eligible, and their hosting training current.
+    done: true
+  - key: site-access
+    task: Submit one access request for each visitor.
+started_at: "2026-12-11T06:00:00Z"

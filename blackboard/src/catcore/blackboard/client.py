@@ -135,6 +135,16 @@ class Client:
         body = compose("record_state", tidy(text), known=known, asked_for=asked_for)
         return self.ledger.open_issue(tidy(title), body, [])
 
+    def start_procedure(self, title: str, running: Mapping[str, Any], text: str, *,
+                        asked_for: Mapping[str, Any] | None = None) -> int:
+        """Open the record of one piece of work under a procedure. Its number."""
+        body = compose("start_procedure", tidy(text), running=running, asked_for=asked_for)
+        return self.ledger.open_issue(tidy(title), body, [])
+
+    def update_procedure(self, number: int, change: Mapping[str, Any], text: str, *,
+                         asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(number, "update_procedure", text, change=change, asked_for=asked_for)
+
     def request_repository(self, number: int, repository: Mapping[str, Any], text: str) -> Comment:
         """Ask for a repository on a record: the blackboard makes it."""
         return self.ask(number, "request_repository", text, repository=repository)

@@ -463,3 +463,45 @@ Built 2026-12-11, not yet released or shown live.
   is kept (the design says both belong in RESOURCES); a runner's own
   reading of what was made (it is on the ledger, which a runner does not
   read); a draft kit a person has promoted being recognised as the same kit.
+
+## Stage H, as built
+
+Built 2026-12-11, not yet released or shown live. **The slice's second line
+(a procedure a group wrote is used by cat) is shown with everything in
+memory**, with a scripted model. It is not shown in an organization.
+
+- **What a procedure is.** The steps of one piece of a group's business,
+  each with what to do, how, who does it, and the pages it rests on; with
+  what cat *cannot* do in it, which cat must say plainly. It is for cat, not
+  for a runner, and so is not a kit (kltm, 2026-12-06).
+- **Three places hold them** (`cat/procedure.py`), a later winning over an
+  earlier: the built-in ones that ship with `cat-core`
+  (`cat/catcore/cat/procedures/*.yaml`); the group's own, in `procedures/`
+  of its `cat-operations`; and cat's drafts, in `procedures/` of its
+  notebook, marked as drafts, which a person makes the group's by moving
+  the file. A file in a procedure's place that is not one is left out and
+  said to be.
+- **The first built-in procedure is `lab-visit`**, carried over from the
+  present system's visit playbook: the eight steps of hosting a visitor, in
+  the order the work takes, with the long access step second and not last.
+  It names no pages, since a page that is right for one laboratory is wrong
+  for another; a group's own procedure names them.
+- **The record of one piece of work** is an issue on the ledger
+  (`kind:procedure`), which cat opens with `start_procedure` for the person
+  who asked and keeps with `update_procedure` (a step done or undone, a step
+  added, a line of the log, the work closed). **The blackboard owns its
+  text:** it holds the `Running` record in its replies and writes the issue's
+  body from it, so the two cannot differ, and a change by hand is put back.
+  cat only says what changed.
+- **It holds status only.** A passport or licence number, a date of birth,
+  or a home address is refused by cat before anything is written, and again
+  at the blackboard's checkpoint, with a name; the record's own text says so.
+- **Only cat opens and keeps such a record** (`procedure.not-yours-to-start`,
+  `procedure.not-yours-to-change`); a closed one takes no more.
+- **Choices made here:** the record is an issue on the ledger, not a
+  repository of its own (the plan lists that as later); the blackboard
+  writes the body, which no other record needs; a draft procedure's version
+  is the word `draft`.
+- **Not in this stage:** purging a record after its event (the plan's later
+  note; the removal path exists); a procedure's own sources read into the
+  corpus; cat starting a procedure by itself in a cycle.

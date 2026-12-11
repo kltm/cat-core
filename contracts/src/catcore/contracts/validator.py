@@ -56,6 +56,9 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Known,
         model.Stretch,
         model.Synthesis,
+        model.Procedure,
+        model.Running,
+        model.Change,
         model.Decision,
         model.KitIndex,
         model.MachineReport,
@@ -642,6 +645,10 @@ def _ask_of_a_mark_or_a_state(ask: model.Ask, ctx: Context, report: Report) -> N
         report.failed.append(Failed("mark.no-rationale", "rationale"))
     if not marking and any(one is not None for one in (ask.mark, ask.heat, ask.rationale, ask.whole_line)):
         report.failed.append(Failed("mark.with-another-operation", "mark"))
+    if (ask.operation == "start_procedure") != (ask.running is not None):
+        report.failed.append(Failed("procedure.record-with-its-operation-only", "running"))
+    if (ask.operation == "update_procedure") != (ask.change is not None):
+        report.failed.append(Failed("procedure.change-with-its-operation-only", "change"))
     if (ask.operation == "request_repository") != (ask.repository is not None):
         report.failed.append(Failed("repository.with-its-operation-only", "repository"))
     if (ask.operation == "record_synthesis") != (ask.synthesis is not None):
@@ -672,6 +679,29 @@ def _synthesis(synthesis: model.Synthesis, ctx: Context, report: Report) -> None
         report.failed.append(Failed("synthesis.joins-fewer-than-two", "joins"))
     for index in _repeats(list(synthesis.joins or [])):
         report.failed.append(Failed("synthesis.part-repeated", f"joins[{index}]"))
+
+
+@_check("Procedure")
+def _procedure(procedure: model.Procedure, ctx: Context, report: Report) -> None:
+    if not procedure.steps:
+        report.failed.append(Failed("procedure.no-steps", "steps"))
+    for index in _repeats([step.key for step in procedure.steps or []]):
+        report.failed.append(Failed("procedure.step-repeated", f"steps[{index}]"))
+
+
+@_check("Running")
+def _running(running: model.Running, ctx: Context, report: Report) -> None:
+    for index in _repeats([step.key for step in running.steps or []]):
+        report.failed.append(Failed("procedure.step-repeated", f"steps[{index}]"))
+
+
+@_check("Change")
+def _change(change: model.Change, ctx: Context, report: Report) -> None:
+    both = sorted(set(change.done or []) & set(change.undone or []))
+    if both:
+        report.failed.append(Failed("procedure.step-done-and-undone", "done"))
+    if not any([change.done, change.undone, change.added, (change.note or "").strip(), change.close]):
+        report.failed.append(Failed("procedure.change-is-empty"))
 
 
 @_check("Decision")

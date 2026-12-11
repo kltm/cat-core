@@ -312,6 +312,17 @@
                         }
                     ]
                 },
+                "change": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Change"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `update_procedure`, what is to change."
+                },
                 "contract_version": {
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
@@ -471,6 +482,17 @@
                         "string",
                         "null"
                     ]
+                },
+                "running": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Running"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `start_procedure`, the piece of work to be carried out."
                 },
                 "standing": {
                     "anyOf": [
@@ -780,6 +802,73 @@
                 "account"
             ],
             "title": "CatSettings",
+            "type": "object"
+        },
+        "Change": {
+            "additionalProperties": false,
+            "description": "One change to the record of work under a procedure.",
+            "properties": {
+                "added": {
+                    "description": "Steps added to the checklist.",
+                    "items": {
+                        "$ref": "#/$defs/RunningStep"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "close": {
+                    "description": "The work is over, and the record is closed.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "done": {
+                    "description": "The steps now done, by their keys.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Change"
+                    ],
+                    "type": "string"
+                },
+                "note": {
+                    "description": "A line for the log.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "undone": {
+                    "description": "The steps no longer done, by their keys.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "kind",
+                "contract_version"
+            ],
+            "title": "Change",
             "type": "object"
         },
         "CheckResult": {
@@ -1423,6 +1512,8 @@
                 "part-filed",
                 "part-ended",
                 "launch-held",
+                "procedure-started",
+                "procedure-updated",
                 "repository-made",
                 "synthesis-recorded",
                 "stretch-opened",
@@ -3004,6 +3095,8 @@
                 "correct_outcome",
                 "record_answer",
                 "give_files",
+                "start_procedure",
+                "update_procedure",
                 "request_repository",
                 "record_synthesis",
                 "record_decision",
@@ -3230,6 +3323,96 @@
                 "result_max_bytes"
             ],
             "title": "PlainLimits",
+            "type": "object"
+        },
+        "Procedure": {
+            "additionalProperties": false,
+            "description": "The steps of one piece of a group's business, each with how to do it and what it rests on. It is for cat, which tells a person what to do and keeps the record; it is not a kit, which is for a runner. Built-in procedures ship with cat-core; a group keeps its own with its settings; cat drafts one in its notebook, and a person approves it by moving it there.",
+            "properties": {
+                "cannot": {
+                    "description": "What cat cannot do in this procedure, and so must say plainly: a form it cannot submit, a system it cannot reach.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Procedure"
+                    ],
+                    "type": "string"
+                },
+                "name": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "steps": {
+                    "items": {
+                        "$ref": "#/$defs/ProcedureStep"
+                    },
+                    "type": "array"
+                },
+                "version": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name",
+                "description",
+                "steps",
+                "version",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Procedure",
+            "type": "object"
+        },
+        "ProcedureStep": {
+            "additionalProperties": false,
+            "description": "One step of a procedure: what to do, how, and what it rests on.",
+            "properties": {
+                "key": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "sources": {
+                    "description": "The pages it rests on, as addresses.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "task": {
+                    "description": "What is to be done, and how. Written for cat to tell a person.",
+                    "type": "string"
+                },
+                "who": {
+                    "description": "Who does it, when it is not the person cat is helping.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "key",
+                "task"
+            ],
+            "title": "ProcedureStep",
             "type": "object"
         },
         "Progress": {
@@ -3977,6 +4160,14 @@
                         }
                     ]
                 },
+                "procedure": {
+                    "description": "On the record of work under a procedure: which procedure it is under.",
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "provisional": {
                     "description": "cat recorded it by itself, and no person has confirmed it yet.",
                     "type": [
@@ -4047,6 +4238,17 @@
                         "string",
                         "null"
                     ]
+                },
+                "running": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Running"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "On such a record: the work as it now stands, after this reply. The blackboard holds it and writes the issue's text from it."
                 },
                 "sent_back": {
                     "type": [
@@ -4745,6 +4947,81 @@
                 "contract_version"
             ],
             "title": "RunnerClassDefinition",
+            "type": "object"
+        },
+        "Running": {
+            "additionalProperties": false,
+            "description": "One piece of work carried out under a procedure, kept as an issue on the ledger: its checklist and the log of what has happened. It holds status only: never a passport number, a date of birth, or a home address. Those go to the person who needs them, directly.",
+            "properties": {
+                "about": {
+                    "description": "What this piece of work is, in a line.",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Running"
+                    ],
+                    "type": "string"
+                },
+                "procedure": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "procedure_version": {
+                    "type": "string"
+                },
+                "started_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "steps": {
+                    "description": "The steps as they stand, in order.",
+                    "items": {
+                        "$ref": "#/$defs/RunningStep"
+                    },
+                    "type": "array"
+                }
+            },
+            "required": [
+                "procedure",
+                "procedure_version",
+                "about",
+                "steps",
+                "started_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Running",
+            "type": "object"
+        },
+        "RunningStep": {
+            "additionalProperties": false,
+            "description": "",
+            "properties": {
+                "done": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
+                "key": {
+                    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(?!\\n)$",
+                    "type": "string"
+                },
+                "task": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "key",
+                "task"
+            ],
+            "title": "RunningStep",
             "type": "object"
         },
         "Runtime": {

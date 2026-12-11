@@ -1,0 +1,60 @@
+kind: Procedure
+contract_version: "0.1"
+name: lab-visit
+version: "1"
+description: >-
+  Hosting a visitor at a national laboratory: what the host must do, in
+  order, from the first word of a date to the week after. cat keeps the
+  checklist and says what is next; the host does each step, since every
+  system here needs their own sign-in.
+cannot:
+  - "Submit a site-access or visitor-pass request: those systems need the host's own sign-in."
+  - File a travel, guest, or reimbursement form, or book a room, a hotel, or a working meal.
+  - Reach any laboratory system at all. Say so plainly rather than implying the work is in hand.
+steps:
+  - key: host
+    task: >-
+      Check that the host is eligible, and their hosting training current.
+      A lapsed course delays or suspends a visitor's access, and it is the
+      most common cause of a late refusal.
+    who: the host
+  - key: foreign-nationals
+    task: >-
+      For every visitor who is not a citizen, start the access request
+      first: it is the longest step by far, and some countries need an
+      approval from the funding department that can take weeks and cannot
+      be hurried. Ask each visitor privately for what the request needs;
+      none of it goes on the record.
+    who: the host
+  - key: site-access
+    task: >-
+      Submit one access request for each visitor, and tell each what
+      identification to bring, which gate to enter by, and where to report
+      on arrival.
+    who: the host
+  - key: travel-and-lodging
+    task: >-
+      If the laboratory is paying any of the visitor's travel, start that
+      before anything is booked: a guest's travel is arranged differently
+      from an employee's, and a booking made the wrong way may not be
+      reimbursable.
+    who: the host
+  - key: room
+    task: Book the room, and check what it has for a visitor who presents something.
+    who: the host
+  - key: meals
+    task: >-
+      If a meal is part of the visit, check what the policy allows before
+      ordering: what may be paid for, and what the event must be for.
+    who: the host
+  - key: arrival
+    task: >-
+      A day or two before, send each visitor one message: the date and
+      time, where to arrive, what to bring, who to ask for, and a telephone
+      number for the day itself.
+    who: the host
+  - key: after
+    task: >-
+      After the visit, close what is open: a reimbursement, a trip report
+      if one is owed, and anything promised to the visitor.
+    who: the host

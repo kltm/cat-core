@@ -1,0 +1,5 @@
+# One change to the record of work under a procedure.
+kind: Change
+contract_version: "0.1"
+done: [host]
+note: The host's training is current, and the access requests are in.

@@ -21,6 +21,11 @@ CHANNEL = "C0000000001"
 
 
 def calls(name: str, **arguments: object) -> Step:
+    return calling(name, arguments)
+
+
+def calling(name: str, arguments: dict) -> Step:
+    """A call whose own arguments may include one called `name`."""
     return Step(calls=(Call(id=f"call-{name}-{len(json.dumps(arguments))}", name=name, arguments=arguments),))
 
 
