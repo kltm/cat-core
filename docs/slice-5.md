@@ -49,8 +49,14 @@ tried by itself, and each stands on the ones before it:
 
 | # | Must show | Status |
 |---|---|---|
-| 1 | One INTENT runs a stretch and ends in a cleared meeting | Not shown |
-| 2 | A procedure a group wrote is used by cat | Not shown |
+| 1 | One INTENT runs a stretch and ends in a cleared meeting | **Shown in memory** (2026-12-11): with a scripted model (`rules/tests/test_meeting.py`) and with C-BRAIN's real model on a ledger held in memory (`tests/live/try_cycle.py`). Not shown in an organization: that needs a release, a `RESOURCES.md` in `lab-intent`, and kltm's word to turn the mode on |
+| 2 | A procedure a group wrote is used by cat | **Shown in memory** (2026-12-11): `rules/tests/test_procedures.py`, with a scripted model. Not shown in an organization |
+
+All eight stages are built; nothing of the slice is released or installed.
+What a live show needs, beyond a release: `RESOURCES.md` in the
+organization's `lab-intent` (the grant is the group's to write; the
+skeleton's `lab-intent/README.md` has one to copy), `cat.channel` in the
+settings for cat to report to, and a person turning autonomous mode on.
 
 ## The choices this slice makes that the operator has not made
 
