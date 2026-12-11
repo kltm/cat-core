@@ -1,0 +1,14 @@
+# fails: result.picture-out-of-place
+kind: Result
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: builder
+summary: A page.
+artifacts:
+  - {path: runs/r-0046-01/product/index.html}
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+tested:
+  - {id: t1, passed: true}
+picture: {path: runs/r-0046-01/product/page.png, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}

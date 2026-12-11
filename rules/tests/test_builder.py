@@ -36,6 +36,15 @@ REPORT = json.dumps({"attempted": "A program that prints a word.", "needed_to_fi
 RUN = "r-0001-01"
 
 
+def client_reads_no_report(trial) -> bool:  # type: ignore[no-untyped-def]
+    """An accepted product is a result, and no report of failure."""
+    from catcore.blackboard.client import Client
+
+    from .board import OWN
+
+    return Client(trial.ledger, blackboard=OWN).failure_report(trial.number) is None
+
+
 class Said:
     type = "ai"
     content = "count.py prints the number of lines of the file it is given."
@@ -161,6 +170,7 @@ def test_a_product_is_accepted_when_its_tests_pushed_before_it_pass_when_run_aga
     # The runner said where it was as it went.
     notes = [entry["body"] for entry in trial.run.log]
     assert notes.index("tests-pushed") < notes.index("tests-run") < notes.index("pushed")
+    assert client_reads_no_report(trial)
     # A caller reads the product as the pin vouches for it: where it is, its files, what its tests check.
     from catcore.blackboard.client import Client
 
@@ -219,6 +229,40 @@ def test_a_report_that_the_product_does_not_pass_is_checked_and_when_right_is_ho
     assert validate(verdict, kind="Acceptance").ok and (verdict["verdict"], verdict["cause"]) == ("rejected", "tests-not-passed")
     # It is not started again by the blackboard: the report is for a person, or cat, to read first.
     assert trial.view.launches == 1 and trial.kinds[-1] == "result-rejected"
+    # The blackboard vouches for what the run returned with its report, as that and not as a result:
+    # a caller reads what was tried and what would be needed from the commit the reply pins.
+    from catcore.blackboard.client import Client
+
+    from .board import OWN
+
+    pin = trial.view.replies[-1][1].pin
+    assert pin.purpose == "failure-report" and trial.view.runs[RUN].report == pin and trial.view.runs[RUN].acceptance is None
+    client = Client(trial.ledger, blackboard=OWN)
+    assert client.result(trial.number) is None and client.product(trial.number) is None
+    report = client.failure_report(trial.number)
+    assert report["cause"] == "tests-not-passed" and report["failure"]["needed_to_finish"] == "To count the lines."
+    assert report["files"] == ["count.py"] and report["tests"] == [
+        {"id": "t1", "checks": "count.py prints the number of lines of a file.", "passed": False}]
+    assert "Its result, as pinned" in text or f"/tree/{pin.commit}" in text or pin.commit[:7] in text
+    # cat's reading of a result gives the run's own report where there is no result, as the run's
+    # account and material to read.
+    from datetime import UTC, datetime
+
+    from catcore.cat import tools
+
+    ctx = tools.Context(client=client, slack=None, thread=None, account="example-cat[bot]",  # type: ignore[arg-type]
+                        ledger=trial.board.ledger_name, classes=("Builder",), answered=lambda *a, **k: None,
+                        now=lambda: datetime.now(UTC))
+    told = tools.read_result(ctx, trial.number)
+    assert (told["ended"], told["cause"]) == ("failed", "tests-not-passed")
+    assert told["what_the_run_says"]["what_would_be_needed"] == "To count the lines."
+    assert told["the_product_as_it_stands"]["where"].endswith(f"/tree/{pin.commit}/runs/{RUN}/product")
+    assert "the run's own report" in told["note"] and ctx.reads == [{"failure_report": trial.number, "run": RUN}]
+    # A file that is no longer what the pin names is not read.
+    changed = yaml.safe_load(trial.ledger.read(trial.name, f"runs/{RUN}/result.yaml"))
+    changed["failure"]["needed_to_finish"] = "Something else."
+    trial.ledger.repos[trial.name].commits[pin.commit][f"runs/{RUN}/result.yaml"] = yaml.safe_dump(changed).encode()
+    assert client.failure_report(trial.number) is None
 
 
 def test_a_report_of_failure_whose_tests_pass_when_run_again_is_sent_back_and_the_product_returned(tmp_path: Path) -> None:

@@ -58,6 +58,69 @@ NOT_THE_PRODUCT = ("acceptance", ".venv", "venv", "node_modules", "__pycache__",
 #: the versions allowed, and nothing else. No path, no address, no option.
 _REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[[A-Za-z0-9._,-]{1,100}\])?"
                           r"(\s*(==|>=|<=|~=|!=|<|>)\s*[A-Za-z0-9.*+!_-]{1,40}(\s*,\s*(==|>=|<=|~=|!=|<|>)\s*[A-Za-z0-9.*+!_-]{1,40})*)?")
+#: The public registry of npm packages, and how a package and its version are written there.
+NPM_REGISTRY = "https://registry.npmjs.org/"
+_NPM_NAME = re.compile(r"(@[a-z0-9][a-z0-9._~-]{0,99}/)?[a-z0-9][a-z0-9._~-]{0,199}")
+_NPM_VERSION = re.compile(r"[A-Za-z0-9^~<>=|.*+\- ]{1,80}")
+#: The parts of a `package.json` that name packages to install; and the parts that would have one
+#: package stand in for another, or bring packages from the product's own files.
+_NPM_NAMED = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+_NPM_REFUSED = ("overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies")
+PACKAGES_REFUSED = ("package.json may name packages of the public npm registry and nothing else: under "
+                    "`dependencies` or `devDependencies`, each a package's name with a version or a range of "
+                    "versions (for example \"yaml\": \"^2.5.0\"). A path, an address, a git repository, another "
+                    "name for a package (`npm:`), `overrides`, and `workspaces` are refused, and nothing was "
+                    "installed. No package's install script is run.")
+#: The most a picture of a page may hold.
+PICTURE_MAX_BYTES = 2_000_000
+
+_PICTURE = r"""
+import os, sys
+from playwright.sync_api import sync_playwright
+page_file, out = sys.argv[1], sys.argv[2]
+if not os.path.isfile(page_file):
+    sys.exit(2)
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.goto("file://" + os.path.abspath(page_file))
+    try:
+        page.wait_for_load_state("networkidle", timeout=8000)
+    except Exception:
+        pass
+    page.screenshot(path=out, full_page=True)
+    if os.path.getsize(out) > 2_000_000:
+        page.screenshot(path=out, full_page=False)
+    browser.close()
+"""
+
+
+def npm_packages(package_json: bytes) -> list[str] | None:
+    """The packages a product's `package.json` names, each as `name@version`,
+    when every one of them is a package of the public registry by a
+    version or a range; None when the file is not one, or names anything
+    else."""
+    try:
+        made = json.loads(package_json.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(made, dict) or any(made.get(part) for part in _NPM_REFUSED):
+        return None
+    named: list[str] = []
+    for part in _NPM_NAMED:
+        listed = made.get(part)
+        if listed is None:
+            continue
+        if not isinstance(listed, dict) or len(listed) > 100:
+            return None
+        for name, version in listed.items():
+            if (not isinstance(name, str) or not isinstance(version, str) or not _NPM_NAME.fullmatch(name)
+                    or not _NPM_VERSION.fullmatch(version.strip() or "*")):
+                return None
+            named.append(f"{name}@{version.strip() or '*'}")
+    return named
+
+
 REQUIREMENTS_REFUSED = ("requirements.txt may name packages and nothing else: each line a package's name, with the "
                         "versions allowed if any (for example `requests>=2.31`). A line that installs from a path "
                         "or an address, or gives an option, is refused, and nothing was installed.")
@@ -374,19 +437,62 @@ class Workshop:
         refused, and nothing is installed: by such a line a product put a
         program of its own in place of one its tests call (seen on the
         first run of a builder, 2026-12-10)."""
+        began = time.monotonic()
         where = str(Path(directory or self.product) / "requirements.txt")
         content, why = self.read([where])[where]
-        if content is None:
-            # No such file is no packages; a file that cannot be read is not installed from.
-            return Ran(exit=0, output="") if why == "file_not_found" else Ran(exit=1, output=REQUIREMENTS_REFUSED)
-        lines = [line.split(" #")[0].strip() for line in content.decode("utf-8", errors="replace").splitlines()]
+        if content is None and why != "file_not_found":
+            # A file that cannot be read is not installed from. No such file is no packages.
+            return Ran(exit=1, output=REQUIREMENTS_REFUSED)
+        lines = [line.split(" #")[0].strip() for line in (content or b"").decode("utf-8", errors="replace").splitlines()]
         named = [line for line in lines if line and not line.startswith("#")]
         if len(named) > 100 or any(not _REQUIREMENT.fullmatch(line) for line in named):
             return Ran(exit=1, output=REQUIREMENTS_REFUSED)
+        if named:
+            installed = self.run(["python", "-m", "pip", "install", "--quiet", "--", *named],
+                                 cwd=directory or self.product, timeout=timeout)
+            if installed.exit != 0:
+                return installed
+        return self._install_npm(Path(directory or self.product), max(5.0, timeout - (time.monotonic() - began)))
+
+    def _install_npm(self, directory: Path, timeout: float) -> Ran:
+        """Install the npm packages the product names, where it names any:
+        the dependencies of a `package.json` at its root, each by a
+        version or a range of versions at the public registry. Anything
+        else there (a path, an address, another registry's name for a
+        package, a rule that replaces one package by another) is refused.
+        No package's own install script is run, and neither a lock file
+        nor a file of settings the product brought is used: what is
+        installed is what the registry has for the names given."""
+        where = str(directory / "package.json")
+        content, why = self.read([where])[where]
+        if content is None:
+            return Ran(exit=0, output="") if why == "file_not_found" else Ran(exit=1, output=PACKAGES_REFUSED)
+        named = npm_packages(content)
+        if named is None:
+            return Ran(exit=1, output=PACKAGES_REFUSED)
+        # What was installed there before is the builder's own, and is made again from the names.
+        self.run(["/bin/sh", "-c", 'rm -rf -- node_modules .npmrc package-lock.json'], cwd=directory, timeout=120)
         if not named:
             return Ran(exit=0, output="")
-        return self.run(["python", "-m", "pip", "install", "--quiet", "--", *named],
-                        cwd=directory or self.product, timeout=timeout)
+        return self.run(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock",
+                         "--no-update-notifier", f"--registry={NPM_REGISTRY}", "--userconfig=/dev/null",
+                         "--loglevel=error"], cwd=directory, timeout=timeout)
+
+    def picture(self, page: str = "index.html") -> bytes | None:
+        """A picture of a page of the product as the browser shows it when
+        it is opened: the whole page, as a PNG. None where there is no
+        browser, the page is not there, or the picture is larger than one
+        may be. The page's own requests go where the page sends them."""
+        if not _plain_name(page) or not page.endswith((".html", ".htm")):
+            return None
+        out = str(self.root / "tmp" / "page.png")
+        taken = self.run(["python", "-c", _PICTURE, page, out], cwd=self.product, timeout=90)
+        if taken.exit != 0:
+            return None
+        content, _ = self.read([out])[out]
+        if content is None or len(content) > PICTURE_MAX_BYTES or not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            return None
+        return content
 
 
 def _plain_name(name: object) -> bool:

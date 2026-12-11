@@ -1417,6 +1417,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                     model.FileRef(path=verdict_path, sha256=_sha(files[verdict_path])),
                     *([result.deliverable] if result is not None and result.deliverable is not None else []),
                     *([result.tests] if result is not None and result.tests is not None else []),
+                    *([result.picture] if result is not None and result.picture is not None else []),
                 ],
             )
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",
@@ -1434,9 +1435,20 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                 item = model.ItemRef(item_kind="result", run_id=run_id, commit=commit)
                 note = self._open_incident(view, item, matched, "hazard-check", self._who(self.own))
                 self.ledger.set_label(view.number, "contained", True)
+            reported = None
+            if which in ("not-passed", "unsound") and result is not None and result.tests is not None:
+                # The run's report of failure is right. What it returned is vouched for as that: a caller
+                # may read what was tried and what would be needed, as this commit holds it.
+                reported = model.Pin(
+                    kind="Pin", contract_version=CONTRACT_VERSION, repository=repository, commit=verdict_commit,
+                    purpose="failure-report", run_id=run_id,
+                    files=[model.FileRef(path=path, sha256=_sha(raw)),
+                           model.FileRef(path=manifest_path, sha256=_sha(raw_manifest or b"")),
+                           model.FileRef(path=verdict_path, sha256=_sha(files[verdict_path])),
+                           result.tests])
             self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result",
                       state="failed", run_id=run_id, outcome="failed", cause=after.cause,
-                      failed_checks=failed_checks, incident=note, contained=True if note else None)
+                      failed_checks=failed_checks, incident=note, contained=True if note else None, pin=reported)
             if after.cause in causes.RETRYABLE:
                 self._start_again(view)
 

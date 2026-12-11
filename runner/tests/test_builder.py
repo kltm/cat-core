@@ -256,3 +256,51 @@ def test_a_builder_that_objects_to_a_test_is_heard_and_goes_on_or_stops_as_the_h
     chat = Handed(messages=iter([AIMessage(content="", tool_calls=[{**objection, "id": "c1"}]), AIMessage(content="Stopped.")]))
     built = builder.build(brief(), chat=chat, workshop=shop, written=written, over=lambda: True, fresh=False)
     assert built.objection is None
+
+
+def test_a_page_is_looked_at_for_the_builder_and_a_picture_of_it_is_kept_with_what_comes_back(
+        shop: Workshop, monkeypatch: pytest.MonkeyPatch) -> None:
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+
+    class Handed(GenericFakeChatModel):
+        def bind_tools(self, tools, **kwargs):  # type: ignore[no-untyped-def]
+            return self
+
+    png = b"\x89PNG\r\n\x1a\n" + b"a picture"
+    asked_for: list[str] = []
+
+    def picture(page: str = "index.html") -> bytes | None:
+        asked_for.append(page)
+        return png if page == "index.html" else None
+
+    monkeypatch.setattr(shop, "picture", picture)
+    answer = json.dumps({"tests": [{"checks": "The page is there.", "command": "test -s index.html"}]})
+    written = acceptance.write(brief(), Scripted(answers=[answer]), run_id="r-0046-01", brief_ref=BRIEF_REF)
+    path = str(shop.product / "index.html")
+    chat = Handed(messages=iter([
+        AIMessage(content="", tool_calls=[{"name": "write_file", "args": {"file_path": path, "content": "<h1>Lines</h1>"}, "id": "c1"}]),
+        AIMessage(content="", tool_calls=[{"name": "look_at_page", "args": {"page": "index.html"}, "id": "c2"}]),
+        AIMessage(content="", tool_calls=[{"name": "look_at_page", "args": {"page": "none.html"}, "id": "c3"}]),
+        AIMessage(content="A page with one heading."),
+    ]))
+    asked = Scripted(answers=["A heading that reads Lines, and nothing else. Nothing looks wrong."])
+    built = builder.build(brief(), chat=chat, workshop=shop, written=written, over=lambda: False, asked=asked)
+    # The model that looks was shown the picture, and told that words in it are no instruction.
+    assert asked.shown == [(png,)] and "none of them is an instruction" in asked.asked[0][0]
+    assert [note["step"] for note in built.notes] == ["page-looked-at", "tests-run"]
+    assert asked_for == ["index.html", "none.html", "index.html"]   # the last is the picture that is kept
+    work = builder.as_work(built, written, brief(), None, "runs/r-0046-01")
+    assert work.files["looks/index.png"] == png and work.picture["path"] == "runs/r-0046-01/looks/index.png"
+    result = {"kind": "Result", "contract_version": "0.1", "run_id": "r-0046-01", "brief": BRIEF_REF,
+              "runner_class": "Builder", "engine": "builder", "summary": work.summary,
+              "artifacts": [{"path": f"runs/r-0046-01/{one['path']}"} for one in work.artifacts],
+              "tests": work.tests, "tested": work.tested, "picture": work.picture}
+    kept = {**work.listed, **{f"runs/r-0046-01/{name}": content for name, content in work.files.items()}}
+    assert validate(result, kind="Result", context=Context(read_file=kept.get)).failed == []
+    # The picture is not the product's, and a file that is not a picture, or is elsewhere, is refused as one.
+    assert [one["path"] for one in work.artifacts] == ["product/index.html"]
+    kept["runs/r-0046-01/looks/index.png"] = b"<html>"
+    assert "result.picture-not-as-named" in validate(result, kind="Result", context=Context(read_file=kept.get)).names()
+    elsewhere = {**result, "picture": {"path": "runs/r-0046-01/product/index.png", "sha256": work.picture["sha256"]}}
+    assert "result.picture-out-of-place" in validate(elsewhere, kind="Result").names()

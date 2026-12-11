@@ -101,6 +101,8 @@ class Work:
     #: how each test ended when the run last ran it; and the files of the tests, which the run's
     #: manifest lists and this push does not hold again.
     tests: dict[str, str] | None = None
+    #: A picture of the product's page, among `files`, where the run took one.
+    picture: dict[str, str] | None = None
     tested: list[dict[str, Any]] = field(default_factory=list)
     listed: dict[str, bytes] = field(default_factory=dict)
     #: The run's own report that it could not finish, when it returns one with what it made.

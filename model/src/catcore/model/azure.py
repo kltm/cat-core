@@ -46,12 +46,20 @@ class AzureOpenAIModel:
             max_retries=retries,
         )
 
-    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> Answer:
+    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
+            pictures: Sequence[bytes] = ()) -> Answer:
+        import base64
+
         import openai
 
+        said: str | list = user
+        if pictures:
+            said = [{"type": "text", "text": user},
+                    *({"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(one).decode()}}
+                      for one in pictures)]
         request: dict = {
             "model": self._deployment,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": said}],
             "max_completion_tokens": max_tokens,
         }
         if json:

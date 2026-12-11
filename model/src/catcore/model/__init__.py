@@ -88,8 +88,10 @@ class Step:
 
 
 class Model(Protocol):
-    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> Answer:
-        """One request, one answer. With `json`, the answer is a JSON object."""
+    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
+            pictures: Sequence[bytes] = ()) -> Answer:
+        """One request, one answer. With `json`, the answer is a JSON
+        object. `pictures` are PNG files the model is shown with the request."""
 
     def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
         """One step of a conversation in which the model may call tools.
@@ -126,6 +128,8 @@ class Scripted:
     answers: list[str | Exception] = field(default_factory=list)
     respond: Callable[[str, str], str] | None = None
     asked: list[tuple[str, str]] = field(default_factory=list)
+    #: The pictures each request was given.
+    shown: list[tuple[bytes, ...]] = field(default_factory=list)
     name: str = "scripted"
     #: For `step`: each is a `Step`, an error to raise, or a function of what
     #: was said and the tools offered.
@@ -144,8 +148,10 @@ class Scripted:
             raise given
         return given if isinstance(given, Step) else Step(text=str(given), model="scripted")
 
-    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000) -> Answer:
+    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
+            pictures: Sequence[bytes] = ()) -> Answer:
         self.asked.append((system, user))
+        self.shown.append(tuple(pictures))
         if self.respond is not None:
             return Answer(text=self.respond(system, user), model="scripted", tokens_in=10, tokens_out=5)
         if not self.answers:

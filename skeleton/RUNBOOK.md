@@ -123,7 +123,11 @@ was itself wrong, as its builder said and a second reading agreed. The
 system starts it again once, with new tests; nothing is to be done unless
 the second run ends the same way.
 
-A product's `requirements.txt` may name packages and nothing else.
+A product names the packages it needs in `requirements.txt` (Python) and
+`package.json` (npm), each from its public index by name and version, and
+nothing else; no package's install script is run. A run that failed with
+`tests-not-passed` can be asked of cat, which reads the run's own report.
+A product that is a page has a picture of it at `runs/<run>/looks/`.
 
 A builder's commands are written by a model. On the machine they are run
 as a user who can read neither the run's token nor the model's key, with

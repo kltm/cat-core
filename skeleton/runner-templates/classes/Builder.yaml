@@ -1,7 +1,7 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Builder
-version: "2"
+version: "3"
 description: >-
   A working thing, built to tests: a small program, a script, or a static
   page of HTML and JavaScript, which may call public services (an API, a
@@ -11,8 +11,9 @@ description: >-
   comes back is the product's files with its tests, or, when it could not be
   made to pass, a report of what was tried and what would be needed. For
   something to use or to show, not for an answer from sources. It builds
-  with Python and Node.js, tries a page in a browser with no window, and
-  takes up to about three quarters of an hour.
+  with Python and Node.js, with packages from their public indexes (PyPI,
+  npm), tries a page in a browser with no window and keeps a picture of
+  it, and takes up to about three quarters of an hour.
 # Its engine is an agent with file tools and a shell (Deep Agents), on a
 # cloud machine of the installation. The agent's commands are run apart from
 # the harness, which holds the run's token and the model's key; the tests are

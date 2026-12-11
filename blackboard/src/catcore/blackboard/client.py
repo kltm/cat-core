@@ -172,11 +172,53 @@ class Client:
                 record = yaml.safe_load(raw)
                 listed = record.get("tests") if isinstance(record, dict) else None
                 tests = [one for one in listed or [] if isinstance(one, dict)]
+        picture = found.get("picture") if isinstance(found.get("picture"), dict) else None
+        pictured = picture is not None and any((one.path, one.sha256) == (picture.get("path"), picture.get("sha256"))
+                                               for one in pin.files)
         return {
             "repository": pin.repository, "commit": pin.commit, "directory": directory,
             "files": [str(one.get("path") or "").removeprefix(f"{directory}/")
                       for one in found.get("artifacts") or [] if isinstance(one, dict)],
             "tests": [{"id": one.get("id"), "checks": one.get("checks"), "command": one.get("command")} for one in tests],
+            # A picture of the product's page, where the run took one and the pin vouches for it.
+            "picture": str(picture["path"]) if pictured and picture is not None else None,
+        }
+
+    def failure_report(self, number: int, run_id: str | None = None) -> dict[str, Any] | None:
+        """What a run returned with its report that what it built does not
+        pass its tests: the Result as the blackboard vouches for it, with
+        where the product as it stands is and what its tests check. None
+        when the run left no such report, or the file is not what the pin
+        names."""
+        view = self.read(number)
+        facts = view.runs.get(run_id or view.run_id or "")
+        pin = facts.report if facts is not None and not facts.removed else None
+        named = next((one for one in (pin.files if pin is not None else []) if one.path.endswith("/result.yaml")), None)
+        if pin is None or named is None:
+            return None
+        content = self.ledger.read(pin.repository, named.path, pin.commit)
+        if content is None or hashlib.sha256(content).hexdigest() != named.sha256:
+            return None
+        found = yaml.safe_load(content)
+        if not isinstance(found, dict) or not isinstance(found.get("failure"), dict):
+            return None
+        tests: list[dict[str, Any]] = []
+        vouched = next((one for one in pin.files if one.path.endswith("/tests/tests.yaml")), None)
+        if vouched is not None:
+            raw = self.ledger.read(pin.repository, vouched.path, pin.commit)
+            if raw is not None and hashlib.sha256(raw).hexdigest() == vouched.sha256:
+                record = yaml.safe_load(raw)
+                tests = [one for one in (record.get("tests") if isinstance(record, dict) else None) or []
+                         if isinstance(one, dict)]
+        ended = {str(one.get("id")): bool(one.get("passed")) for one in found.get("tested") or [] if isinstance(one, dict)}
+        directory = f"runs/{found.get('run_id')}/product"
+        return {
+            "run": found.get("run_id"), "repository": pin.repository, "commit": pin.commit, "directory": directory,
+            "cause": facts.cause if facts is not None else None, "failure": found["failure"],
+            "files": [str(one.get("path") or "").removeprefix(f"{directory}/")
+                      for one in found.get("artifacts") or [] if isinstance(one, dict)],
+            "tests": [{"id": one.get("id"), "checks": one.get("checks"), "passed": ended.get(str(one.get("id")), False)}
+                      for one in tests],
         }
 
     def returned_document(self, number: int, run_id: str | None = None) -> str | None:

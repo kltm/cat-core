@@ -445,7 +445,8 @@ class Run:
                                            "sha256": _sha(work.files[work.deliverable])}
                               if work.deliverable else None,
                               validation_attempts=max(attempts, work.attempts),
-                              tests=work.tests, tested=work.tested or None, failure=work.failure)
+                              tests=work.tests, tested=work.tested or None, failure=work.failure,
+                              picture=work.picture)
         result["spent"].update({k: v for k, v in (("model_calls", work.model_calls),
                                                   ("tokens_in", work.tokens_in),
                                                   ("tokens_out", work.tokens_out)) if v})

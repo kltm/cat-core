@@ -385,6 +385,10 @@ class PinPurpose(str, Enum):
     launch = "launch"
     acceptance = "acceptance"
     correction = "correction"
+    failure_report = "failure-report"
+    """
+    A run's own report that what it built does not pass its tests, with the product as it stands: vouched for as what the run returned and the blackboard checked, not as a result.
+    """
 
 
 class Operation(str, Enum):
@@ -1847,6 +1851,7 @@ class Result(Record):
     failure: Optional[FailureReport] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     tests: Optional[FileRef] = Field(default=None, description="""For a run that builds something: its acceptance tests, as the run pushed them before the building began. The product is the files under `product/` in the run's directory.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'ReplayReport']} })
     tested: Optional[list[TestRun]] = Field(default=None, description="""How each test ended when the run last ran it. The blackboard has the tests run again and goes by that.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
+    picture: Optional[FileRef] = Field(default=None, description="""For a product that is a page: a picture of the page as a browser shows it when it is opened, taken by the harness, under `looks/` in the run's directory. For people to see; nothing is decided from it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     kind: Literal["Result"] = Field(default="Result", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 

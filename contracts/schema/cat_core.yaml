@@ -249,6 +249,11 @@ enums:
       launch:
       acceptance:
       correction:
+      failure-report:
+        description: >-
+          A run's own report that what it built does not pass its tests,
+          with the product as it stands: vouched for as what the run
+          returned and the blackboard checked, not as a result.
 
   Operation:
     description: The operations of the blackboard's API (the plan's section 4.2).
@@ -907,6 +912,13 @@ classes:
         range: TestRun
         multivalued: true
         inlined_as_list: true
+      picture:
+        description: >-
+          For a product that is a page: a picture of the page as a browser
+          shows it when it is opened, taken by the harness, under `looks/`
+          in the run's directory. For people to see; nothing is decided
+          from it.
+        range: FileRef
 
   Test:
     description: >-

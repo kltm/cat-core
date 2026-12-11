@@ -26,6 +26,8 @@ class RunFacts:
 
     launch: model.Pin | None = None
     acceptance: model.Pin | None = None
+    #: The run's own report that what it built does not pass its tests, as the blackboard vouches for it.
+    report: model.Pin | None = None
     outcome: str | None = None
     #: Why, for a run that failed.
     cause: str | None = None
@@ -205,6 +207,9 @@ def read(issue: Issue, own_login: str) -> View:
                 facts.launch = reply.pin
                 if current:
                     view.launch_pin = reply.pin
+            elif reply.pin is not None and reply.pin.purpose == "failure-report":
+                # What the run returned with its report of failure: vouched for, and no result.
+                facts.report = reply.pin
             elif reply.pin is not None:
                 # An acceptance, or a correction to `done`: either vouches for the Result.
                 facts.acceptance = reply.pin

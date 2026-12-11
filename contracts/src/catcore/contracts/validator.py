@@ -410,6 +410,9 @@ TESTS_FILE = "tests/tests.yaml"
 TEST_FILES_DIRECTORY = "tests/files"
 #: The directory of the product in which the tests' files are placed before the tests are run.
 ACCEPTANCE_DIRECTORY = "acceptance"
+#: Where a picture of a product's page is kept, under the run's directory; and the most one may hold.
+LOOKS_DIRECTORY = "looks"
+PICTURE_MAX_BYTES = 2_000_000
 
 
 def run_directory(run_id: str) -> str:
@@ -431,6 +434,7 @@ def _built(result: model.Result, ctx: Context, report: Report) -> None:
     tested = result.tested or []
     for index in _repeats([one.id for one in tested]):
         report.failed.append(Failed("result.test-repeated", f"tested[{index}]"))
+    _picture(result, ctx, report)
     if result.tests is None:
         if not_passed:
             report.failed.append(Failed("failure.tests-not-passed-without-tests", "tests"))
@@ -477,6 +481,26 @@ def _built(result: model.Result, ctx: Context, report: Report) -> None:
                          for index, one in enumerate(tested) if one.id not in known)
     if failure is None and known - {one.id for one in tested}:
         report.failed.append(Failed("result.test-not-run", "tested"))
+
+
+def _picture(result: model.Result, ctx: Context, report: Report) -> None:
+    """A picture of a product's page is a PNG file in its place, the one
+    the Result names, and no larger than a picture may be."""
+    named = result.picture
+    if named is None:
+        return
+    if not named.path.startswith(f"{run_directory(result.run_id)}/{LOOKS_DIRECTORY}/") or not named.path.endswith(".png"):
+        report.failed.append(Failed("result.picture-out-of-place", "picture"))
+    if ctx.read_file is None:
+        report.not_run += ["result.picture-missing", "result.picture-not-as-named", "result.picture-not-a-picture"]
+        return
+    raw = ctx.read_file(named.path) if not unsafe_path(named.path) else None
+    if raw is None:
+        report.failed.append(Failed("result.picture-missing", "picture"))
+    elif hashlib.sha256(raw).hexdigest() != named.sha256:
+        report.failed.append(Failed("result.picture-not-as-named", "picture"))
+    elif len(raw) > PICTURE_MAX_BYTES or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        report.failed.append(Failed("result.picture-not-a-picture", "picture"))
 
 
 @_check("Tests")

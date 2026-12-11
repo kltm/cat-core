@@ -107,6 +107,9 @@ REFUSALS = {
     "result.product-missing": "A run that builds something returned no product, and no report of why not.",
     "result.test-not-passed": "The run returned a product, and says itself that a test of it does not pass.",
     "result.test-not-run": "The run returned a product without having run each of its tests.",
+    "result.picture-missing": "The picture of the product's page that the result names is not among the run's files.",
+    "result.picture-not-as-named": "The picture of the product's page is not the file the result names.",
+    "result.picture-not-a-picture": "What the result names as a picture of the product's page is not one, or is too large.",
     "tests.missing": "The tests the result names are not among the run's files.",
     "tests.not-as-named": "The tests' file is not the one the result names.",
     "builder.tests-not-pushed-before": "The tests were not pushed before the result that names them.",
@@ -499,6 +502,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         if reply.cause in causes.OF_ITS_TESTS and reply.run_id:
             parts.append(f"What the run tried, and what it says would be needed, is in `runs/{reply.run_id}/result.yaml` "
                          "of the request's repository, with the product as it stands and its tests.")
+            if reply.pin is not None:
+                parts.append(_references(reply.pin))
         if reply.outside_job is not None:
             parts.append(_outside(reply.outside_job))
         parts.append(_checks(reply.failed_checks))

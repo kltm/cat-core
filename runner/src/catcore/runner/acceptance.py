@@ -38,7 +38,7 @@ from catcore.model import Model, ModelError, ask_json
 
 from .workshop import MAX_BYTES, MAX_FILE_BYTES, MAX_FILES, NOT_THE_PRODUCT, Workshop
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 MAX_TESTS = 12
 MAX_TEST_FILES = 8
 MAX_TEST_FILE_CHARS = 30_000
@@ -53,14 +53,20 @@ _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 WHERE_IT_RUNS = """\
 - The product is one directory of files. Every command is run from that directory by `sh -c`, as an \
 ordinary user, on Linux.
-- What is there to run things with: Python 3.12 (`python`), Node.js (`node`, with no npm packages), a \
+- What is there to run things with: Python 3.12 (`python`), Node.js 24 with npm (`node`, `npm`, `npx`), a \
 POSIX shell with the usual small tools, and a browser with no window: Chromium, driven from Python by \
 Playwright (`from playwright.sync_api import sync_playwright`; `chromium.launch()`). Nothing else is installed.
 - A page is opened in that browser from its file: `"file://" + os.path.abspath("index.html")`, from the \
 product's directory. What its scripts fetch from public services really is fetched, unless a test stands \
 in for a service with `page.route`.
-- A product that needs Python packages names them in `requirements.txt` at its root; they are installed \
-with pip before the tests are run. Nothing else is installed for a product.
+- A product that needs Python packages names them in `requirements.txt` at its root; one that needs npm \
+packages names them in `package.json` at its root, under `dependencies` or `devDependencies`. Each is a \
+package of the public index by its name and, if wanted, its versions: nothing from a path, an address, or \
+a git repository. They are installed before the tests are run (npm's without running any package's install \
+script, and without the product's lock file); `node_modules` is made then and is not part of the product. \
+Nothing else is installed for a product.
+- A page is opened as the product's files hold it. If it is built from sources by a tool, what the tool \
+made is among the product's files, with the sources: nothing is built when the tests are run.
 - Files are plain files without the executable bit: run a script with its interpreter \
 (`python tool.py`, `node check.mjs`, `sh run.sh`), never as `./tool.py`.
 - The network is open. A product may call public services, and a test may call the same ones.
@@ -108,6 +114,30 @@ test a page by running its script against a stand-in for the page or the browser
 that way may show nothing in a real one. To make a test's outcome sure, stand in for the public service \
 with `page.route` and answer as the service does; make one test without that, if the brief's service is \
 public, so that the real one is tried.
+  The driver's calls, as they are written (use these; a call written wrongly makes a test that no \
+product can pass):
+
+      import os, sys
+      from playwright.sync_api import sync_playwright
+      with sync_playwright() as p:
+          browser = p.chromium.launch()
+          page = browser.new_page()
+          requests = []
+          page.on("request", lambda request: requests.append(request.url))
+          page.route("https://service.example/**", lambda route: route.fulfill(
+              status=200, content_type="application/json", body='{{"name": "a name"}}'))
+          page.goto("file://" + os.path.abspath("index.html"))
+          page.fill("#the-field", "some text")
+          page.click("#the-button")
+          page.wait_for_function("document.querySelector('#result').innerText.includes('a name')", timeout=10000)
+          shown = page.inner_text("#result")
+          browser.close()
+      sys.exit(0 if "a name" in shown else 1)
+
+  `wait_for_function` takes one JavaScript expression; a value for it is given by name (`arg=value`). \
+`page.wait_for_timeout(500)` waits a set time. `page.locator("css").count()` counts what matches. A test \
+names the page's parts by ids it states in "checks" (the field, the button, where the result is shown), \
+so that the builder gives the page those ids.
 - A test of a program that is not a page is written in the program's own language: a Node script for \
 JavaScript, a Python script for Python. Do not have a script of one start the other's interpreter.
 - Keep each test's own machinery small: a test that is itself wrong can be passed by no product, and the \
@@ -373,7 +403,7 @@ def run(workshop: Workshop, written: Written, *, beat: Callable[[], None] | None
     installed = workshop.install(trial, timeout=max(5.0, min(300.0, left())))
     if installed.exit != 0:
         tried.prepared = False
-        tried.printed["requirements.txt"] = installed.output[-3000:]
+        tried.printed["packages"] = installed.output[-3000:]
         return tried
     for test in written.tests:
         if (over is not None and over()) or left() < 1:

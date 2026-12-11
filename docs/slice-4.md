@@ -1187,6 +1187,49 @@ yet seen live: a builder's objection upheld and the run started again
 blackboard with the harness); a product sent back; a report of failure
 found right.
 
+**What the operator asked for next (2026-12-10, evening):** "no npm/js
+and/or no python are pretty deep issues in this day and age. It looks like
+the 'Not built' issues still need to be addressed." Python, with packages
+from its public index, and JavaScript under Node were there; npm packages
+were not. Three things, in `v0.1.0-rc37`:
+
+- **npm packages.** The image has Node.js 24 with npm, taken from Node's
+  own image by digest. A product's `package.json` may name packages of the
+  public registry under its dependencies, each by a version or a range,
+  and nothing else: a path, an address, a git repository, another name for
+  a package, `overrides`, and `workspaces` are refused. They are installed
+  before the tests wherever the tests are run, as the Python packages are:
+  with no package's install script run, from the public registry whatever
+  the product's own settings say, without its lock file, and into a
+  `node_modules` made again each time. A page built from sources by a tool
+  keeps what the tool made among its files: nothing is built when the
+  tests are run.
+- **A failed build's report can be read.** When a run's report that its
+  product does not pass is found right, the blackboard's reply pins what
+  the run returned, as a report and not a result (a pin of its own kind).
+  A caller reads it as pinned; cat's reading of a result then gives what
+  the run says it tried, where it stopped, what would be needed, how each
+  test ended, and where the product as it stands is, as the run's own
+  account.
+- **A page is looked at.** The builder has a tool that takes a picture of
+  its page as the browser shows it on opening and has the model say what
+  a person sees and what looks wrong. The harness keeps such a picture
+  with the Result (`looks/index.png`), which the acceptance pin vouches
+  for and cat gives the address of. Nothing is decided from a picture.
+
+Tried in parts before the release, and each product read: in the image as
+the builder's user, an npm package installed, the product's own install
+script not run, its settings file naming another registry not used, and a
+dependency on a path refused (found there: npm refuses one empty file for
+two of its settings, which a stand-in had not shown); with the real
+model, a Node program that needs an npm package (right when run by hand),
+and the page four times. Two of those four first met a test that was
+itself wrong, both in how the test called the browser's driver, and each
+time the builder objected and was upheld; the one who writes tests is now
+given the driver's calls as they are written, and the two trials after
+that passed, each page right when opened in a browser, and each looked at
+by its builder first.
+
 **Also in this release:**
 
 - The runner image is built from the repository's lock, so a run has the
@@ -1200,9 +1243,12 @@ found right.
 
 **Limits of this version, known:**
 
-- A page is tried in a browser with no window by tests, and no person or
-  model looks at how it appears.
-- Python and Node.js only, with no npm packages.
+- A page is tried in a browser with no window by tests; its builder has it
+  looked at, and a picture is kept; the blackboard decides nothing from
+  how it appears.
+- Python and Node.js, with packages from their public indexes. A package
+  that must run its own install script, or comes from anywhere else, is
+  not to be had.
 - A run on a machine is held to under an hour, the life of its token.
 - The tests and the product are run as one user while the tests run, so a
   product written to do so could change a test's file as it runs. It could

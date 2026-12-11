@@ -2590,7 +2590,8 @@
             "enum": [
                 "launch",
                 "acceptance",
-                "correction"
+                "correction",
+                "failure-report"
             ],
             "title": "PinPurpose",
             "type": "string"
@@ -3651,6 +3652,17 @@
                         }
                     ],
                     "description": "The job at an outside service that the run's work was done as."
+                },
+                "picture": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/FileRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For a product that is a page: a picture of the page as a browser shows it when it is opened, taken by the harness, under `looks/` in the run's directory. For people to see; nothing is decided from it."
                 },
                 "read": {
                     "items": {

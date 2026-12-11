@@ -128,6 +128,69 @@ def test_a_product_names_packages_and_nothing_else(shop: Workshop) -> None:
     assert asked == [["python", "-m", "pip", "install", "--quiet", "--", "requests>=2.31", "rdflib[sparql] ~= 7.0"]]
 
 
+def test_a_products_npm_packages_are_named_from_the_public_registry_and_installed_without_their_scripts(
+        shop: Workshop) -> None:
+    import json
+
+    named = workshop.npm_packages(json.dumps({
+        "name": "a-product", "scripts": {"build": "node build.mjs"},
+        "dependencies": {"yaml": "^2.5.0", "@scope/tool": "1.2.3"}, "devDependencies": {"left-pad": ">=1 <2"}}).encode())
+    assert named == ["yaml@^2.5.0", "@scope/tool@1.2.3", "left-pad@>=1 <2"]
+    assert workshop.npm_packages(b"{}") == []
+    # A path, an address, a git repository, another name for a package, and what would have one
+    # package stand in for another or bring packages from the product's own files: each is refused.
+    for refused in ({"dependencies": {"helper": "file:../helper"}}, {"dependencies": {"helper": "git+https://example.invalid/a/b"}},
+                    {"dependencies": {"node": "npm:something-else@1"}}, {"dependencies": {"helper": "https://example.invalid/x.tgz"}},
+                    {"dependencies": {"helper": "someone/repository"}}, {"dependencies": {"helper": "link:../helper"}},
+                    {"dependencies": {"yaml": "2"}, "overrides": {"yaml": "file:./mine"}}, {"workspaces": ["packages/*"]},
+                    {"dependencies": {"../helper": "1"}}, {"dependencies": ["yaml"]}, {"dependencies": {"yaml": 2}}):
+        assert workshop.npm_packages(json.dumps(refused).encode()) is None, refused
+        shop.put({"package.json": json.dumps(refused).encode()}, shop.product)
+        ran = shop.install()
+        assert ran.exit == 1 and "public npm registry and nothing else" in ran.output
+    assert workshop.npm_packages(b"not json") is None
+
+    asked: list[tuple[list[str], str]] = []
+    run = shop.run
+
+    def recording(command, **kwargs):  # type: ignore[no-untyped-def]
+        if isinstance(command, list) and command[0] == "npm":
+            asked.append((command, str(kwargs.get("cwd"))))
+            return workshop.Ran(exit=0, output="")
+        return run(command, **kwargs)
+
+    shop.run = recording  # type: ignore[method-assign]
+    # What the product brought to steer the installing is not used, and what was installed before is made again.
+    shop.put({"package.json": json.dumps({"dependencies": {"yaml": "^2.5.0"}}).encode(),
+              ".npmrc": b"registry=https://example.invalid/\n", "package-lock.json": b"{}",
+              "node_modules/yaml/index.js": b"changed by hand"}, shop.product)
+    assert shop.install().exit == 0
+    command, where = asked[0]
+    assert where == str(shop.product) and command[:3] == ["npm", "install", "--ignore-scripts"]
+    assert "--no-package-lock" in command and "--registry=https://registry.npmjs.org/" in command
+    assert "--userconfig=/dev/null" in command
+    assert not any((shop.product / name).exists() for name in (".npmrc", "package-lock.json", "node_modules"))
+    # A product with no packages named asks nothing of npm.
+    shop.put({"package.json": b'{"name": "a-product", "type": "module"}'}, shop.product)
+    assert shop.install().exit == 0 and len(asked) == 1
+
+
+def test_a_picture_of_a_page_is_taken_only_of_a_page_of_the_product_and_only_where_there_is_a_browser(
+        shop: Workshop, monkeypatch: pytest.MonkeyPatch) -> None:
+    shop.put({"index.html": b"<p>hello</p>"}, shop.product)
+    for not_a_page in ("../index.html", "/etc/passwd", "index.txt", ""):
+        assert shop.picture(not_a_page) is None
+    # Where the workshop's Python has no browser to drive, there is no picture, and nothing raises.
+    taken = shop.picture("index.html")
+    assert taken is None or taken.startswith(b"\x89PNG")
+    # What comes back is held to a picture's form and size, whatever the helper left.
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+    monkeypatch.setattr(shop, "run", lambda *a, **k: workshop.Ran(exit=0, output=""))
+    for left, kept in ((png, png), (b"<html>not a picture</html>", None), (png + b"0" * workshop.PICTURE_MAX_BYTES, None)):
+        monkeypatch.setattr(shop, "read", lambda paths, left=left: {paths[0]: (left, None)})
+        assert shop.picture("index.html") == kept
+
+
 def test_the_clouds_addresses_read_closed_only_when_a_connection_is_refused_or_has_no_way(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import errno
