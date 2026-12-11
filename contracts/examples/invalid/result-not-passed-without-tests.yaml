@@ -1,0 +1,8 @@
+# fails: failure.tests-not-passed-without-tests
+kind: Result
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: builder
+failure: {cause: tests-not-passed, exit_code: 18}

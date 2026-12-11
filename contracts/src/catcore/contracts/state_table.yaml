@@ -123,3 +123,6 @@ checked:
   fails-again: {to: failed, cause: result-rejected}
   no-answer:   {to: failed, cause: result-rejected}
   hazard:      {to: failed, cause: contained}
+  # A run that builds something reported that its product does not pass its
+  # tests, and run again they did not.
+  not-passed:  {to: failed, cause: tests-not-passed}

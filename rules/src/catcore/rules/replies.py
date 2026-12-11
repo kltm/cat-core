@@ -103,6 +103,18 @@ REFUSALS = {
     "result.deliverable-not-text": "The document the result returns is not text.",
     "result.deliverable-too-large": "The document the result returns is larger than a document that is read.",
     "manifest.returned-file-not-listed": "A file the result returns is not in the run's list of its files.",
+    "result.tests-missing": "A run that builds something returned nothing of its tests.",
+    "result.product-missing": "A run that builds something returned no product, and no report of why not.",
+    "result.test-not-passed": "The run returned a product, and says itself that a test of it does not pass.",
+    "result.test-not-run": "The run returned a product without having run each of its tests.",
+    "tests.missing": "The tests the result names are not among the run's files.",
+    "tests.not-as-named": "The tests' file is not the one the result names.",
+    "builder.tests-not-pushed-before": "The tests were not pushed before the result that names them.",
+    "builder.tests-changed": "A test was changed, or left out, after it was first pushed. Tests may be added, never changed.",
+    "builder.not-prepared": "Run again, the product and its tests could not be laid out, or the packages the "
+                            "product names could not be installed.",
+    "builder.test-fails-when-run-again": "A test of the product did not pass when the blackboard had the tests run again.",
+    "builder.failure-not-found": "The run reported that its product does not pass its tests. Run again, every test passed.",
 }
 
 #: What code cleared in a removal, and what it leaves for a person.
@@ -482,6 +494,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(f"**Run {run} ended: `{outcome}`.**")
         if reply.cause:
             parts.append(f"Cause: `{reply.cause}`. {causes.SENTENCES[reply.cause]}")
+        if reply.cause == "tests-not-passed" and reply.run_id:
+            parts.append(f"What the run tried, and what it says would be needed, is in `runs/{reply.run_id}/result.yaml` "
+                         "of the request's repository, with the product as it stands and its tests.")
         if reply.outside_job is not None:
             parts.append(_outside(reply.outside_job))
         parts.append(_checks(reply.failed_checks))

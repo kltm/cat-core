@@ -1,0 +1,14 @@
+# fails: result.product-missing, result.test-repeated
+kind: Result
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: builder
+summary: Nothing was kept.
+statements:
+  - {id: s1, label: idea, text: The product was not kept.}
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+tested:
+  - {id: t1, passed: true}
+  - {id: t1, passed: true}

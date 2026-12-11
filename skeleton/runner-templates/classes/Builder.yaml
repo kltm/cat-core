@@ -1,0 +1,30 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Builder
+version: "1"
+description: >-
+  A working thing, built to tests: a small program, a script, or a static
+  page of HTML and JavaScript, which may call public services (an API, a
+  SPARQL endpoint) when it is used. The Brief says what it must do; tests of
+  that are written first, the product is built until it passes them, and the
+  tests are run again by the blackboard before the result is accepted. What
+  comes back is the product's files with its tests, or, when it could not be
+  made to pass, a report of what was tried and what would be needed. For
+  something to use or to show, not for an answer from sources. It builds
+  with Python and Node.js, cannot look at a page in a browser, and takes up
+  to about three quarters of an hour.
+# Its engine is an agent with file tools and a shell (Deep Agents), on a
+# cloud machine of the installation. The agent's commands are run apart from
+# the harness, which holds the run's token and the model's key; the tests are
+# written by a step that sees only the Brief, pushed before the building, and
+# run from the harness's copy. The product is the files under `product/` in
+# the run's directory.
+engine: builder
+runtimes: [cloud-vm]
+latitudes: [narrow, fixed]
+requires_receipts: false
+can_answer_sent_back: true
+builds: true
+default_limits: {time_s: 3000}
+returns:
+  - {name: a product that passes its tests, check: builder.test-fails-when-run-again}

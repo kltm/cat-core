@@ -1,0 +1,11 @@
+# fails: tests.file-out-of-place, tests.file-repeated, tests.id-repeated
+kind: Tests
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+tests:
+  - {id: t1, checks: It counts lines., command: python acceptance/test_count.py}
+  - {id: t1, checks: It counts lines again., command: python acceptance/test_count.py}
+files:
+  - {path: runs/r-0046-01/product/test_count.py, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+  - {path: runs/r-0046-01/product/test_count.py, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}

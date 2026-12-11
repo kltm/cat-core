@@ -64,6 +64,12 @@ class Run:
     #: that includes a search of the web (the job was given a key for one).
     find: engines.Find = finders.find
     searches_the_web: bool = False
+    #: For a run that builds something: makes the workshop its commands are run in and the model
+    #: its agent asks, when the envelope names the engine that builds. Raises EngineFailure when
+    #: either cannot be had. None where the run was given no way to build.
+    builds: Callable[[], tuple[Any, Any]] | None = None
+    #: Stands in for the builder's agent, for a test of everything around it.
+    agent: Any = None
 
     def __post_init__(self) -> None:
         self.record = status.started(self.run_id, "actions-job")
@@ -103,6 +109,8 @@ class Run:
         given, guides = self._given(envelope), self._kits(envelope)
         if given is None or guides is None:
             return self._failed(envelope, run_dir, "setup")
+        if envelope.engine == "builder":
+            return self._build(envelope, brief, run_dir, given, guides)
         try:
             engine = engines.Engine(envelope.engine, sleep=self.sleep, asked=self.asked,
                                     earlier=self._earlier(envelope), given=given, kits=guides)
@@ -134,6 +142,122 @@ class Run:
         accepted = verdict.verdict == "accepted"
         self._status(phase="done", state="finished" if accepted else "failed")
         return 0 if accepted else EXIT_REJECTED
+
+    # ----- a run that builds something ---------------------------------------
+
+    def _build(self, envelope: model.LaunchEnvelope, brief: model.Brief, run_dir: str,
+               given: list[engines.Page], guides: list[engines.Guide]) -> int:
+        """Tests first, written from the Brief and pushed before anything is
+        built; then the building, to those tests; then the product with its
+        tests, or the report that it does not pass them. The blackboard has
+        the tests run again, and may send the work back once."""
+        from . import acceptance, builder
+
+        if self.builds is None or self.asked is None:
+            return self._failed(envelope, run_dir, "setup")
+        limit = envelope.limits.time_s or 3000
+
+        def used() -> float:
+            return self.clock() - self.began
+
+        try:
+            workshop, chat = self.builds()
+            if not workshop.open():
+                raise engines.EngineFailure("setup")
+            self._status(phase="writing-tests")
+            written = acceptance.write(brief, self.asked, run_id=self.run_id, given=given, kits=guides,
+                                       brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256})
+            # A test that passes with nothing built checks nothing. Such tests are written again,
+            # once, and any that still pass with nothing built are left out.
+            written, hollow = acceptance.sound(workshop, written)
+            if hollow:
+                self._note("tests-hollow", passing_with_no_product=[one["id"] for one in hollow])
+                try:
+                    again = acceptance.write(brief, self.asked, run_id=self.run_id, given=given, kits=guides,
+                                             brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256},
+                                             so_far=written, hollow=hollow)
+                    written, hollow = acceptance.sound(workshop, again)
+                except acceptance.NoTests:
+                    pass
+                if hollow:
+                    self._note("tests-left-out", passing_with_no_product=[one["id"] for one in hollow])
+            if not written.tests:
+                raise acceptance.NoTests("no-output")
+        except engines.EngineFailure as failure:
+            return self._failed(envelope, run_dir, failure.cause)
+        except acceptance.NoTests as failure:
+            return self._failed(envelope, run_dir, failure.cause)
+
+        def push_tests() -> bool:
+            # Before the building: what is built is checked against this copy and no other.
+            commit = self.repository.commit({f"{run_dir}/{name}": content for name, content in written.to_push().items()},
+                                            f"Tests of {self.run_id}")
+            self._note("tests-pushed", commit=commit, tests=len(written.tests), files=len(written.files))
+            return commit is not None
+
+        if not push_tests():
+            self._status(state="failed")
+            return causes.EXIT_CODES["unknown"]
+        self._status(phase="building")
+        earlier = self._earlier(envelope)
+        try:
+            # The first building has a little over half of the run's time; the rest is for the
+            # tests to be run again, and for one answer if the work is sent back.
+            built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
+                                  over=lambda: used() > 0.55 * limit, given=given, kits=guides, earlier=earlier,
+                                  agent=self.agent)
+        except engines.EngineFailure as failure:
+            return self._failed(envelope, run_dir, failure.cause)
+        work = builder.as_work(built, written, brief, self.asked, run_dir)
+        commit = self._push(envelope, run_dir, work, attempts=1)
+        if commit is None:
+            self._status(state="failed")
+            return causes.EXIT_CODES["unknown"]
+        verdict = self._wait(envelope, commit)
+        if verdict is not None and verdict.verdict == "sent-back":
+            failed = sorted({f"{check.name} at {check.where}" if check.where else check.name
+                             for check in verdict.checks if not check.passed})
+            reasons = [str(reason) for reason in (verdict.conformance.reasons if verdict.conformance else [])
+                       if str(reason) != "addresses-the-brief"]
+            self._note("sent-back", failed=failed, reasons=reasons or None)
+            added = False
+            try:
+                if "tests-miss-what-was-asked" in reasons:
+                    # Something the Brief asks for had no test. Tests are added; none is changed.
+                    self._status(phase="writing-tests")
+                    try:
+                        more = acceptance.write(brief, self.asked, run_id=self.run_id, given=given, kits=guides,
+                                                brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256},
+                                                so_far=written)
+                    except acceptance.NoTests:
+                        more = written
+                    if len(more.tests) > len(written.tests):
+                        # They go with the answer, in its one push: a push of their own would be
+                        # taken for the answer itself.
+                        written, added = more, True
+                        self._note("tests-added", tests=len(written.tests))
+                self._status(phase="answering")
+                built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
+                                      over=lambda: used() > 0.85 * limit, given=given, kits=guides, earlier=earlier,
+                                      sent_back=[*failed, *reasons], fresh=False, agent=self.agent)
+            except engines.EngineFailure as failure:
+                return self._failed(envelope, run_dir, failure.cause)
+            work = builder.as_work(built, written, brief, self.asked, run_dir)
+            if added:
+                work.files.update({path.removeprefix(f"{run_dir}/"): content for path, content in work.listed.items()})
+                work.listed = {}
+            commit = self._push(envelope, run_dir, work, attempts=2)
+            verdict = self._wait(envelope, commit) if commit else None
+
+        if verdict is None:
+            self._status(state="failed")
+            return EXIT_NO_VERDICT
+        accepted = verdict.verdict == "accepted"
+        self._status(phase="done", state="finished" if accepted else "failed")
+        if accepted:
+            return 0
+        # A failure report that the blackboard found to be right ends the run with its cause's code.
+        return causes.EXIT_CODES["tests-not-passed"] if verdict.cause == "tests-not-passed" else EXIT_REJECTED
 
     def _at_service(self, envelope: model.LaunchEnvelope):
         """The work of a run that is done at an outside service, or None
@@ -278,13 +402,18 @@ class Run:
         }
 
     def _files(self, envelope: model.LaunchEnvelope, run_dir: str, result: dict[str, Any],
-               extra: dict[str, bytes]) -> dict[str, bytes]:
-        """Everything the run leaves, with the manifest that lists it."""
+               extra: dict[str, bytes], listed: dict[str, bytes] | None = None) -> dict[str, bytes]:
+        """Everything the run leaves, with the manifest that lists it.
+        `listed` are files the run pushed before, by their whole paths: the
+        manifest names them, and this push does not hold them again."""
         files = {f"{run_dir}/{name}": content for name, content in extra.items()}
         files[envelope.paths.result] = yaml.safe_dump(result, sort_keys=False).encode()
         files[f"{run_dir}/logs/run.jsonl"] = "".join(json.dumps(e, sort_keys=True) + "\n" for e in self.log).encode()
         roles = {envelope.paths.result: "result", f"{run_dir}/logs/run.jsonl": "log",
-                 **{one["path"]: "deliverable" for one in result.get("artifacts") or []}}
+                 **{one["path"]: "deliverable" for one in result.get("artifacts") or []},
+                 # The tests of a run that builds something, whichever push holds them.
+                 **dict.fromkeys([*(listed or {}), *(path for path in files if path.startswith(f"{run_dir}/tests/"))],
+                                 "proof")}
         manifest = {
             "kind": "Manifest",
             "contract_version": CONTRACT_VERSION,
@@ -292,21 +421,23 @@ class Run:
             "files": [
                 {"path": path, "sha256": _sha(content), "bytes": len(content),
                  "role": roles.get(path, "source" if "/sources/" in path else "other")}
-                for path, content in sorted(files.items())
+                for path, content in sorted({**(listed or {}), **files}.items())
             ],
         }
         files[envelope.paths.manifest] = yaml.safe_dump(manifest, sort_keys=False).encode()
         return files
 
     def _push(self, envelope: model.LaunchEnvelope, run_dir: str, work: engines.Work, *, attempts: int) -> str | None:
-        result = self._result(envelope, summary=work.summary, statements=work.statements or None,
+        result = self._result(envelope, summary=work.summary if work.summary or work.failure is None else None,
+                              statements=work.statements or None,
                               read=work.read or None, could_not=work.could_not or None,
                               artifacts=[{**one, "path": f"{run_dir}/{one['path']}"}
                                          for one in work.artifacts] or None,
                               deliverable={"path": f"{run_dir}/{work.deliverable}",
                                            "sha256": _sha(work.files[work.deliverable])}
                               if work.deliverable else None,
-                              validation_attempts=max(attempts, work.attempts))
+                              validation_attempts=max(attempts, work.attempts),
+                              tests=work.tests, tested=work.tested or None, failure=work.failure)
         result["spent"].update({k: v for k, v in (("model_calls", work.model_calls),
                                                   ("tokens_in", work.tokens_in),
                                                   ("tokens_out", work.tokens_out)) if v})
@@ -316,10 +447,10 @@ class Run:
         # The same validator the blackboard runs, on the files about to be
         # pushed. What it finds is written to the log; the Result is pushed
         # either way, and the blackboard decides.
-        kept = {f"{run_dir}/{name}": content for name, content in work.files.items()}
+        kept = {**work.listed, **{f"{run_dir}/{name}": content for name, content in work.files.items()}}
         report = validate(result, kind="Result", context=Context(brief=envelope.brief, read_file=kept.get))
         self._note("validated", ok=report.ok, failed=report.names())
-        files = self._files(envelope, run_dir, result, work.files)
+        files = self._files(envelope, run_dir, result, work.files, work.listed)
         self._status(phase="pushing")
         commit = self.repository.commit(files, f"Result of {self.run_id}")
         self._note("pushed", commit=commit)

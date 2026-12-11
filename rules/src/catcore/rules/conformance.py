@@ -17,9 +17,10 @@ from typing import Any
 from catcore.contracts import model
 from catcore.model import Model, ModelError, ask_json
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
-_FAILING = ("empty", "off-the-subject", "contradicts-itself", "summary-disagrees-with-data")
+_FAILING = ("empty", "off-the-subject", "contradicts-itself", "summary-disagrees-with-data",
+            "tests-miss-what-was-asked")
 
 SYSTEM = """\
 You check whether the result of a piece of work addresses what its brief asked for.
@@ -42,9 +43,22 @@ Do not judge whether the result is correct, complete, well written, or valuable.
 result that answers the task addresses the brief.
 
 Reply with one JSON object and nothing else:
-{"reasons": [one or more of the five names above], "passages": [up to three short passages copied \
+{"reasons": [one or more of the names above], "passages": [up to three short passages copied \
 exactly from the result that you relied on]}
-Give "addresses-the-brief" alone when none of the other four applies.
+Give "addresses-the-brief" alone when none of the others applies.
+"""
+
+#: Added for a result that is a product returned with its tests.
+BUILT = """\
+
+This result is a product that was built, returned with its acceptance tests ("tests": what each one \
+checks, and the command it runs; "product_files": the names of the product's files). Every test was run \
+again and passed, so do not doubt that they pass. The product is the substance of the result: do not call \
+it empty because it has no statements. One more name applies here:
+- "tests-miss-what-was-asked": the brief asks for something specific that none of the tests checks, so that \
+a product without it would pass all the same. Give it only when you can say what the brief asks for that \
+is unchecked; small matters of form, wording, or style that the brief does not ask for do not count.
+For this result, take the passages from the tests' "checks" or the summary.
 """
 
 
@@ -52,7 +66,8 @@ Give "addresses-the-brief" alone when none of the other four applies.
 DOCUMENT_CHARS = 60_000
 
 
-def _shown(brief: model.Brief, result: model.Result, document: str | None = None) -> str:
+def _shown(brief: model.Brief, result: model.Result, document: str | None = None,
+           tests: model.Tests | None = None) -> str:
     statements = [
         {"label": s.label, "text": s.text, "quotes": [r.quote for r in s.receipts or []]}
         for s in result.statements or []
@@ -73,16 +88,24 @@ def _shown(brief: model.Brief, result: model.Result, document: str | None = None
         # What the run returns is a document: it is the substance of the result.
         shown["result"]["document"] = document[:DOCUMENT_CHARS]
         shown["result"]["document_characters_in_all"] = len(document)
+    if tests is not None:
+        # What the run returns is a product: what its tests check says what it was held to.
+        shown["result"]["tests"] = [{"checks": one.checks, "command": one.command} for one in tests.tests]
+        shown["result"]["product_files"] = [one.path.rsplit("/product/", 1)[-1] for one in result.artifacts or []][:200]
     return json.dumps(shown, ensure_ascii=False)[:160_000]
 
 
 def reading(asked: Model, brief: model.Brief, result: model.Result,
-            document: str | None = None) -> model.ConformanceReading:
+            document: str | None = None, tests: model.Tests | None = None) -> model.ConformanceReading:
     """Ask the model, and keep only what fits the fixed form. Raises
     ModelError when the model could not be asked or gave no usable answer:
-    then nothing is decided, and the blackboard tries again later."""
-    answer = ask_json(asked, SYSTEM, _shown(brief, result, document), max_tokens=2000)
-    allowed = {reason.value for reason in model.ConformanceReason}
+    then nothing is decided, and the blackboard tries again later.
+
+    With `tests`, the result is a product returned with its tests, and the
+    reading also says whether the Brief asks for something no test checks."""
+    system = SYSTEM + (BUILT if tests is not None else "")
+    answer = ask_json(asked, system, _shown(brief, result, document, tests), max_tokens=2000)
+    allowed = {reason.value for reason in model.ConformanceReason} - ({"tests-miss-what-was-asked"} if tests is None else set())
     reasons = [r for r in answer.get("reasons") or [] if isinstance(r, str) and r in allowed]
     if not reasons:
         raise ModelError("no-output")

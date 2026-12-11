@@ -1,0 +1,20 @@
+# A product that does not pass its tests, with the report of it. This is a valid Result.
+kind: Result
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: builder
+artifacts:
+  - {path: runs/r-0046-01/product/count.py}
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+tested:
+  - {id: t1, passed: true, exit: 0}
+  - {id: t2, passed: false, exit: 1}
+failure:
+  cause: tests-not-passed
+  exit_code: 18
+  attempted: The program, and its handling of a file that is not there.
+  stopped_at: The time the run had for building.
+  evidence: "t2: python count.py no-such-file ended with 1, not 2."
+  needed_to_finish: The exit for a missing file.

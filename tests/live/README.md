@@ -48,7 +48,13 @@ frequencies"). In order of cost:
 4. **`../what_changed.py TAG_A TAG_B`**, before a release: which services'
    code changed. Fixes are gathered into one release; cat's local trial is
    left out when cat's code is the same.
-5. **One run through the whole system at the end of a stage**: a real
+5. **`try_builder.py`, in the runner image**, when the builder's engine, its
+   prompts, or the packages under it change: the tests written from a task,
+   the building to them with the installation's real model, and the tests
+   run again on the product alone, with no repository and no machine. Its
+   head says how it is run. It costs what a short run costs at the model,
+   and a few minutes.
+6. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An

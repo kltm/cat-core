@@ -1,0 +1,12 @@
+# fails: class.builds-at-an-outside-service
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: OutsideBuilder
+version: "1"
+engine: openscientist
+runtimes: [external-service]
+latitudes: [open]
+requires_receipts: false
+can_answer_sent_back: false
+service: openscientist
+builds: true

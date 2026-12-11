@@ -13,10 +13,11 @@ import sys
 PARTS = {
     "the blackboard's service": ("contracts/", "model/", "blackboard/", "rules/"),
     "cat's service": ("contracts/", "model/", "blackboard/", "cat/"),
-    "the runner image": ("contracts/", "model/", "runner/"),
+    "the runner image": ("contracts/", "model/", "runner/", "uv.lock"),
     "the installer, and what setup writes": ("install/", "skeleton/", "forms/"),
     "the workflow a run's job calls": (".github/workflows/runner.yml",),
     "the machines workflow": (".github/workflows/machines.yml",),
+    "the workflow that runs a product's tests again": (".github/workflows/replay.yml",),
 }
 #: What is not part of anything that runs.
 ASIDE = ("/tests/", "docs/", "operations/", "tests/", "README", "CLAUDE.md")

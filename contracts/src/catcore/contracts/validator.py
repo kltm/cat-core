@@ -46,6 +46,8 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Brief,
         model.Result,
         model.Manifest,
+        model.Tests,
+        model.ReplayReport,
         model.Acceptance,
         model.Pin,
         model.Kept,
@@ -398,6 +400,103 @@ def _result(result: model.Result, ctx: Context, report: Report) -> None:
         report.not_run.append("result.class-not-known")
     elif result.runner_class not in ctx.classes:
         report.failed.append(Failed("result.class-not-known", "runner_class"))
+    _built(result, ctx, report)
+
+
+#: Where a run that builds something keeps things, under its own directory
+#: (`runs/<run id>/`): the product, the tests' record, and the tests' files.
+PRODUCT_DIRECTORY = "product"
+TESTS_FILE = "tests/tests.yaml"
+TEST_FILES_DIRECTORY = "tests/files"
+#: The directory of the product in which the tests' files are placed before the tests are run.
+ACCEPTANCE_DIRECTORY = "acceptance"
+
+
+def run_directory(run_id: str) -> str:
+    return f"runs/{run_id}"
+
+
+def _built(result: model.Result, ctx: Context, report: Report) -> None:
+    """A product with its tests, or a report that it does not pass them.
+    The runner's own account of its tests is held to agree with itself and
+    with the tests' file; whether the tests pass is found by running them
+    again, which is not done here."""
+    failure = result.failure
+    not_passed = failure is not None and failure.cause == "tests-not-passed"
+    if ctx.classes is None:
+        report.not_run.append("result.tests-missing")
+    elif (getattr(ctx.classes.get(result.runner_class), "builds", None) and result.tests is None
+          and (failure is None or not_passed)):
+        report.failed.append(Failed("result.tests-missing", "tests"))
+    tested = result.tested or []
+    for index in _repeats([one.id for one in tested]):
+        report.failed.append(Failed("result.test-repeated", f"tested[{index}]"))
+    if result.tests is None:
+        if not_passed:
+            report.failed.append(Failed("failure.tests-not-passed-without-tests", "tests"))
+        return
+    home = run_directory(result.run_id)
+    if result.tests.path != f"{home}/{TESTS_FILE}":
+        report.failed.append(Failed("result.tests-out-of-place", "tests"))
+    for index, one in enumerate(result.artifacts or []):
+        if not one.path.startswith(f"{home}/{PRODUCT_DIRECTORY}/"):
+            report.failed.append(Failed("result.product-out-of-place", f"artifacts[{index}]"))
+    if not_passed and all(one.passed for one in tested):
+        report.failed.append(Failed("failure.no-test-fails", "tested"))
+    if failure is None:
+        if not result.artifacts:
+            report.failed.append(Failed("result.product-missing", "artifacts"))
+        report.failed.extend(Failed("result.test-not-passed", f"tested[{index}]")
+                             for index, one in enumerate(tested) if not one.passed)
+    names = ("tests.missing", "tests.not-as-named", "tests.not-valid", "tests.for-another-run",
+             "tests.file-missing", "tests.file-differs", "result.test-not-run", "result.test-not-known")
+    if ctx.read_file is None:
+        report.not_run += names
+        return
+    raw = ctx.read_file(result.tests.path) if not unsafe_path(result.tests.path) else None
+    if raw is None:
+        report.failed.append(Failed("tests.missing", "tests"))
+        return
+    if hashlib.sha256(raw).hexdigest() != result.tests.sha256:
+        report.failed.append(Failed("tests.not-as-named", "tests"))
+        return
+    if not validate(raw, kind="Tests").ok:
+        report.failed.append(Failed("tests.not-valid", "tests"))
+        return
+    tests = model.Tests.model_validate(_load(raw))
+    if tests.run_id != result.run_id or (tests.brief.path, tests.brief.sha256) != (result.brief.path, result.brief.sha256):
+        report.failed.append(Failed("tests.for-another-run", "tests"))
+    for index, file in enumerate(tests.files or []):
+        content = ctx.read_file(file.path)
+        if content is None:
+            report.failed.append(Failed("tests.file-missing", f"tests.files[{index}]"))
+        elif hashlib.sha256(content).hexdigest() != file.sha256:
+            report.failed.append(Failed("tests.file-differs", f"tests.files[{index}]"))
+    known = {one.id for one in tests.tests}
+    report.failed.extend(Failed("result.test-not-known", f"tested[{index}]")
+                         for index, one in enumerate(tested) if one.id not in known)
+    if failure is None and known - {one.id for one in tested}:
+        report.failed.append(Failed("result.test-not-run", "tested"))
+
+
+@_check("Tests")
+def _tests(tests: model.Tests, ctx: Context, report: Report) -> None:
+    if not tests.tests:
+        report.failed.append(Failed("tests.none", "tests"))
+    for index in _repeats([one.id for one in tests.tests]):
+        report.failed.append(Failed("tests.id-repeated", f"tests[{index}]"))
+    for index in _repeats([one.path for one in tests.files or []]):
+        report.failed.append(Failed("tests.file-repeated", f"files[{index}]"))
+    under = f"{run_directory(tests.run_id)}/{TEST_FILES_DIRECTORY}/"
+    for index, one in enumerate(tests.files or []):
+        if not one.path.startswith(under):
+            report.failed.append(Failed("tests.file-out-of-place", f"files[{index}]"))
+
+
+@_check("ReplayReport")
+def _replay_report(replay: model.ReplayReport, ctx: Context, report: Report) -> None:
+    for index in _repeats([one.id for one in replay.ran or []]):
+        report.failed.append(Failed("replay.test-repeated", f"ran[{index}]"))
 
 
 #: The most a deliverable that is read as text may hold.
@@ -640,6 +739,9 @@ def _class_definition(definition: model.RunnerClassDefinition, ctx: Context, rep
         report.failed.append(Failed("class.service-with-another-runtime", "runtimes"))
     if (outside or definition.service is not None) and definition.can_answer_sent_back:
         report.failed.append(Failed("class.outside-service-cannot-answer", "can_answer_sent_back"))
+    # What an outside service returns is its own: nothing is built here that tests could be run on again.
+    if (outside or definition.service is not None) and definition.builds:
+        report.failed.append(Failed("class.builds-at-an-outside-service", "builds"))
 
 
 @_check("Settings")

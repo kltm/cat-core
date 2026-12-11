@@ -23,7 +23,7 @@ def test_a_result_that_addresses_its_brief_is_accepted_and_the_reading_is_kept()
     import yaml
 
     kept = yaml.safe_load(ledger.read(board.repository(number), "blackboard/r-0001-01/acceptance.yaml"))
-    assert kept["conformance"]["passes"] is True and kept["conformance"]["prompt_version"] == "2"
+    assert kept["conformance"]["passes"] is True and kept["conformance"]["prompt_version"] == "3"
     assert "`conformance`" in ledger.issue(number).comments[-1].body
     # The model was shown the brief's task and the result, as material.
     shown = json.loads(model.asked[0][1])

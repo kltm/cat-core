@@ -1,0 +1,13 @@
+# fails: failure.no-test-fails
+kind: Result
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+runner_class: Builder
+engine: builder
+artifacts:
+  - {path: runs/r-0046-01/product/count.py}
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+tested:
+  - {id: t1, passed: true}
+failure: {cause: tests-not-passed, exit_code: 18}

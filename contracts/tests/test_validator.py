@@ -356,3 +356,60 @@ def test_settings_name_an_outside_service_once() -> None:
     settings = load("settings.yaml")
     settings["services"].append(dict(settings["services"][0]))
     assert validate(settings, kind="Settings").names() == ["settings.service-repeated"]
+
+
+# ----- a product with its tests ---------------------------------------------------
+
+def _product(**changes: object) -> tuple[dict, dict[str, bytes]]:
+    """A product's Result, with the files beside it: the tests' record and its one file."""
+    test_file = b"import sys\nsys.exit(0)\n"
+    tests = {"kind": "Tests", "contract_version": "0.1", "run_id": "r-0046-01",
+             "brief": {"path": "brief/r-0046-01/brief.yaml", "sha256": "a" * 64},
+             "tests": [{"id": "t1", "checks": "It counts.", "command": "python acceptance/t.py"},
+                       {"id": "t2", "checks": "It ends well.", "command": "python count.py x"}],
+             "files": [{"path": "runs/r-0046-01/tests/files/t.py", "sha256": hashlib.sha256(test_file).hexdigest()}]}
+    raw = yaml.safe_dump(tests).encode()
+    files = {"runs/r-0046-01/tests/tests.yaml": raw, "runs/r-0046-01/tests/files/t.py": test_file}
+    result = {"kind": "Result", "contract_version": "0.1", "run_id": "r-0046-01",
+              "brief": {"path": "brief/r-0046-01/brief.yaml", "sha256": "a" * 64},
+              "runner_class": "Builder", "engine": "builder",
+              "artifacts": [{"path": "runs/r-0046-01/product/count.py"}],
+              "tests": {"path": "runs/r-0046-01/tests/tests.yaml", "sha256": hashlib.sha256(raw).hexdigest()},
+              "tested": [{"id": "t1", "passed": True}, {"id": "t2", "passed": True}], **changes}
+    return result, files
+
+
+def test_a_product_is_held_to_the_tests_file_it_names() -> None:
+    result, files = _product()
+    assert validate(result, context=Context(read_file=files.get)).failed == []
+    # The tests are not there; are not the file named; or one of their own files is not what the record names.
+    assert "tests.missing" in validate(result, context=Context(read_file={}.get)).names()
+    assert "tests.not-as-named" in validate(
+        result, context=Context(read_file={**files, "runs/r-0046-01/tests/tests.yaml": b"kind: Tests\n"}.get)).names()
+    assert "tests.file-differs" in validate(
+        result, context=Context(read_file={**files, "runs/r-0046-01/tests/files/t.py": b"other"}.get)).names()
+    del files["runs/r-0046-01/tests/files/t.py"]
+    assert "tests.file-missing" in validate(result, context=Context(read_file=files.get)).names()
+
+
+def test_a_product_says_how_each_of_its_tests_ended_and_of_no_other() -> None:
+    result, files = _product(tested=[{"id": "t1", "passed": True}])
+    assert validate(result, context=Context(read_file=files.get)).names() == ["result.test-not-run"]
+    result, files = _product(tested=[{"id": "t1", "passed": True}, {"id": "t2", "passed": True}, {"id": "t9", "passed": True}])
+    assert validate(result, context=Context(read_file=files.get)).names() == ["result.test-not-known"]
+    # A report that the product does not pass need not have run every test, and names one that fails.
+    result, files = _product(tested=[{"id": "t1", "passed": False}], failure={"cause": "tests-not-passed", "exit_code": 18})
+    assert validate(result, context=Context(read_file=files.get)).failed == []
+
+
+def test_a_class_that_builds_returns_its_tests_and_another_class_need_not() -> None:
+    examples = Path(__file__).resolve().parent.parent / "examples"
+    builder = parse((examples / "valid" / "runner-class-definition-builds.yaml").read_text(), "RunnerClassDefinition")
+    result, files = _product()
+    del result["tests"], result["tested"]
+    assert validate(result, context=Context(classes={"Builder": builder}, read_file=files.get)).names() == ["result.tests-missing"]
+    # A failure for a cause that is not of its tests names none: nothing was built to test.
+    bare = {key: value for key, value in result.items() if key != "artifacts"} | {"failure": {"cause": "model-timeout"}}
+    assert validate(bare, context=Context(classes={"Builder": builder})).failed == []
+    other = builder.model_copy(update={"builds": None})
+    assert validate(result, context=Context(classes={"Builder": other}, read_file=files.get)).failed == []

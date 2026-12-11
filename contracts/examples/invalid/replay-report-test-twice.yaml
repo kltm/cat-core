@@ -1,0 +1,10 @@
+# fails: replay.test-repeated
+kind: ReplayReport
+contract_version: "0.1"
+run_id: r-0046-01
+commit: 0123456789abcdef0123456789abcdef01234567
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+prepared: true
+ran:
+  - {id: t1, passed: true}
+  - {id: t1, passed: false}

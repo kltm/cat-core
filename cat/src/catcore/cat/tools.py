@@ -417,14 +417,17 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
     missing = [name for name in kits or [] if name not in known]
     if missing:
         raise Refused("kit-not-known", not_known=missing, known=sorted(known))
-    limits: dict[str, Any] = {"time_s": int(time_s or 900)}
+    # With no time named, the run has its class's: a class knows how long its work takes.
+    limits: dict[str, Any] = {"time_s": int(time_s)} if time_s else {}
     if may_read:
         limits["may_read"] = list(may_read)
     brief: dict[str, Any] = {
         "kind": "Brief", "contract_version": CONTRACT_VERSION, "id": f"brief-{number}-{count}",
         "request": {"repository": ctx.ledger, "number": number}, "task": task, "runner_class": runner_class,
-        "latitude": "narrow", "limits": limits, "written_by": {"actor_class": "cat", "account": ctx.account},
+        "latitude": "narrow", "written_by": {"actor_class": "cat", "account": ctx.account},
     }
+    if limits:
+        brief["limits"] = limits
     if context:
         brief["context"] = context
     if kits:
@@ -478,7 +481,7 @@ def _kits_are_known(ctx: Context, kits: list[str] | None) -> None:
 
 
 def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
-                 may_read: list[str] | None = None, time_s: int = 900,
+                 may_read: list[str] | None = None, time_s: int = 0,
                  documents: list[str] | None = None, kits: list[str] | None = None,
                  leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
@@ -536,7 +539,7 @@ def _from_the_whole(ctx: Context, whole: int, view: View, documents: list[str] |
 
 
 def file_part(ctx: Context, whole: int, title: str, ask: str, task: str, runner_class: str, context: str = "",
-              may_read: list[str] | None = None, time_s: int = 900, documents: list[str] | None = None,
+              may_read: list[str] | None = None, time_s: int = 0, documents: list[str] | None = None,
               results_of: list[int] | None = None, after: list[int] | None = None,
               kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
@@ -578,7 +581,7 @@ def give_documents(ctx: Context, number: int, documents: list[str]) -> dict[str,
 
 
 def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
-                 may_read: list[str] | None = None, time_s: int = 900, kits: list[str] | None = None,
+                 may_read: list[str] | None = None, time_s: int = 0, kits: list[str] | None = None,
                  leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
     view = ctx.client.read(number)
@@ -686,6 +689,8 @@ _TEXT = {"type": "string"}
 _PAGES = {"type": "array", "items": {"type": "string"}, "description": "The pages the runner may read, as addresses."}
 _KITS = {"type": "array", "items": {"type": "string"},
          "description": "The kits the runner is to follow, by the names find_kits gave."}
+_TIME = {"type": "integer", "description": "The most seconds the run may take. Leave it out unless the person "
+                                           "asked for a limit: the class has its own."}
 _LEAVE_OFF = {"type": "array", "description": "Kits the class brings that this run is to go without, each with why.",
               "items": {"type": "object", "properties": {"name": {"type": "string"}, "reason": {"type": "string"}},
                         "required": ["name", "reason"], "additionalProperties": False}}
@@ -722,7 +727,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           "start a run: the person's go-ahead does.", ["title", "ask", "task", "runner_class"],
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
-          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"}, documents=_DOCUMENTS,
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
           kits=_KITS, leave_off=_LEAVE_OFF),
     _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
           "Brief names them. With no query, every kit.", [], query=_TEXT),
@@ -735,7 +740,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           whole={"type": "integer", "description": "The number of the request this is a part of."},
           title=_TEXT, ask={"type": "string", "description": "What this part is to find out or make."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
-          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s={"type": "integer"},
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME,
           documents={"type": "array", "items": {"type": "string"},
                      "description": "The files the whole keeps that this part's runner is to read, by name."},
           results_of={"type": "array", "items": {"type": "integer"},
@@ -751,7 +756,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           number=_NUMBER, documents=_DOCUMENTS),
     _tool(change_brief, "File a new Brief on an existing request, for the person who asked.",
           ["number", "task", "runner_class"], number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
-          may_read=_PAGES, time_s={"type": "integer"}, kits=_KITS, leave_off=_LEAVE_OFF),
+          may_read=_PAGES, time_s=_TIME, kits=_KITS, leave_off=_LEAVE_OFF),
     _tool(go_ahead, "Carry the person's go-ahead for a request to the blackboard. Only when they gave it.",
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),

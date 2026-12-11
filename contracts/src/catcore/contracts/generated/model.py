@@ -140,7 +140,7 @@ class Outcome(str, Enum):
 
 class FailureCause(str, Enum):
     """
-    Why a run is `failed`. One fixed list. The first nine a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
+    Why a run is `failed`. One fixed list. The first ten a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
     """
     no_output = "no-output"
     """
@@ -173,6 +173,10 @@ class FailureCause(str, Enum):
     outside_job_failed = "outside-job-failed"
     """
     The outside service's job ended without a result.
+    """
+    tests_not_passed = "tests-not-passed"
+    """
+    The product a run built does not pass its tests. The run's failure report says which, and the blackboard ran them again and found the same.
     """
     unknown = "unknown"
     """
@@ -344,6 +348,10 @@ class ConformanceReason(str, Enum):
     off_the_subject = "off-the-subject"
     contradicts_itself = "contradicts-itself"
     summary_disagrees_with_data = "summary-disagrees-with-data"
+    tests_miss_what_was_asked = "tests-miss-what-was-asked"
+    """
+    For a product returned with its tests: the Brief asks for something that no test checks.
+    """
 
 
 class ResultsAudience(str, Enum):
@@ -818,7 +826,13 @@ class GivenFile(ConfiguredBaseModel):
                        'CoreRelease',
                        'Pin',
                        'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
     path: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
                        'GivenFile',
                        'KeptFile',
@@ -913,6 +927,8 @@ class PartNote(ConfiguredBaseModel):
     state: RequestState = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'StatusRecord', 'Reply']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -1095,7 +1111,13 @@ class KitRef(ConfiguredBaseModel):
                        'KitEntry',
                        'SourceRead',
                        'Artifact']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
 
     @field_validator('name')
     def pattern_name(cls, v):
@@ -1191,7 +1213,13 @@ class RenderedKit(ConfiguredBaseModel):
                        'CoreRelease',
                        'Pin',
                        'Kept']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
     path: Optional[str] = Field(default=None, description="""The kit's directory in its repository.""", json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
                        'GivenFile',
                        'KeptFile',
@@ -1204,6 +1232,7 @@ class RenderedKit(ConfiguredBaseModel):
     files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -1355,7 +1384,7 @@ class ReportPaths(ConfiguredBaseModel):
 class Statement(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
     label: StatementLabel = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement']} })
     text: str = Field(default=..., json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['Statement']} })
@@ -1403,7 +1432,7 @@ class SourceRead(ConfiguredBaseModel):
 class Spent(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    seconds: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent']} })
+    seconds: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent', 'TestRun']} })
     model_calls: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent']} })
     tokens_in: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent']} })
     tokens_out: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent']} })
@@ -1453,7 +1482,7 @@ class CheckResult(ConfiguredBaseModel):
                        'OutsideService',
                        'RunnerClassDefinition',
                        'Credential']} })
-    passed: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CheckResult']} })
+    passed: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CheckResult', 'TestRun']} })
     where: Optional[str] = Field(default=None, description="""The field or file the check failed at.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CheckResult']} })
 
     @field_validator('name')
@@ -1476,6 +1505,7 @@ class Progress(ConfiguredBaseModel):
     files: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -1679,6 +1709,7 @@ class Request(Record):
     files: Optional[list[GivenFile]] = Field(default=None, description="""What was given with the request: a document to carry out, and what belongs with it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -1696,7 +1727,7 @@ class Brief(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
     request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     task: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     context: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
@@ -1776,6 +1807,8 @@ class Result(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -1792,7 +1825,7 @@ class Result(Record):
                        'LaunchEnvelope',
                        'MachineNote',
                        'MachineReport']} })
-    brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
+    brief: FileRef = Field(default=..., description="""The Brief it answers, as placed in its repository at launch.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     engine: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope', 'RunnerClassDefinition']} })
     image_digest: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Result', 'LaunchEnvelope']} })
@@ -1808,6 +1841,8 @@ class Result(Record):
     spent: Optional[Spent] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     validation_attempts: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     failure: Optional[FailureReport] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
+    tests: Optional[FileRef] = Field(default=None, description="""For a run that builds something: its acceptance tests, as the run pushed them before the building began. The product is the files under `product/` in the run's directory.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'ReplayReport']} })
+    tested: Optional[list[TestRun]] = Field(default=None, description="""How each test ended when the run last ran it. The blackboard has the tests run again and goes by that.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result']} })
     kind: Literal["Result"] = Field(default="Result", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -1838,6 +1873,186 @@ class Result(Record):
         return v
 
 
+class Test(ConfiguredBaseModel):
+    """
+    One acceptance test of a product: a command, run in the product's directory, and the exit it must end with.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
+    checks: str = Field(default=..., description="""What the Brief asks for that this test checks, in a sentence.""", json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
+         'domain_of': ['Test', 'Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    covers: Optional[list[str]] = Field(default=None, description="""The Brief's required returns this test checks, by name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Test']} })
+    command: str = Field(default=..., description="""One line for a POSIX shell, run in the product's directory.""", json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
+         'domain_of': ['Test']} })
+    expect_exit: Optional[int] = Field(default=None, description="""The exit the command must end with; 0 when absent.""", ge=0, le=255, json_schema_extra = { "linkml_meta": {'domain_of': ['Test']} })
+    timeout_s: Optional[int] = Field(default=None, ge=1, le=600, json_schema_extra = { "linkml_meta": {'domain_of': ['Test']} })
+
+    @field_validator('id')
+    def pattern_id(cls, v):
+        pattern=re.compile(r"^t[0-9]{1,3}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class Tests(Record):
+    """
+    The acceptance tests of a run that builds something. They are written from the Brief before any building, by a step that sees nothing of what is built, and are not changed afterwards. The builder runs them; the blackboard has them run again before it accepts the Result.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
+                       'Result',
+                       'Tests',
+                       'ReplayReport',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'ReadOperation',
+                       'Assessment',
+                       'Correction',
+                       'EarlierRun',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
+                       'LogEntry',
+                       'LaunchEnvelope',
+                       'MachineNote',
+                       'MachineReport']} })
+    brief: FileRef = Field(default=..., description="""The Brief they were written from.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'Ask', 'LaunchEnvelope']} })
+    tests: list[Test] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'ReplayReport']} })
+    files: Optional[list[FileRef]] = Field(default=None, description="""The files the tests' commands use, kept under `tests/files/` in the run's directory. They are placed in `acceptance/` in the product's directory before the tests are run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
+                       'Progress',
+                       'Request',
+                       'Tests',
+                       'Manifest',
+                       'Pin',
+                       'Kept',
+                       'Ask']} })
+    model: Optional[str] = Field(default=None, description="""The model that wrote them.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
+                       'ConformanceReading',
+                       'Interpretation',
+                       'CatSettings',
+                       'Settings']} })
+    prompt_version: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Tests', 'ConformanceReading', 'Interpretation']} })
+    kind: Literal["Tests"] = Field(default="Tests", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class TestRun(ConfiguredBaseModel):
+    """
+    How one test ended when it was run. Fixed fields only: nothing a test printed is carried.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
+    passed: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['CheckResult', 'TestRun']} })
+    exit: Optional[int] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['TestRun']} })
+    timed_out: Optional[bool] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['TestRun']} })
+    seconds: Optional[int] = Field(default=None, ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Spent', 'TestRun']} })
+
+    @field_validator('id')
+    def pattern_id(cls, v):
+        pattern=re.compile(r"^t[0-9]{1,3}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
+class ReplayReport(Record):
+    """
+    What running a product's tests again found, left as a file for the blackboard to read when the job that ran them has ended. Fixed fields only: nothing the product or a test printed is carried as text.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
+                       'Result',
+                       'Tests',
+                       'ReplayReport',
+                       'Manifest',
+                       'Acceptance',
+                       'Pin',
+                       'StatusRecord',
+                       'Reply',
+                       'ReadOperation',
+                       'Assessment',
+                       'Correction',
+                       'EarlierRun',
+                       'ItemRef',
+                       'IncidentNote',
+                       'Ask',
+                       'LogEntry',
+                       'LaunchEnvelope',
+                       'MachineNote',
+                       'MachineReport']} })
+    commit: str = Field(default=..., description="""The commit of the run's repository whose product and tests were run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
+    tests: FileRef = Field(default=..., description="""The tests' file, as it was run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'ReplayReport']} })
+    prepared: bool = Field(default=..., description="""The product and its tests could be laid out, and the packages the product names could be installed.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ReplayReport']} })
+    ran: Optional[list[TestRun]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ReplayReport']} })
+    kind: Literal["ReplayReport"] = Field(default="ReplayReport", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('run_id')
+    def pattern_run_id(cls, v):
+        pattern=re.compile(r"^[a-z0-9][a-z0-9-]{2,62}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid run_id format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('commit')
+    def pattern_commit(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid commit format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid commit format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class Manifest(Record):
     """
     Every file a run left, so that nothing it produced is unreachable.
@@ -1846,6 +2061,8 @@ class Manifest(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -1865,6 +2082,7 @@ class Manifest(Record):
     files: list[ManifestEntry] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -1896,11 +2114,12 @@ class ConformanceReading(ConfiguredBaseModel):
     reasons: list[ConformanceReason] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading']} })
     passages: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['ConformanceReading']} })
-    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
+                       'ConformanceReading',
                        'Interpretation',
                        'CatSettings',
                        'Settings']} })
-    prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation']} })
+    prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Tests', 'ConformanceReading', 'Interpretation']} })
 
 
 class Acceptance(Record):
@@ -1911,6 +2130,8 @@ class Acceptance(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -1930,7 +2151,7 @@ class Acceptance(Record):
     verdict: Verdict = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     result: FileRef = Field(default=..., description="""The Result that was checked, at the commit of its push.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'Acceptance']} })
     result_commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
-    checks: list[CheckResult] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    checks: list[CheckResult] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Test', 'Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
     conformance: Optional[ConformanceReading] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
     sent_back_before: Optional[bool] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance']} })
     outcome: Optional[Outcome] = Field(default=None, description="""Set when the verdict ends the run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance',
@@ -1984,12 +2205,20 @@ class Pin(Record):
                        'CoreRelease',
                        'Pin',
                        'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
     tag: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['CoreRelease', 'Pin']} })
     lost: Optional[bool] = Field(default=None, description="""The commit is no longer in the repository; the references do not resolve.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Pin']} })
     purpose: PinPurpose = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Pin', 'Credential']} })
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2009,6 +2238,7 @@ class Pin(Record):
     files: list[FileRef] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -2069,10 +2299,17 @@ class Kept(Record):
                        'CoreRelease',
                        'Pin',
                        'Kept']} })
-    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
     files: list[KeptFile] = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -2126,6 +2363,8 @@ class StatusRecord(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2189,7 +2428,7 @@ class Event(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
     seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     event_kind: EventKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event']} })
     record: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Event', 'Incident', 'Removal']} })
@@ -2216,6 +2455,8 @@ class Reply(Record):
     state: Optional[RequestState] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote', 'StatusRecord', 'Reply']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2282,6 +2523,8 @@ class ReadOperation(ConfiguredBaseModel):
     operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'ReadOperation', 'Ask']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2346,11 +2589,12 @@ class Interpretation(Record):
     could_be_a_stop: Optional[bool] = Field(default=None, description="""One way of reading the input is a request to stop.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
     missing: Optional[list[MissingPart]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
     hazard: Optional[bool] = Field(default=None, description="""The text holds what the installation's hazard directive names.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Interpretation']} })
-    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+    model: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
+                       'ConformanceReading',
                        'Interpretation',
                        'CatSettings',
                        'Settings']} })
-    prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading', 'Interpretation']} })
+    prompt_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Tests', 'ConformanceReading', 'Interpretation']} })
     kind: Literal["Interpretation"] = Field(default="Interpretation", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -2418,6 +2662,8 @@ class Assessment(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2483,6 +2729,8 @@ class Correction(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2575,6 +2823,8 @@ class EarlierRun(ConfiguredBaseModel):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2637,6 +2887,8 @@ class ItemRef(ConfiguredBaseModel):
     node_id: Optional[str] = Field(default=None, description="""The issue or the comment, by its id on GitHub.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2653,7 +2905,13 @@ class ItemRef(ConfiguredBaseModel):
                        'LaunchEnvelope',
                        'MachineNote',
                        'MachineReport']} })
-    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile', 'KitRef', 'RenderedKit', 'Pin', 'Kept', 'ItemRef']} })
+    commit: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['GivenFile',
+                       'KitRef',
+                       'RenderedKit',
+                       'ReplayReport',
+                       'Pin',
+                       'Kept',
+                       'ItemRef']} })
     output: Optional[RepairedOutput] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'Repair']} })
 
     @field_validator('node_id')
@@ -2707,6 +2965,8 @@ class IncidentNote(ConfiguredBaseModel):
     item_kind: ItemKind = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ItemRef', 'IncidentNote']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -2730,7 +2990,7 @@ class IncidentNote(ConfiguredBaseModel):
                        'Incident',
                        'Ask']} })
     status: IncidentStatus = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReportPaths', 'IncidentNote']} })
-    checks: Optional[list[str]] = Field(default=None, description="""The checks that matched. A dismissal exempts the item from these.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    checks: Optional[list[str]] = Field(default=None, description="""The checks that matched. A dismissal exempts the item from these.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Test', 'Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
 
     @field_validator('item')
     def pattern_item(cls, v):
@@ -2786,7 +3046,7 @@ class Incident(Record):
                        'IncidentNote',
                        'Incident',
                        'Ask']} })
-    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Test', 'Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
     directive: Optional[str] = Field(default=None, description="""The name of the hazard directive, where one applied.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
     reported_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
     reported_in: Optional[str] = Field(default=None, description="""The comment that reported it, by its id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
@@ -2845,7 +3105,7 @@ class Removal(Record):
     item: ItemRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ReadOperation', 'IncidentNote', 'Incident', 'Removal', 'Ask']} })
     confirmed_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
     removed_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Removal']} })
-    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
+    checks: Optional[list[str]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Test', 'Acceptance', 'IncidentNote', 'Incident', 'Removal']} })
     directive: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
     runs: Optional[list[str]] = Field(default=None, description="""The runs whose files are taken out of the repository's history.""", json_schema_extra = { "linkml_meta": {'domain_of': ['EarlierRuns', 'Removal']} })
     paths: Optional[list[str]] = Field(default=None, description="""The kept files taken out of the repository's history, by path.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Removal', 'LaunchEnvelope']} })
@@ -3009,10 +3269,11 @@ class Ask(Record):
 
     operation: Operation = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'ReadOperation', 'Ask']} })
     request: Optional[Request] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
-    brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
+    brief: Optional[Brief] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'Ask', 'LaunchEnvelope']} })
     files: Optional[list[GivenFile]] = Field(default=None, description="""For `give_files`, what is given.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RenderedKit',
                        'Progress',
                        'Request',
+                       'Tests',
                        'Manifest',
                        'Pin',
                        'Kept',
@@ -3036,6 +3297,8 @@ class Ask(Record):
     item: Optional[str] = Field(default=None, description="""For a hazard report, the comment on this issue that is reported, by its id. Absent, with no run named, for the issue itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ReadOperation', 'IncidentNote', 'Incident', 'Removal', 'Ask']} })
     run_id: Optional[str] = Field(default=None, description="""For a hazard report, the run whose result is reported.""", json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -3098,6 +3361,8 @@ class LogEntry(Record):
     request: Optional[IssueRef] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -3153,6 +3418,8 @@ class LaunchEnvelope(Record):
 
     run_id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -3170,7 +3437,7 @@ class LaunchEnvelope(Record):
                        'MachineNote',
                        'MachineReport']} })
     request: IssueRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'EarlierRuns', 'Ask', 'LogEntry', 'LaunchEnvelope']} })
-    brief: FileRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Ask', 'LaunchEnvelope']} })
+    brief: FileRef = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Tests', 'Ask', 'LaunchEnvelope']} })
     runner_class: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'LaunchEnvelope']} })
     class_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['LaunchEnvelope']} })
     engine: str = Field(default=..., description="""What does the work, as the class's definition names it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'LaunchEnvelope', 'RunnerClassDefinition']} })
@@ -3226,7 +3493,7 @@ class OutsideJob(ConfiguredBaseModel):
                        'LaunchEnvelope',
                        'OutsideJob',
                        'RunnerClassDefinition']} })
-    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Event', 'OutsideJob']} })
+    id: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Statement', 'Brief', 'Test', 'TestRun', 'Event', 'OutsideJob']} })
 
     @field_validator('service')
     def pattern_service(cls, v):
@@ -3379,6 +3646,8 @@ class MachineNote(ConfiguredBaseModel):
                        'Credential']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -3434,6 +3703,8 @@ class MachineReport(Record):
     use: MachineUse = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['MachineReport']} })
     run_id: Optional[str] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['PartNote',
                        'Result',
+                       'Tests',
+                       'ReplayReport',
                        'Manifest',
                        'Acceptance',
                        'Pin',
@@ -3633,6 +3904,7 @@ class RunnerClassDefinition(Record):
                        'LaunchEnvelope',
                        'OutsideJob',
                        'RunnerClassDefinition']} })
+    builds: Optional[bool] = Field(default=None, description="""A run of the class builds a product. It returns the product and the tests of it that were written before the building, or a failure report; the blackboard has the tests run again before it accepts either.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     default_limits: Optional[Limits] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     default_kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     returns: Optional[list[RequiredReturn]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
@@ -3745,7 +4017,8 @@ class CatSettings(ConfiguredBaseModel):
 
     account: str = Field(default=..., description="""The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Actor', 'BlackboardSettings', 'CatSettings']} })
     group: Optional[str] = Field(default=None, description="""The group's name, as cat says it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
-    model: Optional[ModelSettings] = Field(default=None, description="""The model cat asks, when it is not the installation's.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+    model: Optional[ModelSettings] = Field(default=None, description="""The model cat asks, when it is not the installation's.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
+                       'ConformanceReading',
                        'Interpretation',
                        'CatSettings',
                        'Settings']} })
@@ -3788,7 +4061,8 @@ class Settings(Record):
     ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     core: CoreRelease = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     host: Optional[Host] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
-    model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['ConformanceReading',
+    model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
+                       'ConformanceReading',
                        'Interpretation',
                        'CatSettings',
                        'Settings']} })
@@ -3881,6 +4155,10 @@ Brief.model_rebuild()
 Receipt.model_rebuild()
 FailureReport.model_rebuild()
 Result.model_rebuild()
+Test.model_rebuild()
+Tests.model_rebuild()
+TestRun.model_rebuild()
+ReplayReport.model_rebuild()
 Manifest.model_rebuild()
 ConformanceReading.model_rebuild()
 Acceptance.model_rebuild()

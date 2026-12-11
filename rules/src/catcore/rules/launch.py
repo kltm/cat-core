@@ -80,6 +80,39 @@ jobs:
     return lines
 
 
+#: The lines by which a request's repository has a product's tests run again.
+REPLAY_FILE = "replay.yml"
+
+
+def replay_workflow(*, owner: str, repository: str, ref: str, image: str) -> str:
+    """The few lines a request's repository holds for a run that builds
+    something: they call cat-core's reusable workflow that runs a product's
+    tests again. Each run of them is named for the run of work and the
+    commit it checks. No secret is named: the job holds no key."""
+    return f"""\
+name: replay
+run-name: replay ${{{{ inputs.run_id }}}} ${{{{ inputs.commit }}}}
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  replay:
+    uses: {owner}/{repository}/.github/workflows/replay.yml@{ref}
+    with:
+      run_id: ${{{{ inputs.run_id }}}}
+      commit: ${{{{ inputs.commit }}}}
+      image: {image}
+"""
+
+
 def dispatch_when_known(
     ledger: Ledger,
     repository: str,

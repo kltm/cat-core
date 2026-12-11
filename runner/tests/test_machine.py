@@ -43,8 +43,16 @@ def test_start_data_gives_the_machine_one_file_of_settings_and_a_script_that_run
     assert env["content"] == ("GITHUB_REPOSITORY=example-org/r-0012\nGITHUB_TOKEN=a-token\n"
                               "CAT_MODEL_PROVIDER=azure-openai\nCAT_MODEL_KEY=a-key\n")
     assert script["permissions"] == "0700"
-    assert (f'docker run --rm --name cat-run --env-file /opt/cat/env --entrypoint cat-runner "{IMAGE}" run --run-id "r-0012-01"'
-            in script["content"])
+    assert ('docker run --rm --name cat-run --security-opt no-new-privileges --env-file /opt/cat/env '
+            f'--entrypoint cat-runner "{IMAGE}" run --run-id "r-0012-01"' in script["content"])
+    # Before the run is started, the cloud's addresses for the machine's own data are closed to containers,
+    # with the name service left open; a machine where they could not be closed starts no run.
+    closing, running = script["content"].index("CAT-CLOSED"), script["content"].index("docker run")
+    assert closing < running
+    for rule in ("-A CAT-CLOSED -d 169.254.169.254 -j DROP", "-A CAT-CLOSED -d 168.63.129.16 -p udp --dport 53 -j RETURN",
+                 "-A CAT-CLOSED -d 168.63.129.16 -j DROP", "-I DOCKER-USER 1 -j CAT-CLOSED"):
+        assert rule in script["content"]
+    assert script["content"].index('[ "$closed" != yes ]') < running and "exit 1" in script["content"]
     # The settings' file is removed and the machine stops, however the run ends.
     assert "trap 'rm -f /opt/cat/env; shutdown -h +1' EXIT" in script["content"]
     # The secrets are in the one file and nowhere else in what the machine is given.

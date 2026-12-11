@@ -380,8 +380,12 @@ class MemoryLedger:
         if len(self.dispatches) <= self.unknown_for:
             raise NotKnownYet(workflow)
         repo = self.repos[repository]
-        # A workflow that handles machines names its runs by what they do and for which run.
-        name = f"{inputs['use']} {inputs['run_id']}".strip() if "use" in inputs else inputs["run_id"]
+        # A workflow that handles machines names its runs by what they do and for which run;
+        # one that runs a product's tests again, for the run and the commit it checks.
+        if "commit" in inputs:
+            name = f"replay {inputs['run_id']} {inputs['commit']}"
+        else:
+            name = f"{inputs['use']} {inputs['run_id']}".strip() if "use" in inputs else inputs["run_id"]
         run = WorkflowRun(id=self._id(), name=name, status="queued", conclusion=None, created_at=self._stamp())
         repo.runs.insert(0, run)
         self.of_workflow[run.id] = workflow
@@ -394,10 +398,14 @@ class MemoryLedger:
     def left_by(self, repository: str, run: int, artifact: str, name: str) -> bytes | None:
         return self.left.get((repository, run, artifact, name))
 
-    def ends(self, repository: str, run: int, conclusion: str = "success", report: dict[str, Any] | None = None) -> None:
-        """A workflow run completes, and leaves a machine report when one is given."""
+    def ends(self, repository: str, run: int, conclusion: str = "success", report: dict[str, Any] | None = None,
+             replayed: dict[str, Any] | None = None) -> None:
+        """A workflow run completes, and leaves a machine report when one is
+        given, or the report of a product's tests run again."""
         repo = self.repos[repository]
         repo.runs = [replace(r, status="completed", conclusion=conclusion) if r.id == run else r for r in repo.runs]
+        if replayed is not None:
+            self.left[(repository, run, "replay-report", "report.json")] = json.dumps(replayed).encode()
         if report is not None:
             self.left[(repository, run, "machine-report", "report.json")] = json.dumps(
                 {"kind": "MachineReport", "contract_version": "0.1", **report}).encode()

@@ -26,7 +26,7 @@ dev = [
     "cat-core-blackboard",
     "cat-core-model",
     "cat-core-rules",
-    "cat-core-runner",
+    "cat-core-runner[builder]",
     "cat-core-install",
     "cat-core-cat",
     "pytest>=8",

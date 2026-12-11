@@ -1,0 +1,10 @@
+# What running a product's tests again found.
+kind: ReplayReport
+contract_version: "0.1"
+run_id: r-0046-01
+commit: 0123456789abcdef0123456789abcdef01234567
+tests: {path: runs/r-0046-01/tests/tests.yaml, sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc}
+prepared: true
+ran:
+  - {id: t1, passed: true, exit: 0, seconds: 1}
+  - {id: t2, passed: true, exit: 2, seconds: 0}

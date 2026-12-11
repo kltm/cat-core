@@ -1,0 +1,72 @@
+# The reusable workflow a request's repository calls to have a product's
+# tests run again. A run that builds something returns its product with the
+# tests that were written before it; the blackboard asks for this before it
+# accepts the Result, and goes by what this finds, not by what the run said.
+#
+# The job holds no key: no secret is passed to it, and its token reads this
+# repository and nothing more. The product's commands are run inside the
+# runner image as a user of their own, who cannot write where the report is
+# left. Their network is open: a product may call public services, and so
+# may its tests.
+name: replay
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      commit:
+        description: The commit of this repository that holds the run's Result.
+        required: true
+        type: string
+      image:
+        description: The runner image, named by digest.
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      COMMIT: ${{ inputs.commit }}
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - name: Hold what was asked to its forms
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^r-[0-9]{4,9}-[0-9]{2}$ ]] || { echo "::error::not a run"; exit 1; }
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a commit"; exit 1; }
+          [[ "$IMAGE" =~ ^ghcr\.io/[a-z0-9][a-z0-9._/-]{0,200}@sha256:[0-9a-f]{64}$ ]] || { echo "::error::not an image by digest"; exit 1; }
+          install -d -m 0700 "$RUNNER_TEMP/made"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          path: checkout
+          persist-credentials: false
+      # The checkout is given to the image to read, and one directory to write the report in. The
+      # product's commands are run by the image as another user, who can write in neither.
+      - name: Run the product's tests again
+        run: |
+          set -euo pipefail
+          docker run --rm --security-opt no-new-privileges \
+            -v "$GITHUB_WORKSPACE/checkout:/checkout:ro" -v "$RUNNER_TEMP/made:/made" \
+            --entrypoint cat-runner "$IMAGE" \
+            replay --run-id "$RUN_ID" --commit "$COMMIT" --checkout /checkout --out /made/report.json
+      # What is left for the blackboard is the report, and only if it is a plain file.
+      - name: Hold the report to a plain file
+        id: report
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/made/report.json"
+          if [ -f "$f" ] && [ ! -L "$f" ]; then echo "plain=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Leave the report
+        if: always() && steps.report.outputs.plain == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-report
+          path: ${{ runner.temp }}/made/report.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -65,11 +65,30 @@ _SCRIPT = """\
 set -u
 exec >>/var/log/cat-run.log 2>&1
 trap 'rm -f /opt/cat/env; shutdown -h +1' EXIT
+# The run's process is given a token and a key, and a run that builds something runs commands a
+# model wrote. Nothing in a container reaches the cloud's addresses for this machine's own data.
+# The one thing left open there is the name service, which containers are given as theirs.
+closed=no
+for attempt in 1 2 3 4 5 6 7 8; do
+  [ "$attempt" = 1 ] || sleep 10
+  iptables -N CAT-CLOSED 2>/dev/null || iptables -F CAT-CLOSED || continue
+  iptables -A CAT-CLOSED -d 169.254.169.254 -j DROP || continue
+  iptables -A CAT-CLOSED -d 168.63.129.16 -p udp --dport 53 -j RETURN || continue
+  iptables -A CAT-CLOSED -d 168.63.129.16 -p tcp --dport 53 -j RETURN || continue
+  iptables -A CAT-CLOSED -d 168.63.129.16 -j DROP || continue
+  iptables -C DOCKER-USER -j CAT-CLOSED 2>/dev/null || iptables -I DOCKER-USER 1 -j CAT-CLOSED || continue
+  closed=yes
+  break
+done
+if [ "$closed" != yes ]; then
+  echo "the cloud's addresses could not be closed to containers: the run is not started"
+  exit 1
+fi
 for attempt in 1 2 3 4 5; do
   docker pull "{image}" && break
   sleep 15
 done
-docker run --rm --name {container} --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
+docker run --rm --name {container} --security-opt no-new-privileges --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
 echo "$?" > /opt/cat/exit
 """
 

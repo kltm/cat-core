@@ -31,7 +31,7 @@ from catcore.contracts import (
     states,
     validate,
 )
-from catcore.contracts.validator import deliverable_text
+from catcore.contracts.validator import TESTS_FILE, deliverable_text, run_directory
 
 from . import dashboard, hazard, replies
 from .arrivals import Arrival
@@ -39,7 +39,13 @@ from .containment import Containment
 from .fresh import Fresh
 from .given import Given
 from .kitting import Kitting
-from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
+from .launch import (
+    REPLAY_FILE,
+    WORKFLOW_FILE,
+    calling_workflow,
+    dispatch_when_known,
+    replay_workflow,
+)
 from .ledger import Comment, Issue, Ledger
 from .parts import Parts
 from .plain import Plain
@@ -56,6 +62,10 @@ OPERATIONS = "cat-operations"
 MACHINES = "machines.yml"
 #: What a use of the machines' workflow leaves for the blackboard: the artifact, and the file in it.
 REPORT = ("machine-report", "report.json")
+#: What a replay of a product's tests leaves for the blackboard: the artifact, and the file in it.
+REPLAY_REPORT = ("replay-report", "report.json")
+#: How many times a replay that left nothing usable is asked for, for one push.
+REPLAYS = 3
 #: How often an installation's machines are listed while any may be left, in seconds.
 SWEEP_EVERY_S = 1800
 #: After a list that could not be made or read, how long before another is asked for.
@@ -174,6 +184,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._machines_asked: dict[str, datetime] = {}
         #: The reports read, by the workflow run that left each, and the lists already acted on.
         self._reports: dict[int, model.MachineReport | None] = {}
+        #: The replays this service asked for, by name, and what each that ended left.
+        self._replays_asked: dict[str, datetime] = {}
+        self._replays_read: dict[tuple[str, int], model.ReplayReport | None] = {}
         #: The machines whose requests could not be read, each with when that was first so.
         self._not_read_since: dict[str, datetime] = {}
         self._lists_swept: set[int] = set()
@@ -980,6 +993,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         earlier = self._earlier(view, run_id, _sha(brief_text), outside.name if outside is not None else None)
         earlier_path, earlier_text = f"brief/{run_id}/earlier.yaml", dump(earlier) if earlier is not None else ""
         limits = brief.limits or definition.default_limits or model.Limits()
+        # A Brief that names no time has its class's: a class knows how long its work takes.
+        time_s = (limits.time_s or (definition.default_limits.time_s if definition.default_limits else None)
+                  or self.settings.limits.run_time_s)
         kit_files, kits = self._render(run_id, self._kits(brief)[1])
         envelope = model.LaunchEnvelope(
             kind="LaunchEnvelope",
@@ -996,7 +1012,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             if outside is not None else None,
             results_policy=self.settings.results_policy,
             limits=model.Limits(
-                time_s=min(limits.time_s or self.settings.limits.run_time_s, self.settings.limits.run_time_s),
+                time_s=min(time_s, self.settings.limits.run_time_s),
                 spend_usd=limits.spend_usd,
             ),
             paths=model.ReportPaths(
@@ -1028,6 +1044,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                 model=self.settings.model, service_key=outside.key_secret if outside is not None else None,
                 search=self.settings.web_search if definition.searches_the_web else None,
             )
+        if definition.builds:
+            # What a run of the class returns is checked by running its tests again, in a job of this repository.
+            files[f".github/workflows/{REPLAY_FILE}"] = replay_workflow(
+                owner=core.owner, repository=core.repository, ref=core.tag, image=image)
         if earlier is not None:
             files[earlier_path] = earlier_text
         if not self.ledger.repository_exists(repository):
@@ -1134,7 +1154,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if not self.ledger.repository_exists(repository):
             return
         for run in self.ledger.runs(repository):
-            if run.name == view.run_id and run.status != "completed":
+            # The run's own job, and a replay of its tests that is under way.
+            mine = run.name == view.run_id or run.name.startswith(f"replay {view.run_id} ")
+            if mine and run.status != "completed":
                 self.ledger.cancel(repository, run.id)
 
     # ------------------------------------------------------------------
@@ -1256,6 +1278,28 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if (result is not None and result.outside_job is not None and definition is not None
                 and result.outside_job.service != definition.service):
             failed.append(Failed("result.outside-job-of-another-service", "outside_job"))
+        tests, not_passed = None, False
+        if (result is not None and definition is not None and definition.builds and result.tests is not None
+                and not failed):
+            # A product with its tests, or a report that it does not pass them. Neither is taken on
+            # the run's word: the tests are held to be the ones pushed before the building, and are run again.
+            tests, changed = self._tests_as_pushed(repository, commit, run_id)
+            failed += changed
+            if tests is not None and not failed:
+                replay = self._replayed(repository, commit, run_id, result.tests)
+                if replay is None:
+                    return  # asked for, or under way: decided when it has ended
+                again = {one.id: one.passed for one in replay.ran or []} if replay.prepared else {}
+                failing = [one.id for one in tests.tests if not again.get(one.id)]
+                if result.failure is not None and failing:
+                    not_passed = True
+                    failed += [Failed("builder.test-fails-when-run-again", f"tests[{name}]") for name in failing]
+                elif result.failure is not None:
+                    failed.append(Failed("builder.failure-not-found", "failure"))
+                elif not replay.prepared:
+                    failed.append(Failed("builder.not-prepared"))
+                else:
+                    failed += [Failed("builder.test-fails-when-run-again", f"tests[{name}]") for name in failing]
         if result is not None and result.failure is not None and not failed:
             # The runner says it could not finish, with a cause from the list.
             self._ended(view, "failed", result.failure.cause, answers, who, outside_job=result.outside_job)
@@ -1281,6 +1325,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         brief = self._brief_of(view)
         if not failed and self.conformance is not None and result is not None and brief is not None:
             reading = (self.conformance(brief, result, document) if document is not None
+                       else self.conformance(brief, result, tests=tests) if tests is not None
                        else self.conformance(brief, result))
             if not reading.passes:
                 failed.append(Failed("conformance"))
@@ -1293,6 +1338,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         matched = hazard.among(failed)
         if matched:
             which = "hazard"
+        elif not_passed:
+            # The run's report that its product does not pass is right: that is how the run ended.
+            which = "not-passed"
         elif not failed:
             which = "passes"
         else:
@@ -1301,7 +1349,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
 
         failed = sorted(set(failed))
         checks = [model.CheckResult(name=f.check, passed=False, where=f.where or None) for f in failed]
-        checks += [model.CheckResult(name=name, passed=True) for name in _passed(failed, reading)
+        checks += [model.CheckResult(name=name, passed=True) for name in _passed(failed, reading, tests is not None)
                    if not (aside and name.startswith("hazard."))]
         verdict = {"passes": "accepted", "fails-first": "sent-back"}.get(which, "rejected")
         outcome = {"accepted": "done", "sent-back": None}.get(verdict, "failed")
@@ -1358,6 +1406,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                     model.FileRef(path=manifest_path, sha256=_sha(raw_manifest or b"")),
                     model.FileRef(path=verdict_path, sha256=_sha(files[verdict_path])),
                     *([result.deliverable] if result is not None and result.deliverable is not None else []),
+                    *([result.tests] if result is not None and result.tests is not None else []),
                 ],
             )
             self._say(view, "result-accepted", answers=answers, who=who, operation="submit_result",
@@ -1378,6 +1427,85 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result",
                       state="failed", run_id=run_id, outcome="failed", cause=after.cause,
                       failed_checks=failed_checks, incident=note, contained=True if note else None)
+
+    # ------------------------------------------------------------------
+    # A product and its tests
+    # ------------------------------------------------------------------
+
+    def _tests_as_pushed(self, repository: str, commit: str, run_id: str) -> tuple[model.Tests | None, list[Failed]]:
+        """The tests a Result names, as they are at its commit, held to be
+        the ones the run pushed before it built anything: first pushed in
+        an earlier commit than this one, and every test of that first push
+        still there unchanged. Tests may have been added since, with an
+        answer to a Result that was sent back; none may have been changed
+        or left out."""
+        path = f"{run_directory(run_id)}/{TESTS_FILE}"
+        raw = self.ledger.read(repository, path, commit)
+        if raw is None or not validate(raw, kind="Tests").ok:
+            return None, [Failed("tests.missing", "tests")]
+        now = model.Tests.model_validate(yaml.safe_load(raw))
+        first = self.ledger.first_commit(repository, path)
+        if first is None or first == commit:
+            return now, [Failed("builder.tests-not-pushed-before", "tests")]
+        raw_first = self.ledger.read(repository, path, first)
+        if raw_first is None or not validate(raw_first, kind="Tests").ok:
+            return now, [Failed("builder.tests-changed", "tests")]
+        before = model.Tests.model_validate(yaml.safe_load(raw_first))
+        kept = {one.id: one for one in now.tests}
+        files = {(one.path, one.sha256) for one in now.files or []}
+        if (any(kept.get(one.id) != one for one in before.tests)
+                or any((one.path, one.sha256) not in files for one in before.files or [])):
+            return now, [Failed("builder.tests-changed", "tests")]
+        return now, []
+
+    def _replayed(self, repository: str, commit: str, run_id: str, tests: model.FileRef) -> model.ReplayReport | None:
+        """What running the product's tests again found, for the push at
+        this commit. None while that is not known: a replay is asked for,
+        once, and when one has ended and left nothing usable, again, a few
+        times in all. The blackboard runs nothing a run built: the replay
+        is a job of the request's repository, which holds no key."""
+        named = f"replay {run_id} {commit}"
+        runs = [run for run in self.ledger.runs(repository, REPLAY_FILE) if run.name == named]
+        for run in runs:
+            if run.status != "completed":
+                return None
+            key = (repository, run.id)
+            if key not in self._replays_read:
+                raw = self.ledger.left_by(repository, run.id, *REPLAY_REPORT) if run.conclusion == "success" else None
+                report = (model.ReplayReport.model_validate(yaml.safe_load(raw))
+                          if raw is not None and validate(raw, kind="ReplayReport").ok else None)
+                self._replays_read[key] = report
+            report = self._replays_read[key]
+            if (report is not None and report.run_id == run_id and report.commit == commit
+                    and (report.tests.path, report.tests.sha256) == (tests.path, tests.sha256)):
+                return report
+        asked = self._replays_asked.get(named)
+        if len(runs) >= REPLAYS or (asked is not None and not runs and (self.now() - asked).total_seconds() < 300):
+            # Asked a moment ago and not listed yet; or asked as often as it is, with nothing usable left.
+            if len(runs) >= REPLAYS:
+                self.note("replay-not-made", run_id=run_id, commit=commit, asked=len(runs))
+            return None
+        attempts = dispatch_when_known(self.ledger, repository, REPLAY_FILE, self.ledger.default_branch(repository),
+                                       {"run_id": run_id, "commit": commit}, sleep=self.sleep)
+        self._replays_asked[named] = self.now()
+        self.note("replay-asked", run_id=run_id, commit=commit, attempts=attempts)
+        return None
+
+    def _result_waiting(self, number: int) -> None:
+        """A run in progress whose pushed Result has no verdict yet: check
+        it. A Result that waited for its tests to be run again is decided
+        here, when the replay has ended."""
+        view = self._view(number)
+        if view.state not in states.IN_PROGRESS or view.launch_pin is None or not view.run_id:
+            return
+        repository = view.launch_pin.repository
+        if self.ledger.size(repository, f"runs/{view.run_id}/result.yaml") is None:
+            return
+        head = self.ledger.head(repository)
+        verdict_path = f"blackboard/{view.run_id}/acceptance.yaml"
+        if self._verdict(repository, view.run_id) is not None and self.ledger.last_commit(repository, verdict_path) == head:
+            return  # nothing was pushed since the verdict
+        self._result(view, repository, head, view.run_id)
 
     # ------------------------------------------------------------------
     # A run that ended with no accepted result
@@ -1404,6 +1532,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         """A workflow run in a request's repository completed."""
         number = self.number_of(repository)
         if number is not None:
+            # A replay of a product's tests is a workflow run too: a Result that waited for it is decided now.
+            self._result_waiting(number)
             self._watch(number)
 
     def tick(self) -> None:
@@ -1530,7 +1660,7 @@ def _form(failed: list[Failed]) -> bool:
     return any(f.check.startswith("form.") for f in failed)
 
 
-def _passed(failed: list[Failed], reading: model.ConformanceReading | None) -> list[str]:
+def _passed(failed: list[Failed], reading: model.ConformanceReading | None, built: bool = False) -> list[str]:
     """The groups of checks that were run and had no failure."""
     groups = {
         "form": ("form.",),
@@ -1538,6 +1668,9 @@ def _passed(failed: list[Failed], reading: model.ConformanceReading | None) -> l
         "manifest": ("manifest.", "path."),
         "hazard.identity": ("identity.",),
     }
+    if built:
+        # The product's tests, as pushed before it was built, and run again.
+        groups["tests"] = ("tests.", "builder.", "result.test", "result.product")
     out = [name for name, prefixes in groups.items() if not any(f.check.startswith(prefixes) for f in failed)]
     if reading is not None and reading.passes:
         out.append("conformance")

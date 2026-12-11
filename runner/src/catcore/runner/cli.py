@@ -4,6 +4,7 @@
     cat-runner start --run-id r-0012-01      # only report that the run started
     cat-runner stop-outside --run-id r-0012-01   # after a person's stop: stop the outside job the run left
     cat-runner machine name|start-data|look-script|report ...   # for the workflow that handles run machines
+    cat-runner replay --run-id r-0012-01 --commit <sha> --checkout DIR --out FILE   # run a product's tests again
 
 It reads the repository from
 GITHUB_REPOSITORY and the token from GITHUB_TOKEN, as a job on GitHub gives
@@ -70,12 +71,13 @@ def _run(args: argparse.Namespace) -> int:
         return 15
     api = status.github_api(token)
     reached: dict[str, str] = {}
+    service_key = os.environ.get("CAT_SERVICE_KEY", "").strip()
 
     def reach(at):
         """The outside service, with the key the job was given; None when it was given none."""
         from . import service
 
-        key = os.environ.get("CAT_SERVICE_KEY", "").strip()
+        key = service_key
         if not key:
             return None
         reached.update(address=at.address, client_name=at.client_name or "")
@@ -100,17 +102,74 @@ def _run(args: argparse.Namespace) -> int:
 
         search = {"find": functools.partial(finders.find, post=finders.poster(os.environ["CAT_SEARCH_KEY"].strip())),
                   "searches_the_web": True}
-    code = Run(
+    asked = _model()
+    given = {name: os.environ.get(name, "") for name in ("CAT_MODEL_PROVIDER", "CAT_MODEL_ENDPOINT",
+                                                         "CAT_MODEL_DEPLOYMENT", "CAT_MODEL_API_VERSION",
+                                                         "CAT_MODEL_KEY")}
+
+    def builds():
+        """The workshop a builder's commands are run in, and the model its
+        agent asks. Refused where a command could reach the cloud's address
+        for this machine's own data, or could not be run apart from this
+        process, which holds the run's token and the model's key."""
+        from . import builder, workshop
+        from .engines import EngineFailure
+
+        if not workshop.metadata_closed():
+            print("cat-runner: the cloud's address for this machine's data is open to this run: nothing is built",
+                  file=sys.stderr)
+            raise EngineFailure("setup")
+        try:
+            made = workshop.Workshop()
+        except workshop.NotSeparate:
+            print("cat-runner: a command cannot be run apart from the harness here: nothing is built", file=sys.stderr)
+            raise EngineFailure("setup") from None
+        return made, builder.chat_model(provider=given["CAT_MODEL_PROVIDER"], endpoint=given["CAT_MODEL_ENDPOINT"],
+                                        deployment=given["CAT_MODEL_DEPLOYMENT"],
+                                        api_version=given["CAT_MODEL_API_VERSION"], key=given["CAT_MODEL_KEY"])
+
+    run = Run(
         run_id=args.run_id,
         repository=GitHubRepository(api, repository),
         publish=lambda record: status.publish(api, repository, record),
-        asked=_model(),
+        asked=asked,
         reach=reach,
         job_noted=job_noted,
+        builds=builds,
         **search,
-    ).go()
+    )
+    # What the run was given is held by this process from here on, and is in no environment a
+    # command it starts could be handed.
+    for name in ("GITHUB_TOKEN", "CAT_MODEL_KEY", "CAT_SERVICE_KEY", "CAT_SEARCH_KEY"):
+        os.environ.pop(name, None)
+    code = run.go()
     print(f"cat-runner: run {args.run_id} ended with exit code {code}")
     return code
+
+
+def _replay(args: argparse.Namespace) -> int:
+    """Run a product's tests again, from a checkout of the run's
+    repository, and leave the report as a file. The job this is run in
+    holds no key; the product's commands are run apart from this process
+    all the same, so that nothing they do can write the report."""
+    from catcore.contracts import validate
+
+    from . import acceptance, workshop
+
+    try:
+        made = workshop.Workshop()
+    except workshop.NotSeparate:
+        print("cat-runner: a command cannot be run apart from this process here", file=sys.stderr)
+        return 2
+    report = acceptance.replay(Path(args.checkout), args.run_id, args.commit, made)
+    if not validate(report, kind="ReplayReport").ok:
+        print("cat-runner: what the replay found does not make a report", file=sys.stderr)
+        return 2
+    Path(args.out).write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    ran = report.get("ran") or []
+    print(f"cat-runner: replay of {args.run_id}: prepared={report['prepared']}, "
+          f"{sum(1 for one in ran if one['passed'])} of {len(ran)} tests passed")
+    return 0
 
 
 #: Where the blackboard says, in the run's repository, that a person stopped the run.
@@ -222,6 +281,12 @@ def main(argv: list[str] | None = None) -> int:
     made.add_argument("--listed-file")
     made.add_argument("--out", default="")
     made.set_defaults(fn=_machine)
+    again = sub.add_parser("replay", help="run a product's tests again, from a checkout of the run's repository")
+    again.add_argument("--run-id", required=True)
+    again.add_argument("--commit", required=True)
+    again.add_argument("--checkout", required=True)
+    again.add_argument("--out", required=True)
+    again.set_defaults(fn=_replay)
     start = sub.add_parser("start", help="report that the run started")
     start.add_argument("--run-id", required=True)
     start.add_argument("--runtime", default="actions-job")

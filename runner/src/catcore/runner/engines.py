@@ -15,7 +15,9 @@ shortly: it asks a model what to look for, finds a few sources itself
 (`finders.py`), and answers from them as the reader does. `openscientist`
 sends the task to an
 outside service and returns its report (`service.py`); it asks no model of
-its own. `careless`, `stubborn`, and `slow` are
+its own. `builder` builds a product to tests written before it
+(`builder.py`); the harness runs it apart from the others, since it works in
+a directory of its own and not from pages. `careless`, `stubborn`, and `slow` are
 for trying the blackboard: the first leaves its receipts out until its Result
 is sent back, the second leaves them out even then, and the third waits
 before it works, so that a run can be ended from outside.
@@ -95,6 +97,14 @@ class Work:
     notes: list[dict[str, Any]] = field(default_factory=list)
     #: How many times the work was checked and mended before it was returned.
     attempts: int = 1
+    #: For a run that builds something: its tests' record, as it was pushed before the building;
+    #: how each test ended when the run last ran it; and the files of the tests, which the run's
+    #: manifest lists and this push does not hold again.
+    tests: dict[str, str] | None = None
+    tested: list[dict[str, Any]] = field(default_factory=list)
+    listed: dict[str, bytes] = field(default_factory=dict)
+    #: The run's own report that it could not finish, when it returns one with what it made.
+    failure: dict[str, Any] | None = None
     model_calls: int = 0
     tokens_in: int = 0
     tokens_out: int = 0

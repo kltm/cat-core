@@ -1,0 +1,19 @@
+# The acceptance tests of a run that builds something, written before the building.
+kind: Tests
+contract_version: "0.1"
+run_id: r-0046-01
+brief: {path: brief/r-0046-01/brief.yaml, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+tests:
+  - id: t1
+    checks: The program prints the number of lines of the file it is given.
+    covers: [a program that counts lines]
+    command: python acceptance/test_count.py
+  - id: t2
+    checks: The program ends with exit 2 when the file is not there.
+    command: python count.py no-such-file
+    expect_exit: 2
+    timeout_s: 30
+files:
+  - {path: runs/r-0046-01/tests/files/test_count.py, sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}
+model: example-model
+prompt_version: "1"

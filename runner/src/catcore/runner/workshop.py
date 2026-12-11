@@ -1,0 +1,340 @@
+"""The workshop: where the commands of a run that builds something are run.
+
+A builder's commands are written by a model, and so is the product they
+build and test. The harness that runs beside them holds the token for the
+run's repository and the model's key. So a command is never run as the
+harness is: it is run as another user, who owns one directory, with an
+environment that names nothing the run was given. That user cannot read the
+harness's memory or its environment, and nothing of the harness's is in the
+directory.
+
+Everything that touches the directory goes the same way: files are put
+there, and taken from there, by a command run as that user. The harness
+never opens a path inside it, so a link a command left there leads the
+harness nowhere.
+
+The network is open to a command: a product may call public services, and
+so may its tests. What is closed, on a machine, is the cloud's own address
+for a machine's data; the machine's start script closes it, and
+`metadata_closed` says whether it is.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import selectors
+import signal
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+#: The user a command is run as, in the runner image.
+BUILDER_UID = 10001
+#: The directory that user owns, in the runner image.
+ROOT = Path("/work")
+#: How much of what a command printed is kept: its start and its end.
+HEAD_BYTES, TAIL_BYTES = 20_000, 60_000
+#: Where the cloud gives a machine its own data, and the address a machine asks its cloud's agent at.
+METADATA = (("169.254.169.254", 80), ("168.63.129.16", 80))
+
+#: The most a product may hold, and the most one file of it may.
+MAX_FILES, MAX_BYTES, MAX_FILE_BYTES = 300, 5_000_000, 1_000_000
+#: Directories of a product that are made again wherever it is used, and are not part of it.
+NOT_THE_PRODUCT = ("acceptance", ".venv", "venv", "node_modules", "__pycache__", ".git", ".pytest_cache")
+
+
+class NotSeparate(Exception):
+    """A command cannot be run apart from the harness here."""
+
+
+@dataclass
+class Ran:
+    #: The command's exit; None when it was ended for its time.
+    exit: int | None
+    #: What it printed, both streams together: the start and the end of it.
+    output: str
+    timed_out: bool = False
+    seconds: float = 0.0
+    truncated: bool = False
+
+
+_PUT = r"""
+import base64, json, os, sys
+files = json.load(sys.stdin)
+failed = []
+for path, content in files.items():
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "wb") as out:
+            out.write(base64.b64decode(content))
+    except OSError as err:
+        failed.append([path, type(err).__name__])
+print(json.dumps(failed))
+"""
+
+_TAKE = r"""
+import base64, json, os, stat, sys
+root, max_files, max_bytes, max_file, skip = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), set(sys.argv[5:])
+kept, left, total = {}, [], 0
+for at, dirs, names in os.walk(root, followlinks=False):
+    dirs[:] = sorted(d for d in dirs if d not in skip and not os.path.islink(os.path.join(at, d)))
+    for name in sorted(names):
+        full = os.path.join(at, name)
+        rel = os.path.relpath(full, root)
+        try:
+            info = os.lstat(full)
+            if not stat.S_ISREG(info.st_mode):
+                left.append(rel); continue
+            if info.st_size > max_file or len(kept) >= max_files or total + info.st_size > max_bytes:
+                left.append(rel); continue
+            fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as read:
+                content = read.read(max_file + 1)
+        except OSError:
+            left.append(rel); continue
+        if len(content) > max_file:
+            left.append(rel); continue
+        total += len(content)
+        kept[rel] = base64.b64encode(content).decode()
+print(json.dumps({"files": kept, "left": left[:200]}))
+"""
+
+_READ = r"""
+import base64, json, os, stat, sys
+out = {}
+for path in json.load(sys.stdin):
+    try:
+        info = os.stat(path)
+        if stat.S_ISDIR(info.st_mode):
+            out[path] = [None, "is_directory"]
+        else:
+            with open(path, "rb") as read:
+                out[path] = [base64.b64encode(read.read()).decode(), None]
+    except FileNotFoundError:
+        out[path] = [None, "file_not_found"]
+    except PermissionError:
+        out[path] = [None, "permission_denied"]
+    except OSError:
+        out[path] = [None, "invalid_path"]
+print(json.dumps(out))
+"""
+
+
+class Workshop:
+    """One directory, and the user its commands are run as.
+
+    `separate` is the rule: commands are run as `uid`, which the harness
+    must be root to do. With `separate=False` they are run as the harness
+    itself is; that is for a test of this code and for nothing that holds
+    a credential.
+    """
+
+    def __init__(self, root: Path = ROOT, *, uid: int = BUILDER_UID, separate: bool = True) -> None:
+        if separate and os.geteuid() != 0:
+            raise NotSeparate("the harness is not root, and cannot run a command as another user")
+        self.root = Path(root)
+        self.separate = separate
+        self._uid = uid if separate else None
+        self.venv = self.root / "venv"
+        self.product = self.root / "product"
+        self.env = {
+            "PATH": f"{self.venv}/bin:/usr/local/bin:/usr/bin:/bin",
+            "HOME": str(self.root),
+            "LANG": "C.UTF-8",
+            "TMPDIR": str(self.root / "tmp"),
+            "VIRTUAL_ENV": str(self.venv),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUNBUFFERED": "1",
+            "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+            "PIP_NO_INPUT": "1",
+            "NO_COLOR": "1",
+        }
+
+    # ----- running ------------------------------------------------------------
+
+    def run(self, command: str | list[str], *, cwd: Path | str | None = None, timeout: float = 120,
+            stdin: bytes | None = None, keep: tuple[int, int] = (HEAD_BYTES, TAIL_BYTES)) -> Ran:
+        """Run one command: a line for the shell, or a program with its
+        arguments. It is ended, with everything it started, when its time
+        is up. What it printed is kept at its start and its end."""
+        argv = ["/bin/sh", "-c", command] if isinstance(command, str) else list(command)
+        apart = {"user": self._uid, "group": self._uid, "extra_groups": []} if self._uid is not None else {}
+        began = time.monotonic()
+        try:
+            process = subprocess.Popen(
+                argv, cwd=str(cwd or self.root), env=self.env, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, **apart)
+        except OSError as err:
+            return Ran(exit=127, output=f"could not be started: {type(err).__name__}", seconds=0.0)
+        head, tail, more, timed_out = bytearray(), bytearray(), False, False
+        deadline = began + timeout
+        with selectors.DefaultSelector() as waiting:
+            waiting.register(process.stdout, selectors.EVENT_READ)  # type: ignore[arg-type]
+            if stdin is not None:
+                # Given in full before anything is read: what is put in is small beside a pipe's room only
+                # when it is small, so it is written from a thread of its own.
+                import threading
+
+                def give() -> None:
+                    try:
+                        process.stdin.write(stdin)  # type: ignore[union-attr]
+                        process.stdin.close()  # type: ignore[union-attr]
+                    except OSError:
+                        pass
+
+                threading.Thread(target=give, daemon=True).start()
+            ended_at: float | None = None
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    timed_out = True
+                    break
+                if ended_at is None and process.poll() is not None:
+                    ended_at = time.monotonic()
+                # The command has ended: what it printed is read out, and no longer than a moment
+                # is waited for more, since something it left running may hold its output open.
+                if ended_at is not None and time.monotonic() - ended_at > 1.0:
+                    break
+                if not waiting.select(0.2 if ended_at is not None else min(left, 1.0)):
+                    if ended_at is not None:
+                        break
+                    continue
+                piece = os.read(process.stdout.fileno(), 65536)  # type: ignore[union-attr]
+                if not piece:
+                    break
+                room = keep[0] - len(head)
+                if room > 0:
+                    head += piece[:room]
+                    piece = piece[room:]
+                if piece:
+                    tail += piece
+                    if len(tail) > keep[1]:
+                        more = True
+                        del tail[: len(tail) - keep[1]]
+        # Whatever the command started is ended with it, whether or not it ended itself.
+        self._end(process)
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self._end(process)
+        process.stdout.close()  # type: ignore[union-attr]
+        text = head.decode("utf-8", errors="replace")
+        if more:
+            text += "\n[... some of what was printed is left out here ...]\n"
+        text += tail.decode("utf-8", errors="replace")
+        return Ran(exit=None if timed_out else process.returncode, output=text, timed_out=timed_out,
+                   seconds=time.monotonic() - began, truncated=more)
+
+    @staticmethod
+    def _end(process: subprocess.Popen) -> None:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def end_all(self) -> None:
+        """End everything the commands left running. Only where commands are
+        run as their own user: there it ends that user's processes, and
+        nothing of the harness's."""
+        if self._uid is not None:
+            self.run(["/bin/sh", "-c", "kill -9 -1"], timeout=10)
+
+    def _python(self, script: str, *arguments: str, stdin: bytes | None = None, timeout: float = 120,
+                keep: tuple[int, int] = (HEAD_BYTES, TAIL_BYTES)) -> Ran:
+        # The harness's own interpreter, alone: nothing of its packages is on the path it gives a script.
+        return self.run([sys.executable, "-I", "-c", script, *arguments], stdin=stdin, timeout=timeout, keep=keep)
+
+    # ----- the directory -------------------------------------------------------
+
+    def open(self) -> bool:
+        """Make the directory ready: its parts, and an interpreter's
+        environment of its own, so that what a command installs is the
+        directory's and not the harness's. False when it could not be made."""
+        # The one thing the harness does to the directory itself: it is the user's from here on.
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self._uid is not None:
+            os.chown(self.root, self._uid, self._uid)
+        made = self.run(["/bin/sh", "-c", 'mkdir -p "$HOME/product" "$HOME/tmp" "$HOME/given"'], timeout=30)
+        if made.exit != 0:
+            return False
+        if not (self.venv / "bin" / "python").exists():
+            made = self.run([sys.executable, "-I", "-m", "venv", str(self.venv)], timeout=180)
+        return made.exit == 0
+
+    def renew(self) -> bool:
+        """Make the interpreter's environment again, empty: what a command
+        installed and the product does not name is then no longer there, as
+        it will not be where the product's tests are run again."""
+        self.run(["/bin/sh", "-c", 'rm -rf -- "$1"', "sh", str(self.venv)], timeout=120)
+        return self.run([sys.executable, "-I", "-m", "venv", str(self.venv)], timeout=180).exit == 0
+
+    def put(self, files: dict[str, bytes], under: Path | str | None = None) -> list[str]:
+        """Write files, each by its path under `under` (the directory
+        itself when none is named). The paths that could not be written."""
+        base = Path(under) if under is not None else self.root
+        payload = {str(base / name): base64.b64encode(content).decode() for name, content in files.items()}
+        ran = self._python(_PUT, stdin=json.dumps(payload).encode(), timeout=120)
+        try:
+            failed = json.loads(ran.output) if ran.exit == 0 else None
+        except ValueError:
+            failed = None
+        if not isinstance(failed, list):
+            return list(files)
+        return [str(one[0]) for one in failed if isinstance(one, list) and one]
+
+    def read(self, paths: list[str]) -> dict[str, tuple[bytes | None, str | None]]:
+        """Files by their full paths: each one's content, or why it could not be read."""
+        ran = self._python(_READ, stdin=json.dumps(paths).encode(), timeout=120, keep=(40_000_000, 0))
+        try:
+            found = json.loads(ran.output) if ran.exit == 0 else {}
+        except ValueError:
+            found = {}
+        out: dict[str, tuple[bytes | None, str | None]] = {}
+        for path in paths:
+            content, why = found.get(path) or (None, "invalid_path")
+            out[path] = (base64.b64decode(content) if content is not None else None, why)
+        return out
+
+    def take(self, directory: Path | str | None = None) -> tuple[dict[str, bytes], list[str]]:
+        """The product: every plain file under the directory, by its path
+        there, up to the most a product may hold; and the paths left out
+        (not a plain file, or past that most). A link is never followed."""
+        ran = self._python(_TAKE, str(directory or self.product), str(MAX_FILES), str(MAX_BYTES), str(MAX_FILE_BYTES),
+                           *NOT_THE_PRODUCT, timeout=120, keep=(12_000_000, 0))
+        try:
+            found = json.loads(ran.output) if ran.exit == 0 else {}
+        except ValueError:
+            found = {}
+        files = found.get("files") if isinstance(found, dict) else None
+        if not isinstance(files, dict):
+            return {}, []
+        return ({str(name): base64.b64decode(content) for name, content in files.items()},
+                [str(name) for name in found.get("left") or []])
+
+    def clear(self, directory: Path | str) -> None:
+        """Remove a directory under the workshop, and make it again, empty."""
+        self.run(["/bin/sh", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "sh", str(directory)], timeout=60)
+
+    def install(self, directory: Path | str | None = None) -> Ran:
+        """Install the packages the product names, where it names any: a
+        `requirements.txt` at its root. Done the same way wherever the
+        product's tests are run."""
+        return self.run('if [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt; fi',
+                        cwd=directory or self.product, timeout=600)
+
+
+def metadata_closed(timeout: float = 2.0) -> bool:
+    """Whether the cloud's address for a machine's own data is closed to
+    this process: no connection to it is made. On a machine that is not a
+    cloud's there is nothing at the address, which reads the same."""
+    for address in METADATA:
+        try:
+            with socket.create_connection(address, timeout=timeout):
+                return False
+        except OSError:
+            continue
+    return True

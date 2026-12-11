@@ -9,6 +9,14 @@ dependencies = [
     "cat-core-model",
 ]
 
+[project.optional-dependencies]
+# What the engine of a class that builds something is made of. It is in the
+# runner image; a host that only handles machines' names has no need of it.
+builder = [
+    "deepagents==0.6.8",
+    "langchain-openai==1.8.5",
+]
+
 [project.scripts]
 cat-runner = "catcore.runner.cli:main"
 

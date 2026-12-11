@@ -1,0 +1,14 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Builder
+version: "1"
+description: A product that passes tests written before it was built, or a report of why not.
+engine: builder
+runtimes: [cloud-vm]
+latitudes: [fixed, narrow]
+requires_receipts: false
+can_answer_sent_back: true
+builds: true
+default_limits: {time_s: 3000}
+returns:
+  - {name: a product that passes its tests, check: builder.test-fails-when-run-again}

@@ -18,6 +18,7 @@ SENTENCES: dict[str, str] = {
     "setup": "The agent could not be started (a missing package or setting).",
     "step-limit": "The agent used all the steps it is allowed without finishing.",
     "outside-job-failed": "The outside service's job ended without a result.",
+    "tests-not-passed": "The product does not pass its tests; the run's failure report says which.",
     "unknown": "The run recorded an error that is not on the list of known causes.",
     "did-not-start": "The launch was recorded and the runner never reported.",
     "killed": "The runner was ended from outside before it finished.",
@@ -38,6 +39,7 @@ EXIT_CODES: dict[str, int] = {
     "setup": 15,
     "step-limit": 16,
     "outside-job-failed": 17,
+    "tests-not-passed": 18,
     "unknown": 19,
 }
 EXIT_MIN, EXIT_MAX = 10, 19
@@ -49,7 +51,9 @@ RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
 # The test for a cause is whether a person would be asked to do something a
 # machine could: so a fault that may not repeat is on the list, whatever a
 # second run costs, and a cause that needs a person's change (a setting, a
-# quota, a limit, a result that failed its checks) is not.
+# quota, a limit, a result that failed its checks) is not. A product that
+# does not pass its tests comes with a report of what would be needed, which
+# is for a person, or cat, to read before anything is built again.
 RETRYABLE: frozenset[str] = frozenset(
     {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start",
      "outside-job-failed", "unknown", "not-recorded"}
