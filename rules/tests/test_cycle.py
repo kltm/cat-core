@@ -6,8 +6,10 @@ from __future__ import annotations
 import json
 
 from catcore.cat import cat as cat_module
+from catcore.cat import cycle as cycle_of
 from catcore.contracts import markers
 
+from .board import ORG
 from .drive import grant, push_result, push_status, say
 from .test_with_cat import ANA, CAT, CHANNEL, World, asks_and_approves, calls
 
@@ -174,3 +176,31 @@ def test_a_cycle_runs_only_in_autonomous_mode_and_not_twice_for_what_one_has_see
     assert world.cat.wakes("the clock") and world.cat.works()
     assert sorted(decisions(world, mode)) == [1, 2]
     assert ANA and CHANNEL
+
+
+def test_only_the_warmest_lines_are_shown_and_the_rest_are_counted() -> None:
+    """A cycle's cost is what it is shown, read again at every step of its
+    turn. The first cycle on C-BRAIN's ledger of fifty records cost 238,699
+    tokens of input (2026-12-11), so the coldest lines are left out, said to
+    be left out, and still reachable by search_ledger and read_request."""
+    from catcore.cat.cycle import LINES, RECORDS
+    from catcore.cat.cycle import shown as shown_of
+
+    world, _, mode, _ = autonomous(calls("decide", summary="Nothing to start."))
+    # More lines of work than a cycle is shown, each a request of its own.
+    for number in range(LINES + 4):
+        filed = world.ledger.opens(f"A line of work, number {number}", "Please look into it.")
+        world.board.input(filed)
+    world.events(mode)
+    made = cycle_of.prepare(world.client, ORG, world.ledger.now())
+    state = shown_of(made, world.ledger.now(), "https://example.invalid/issues")
+    assert len(state["lines"]) == LINES
+    left = state["colder_lines_not_shown"]
+    assert left["how_many"] == len(made.lines) - LINES
+    assert "search_ledger" in left["note"] and "read_request" in left["note"]
+    # The warmest are the ones kept: nothing shown is colder than anything left out.
+    kept = [one["starts_at"] for one in state["lines"]]
+    assert kept == [one.root for one in sorted(
+        made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
+                                     -made.heats[one.root].total, one.root))][:LINES]
+    assert RECORDS >= 1

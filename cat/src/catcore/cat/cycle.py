@@ -32,6 +32,19 @@ from .tools import plain
 LINES_DAYS = 30
 #: How many events since the last cycle the turn is shown.
 EVENTS = 40
+#: How many lines of work a cycle is shown, warmest first. A cycle's cost is
+#: what it is shown, read again at each step of its turn: the first cycle on
+#: C-BRAIN's ledger of fifty records cost 238,699 tokens of input
+#: (2026-12-11). The rest are not hidden: search_ledger and read_request
+#: reach any of them, and the count of what is left out is said.
+LINES = 12
+#: How many records of one line are shown with it, newest first.
+RECORDS = 8
+#: How many lines of work a report lists, on each of its two lists, warmest
+#: first. The first meeting's report on C-BRAIN listed forty-one lines, of
+#: which thirty-eight were the system's own test requests at the same heat,
+#: and the two real lines were lost among them (2026-12-11).
+REPORTED = 10
 #: The events a cycle is told of. What cat did by itself is never among them.
 TELLS = frozenset({
     "request-filed", "brief-accepted", "result-accepted", "result-rejected", "run-ended-without-result",
@@ -211,14 +224,20 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
 
     def line(one: lines_of.Line) -> dict[str, Any]:
         heat = made.heats[one.root]
+        held = [number for number in one.members if not made.views[number].withdrawn]
         return {"starts_at": one.root, "address": f"{address}/{one.root}",
                 "whose": "your own" if one.cats_own else "a person's", **heat.said(),
                 "running": one.running or None, "not_ended": one.open or None,
-                "records": [record(number) for number in one.members if not made.views[number].withdrawn]}
+                "records": [record(number) for number in held[-RECORDS:]],
+                **({"older_records_not_shown": len(held) - RECORDS} if len(held) > RECORDS else {})}
 
     ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
                                                   -made.heats[one.root].total, one.root))
     ends = made.began + timedelta(seconds=grant.stretch_s) if grant is not None and made.began is not None else None
+    # Only the warmest lines are shown. A cycle's cost is what it is shown,
+    # read again at every step of the turn, and a ledger grows without
+    # bound; the ones left out are the coldest, and the count says how many.
+    shown_lines, left_out = ordered[:LINES], max(0, len(ordered) - LINES)
     return {
         "now": now, "mode": made.mode,
         "stretch": {"began": made.began, "ends_by": ends, "cycle": made.cycle},
@@ -226,7 +245,12 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
         "said_at_the_last_clearance": made.direction or None,
         "your_last_decision": made.last or None,
         "since_your_last_cycle": made.events or "nothing",
-        "lines": [line(one) for one in ordered] or "none yet",
+        "lines": [line(one) for one in shown_lines] or "none yet",
+        **({"colder_lines_not_shown": {
+            "how_many": left_out,
+            "note": "The coldest lines are left out to keep this short. search_ledger finds any of them, and "
+                    "read_request reads one by its number.",
+        }} if left_out else {}),
     }
 
 
@@ -432,11 +456,24 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
                 f"({rules}{mark}{decision}); {len(one.members)} record{'s' if len(one.members) != 1 else ''}"
                 + (f", {len(one.open)} not ended" if one.open else ""))
 
-    ordered = sorted(made.lines, key=lambda one: (-made.heats[one.root].total, one.root))
-    out += listed("Lines of work people started or marked",
-                  [line_row(one) for one in ordered if not one.cats_own], "None.")
-    out += listed("Lines cat started by itself, which no person has taken up",
-                  [line_row(one) for one in ordered if one.cats_own],
+    ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, -made.heats[one.root].total, one.root))
+
+    def rows(cats_own: bool) -> list[str]:
+        """The warmest lines, and a line saying how many colder ones there
+        are. A ledger grows without bound, and a report a person cannot read
+        to the end tells them nothing."""
+        held = [one for one in ordered if one.cats_own is cats_own]
+        shown_rows = [line_row(one) for one in held[:REPORTED]]
+        if len(held) > REPORTED:
+            left = held[REPORTED:]
+            coldest, warmest = made.heats[left[-1].root].total, made.heats[left[0].root].total
+            shown_rows.append(f"- and {len(left)} colder line{'s' if len(left) != 1 else ''}, "
+                              f"heat {warmest} down to {coldest}, not listed here. "
+                              f"The dashboard has every line.")
+        return shown_rows
+
+    out += listed("Lines of work people started or marked", rows(False), "None.")
+    out += listed("Lines cat started by itself, which no person has taken up", rows(True),
                   "None. A person takes one up by marking it, and stops one by marking it to avoid.")
     out += listed("What cat started by itself in this stretch", [
         f"- {link(one['number'])} {one['title']}: {one['outcome'] or one['state']}"

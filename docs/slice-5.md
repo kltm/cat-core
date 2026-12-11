@@ -703,3 +703,53 @@ Not verified: `cat.channel`. cat's Slack app has no `channels:read` scope, so
 the id was taken from the two channels cat's own store on the host shows it
 has talked in, and the one used after the 2026-12-09 cutover was chosen. A
 report in the wrong channel is that inference being wrong.
+
+## What the first autonomous stretch on C-BRAIN changed (2026-12-11)
+
+The first stretch ran end to end: four cycles, two runs cat started by
+itself, a meeting cat called because the grant was spent, and a report a
+person clears. Both of the slice's lines are shown in an organization, not
+only in memory. Four things it taught, each fixed here.
+
+**One word of a person's is one confirmation.** kltm: "I'm noting that it
+does a double-confirm, which I think is unecessary given the context (and
+adds friction and unecessary human attention)." He had been shown a Brief in
+prose, said "Please.", and was then shown the same Brief again and asked to
+confirm the go-ahead. The second ask came from `_with_a_brief`, whose `next`
+told cat to show the Brief and ask whatever had just been said.
+
+`file_request` now takes `go_ahead`, so the person's one word files the work
+and starts it. What does not change: the go-ahead is still theirs, named as
+theirs on the ledger with their own message, so a reader of the request sees
+whose word started it and can follow the link; and the flag is refused in a
+cycle (`go-ahead-is-your-own`), where cat gives its own go-ahead and the
+blackboard holds it to the grant. The prompt says it in one line: ask once,
+not twice, for the same piece of work.
+
+**A cycle's cost is what it is shown.** The first cycle cost 238,699 tokens
+of input and 4,187 of output; the second, 68,285. What a cycle is shown is
+read again at every step of its turn, and a ledger grows without bound, so a
+cycle is now shown the twelve warmest lines (`LINES`) with eight records each
+(`RECORDS`), and told how many colder lines were left out and that
+`search_ledger` and `read_request` still reach any of them. Nothing is
+hidden; it is not all carried at every step.
+
+**A report a person cannot read to the end tells them nothing.** The first
+meeting's report listed forty-one lines, of which thirty-eight were the
+system's own `[bot] TEST:` requests, every one at heat 5 (a person spoke, a
+result nobody assessed), with the two real lines lost among them. A report
+now lists ten lines per list (`REPORTED`) and then one line saying how many
+colder ones there are and their heat range. The forty-five test requests were
+also marked `/avoid`, which is the mechanism the design already had for
+this: an avoided line is cold on purpose and gets nothing.
+
+**Health should say what the keeper of the spending says.** cat's
+`/cat/health` named every document it held and nothing of the spending, so an
+operator could not see a stop without reading the file on the host. It now
+carries `may_start`, the check, and the keeper's own sentence.
+
+Two things measured and not changed. The blackboard handles inputs one at a
+time, about six seconds each, and each reply it writes is itself a webhook
+event: forty-five comments made by hand became some ninety inputs and about
+ten minutes of queue. And a stretch ends on the grant being spent long before
+its period, which is what `stretch_s` being a backstop means.

@@ -203,6 +203,21 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
                 cat.log.write("arrival left alone", reason=why)
         return taken()
 
+    def _spending_said(cat: Any) -> dict[str, Any] | None:
+        """What the keeper of the spending says, for health. None where this
+        installation names no keeper, so that it reads as not watched."""
+        if cat is None or getattr(cat, "spending_path", None) is None:
+            return None
+        from catcore.blackboard import spending as spending_of
+
+        try:
+            allowed = spending_of.read(cat.spending_path, cat.now())
+        except Exception:  # noqa: BLE001 -- health answers even when the file is odd
+            return {"readable": False}
+        return {"may_start": allowed.ok, "check": allowed.check or "ok",
+                **({"said": allowed.said} if allowed.said else {}),
+                **({"keeper": allowed.keeper} if allowed.keeper else {})}
+
     @app.get(HEALTH)
     async def health() -> dict[str, Any]:
         cat = held[0]
@@ -212,6 +227,9 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
             "settings_sha256": settings_sha256,
             "credentials": list(credentials),
             "documents": {name: one.version for name, one in dict(cat.documents).items()} if cat is not None else {},
+            # What the host's keeper of the spending says, so that a person
+            # can see a stop without reading the file themselves.
+            "spending": _spending_said(cat),
             "places": dict(places or {}),
             "started_at": state.started_at,
             "ready": state.ready,

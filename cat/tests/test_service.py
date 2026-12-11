@@ -208,3 +208,34 @@ def test_a_class_that_wraps_an_outside_service_is_offered_only_where_the_service
     assert cli._classes(cat, "example-org", frozenset({"another"})) == {"Researcher": "From sources."}
     assert cli._classes(cat, "example-org", frozenset({"openscientist"})) == {
         "Researcher": "From sources.", "OpenScientist": "A report."}
+
+
+def test_health_says_what_the_keeper_of_the_spending_says(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """A person should see a stop from health, without reading the file."""
+    from datetime import timedelta
+
+    from catcore.contracts import CONTRACT_VERSION, dump, model
+
+    cat, _, app = service()
+    with TestClient(app) as client:
+        assert settled(client, lambda health: health["ready"])
+        # An installation that names no keeper is not watched, and says so by saying nothing.
+        assert client.get(HEALTH).json()["spending"] is None
+        at = tmp_path / "spending.yaml"
+        cat.spending_path = str(at)
+        at.write_text(dump(model.Spending(
+            kind="Spending", contract_version=CONTRACT_VERSION, state="stopped",
+            good_until=cat.now() + timedelta(seconds=600),
+            reason="The month's budget is spent.", keeper="a-test")))
+        stopped = client.get(HEALTH).json()["spending"]
+        at.write_text(dump(model.Spending(
+            kind="Spending", contract_version=CONTRACT_VERSION, state="ok",
+            good_until=cat.now() + timedelta(seconds=600), keeper="a-test")))
+        allowed = client.get(HEALTH).json()["spending"]
+        at.unlink()
+        gone = client.get(HEALTH).json()["spending"]
+    assert stopped == {"may_start": False, "check": "spending.stopped",
+                       "said": "The month's budget is spent.", "keeper": "a-test"}
+    assert allowed == {"may_start": True, "check": "ok", "keeper": "a-test"}
+    # A keeper that has stopped saying anything stops cat, and health says so.
+    assert gone == {"may_start": False, "check": "spending.not-said"}

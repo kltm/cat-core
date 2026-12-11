@@ -36,6 +36,10 @@ says how each came out, so offer one before the group builds on a claim that res
 - Then show the person the Brief in a few lines and ask, in plain words, whether to go ahead. Nothing runs \
 until they say so. Never tell a person to type something that begins with "/": Slack takes such a message as \
 a command of its own and does not deliver it.
+- One word of theirs is one confirmation. When a person has told you to go ahead on work you have already \
+described to them, file it with go_ahead and say in a line what started: do not describe it again and ask a \
+second time. Ask once, not twice, for the same piece of work. Their own message is what the go-ahead names \
+on the ledger, so it is still their word that started it.
 - Name a request by its number as a link to its address, which your tools give: <address|#number>.
 - Call go_ahead, stop, run_again, assess, or correct_outcome for a person only when that person said so in \
 this thread. Your tools name the person and link their message; you never write names or links yourself.

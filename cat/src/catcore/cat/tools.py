@@ -647,16 +647,37 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, wh
 def _with_a_brief(ctx: Context, number: int, filed: tuple[Comment, contracts.Reply] | None, task: str,
                   runner_class: str, context: str, may_read: list[str] | None, time_s: int,
                   kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None,
-                  builds_on: list[int] | None = None) -> dict[str, Any]:
+                  builds_on: list[int] | None = None, go_ahead: bool = False) -> dict[str, Any]:
     if filed is None or not filed[1].enacted:
         return {"number": number, "address": ctx.address(number), "request": _told(filed)}
     brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off, builds_on)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
+    if ctx.alone:
+        return {"number": number, "address": ctx.address(number), "brief": told,
+                "next": "Nothing runs until you give your own go-ahead with go_ahead, which the blackboard holds "
+                        "to what you are granted."}
+    started = _go_ahead_now(ctx, number, told) if go_ahead else None
+    if started is not None:
+        return {"number": number, "address": ctx.address(number), "brief": told, "go_ahead": started,
+                "next": "Say in a line what was filed and that it is started, with its number as a link. Do not "
+                        "ask again: their word started it."}
     return {"number": number, "address": ctx.address(number), "brief": told,
-            "next": "Nothing runs until you give your own go-ahead with go_ahead, which the blackboard holds to "
-                    "what you are granted." if ctx.alone else
-                    "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
-                    "Nothing runs until they say so."}
+            "next": "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
+                    "Nothing runs until they say so. Where they have already told you to go ahead on this same "
+                    "work, file it with go_ahead and do not ask a second time."}
+
+
+def _go_ahead_now(ctx: Context, number: int, told: dict[str, Any]) -> dict[str, Any] | None:
+    """A person's go-ahead, given with the request they asked for in the same
+    breath. None when the Brief was not accepted, so that the person is shown
+    what is wrong instead of being told work started."""
+    if not told.get("enacted"):
+        return None
+    person = ctx.person()
+    return _ask(ctx, number, "approve_launch",
+                lambda: ctx.client.approve_launch(number, f"A go-ahead from {person['person']}, given to cat in "
+                                                          "Slack with the request they asked for.",
+                                                  asked_for=person))
 
 
 def _kits_are_known(ctx: Context, kits: list[str] | None) -> None:
@@ -669,15 +690,20 @@ def _kits_are_known(ctx: Context, kits: list[str] | None) -> None:
 def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
                  may_read: list[str] | None = None, time_s: int = 0,
                  documents: list[str] | None = None, kits: list[str] | None = None,
-                 leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None) -> dict[str, Any]:
+                 leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None,
+                 go_ahead: bool = False) -> dict[str, Any]:
     ctx.asker()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
     _kits_are_known(ctx, kits)
     _came_from(ctx, 0, builds_on)  # refused before anything is filed, when it names what was not read
+    if go_ahead and ctx.alone:
+        # In a cycle cat gives its own go-ahead, which the blackboard holds to
+        # the grant. There is no person's word to carry here.
+        raise Refused("go-ahead-is-your-own")
     number, filed = _file(ctx, title, ask, _documents(ctx, documents))
     return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off,
-                         builds_on)
+                         builds_on, go_ahead=go_ahead)
 
 
 def file_whole(ctx: Context, title: str, ask: str, documents: list[str] | None = None) -> dict[str, Any]:
@@ -1231,6 +1257,13 @@ _BUILDS_ON = {"type": "array", "items": {"type": "integer"},
               "description": "The records this work builds on, by number: each one you read before this."}
 _DOCUMENTS = {"type": "array", "items": {"type": "string"},
               "description": "The documents to give with the request, by the names read_document gave this turn."}
+_GO_AHEAD_WITH_IT = {
+    "type": "boolean",
+    "description": "True only when the person has already told you to go ahead on this same work, so that their "
+                   "one word both files it and starts it. Their message is what the go-ahead names on the "
+                   "ledger. Leave it out when you are proposing work they have not yet agreed to: then file it, "
+                   "show them the Brief, and ask.",
+}
 
 TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(search_ledger, "Search the ledger: requests, their results, and past answers.", ["query"], query=_TEXT),
@@ -1265,7 +1298,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
-          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON),
+          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT),
     _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
           "Brief names them. With no query, every kit.", [], query=_TEXT),
     _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
