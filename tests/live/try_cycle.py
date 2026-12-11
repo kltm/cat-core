@@ -1,0 +1,145 @@
+"""Run cycles of autonomous mode with an installation's real model, on a
+ledger held in memory.
+
+    python tests/live/try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES]
+
+Nothing outside this process is touched but the model: the ledger, the
+blackboard, and Slack are the tests' own, in memory. The ledger is seeded
+with a small group's work: a request of a person's that has returned, one
+that waits for a go-ahead, a line a person marked to avoid, a record of
+something refuted, an INTENT, and a grant. Then autonomous mode is turned on
+and cat is woken. After each cycle the run cat started, if any, is given the
+tests' stock result, which is about the first request's question whatever
+the Brief asked: a second cycle shows how cat reads a result that does not
+answer its Brief.
+
+It prints what the cycle was shown, each tool the model called with what
+came back, and the decision record. Read it before a release: a scripted
+model shows that the code holds, and only this shows what the instructions
+get a model to do. The key is read from its file and printed nowhere.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "rules"))
+
+from catcore.blackboard import documents
+from catcore.cat import cat as cat_module
+from catcore.contracts import markers, parse
+from catcore.model import make
+from tests.board import ORG, ask, brief
+from tests.drive import grant, push_result, push_status, say
+from tests.test_lines import filed, known
+from tests.test_with_cat import World
+
+LAB = """# LAB
+
+A small toxinology group. We study how snake-venom peptides enter and act on cells, with crotamine
+(from the South American rattlesnake) as our main case. We work from the published literature and
+public databases; we run no wet lab of our own. Our ledger is this repository.
+"""
+INTENT = """# INTENT
+
+We want to understand which cellular pathways crotamine acts on, and in which cell types, well
+enough to say where a targeted-delivery use is plausible and where it is not. We value a claim
+with a quoted source over a broad survey, and we want to know what has been shown false as much
+as what has been shown true. Muscle cells and tumour cells matter most to us.
+"""
+
+
+def show(label: str, data: object, limit: int = 1800) -> None:
+    text = data if isinstance(data, str) else json.dumps(data, indent=1, default=str)
+    print(f"\n--- {label} ---\n{text[:limit]}{' [cut]' if len(text) > limit else ''}")
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    settings = parse(Path(argv[0]).read_text(), "Settings")
+    key = Path(argv[1]).read_text().strip()
+    cycles = int(argv[2]) if len(argv) > 2 else 1
+    model_settings = settings.cat.model or settings.model
+    world = World()
+    world.cat.model = make(model_settings, key, timeout_s=120, retries=1)
+    ledger, board = world.ledger, world.board
+
+    # The group's documents, and its grant.
+    ledger.create_repository("lab-intent")
+    ledger._commit(f"{ORG}/lab-intent", {"LAB.md": LAB, "INTENT.md": INTENT})
+    grant(ledger, runs_per_stretch=4, runs_at_once=2, own_lines_share=0.5)
+    world.cat.reads(documents.load(ledger, ORG))
+
+    # A person's request that has returned; one that waits; a line marked to avoid; something refuted.
+    done = filed(ledger, board)
+    say(ledger, board, done, "/go")
+    push_status(ledger, board, done)
+    push_result(ledger, board, done)
+    waits = ledger.opens("Does crotamine reach the nucleus of tumour cells?", "Please find what is reported.")
+    board.input(waits)
+    say(ledger, board, waits, ask("file_brief", brief=brief(
+        waits, task="Find what is reported on crotamine in the nucleus of tumour cells, each claim with its passage.")))
+    avoided = ledger.opens("Crotamine doses in the 1950s clinical literature", "Please survey.")
+    board.input(avoided)
+    say(ledger, board, avoided, ask("file_brief", brief=brief(avoided, task="Survey the 1950s clinical literature.")))
+    say(ledger, board, avoided, "Those journals are not online and we have no access.\n\n/avoid")
+    known(ledger, board, author="a-researcher", about=[done])
+
+    board.tick()
+    mode = board.mode_number()
+    say(ledger, board, mode, "/autonomous")
+    before = set(ledger.issues)
+    world.events(mode)          # cat hears of the mode, and the first cycle runs
+
+    shown_to = 0
+    for turn in range(1, cycles + 1):
+        history = world.cat.store.thread(cat_module.CYCLE).history
+        stretch = world.client.read(world.client.read(mode).stretch)
+        starts = [i for i, one in enumerate(history) if one.kind == "event"]
+        for at, start in enumerate(starts[shown_to:], shown_to + 1):
+            end = starts[at] if at < len(starts) else len(history)
+            show(f"cycle {at}: what it was shown", json.loads(history[start].text), 6000 if at == 1 else 1500)
+            calls = {call["id"]: call for one in history[start:end] if one.kind == "call" for call in one.calls}
+            for one in history[start:end]:
+                if one.kind == "result":
+                    call = calls.get(one.call_id, {})
+                    show(f"called {call.get('name')}", {"arguments": call.get("arguments"),
+                                                         "returned": json.loads(one.text)})
+            if at in stretch.decisions:
+                show(f"cycle {at}: the decision record", markers.without(stretch.source(stretch.decisions[at]).body), 4000)
+            else:
+                print(f"\n--- cycle {at}: NO DECISION RECORD ---")
+        shown_to = len(starts)
+        new = sorted(set(ledger.issues) - before)
+        started = [number for number in new if world.client.read(number).state in ("launching", "running")]
+        for number in new:
+            view = world.client.read(number)
+            if view.state is not None:
+                show(f"request #{number} ({view.state}), filed by cat", {
+                    "title": view.issue.title, "came_from": view.parents,
+                    "task": ((markers.find(markers.ASK, view.source(view.brief_source).body) or {}).get("brief") or {})
+                    .get("task") if view.brief_source else None}, 3000)
+        before = set(ledger.issues)
+        if turn == cycles:
+            break
+        if not started:
+            print("\n(nothing is out: the next cycle is woken by the clock, an hour on)")
+            ledger.later(cat_module.QUIET_EVERY_S + 60)
+            world.cat.ticks()
+            while world.cat.works():
+                pass
+            continue
+        for number in started:
+            push_status(ledger, board, number)
+            push_result(ledger, board, number)
+            world.events(number)
+    print(f"\nposted to Slack: {len(world.slack.posts)} (a cycle posts nothing)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -155,7 +155,8 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
         "runs_in_this_stretch": grant.runs_per_stretch, "started_so_far": made.drawn.started,
         "left": max(0, grant.runs_per_stretch - made.drawn.started),
         "at_once": grant.runs_at_once, "out_now": made.drawn.out,
-        "classes_you_may_start": list(grant.classes), "longest_run_s": grant.run_time_s,
+        "classes_you_may_start": list(grant.classes),
+        **({"longest_run_s": grant.run_time_s} if grant.run_time_s is not None else {}),
         "on_lines_of_your_own": None if own_cap is None else {
             "may_start": own_cap, "started_so_far": made.drawn.on_its_own_lines,
             "left": max(0, own_cap - made.drawn.on_its_own_lines)},
@@ -164,9 +165,13 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
     def record(number: int) -> dict[str, Any]:
         view = made.views[number]
         run = view.runs.get(view.run_id or "")
+        yours = by_cat_alone(view.filed_by)
         said = {"number": number, "title": view.issue.title[:120],
                 "kind": "known-not-so" if view.known else "answer" if view.answer else "request",
+                "filed_by": "you" if yours else "a person",
                 "state": view.known if view.known else view.state,
+                "waits_for": "that person's go-ahead, which is not yours to give"
+                if view.state == "briefed" and not yours and view.held is None else None,
                 "outcome": getattr(run, "outcome", None) if run is not None else None,
                 "provisional": True if view.provisional else None,
                 "came_from": lines_of.parents_of(view) or None,

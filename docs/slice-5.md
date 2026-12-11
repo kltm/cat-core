@@ -294,6 +294,27 @@ has run only with a scripted model.
 - **cat's own assessment** of a result, its own marks, and its own records
   of what is known not to be so are made in the cycle with the tools of
   stages A to C, each with nobody named.
+- **A request a person filed is that person's to start.** cat's own
+  go-ahead, and its own running of a request again, are enacted only on a
+  request cat filed by itself (`launch.a-persons-to-start` otherwise): a
+  run on a person's request has a person's go-ahead, in every mode. cat
+  works on a person's idea in a request of its own that builds on theirs,
+  and its instructions tell it not to start the same work as a request that
+  still waits for its person. This is the agent's choice, made after the
+  first trial with a real model, in which cat gave its own go-ahead to a
+  person's request that was waiting for one. The operator may want the
+  other reading: that in autonomous mode a waiting request of a person's is
+  an idea on the ledger like any other, and cat may start it.
+- **Tried with a real model** (`tests/live/try_cycle.py`, C-BRAIN's model, a
+  ledger in memory, three times on 2026-12-11). Each cycle ended in a
+  decision record of the model's. What the trials changed: the rule above;
+  that a cycle is not offered a tool to read the lines again, which it is
+  given; and three sentences of its instructions (leave a waiting request's
+  question to its person; a run that did not answer its Brief is disputed
+  and not recorded as something the group knows; one sharper retry, and no
+  third). In the last trial cat left the person's waiting request alone,
+  built on the result that had returned, disputed a run of its own that did
+  not answer its Brief, and retried it once.
 - **Choices made here:** where decision records are kept (a record for each
   stretch, so that the mode's issue stays short); the rules and their
   weights; that the model is asked only when something is new or an hour

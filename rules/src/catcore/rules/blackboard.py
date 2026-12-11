@@ -765,6 +765,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 self._refuse(view, answers, who, operation,
                              "launch.meeting-uncleared" if now in SUSPENDED else "launch.not-autonomous")
                 return
+            if not by_cat_alone(view.filed_by):
+                # A request a person filed, directly or through cat, is that person's to start.
+                # cat works on a person's idea in a request of its own that builds on theirs.
+                self._refuse(view, answers, who, operation, "launch.a-persons-to-start")
+                return
         brief = self._brief_of(view)
         if brief is None:
             self._refuse(view, answers, who, operation, "launch.no-brief")

@@ -1113,7 +1113,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 #: The tools of a cycle of autonomous mode: what cat does by itself. It
 #: carries nobody's word there, takes no file, and speaks in no thread.
 IN_A_CYCLE = frozenset({
-    "search_ledger", "read_request", "read_result", "read_whole", "read_lines", "find_kits", "web_search",
+    "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
     "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known", "decide",
 })
 

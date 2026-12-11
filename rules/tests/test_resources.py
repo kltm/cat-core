@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from catcore.blackboard import documents
+from catcore.contracts import CONTRACT_VERSION
 from catcore.rules.blackboard import Blackboard
 
 from .board import ORG, MemoryLedger, ask, brief
@@ -26,9 +27,22 @@ def autonomous(**granted: object) -> tuple[MemoryLedger, Blackboard, int]:
 
 
 def briefed(ledger: MemoryLedger, board: Blackboard, **changes: object) -> int:
+    """A request a person filed, with a Brief."""
     number = ledger.opens("Which pathways does crotamine act on?", "Please find out.")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, **changes)))
+    assert view(ledger, number).state == "briefed"
+    return number
+
+
+def own(ledger: MemoryLedger, board: Blackboard, **changes: object) -> int:
+    """A request cat filed by itself, with a Brief."""
+    title, text = "Which of those pathways are in muscle?", "An idea of cat's own."
+    request = {"kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": text,
+               "asker": {"actor_class": "cat", "account": CAT}}
+    number = ledger.opens(title, text + "\n\n" + ask("submit_request", request=request), author=CAT)
+    board.input(number)
+    say(ledger, board, number, ask("file_brief", brief=brief(number, **changes)), author=CAT)
     assert view(ledger, number).state == "briefed"
     return number
 
@@ -95,7 +109,7 @@ def test_autonomous_mode_is_turned_on_only_under_a_grant() -> None:
 def test_a_run_cat_starts_by_itself_names_the_grant_it_was_started_under() -> None:
     ledger, board, _ = autonomous()
     commit = documents.resources(ledger, ORG).version
-    mine, theirs = briefed(ledger, board), briefed(ledger, board)
+    mine, theirs = own(ledger, board), briefed(ledger, board)
     say(ledger, board, mine, GO, author=CAT)
     assert (view(ledger, mine).state, granted_at(ledger, mine)) == ("launching", commit)
     assert any("cat started this run by itself, within RESOURCES" in one.body for one in ledger.issue(mine).comments)
@@ -106,11 +120,11 @@ def test_a_run_cat_starts_by_itself_names_the_grant_it_was_started_under() -> No
 
 def test_cat_is_refused_a_class_and_a_length_of_run_the_grant_does_not_give() -> None:
     ledger, board, _ = autonomous(classes=["Explorer"])
-    number = briefed(ledger, board)
+    number = own(ledger, board)
     say(ledger, board, number, GO, author=CAT)
     assert refused(ledger, number) == ["resources.class-not-granted"]
     grant(ledger, run_time_s=600)
-    long, short = briefed(ledger, board, limits={"time_s": 1200}), briefed(ledger, board, limits={"time_s": 600})
+    long, short = own(ledger, board, limits={"time_s": 1200}), own(ledger, board, limits={"time_s": 600})
     say(ledger, board, long, GO, author=CAT)
     say(ledger, board, short, GO, author=CAT)
     assert refused(ledger, long) == ["resources.run-time"] and view(ledger, short).state == "launching"
@@ -123,7 +137,8 @@ def test_cat_is_refused_a_class_and_a_length_of_run_the_grant_does_not_give() ->
 def test_cat_is_held_to_its_runs_at_once_and_in_a_stretch_and_a_persons_runs_are_not_counted() -> None:
     ledger, board, mode = autonomous(runs_at_once=1, runs_per_stretch=2)
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 9})})
-    first, second, third, theirs = (briefed(ledger, board) for _ in range(4))
+    first, second, third = (own(ledger, board) for _ in range(3))
+    theirs = briefed(ledger, board)
     # A person's run is out; it takes none of what cat is granted.
     say(ledger, board, theirs, "/go")
     say(ledger, board, first, GO, author=CAT)
@@ -153,7 +168,7 @@ def test_cat_is_held_to_its_runs_at_once_and_in_a_stretch_and_a_persons_runs_are
 
 def test_the_stretch_ends_at_its_longest_and_a_clearance_begins_another() -> None:
     ledger, board, mode = autonomous(stretch_s=3600)
-    early, late = briefed(ledger, board), briefed(ledger, board)
+    early, late = own(ledger, board), own(ledger, board)
     say(ledger, board, early, GO, author=CAT)
     assert view(ledger, early).state == "launching"
     ledger.later(3700)
@@ -174,7 +189,7 @@ def test_the_stretch_ends_at_its_longest_and_a_clearance_begins_another() -> Non
                                              ("---\nstretch_s: 5\n---\n", "resources.not-valid")])
 def test_a_grant_taken_away_is_refused_by_name_at_cats_next_run(text: str | None, check: str) -> None:
     ledger, board, _ = autonomous()
-    number = briefed(ledger, board)
+    number = own(ledger, board)
     if text is None:
         del ledger.repos[f"{ORG}/lab-intent"]
     else:
@@ -188,7 +203,7 @@ def test_running_it_again_is_cats_only_as_a_go_ahead_is() -> None:
     grant(ledger)
     board.tick()
     mode = board.mode_number()
-    number = briefed(ledger, board)
+    number = own(ledger, board)
     say(ledger, board, number, "/go")
     push_status(ledger, board, number)
     push_result(ledger, board, number)
@@ -202,7 +217,7 @@ def test_running_it_again_is_cats_only_as_a_go_ahead_is() -> None:
 def test_a_go_ahead_of_cats_that_is_kept_waits_out_a_meeting() -> None:
     ledger, board, mode = autonomous()
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
-    theirs, mine = briefed(ledger, board), briefed(ledger, board)
+    theirs, mine = briefed(ledger, board), own(ledger, board)
     say(ledger, board, theirs, "/go")
     say(ledger, board, mine, GO, author=CAT)
     kept = last(ledger, mine)
@@ -217,3 +232,25 @@ def test_a_go_ahead_of_cats_that_is_kept_waits_out_a_meeting() -> None:
     say(ledger, board, mode, "/clear")
     board.tick()
     assert view(ledger, mine).state == "launching"
+
+
+def test_a_request_a_person_filed_is_a_persons_to_start() -> None:
+    ledger, board, _ = autonomous()
+    theirs = briefed(ledger, board)
+    say(ledger, board, theirs, GO, author=CAT)
+    assert refused(ledger, theirs) == ["launch.a-persons-to-start"]
+    assert "a request of its own that builds on this one" in ledger.issue(theirs).comments[-1].body
+    # The person starts it; and once it has ended, running it again is the person's too.
+    say(ledger, board, theirs, "/go")
+    push_status(ledger, board, theirs)
+    push_result(ledger, board, theirs)
+    say(ledger, board, theirs, AGAIN, author=CAT)
+    assert refused(ledger, theirs) == ["launch.a-persons-to-start"] and view(ledger, theirs).launches == 1
+    # One cat filed for a person is that person's as well.
+    request = {"kind": "Request", "contract_version": CONTRACT_VERSION, "title": "For Ana", "ask": "For Ana.",
+               "asker": {**ANA, "actor_class": "cat", "account": CAT}}
+    for_ana = ledger.opens("For Ana", "For Ana.\n\n" + ask("submit_request", request=request), author=CAT)
+    board.input(for_ana)
+    say(ledger, board, for_ana, ask("file_brief", brief=brief(for_ana)), author=CAT)
+    say(ledger, board, for_ana, GO, author=CAT)
+    assert refused(ledger, for_ana) == ["launch.a-persons-to-start"]

@@ -151,6 +151,9 @@ reason to test it, not to pile more onto it.
 others had runs, gets a turn.
 
 What you may do
+- A request a person filed is that person's to start, and to run again: never give your own go-ahead to \
+one. While it waits for their go-ahead, leave its question to them: do not start the same work under a \
+request of your own. What you build on is what has returned: a result, a dispute, something refuted.
 - Start work: file_request with a Brief for one runner class, naming in builds_on the records it builds on \
 (read each first), then go_ahead. The Brief's task is complete in itself: the runner reads nothing else. The \
 classes here:
@@ -162,8 +165,12 @@ to be avoided, or not found. Do not start what the ledger says not to.
 - When a run of your own has returned, read the result and record your own assessment of it (assess). Move a \
 line's heat with mark, with the reason, when you see what the rules cannot: a connection, or that it bears on \
 the INTENT. A person's mark stands; you cannot change it.
-- When a result shows something false, tried without result, or not to be found, record it with \
-record_known, with its evidence. Yours is provisional until a person confirms it.
+- When a result shows something about the subject to be false, to have been tried without result, or not \
+to be found, record it with record_known, with its evidence. Yours is provisional until a person confirms \
+it. A run that failed, or that did not answer its Brief, is not that: dispute its result with assess, and \
+record nothing more of it. A wrong record of this kind stops good work.
+- When a run of yours did not answer its Brief, one more attempt with a sharper Brief is reasonable. When \
+that fails the same way, start no third: say so in your decision, for the meeting.
 - Start nothing when nothing is worth starting. A cycle that starts nothing is a good cycle when that is so.
 
 How the turn ends

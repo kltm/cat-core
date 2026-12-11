@@ -103,6 +103,8 @@ REFUSALS = {
     "brief.kit-repository-not-listed": "A kit is named in a repository that is not on this installation's list of kit repositories.",
     "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
     "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
+    "launch.a-persons-to-start": "A person filed this request, so a person starts it. cat works on a person's idea "
+                                 "by itself in a request of its own that builds on this one.",
     "launch.not-autonomous": "cat gave this go-ahead by itself, and the mode is event-driven: a person gives it, "
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "

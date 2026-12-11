@@ -26,10 +26,16 @@ def opened() -> tuple[MemoryLedger, Blackboard, int]:
     return ledger, board, number
 
 
-def briefed(ledger: MemoryLedger, board: Blackboard) -> int:
-    number = ledger.opens("Which pathways does crotamine act on?", "Please find out.")
+def briefed(ledger: MemoryLedger, board: Blackboard, own: bool = False) -> int:
+    """A request with a Brief: a person's, or one cat filed by itself."""
+    title, text = "Which pathways does crotamine act on?", "Please find out."
+    if own:
+        request = {"kind": "Request", "contract_version": "0.1", "title": title, "ask": text,
+                   "asker": {"actor_class": "cat", "account": CAT}}
+        text += "\n\n" + ask("submit_request", request=request)
+    number = ledger.opens(title, text, author=CAT if own else "a-researcher")
     board.input(number)
-    say(ledger, board, number, ask("file_brief", brief=brief(number)))
+    say(ledger, board, number, ask("file_brief", brief=brief(number)), author=CAT if own else "a-researcher")
     return number
 
 
@@ -97,7 +103,7 @@ def test_cat_carries_a_persons_word_and_may_not_set_the_mode_by_itself() -> None
 
 def test_a_go_ahead_cat_gives_by_itself_is_enacted_only_in_autonomous_mode() -> None:
     ledger, board, mode = opened()
-    number = briefed(ledger, board)
+    number = briefed(ledger, board, own=True)
     say(ledger, board, number, ask("approve_launch"), author=CAT)
     reply = last(ledger, number)
     assert not reply.enacted and [c.name for c in reply.failed_checks] == ["launch.not-autonomous"]
@@ -115,7 +121,7 @@ def test_a_meeting_suspends_only_what_cat_starts_by_itself(state: str) -> None:
     if state == "awaiting-clearance":
         say(ledger, board, mode, "What was done, and found.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
     assert board.mode() == state
-    by_itself, relayed, direct = briefed(ledger, board), briefed(ledger, board), briefed(ledger, board)
+    by_itself, relayed, direct = briefed(ledger, board, own=True), briefed(ledger, board), briefed(ledger, board)
     say(ledger, board, by_itself, ask("approve_launch"), author=CAT)
     assert [c.name for c in last(ledger, by_itself).failed_checks] == ["launch.meeting-uncleared"]
     # A person's go-ahead is enacted as always, carried by cat or given directly; and a stop is never refused.
