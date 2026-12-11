@@ -1,0 +1,147 @@
+# Slice 5: autonomous mode
+
+Started 2026-12-10 (kltm: "Slice 5, please."), the evening slice 4's Builder
+was set aside. The plan's row for the slice (its section 9):
+
+> Autonomous mode: RESOURCES as limits, the mode and the meeting states,
+> heat and marks, the cycle, Explorer and Antagonist, the status report and
+> the meeting, clearance. Operations added: `set_mark`, `set_mode`,
+> `request_report`, `interrupt`, `clear_report`, `record_state`,
+> `record_synthesis`, `request_repository`. Draft kits. cat's assessments
+> made by itself. Procedures: the general mechanism, with the visit
+> procedure as the first.
+
+**What the mode is, in the operator's words** (the plan's S5 and the
+design's sections 2 and 6 have them in full):
+
+- "In my internal model, cat is either autonomous or event driven." One
+  state for the installation. Event-driven handling is always on; autonomous
+  is that, and cat also starting work by itself.
+- "INTENT is not meant to be a 'slash goal' command." An INTENT is context.
+  Nothing in it is completed, and cat is never pointed at it. In autonomous
+  mode cat works on people's ideas, and may bring its own, each read against
+  the INTENT.
+- People's lines come first, and cat's own draw on what those leave, by a
+  rule in RESOURCES that is meant to be tuned.
+- "A meeting signals a spin down of work and an overall report on progress
+  and findings." It suspends only what cat starts by itself: "if a meeting
+  is occurring and somebody needs cat to look something up, that can still
+  happen." "Clearance can be given by any human in any public method."
+- "The blackboard and blackboard agent are fairly passive. Both cat and the
+  blackboard should be aware of resource limitations. cat for planning what
+  to do, and the blackboard for hard limits."
+
+**The order, and why.** Each stage ends in something that runs and can be
+tried by itself, and each stands on the ones before it:
+
+| Stage | What | Shows by itself |
+|---|---|---|
+| A | The mode: where it is kept on the ledger, who may change it, the two states a meeting adds, and the one rule that follows from it (a go-ahead cat gives by itself is enacted only in autonomous mode with no meeting uncleared) | A person turns the mode on and off, on the ledger or through cat; cat's own go-ahead is refused outside it; a meeting stops it; any person's clearance lifts it |
+| B | RESOURCES: read from `lab-intent`, with the limits in a form code reads; the blackboard refuses what goes past them; cat reads them to plan | A launch of cat's own past a limit is refused by name; the plain limits of the settings are what an installation without RESOURCES has |
+| C | Lines, marks, and what is known not to be so: what a record descends from, written by code; `set_mark` (heat with its reason, keep, avoid); `record_state` (refuted, attempted, avoid, unknown) | A person marks a line and cat cannot overwrite the mark; the lines of a ledger can be listed with their heat and where it came from |
+| D | The cycle: cat, in autonomous mode, wakes on an event or the clock, is shown the state of the lines as code prepares it, judges, files work, gives its own go-ahead, and leaves a decision record; its own assessment of a result | A stretch in which cat follows up a person's idea by itself, with every decision on the ledger |
+| E | Explorer and Antagonist | Each class passes its contract's examples |
+| F | Reports and the meeting: the status report; what calls a meeting; the spin-down; the meeting's report with the heat report, the incidents, and cat's own lines apart; clearance; `record_synthesis` | **The slice's first line: one INTENT runs a stretch and ends in a cleared meeting** |
+| G | cat's draft kits; a repository asked for after launch (`request_repository`) | A kit cat drafted is used by a launch of its own |
+| H | Procedures: the general mechanism, with the visit procedure as the first | **The slice's second line: a procedure a group wrote is used by cat** |
+
+## What the slice must show
+
+| # | Must show | Status |
+|---|---|---|
+| 1 | One INTENT runs a stretch and ends in a cleared meeting | Not shown |
+| 2 | A procedure a group wrote is used by cat | Not shown |
+
+## The choices this slice makes that the operator has not made
+
+The plan's row lists the decisions the slice needs. Each is taken here as
+the agent's choice, to be overruled by him if wrong; none was put to him as
+a question (his word on the level of detail he wants asked: "name the
+capability and the standard library").
+
+| Decision | Choice | Why |
+|---|---|---|
+| The design's 1: one INTENT, or layers | One INTENT for the installation | His: "we are likely to only start with an initial INTENT for testing" |
+| The design's 3: who may clear a meeting | Settled by him: any person, by any public means | |
+| The design's 4: is a changed direction at clearance an edit to INTENT | No. A clearance carries a go-ahead or a change of direction in the person's own words, which cat reads for the next stretch. INTENT changes only when a person edits it; a report names the version of INTENT it worked under | An INTENT is the group's document, and a clearance is one person's word in a thread |
+| The design's 6: who may edit RESOURCES | Whoever may write to `lab-intent`. cat reads it and never writes there (the design's 16: it proposes) | The repository's own permissions are the group's statement of who may grant |
+| The design's 7: is an Antagonist required | cat's choice in the cycle, steered by a heat rule (a hot claim with thin support asks for one). A class or a kit may name it later | Nothing yet shows which results need one |
+| The design's 17: the limits on cat's draft kits | Kept as they were proposed: text only, and used only by launches cat starts by itself | He flagged them to look at again, after use |
+| The plan's D8b: content of a repository asked for after launch | As assumed: the blackboard creates it and copies in the files the caller names | His: "we'll see when we try" |
+| Where the mode is kept on the ledger (the plan's 4.3: "not stated yet") | One issue the blackboard keeps for the installation, on which each change of mode, each call of a meeting, each report, and each clearance is said and answered | The agent's proposal in the plan; it keeps the mode where everything else is, readable and changeable by a person with no tool |
+
+## Stage A, as planned: the mode
+
+- **One issue holds the mode.** The blackboard opens it the first time the
+  mode is asked about, labels it `kind:mode`, and says in it what can be
+  asked there and how. The mode is what the blackboard's newest reply on
+  that issue says; with no such issue, the mode is event-driven.
+- **Four states:** event-driven; autonomous; meeting (called, and the runs
+  that are out are waited for); awaiting clearance (the meeting's report is
+  recorded, and a person has not yet answered it). The last two are states
+  of autonomous mode.
+- **What is asked there**, by a typed input, by a command on a line by
+  itself, or through cat:
+
+  | Asked | By | Does |
+  |---|---|---|
+  | `set_mode` (`/autonomous`, `/event-driven`) | A person; cat for a person | Turns autonomous mode on, or off from any state |
+  | `interrupt` (`/meeting`) | A person; cat for a person | Autonomous: calls a meeting. Otherwise nothing is changed |
+  | `request_report` (`/report`) | A person; cat for a person | Changes nothing: cat is told, and reports |
+  | `record_report` | cat | A status report changes nothing. A call of a meeting, in autonomous mode, calls it. The meeting's own report, in a meeting, moves it to awaiting clearance |
+  | `clear_report` (`/clear`) | Any person; cat for a person | Awaiting clearance: back to autonomous. The person's words stay in their own comment |
+
+  cat acting by itself may only report. A runner, or another agent, may ask
+  none of these.
+- **The one rule that follows.** A go-ahead that cat gives by itself (no
+  person named) is enacted only in autonomous mode. In a meeting, and while
+  a clearance is awaited, it is refused, as it is in event-driven mode. A
+  person's go-ahead, given directly or carried by cat, is enacted in every
+  state. A stop is never refused. (The one launch of cat's own that a
+  meeting allows, a Builder to present what has returned, comes with the
+  meeting in stage F.)
+- **A person reaches it through cat** in a channel thread: cat carries the
+  person's word to the mode's issue, naming them and linking their message,
+  as it carries a go-ahead. Not from a direct message.
+
+## Stage A, as built
+
+Built 2026-12-10, not yet released or shown live.
+
+- **Contracts.** `Operation` gains `set_mode`, `interrupt`, `request_report`,
+  `record_report`, and `clear_report`; an Ask may carry `mode`, `report_kind`,
+  and `meeting_reason`, and a Reply says the mode it leaves. `record_report`
+  is not in the plan's list of operations: it is how cat's report reaches the
+  ledger, as the comment's own text, with its kind (a status report, the call
+  of a meeting with a reason from a fixed list, or the meeting's report). The
+  record `Mode` is what the mode's issue carries in its body. An Ask may not
+  set the two states a meeting adds, and a mode operation carries nothing of
+  another.
+- **The mode's issue** (`rules/mode.py`). The blackboard opens it at its
+  first round, labelled `kind:mode`, with what can be asked there in its
+  body. It is found again by its label and the record in its body, by an
+  issue the blackboard itself wrote; the first one stands. Closing it or
+  taking its label off is put back, and a reply edited by hand is put back as
+  on any issue. A comment the service did not see is taken up by the timer's
+  pass.
+- **Plain words.** While a clearance is awaited, any comment a person writes
+  on the issue is the clearance, and the words stay theirs. At any other time
+  plain words are refused once, by name (`mode.nothing-asked`), with what can
+  be asked.
+- **The rule** is one test in the go-ahead's path: `approve_launch` written
+  by cat's account with no person named is refused as `launch.not-autonomous`
+  or `launch.meeting-uncleared`. Nothing else about a launch reads the mode.
+- **The page of the state of the work** says the mode and links its issue.
+- **The caller's side.** `Client.mode_at()`, `mode()`, and one method per
+  operation. cat has `read_mode`, `set_mode`, `call_meeting`, and
+  `clear_meeting`, each carrying a person's word with their name and the
+  link to their message, and refusing a direct message; what a person said
+  is next goes into the clearance's comment as cat took it. cat's prompt
+  says what the mode is and that cat never changes it by itself. Asking for
+  a report through cat, and cat's own reports, come with stage F.
+- **Not in this stage:** cat does nothing yet with the mode it reads. No turn
+  starts without a person or an event of a request, so no go-ahead of cat's
+  own is written, and the rule is shown by tests alone until stage D.
+- **Tried against GitHub:** the adapter's reading of issues by label
+  (`tests/live/probe_adapters.py`), with a label the ledger has and one it
+  does not.

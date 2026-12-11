@@ -25,6 +25,7 @@ from pydantic import BaseModel
 ASK = "cat:ask"
 REPLY = "cat:reply"
 INCIDENT = "cat:incident"
+MODE = "cat:mode"
 
 #: The commands that need no marker: a line that is one of these. The last
 #: two answer an incident, on the incident's own issue.
@@ -93,6 +94,21 @@ def find(tag: str, text: str) -> dict[str, Any] | None:
 def without(text: str) -> str:
     """A text with its markers taken out: the part people read."""
     return _MARKER.sub("", text or "").rstrip()
+
+
+#: The commands of the issue that holds the installation's mode, each with the
+#: operation it asks for and, for a change of mode, the mode. They mean
+#: something on that issue only.
+MODE_COMMANDS = {"/autonomous": ("set_mode", "autonomous"), "/event-driven": ("set_mode", "event-driven"),
+                 "/meeting": ("interrupt", None), "/report": ("request_report", None), "/clear": ("clear_report", None)}
+
+
+def mode_command(text: str) -> str | None:
+    """The command of the mode's issue a text gives in its own words, or
+    None. When a text gives several, the one that stops the most counts:
+    event-driven, then a meeting."""
+    seen = {line.strip().strip("`").strip() for line in own_words(text).splitlines()} & set(MODE_COMMANDS)
+    return next((word for word in ("/event-driven", "/meeting", "/clear", "/autonomous", "/report") if word in seen), None)
 
 
 def command(text: str) -> str | None:

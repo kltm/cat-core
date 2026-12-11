@@ -236,4 +236,4 @@ def test_the_page_takes_a_request_as_the_timers_pass_read_it_and_does_not_read_i
 
     ledger.issue = counted  # type: ignore[method-assign]
     board.sweep(ledger.now() - timedelta(days=1))
-    assert seen == [number] and f"[#{number}]" in page(ledger)
+    assert [n for n in seen if n == number] == [number] and f"[#{number}]" in page(ledger)

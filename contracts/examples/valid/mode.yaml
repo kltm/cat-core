@@ -1,0 +1,5 @@
+# The marker in the body of the issue that holds an installation's mode.
+kind: Mode
+contract_version: "0.1"
+ledger: example-org/ledger
+opened_at: "2026-12-10T21:00:00Z"

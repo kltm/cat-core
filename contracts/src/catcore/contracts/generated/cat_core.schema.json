@@ -341,6 +341,28 @@
                     ],
                     "type": "string"
                 },
+                "meeting_reason": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/MeetingReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For the call of a meeting by cat, why."
+                },
+                "mode": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ModeState"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `set_mode`, the mode asked for - event-driven or autonomous."
+                },
                 "operation": {
                     "$ref": "#/$defs/Operation"
                 },
@@ -360,6 +382,17 @@
                         "string",
                         "null"
                     ]
+                },
+                "report_kind": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ReportKind"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `record_report`, what kind of report it is."
                 },
                 "request": {
                     "anyOf": [
@@ -1132,7 +1165,14 @@
                 "files-kept",
                 "part-filed",
                 "part-ended",
-                "launch-held"
+                "launch-held",
+                "mode-opened",
+                "mode-set",
+                "meeting-called",
+                "report-requested",
+                "report-recorded",
+                "meeting-cleared",
+                "mode-unchanged"
             ],
             "title": "EventKind",
             "type": "string"
@@ -2356,6 +2396,21 @@
             "title": "ManifestEntry",
             "type": "object"
         },
+        "MeetingReason": {
+            "description": "Why cat called a meeting by itself.",
+            "enum": [
+                "a-period",
+                "all-lines-cold",
+                "only-cats-own-lines-warm",
+                "overwhelmed",
+                "resources-nearly-spent",
+                "a-failure-repeated",
+                "a-key-claim-refuted",
+                "intent-unclear"
+            ],
+            "title": "MeetingReason",
+            "type": "string"
+        },
         "MissingPart": {
             "description": "What a reading could not tell, named for the question the blackboard asks.",
             "enum": [
@@ -2366,6 +2421,50 @@
                 "which-item"
             ],
             "title": "MissingPart",
+            "type": "string"
+        },
+        "Mode": {
+            "additionalProperties": false,
+            "description": "The issue on which an installation's mode is kept, as a marker in that issue's body. The blackboard opens it. Each change of mode, each call of a meeting, each report, and each clearance is said there and answered there; the newest answer says what the mode is.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Mode"
+                    ],
+                    "type": "string"
+                },
+                "ledger": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                },
+                "opened_at": {
+                    "format": "date-time",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "ledger",
+                "opened_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Mode",
+            "type": "object"
+        },
+        "ModeState": {
+            "description": "The mode of an installation: one state for the whole of it. Event-driven handling is always on; in autonomous mode cat also starts work by itself. A meeting suspends only what cat starts by itself.",
+            "enum": [
+                "event-driven",
+                "autonomous",
+                "meeting",
+                "awaiting-clearance"
+            ],
+            "title": "ModeState",
             "type": "string"
         },
         "ModelProvider": {
@@ -2426,7 +2525,12 @@
                 "record_assessment",
                 "correct_outcome",
                 "record_answer",
-                "give_files"
+                "give_files",
+                "set_mode",
+                "interrupt",
+                "request_report",
+                "record_report",
+                "clear_report"
             ],
             "title": "Operation",
             "type": "string"
@@ -3258,6 +3362,28 @@
                     ],
                     "type": "string"
                 },
+                "meeting_reason": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/MeetingReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For a meeting cat called by itself, why."
+                },
+                "mode": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ModeState"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "On the issue that holds the installation's mode: the mode as of this reply. The newest such reply says what the mode is."
+                },
                 "operation": {
                     "anyOf": [
                         {
@@ -3356,6 +3482,17 @@
                         }
                     ]
                 },
+                "report_kind": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ReportKind"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For a report cat recorded, its kind."
+                },
                 "run_id": {
                     "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
                     "type": [
@@ -3414,6 +3551,16 @@
             ],
             "title": "Reply",
             "type": "object"
+        },
+        "ReportKind": {
+            "description": "The kinds of report cat records on the mode's issue.",
+            "enum": [
+                "status",
+                "meeting-call",
+                "meeting"
+            ],
+            "title": "ReportKind",
+            "type": "string"
         },
         "ReportPaths": {
             "additionalProperties": false,

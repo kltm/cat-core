@@ -51,6 +51,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Acceptance,
         model.Pin,
         model.Kept,
+        model.Mode,
         model.KitIndex,
         model.MachineReport,
         model.StatusRecord,
@@ -600,6 +601,22 @@ def _manifest(manifest: model.Manifest, ctx: Context, report: Report) -> None:
             report.failed.append(Failed("manifest.file-missing", f"files[{index}]"))
         elif hashlib.sha256(content).hexdigest() != entry.sha256:
             report.failed.append(Failed("manifest.checksum-differs", f"files[{index}]"))
+
+
+@_check("Ask")
+def _ask_of_the_mode(ask: model.Ask, ctx: Context, report: Report) -> None:
+    """What is asked of the mode carries what it needs, and nothing of another's."""
+    if ask.operation == "set_mode" and ask.mode not in ("event-driven", "autonomous"):
+        # A meeting and a clearance are reached by what happens, and are not set.
+        report.failed.append(Failed("mode.not-one-a-person-sets", "mode"))
+    if ask.operation != "set_mode" and ask.mode is not None:
+        report.failed.append(Failed("mode.with-another-operation", "mode"))
+    if ask.operation == "record_report" and ask.report_kind is None:
+        report.failed.append(Failed("report.kind-missing", "report_kind"))
+    if ask.operation != "record_report" and (ask.report_kind is not None or ask.meeting_reason is not None):
+        report.failed.append(Failed("report.with-another-operation", "report_kind"))
+    if ask.operation == "record_report" and (ask.report_kind == "meeting-call") != (ask.meeting_reason is not None):
+        report.failed.append(Failed("report.call-and-reason-disagree", "meeting_reason"))
 
 
 @_check("Pin")

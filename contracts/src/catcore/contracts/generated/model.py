@@ -224,6 +224,75 @@ class Verdict(str, Enum):
     rejected = "rejected"
 
 
+class ModeState(str, Enum):
+    """
+    The mode of an installation: one state for the whole of it. Event-driven handling is always on; in autonomous mode cat also starts work by itself. A meeting suspends only what cat starts by itself.
+    """
+    event_driven = "event-driven"
+    """
+    cat acts for a person who asked, and never by itself.
+    """
+    autonomous = "autonomous"
+    """
+    cat also starts work by itself, within RESOURCES.
+    """
+    meeting = "meeting"
+    """
+    A meeting was called: cat starts nothing more by itself, and the runs that are out are waited for.
+    """
+    awaiting_clearance = "awaiting-clearance"
+    """
+    The meeting's report is recorded. cat starts nothing by itself until a person clears it.
+    """
+
+
+class ReportKind(str, Enum):
+    """
+    The kinds of report cat records on the mode's issue.
+    """
+    status = "status"
+    """
+    Where the work stands. It stops nothing and asks for nothing.
+    """
+    meeting_call = "meeting-call"
+    """
+    cat calls a meeting, and says why from a fixed list.
+    """
+    meeting = "meeting"
+    """
+    The meeting's own report, which a person then clears.
+    """
+
+
+class MeetingReason(str, Enum):
+    """
+    Why cat called a meeting by itself.
+    """
+    a_period = "a-period"
+    """
+    The longest stretch RESOURCES allows has run.
+    """
+    all_lines_cold = "all-lines-cold"
+    """
+    No line of work is warm.
+    """
+    only_cats_own_lines_warm = "only-cats-own-lines-warm"
+    """
+    Every line a person started or marked is cold, and only cat's own are warm.
+    """
+    overwhelmed = "overwhelmed"
+    """
+    More arrived than cat could take in.
+    """
+    resources_nearly_spent = "resources-nearly-spent"
+    a_failure_repeated = "a-failure-repeated"
+    a_key_claim_refuted = "a-key-claim-refuted"
+    intent_unclear = "intent-unclear"
+    """
+    The work reached a point the INTENT does not speak to.
+    """
+
+
 class RequestState(str, Enum):
     """
     The state of a request that can launch a run (the status label).
@@ -429,6 +498,26 @@ class Operation(str, Enum):
     """
     Files given with a request after it was filed. The blackboard copies them into the request's repository and vouches for the copies.
     """
+    set_mode = "set_mode"
+    """
+    Turn autonomous mode on or off, for the installation. A person's.
+    """
+    interrupt = "interrupt"
+    """
+    Call a meeting. A person's.
+    """
+    request_report = "request_report"
+    """
+    Ask cat for a status report, which stops nothing. A person's.
+    """
+    record_report = "record_report"
+    """
+    cat's report - a status report, the call of a meeting, or the meeting's own.
+    """
+    clear_report = "clear_report"
+    """
+    Clear a meeting's report, with a go-ahead or a change of direction in the person's own words. Any person's.
+    """
 
 
 class EventKind(str, Enum):
@@ -520,6 +609,34 @@ class EventKind(str, Enum):
     launch_held = "launch-held"
     """
     A go-ahead for a part that comes after others: recorded, and enacted by the blackboard when those are done.
+    """
+    mode_opened = "mode-opened"
+    """
+    The issue that holds the installation's mode was opened.
+    """
+    mode_set = "mode-set"
+    """
+    Autonomous mode was turned on or off.
+    """
+    meeting_called = "meeting-called"
+    """
+    A meeting was called; cat starts nothing more by itself.
+    """
+    report_requested = "report-requested"
+    """
+    A person asked for a status report.
+    """
+    report_recorded = "report-recorded"
+    """
+    cat recorded a report.
+    """
+    meeting_cleared = "meeting-cleared"
+    """
+    A person cleared the meeting's report.
+    """
+    mode_unchanged = "mode-unchanged"
+    """
+    What was asked of the mode changes nothing as it stands.
     """
 
 
@@ -2295,6 +2412,31 @@ class Pin(Record):
         return v
 
 
+class Mode(Record):
+    """
+    The issue on which an installation's mode is kept, as a marker in that issue's body. The blackboard opens it. Each change of mode, each call of a meeting, each report, and each clearance is said there and answered there; the newest answer says what the mode is.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Mode', 'Settings']} })
+    opened_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Mode', 'Incident']} })
+    kind: Literal["Mode"] = Field(default="Mode", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('ledger')
+    def pattern_ledger(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid ledger format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid ledger format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class Kept(Record):
     """
     The files given with a request, as the blackboard keeps them: a commit of the request's repository and each file in it. A file it does not list is not vouched for, whatever directory it is in.
@@ -2505,6 +2647,9 @@ class Reply(Record):
     waits_for: Optional[list[int]] = Field(default=None, description="""For a go-ahead that is held: the parts that are not yet done, by number.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     waits_for_room: Optional[bool] = Field(default=None, description="""For a go-ahead that is held because as many runs are in progress as the installation runs at once: it is enacted when one ends.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
+    mode: Optional[ModeState] = Field(default=None, description="""On the issue that holds the installation's mode: the mode as of this reply. The newest such reply says what the mode is.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    report_kind: Optional[ReportKind] = Field(default=None, description="""For a report cat recorded, its kind.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    meeting_reason: Optional[MeetingReason] = Field(default=None, description="""For a meeting cat called by itself, why.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     event: Event = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     kind: Literal["Reply"] = Field(default="Reply", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -3059,7 +3204,7 @@ class Incident(Record):
     directive: Optional[str] = Field(default=None, description="""The name of the hazard directive, where one applied.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident', 'Removal']} })
     reported_by: Actor = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
     reported_in: Optional[str] = Field(default=None, description="""The comment that reported it, by its id.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
-    opened_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Incident']} })
+    opened_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Mode', 'Incident']} })
     kind: Literal["Incident"] = Field(default="Incident", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -3324,6 +3469,9 @@ class Ask(Record):
                        'LaunchEnvelope',
                        'MachineNote',
                        'MachineReport']} })
+    mode: Optional[ModeState] = Field(default=None, description="""For `set_mode`, the mode asked for - event-driven or autonomous.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    report_kind: Optional[ReportKind] = Field(default=None, description="""For `record_report`, what kind of report it is.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    meeting_reason: Optional[MeetingReason] = Field(default=None, description="""For the call of a meeting by cat, why.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     kind: Literal["Ask"] = Field(default="Ask", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -4067,7 +4215,7 @@ class Settings(Record):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     organization: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
-    ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
+    ledger: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Mode', 'Settings']} })
     core: CoreRelease = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     host: Optional[Host] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Settings']} })
     model: Optional[ModelSettings] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Tests',
@@ -4172,6 +4320,7 @@ Manifest.model_rebuild()
 ConformanceReading.model_rebuild()
 Acceptance.model_rebuild()
 Pin.model_rebuild()
+Mode.model_rebuild()
 Kept.model_rebuild()
 KitIndex.model_rebuild()
 StatusRecord.model_rebuild()

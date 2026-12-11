@@ -157,6 +157,9 @@ class Ledger(Protocol):
     def incidents(self) -> list[int]:
         """The open issues that are incidents."""
 
+    def labelled(self, label: str) -> list[int]:
+        """Every issue that carries a label, open or closed."""
+
     def open_issues(self) -> list[int]:
         """Every open issue of the ledger, of whatever kind."""
 
@@ -663,6 +666,10 @@ class GitHubLedger:
     def incidents(self) -> list[int]:
         repo = self._repo(self._ledger)
         return sorted(i.number for i in repo.get_issues(state="open", labels=["kind:incident"]) if _is_issue(i))
+
+    def labelled(self, label: str) -> list[int]:
+        repo = self._repo(self._ledger)
+        return sorted(i.number for i in repo.get_issues(state="all", labels=[label]) if _is_issue(i))
 
     def open_issues(self) -> list[int]:
         return sorted(i.number for i in self._repo(self._ledger).get_issues(state="open") if _is_issue(i))

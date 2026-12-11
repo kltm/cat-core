@@ -655,6 +655,61 @@ def run_again(ctx: Context, number: int) -> dict[str, Any]:
         number, f"{person['person']} asked cat in Slack to run this again.", asked_for=person))
 
 
+# ----------------------------------------------------------------------
+# The mode
+# ----------------------------------------------------------------------
+
+_MODES = {
+    "event-driven": "You act when a person asks, and start nothing by yourself.",
+    "autonomous": "You may also start work by yourself. People's requests go on as always.",
+    "meeting": "A meeting is called: you start nothing by yourself. People's requests go on as always.",
+    "awaiting-clearance": "The meeting's report is recorded, and you start nothing by yourself until a person "
+                          "clears it. People's requests go on as always.",
+}
+
+
+def _mode_issue(ctx: Context) -> int:
+    number = ctx.client.mode_at()
+    if number is None:
+        raise Refused("mode-not-opened", note="The blackboard has not yet opened the issue that holds the mode.")
+    return number
+
+
+def _of_the_mode(ctx: Context, what: str, write: Callable[[], Comment]) -> dict[str, Any]:
+    number = _mode_issue(ctx)
+    told = _ask(ctx, number, what, write)
+    told.pop("state", None)
+    told.pop("run", None)
+    return {**told, "mode": ctx.client.mode(), "kept_at": ctx.address(number)}
+
+
+def read_mode(ctx: Context) -> dict[str, Any]:
+    number = _mode_issue(ctx)
+    now = ctx.client.mode()
+    ctx.reads.append({"mode": now})
+    return {"mode": now, "means": _MODES.get(now, ""), "kept_at": ctx.address(number)}
+
+
+def set_mode(ctx: Context, mode: str) -> dict[str, Any]:
+    person = ctx.person()
+    return _of_the_mode(ctx, "set_mode", lambda: ctx.client.set_mode(
+        mode, f"{person['person']} asked cat in Slack to set the mode to {mode}.", asked_for=person))
+
+
+def call_meeting(ctx: Context) -> dict[str, Any]:
+    person = ctx.person()
+    return _of_the_mode(ctx, "interrupt", lambda: ctx.client.interrupt(
+        f"{person['person']} called a meeting, through cat in Slack.", asked_for=person))
+
+
+def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:
+    person = ctx.person()
+    text = f"A clearance from {person['person']}, given to cat in Slack."
+    if direction.strip():
+        text += f"\n\nWhat they said is next, as cat took it: {plain(direction, 1200)}"
+    return _of_the_mode(ctx, "clear_report", lambda: ctx.client.clear_report(text, asked_for=person))
+
+
 def assess(ctx: Context, number: int, value: str, reason: str, mine: bool = False, run: str = "") -> dict[str, Any]:
     ctx.public()
     person = None if mine else ctx.person()
@@ -810,6 +865,15 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(read_mode, "Read the installation's mode: event-driven or autonomous, and whether a meeting is called "
+          "or its report awaits clearance.", []),
+    _tool(set_mode, "Carry the person's word to turn autonomous mode on or off. Only when they said so.",
+          ["mode"], mode={"type": "string", "enum": ["autonomous", "event-driven"]}),
+    _tool(call_meeting, "Carry the person's call of a meeting: what you start by yourself stops until a meeting's "
+          "report is cleared. Only when they said so.", []),
+    _tool(clear_meeting, "Carry the person's clearance of a meeting's report. Only when they said so.", [],
+          direction={"type": "string", "description": "What the person said is next, in a line or two of their "
+                     "own meaning. Leave it out when they gave a plain go-ahead."}),
     _tool(assess, "Record an assessment of a result: the person's, or with mine=true your own, which stands "
           "beside theirs.", ["number", "value", "reason"], number=_NUMBER,
           value={"type": "string", "enum": ["accepted", "disputed"]}, reason=_TEXT, mine={"type": "boolean"},

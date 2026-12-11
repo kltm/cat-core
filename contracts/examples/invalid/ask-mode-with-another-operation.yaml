@@ -1,0 +1,6 @@
+# fails: mode.with-another-operation, report.with-another-operation
+kind: Ask
+contract_version: "0.1"
+operation: approve_launch
+mode: autonomous
+report_kind: status

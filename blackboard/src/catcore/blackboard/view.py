@@ -54,6 +54,8 @@ class View:
     brief_source: str | None = None
     #: The launch of the current run: its pin, once the runner was started.
     launch_pin: model.Pin | None = None
+    #: On the issue that holds the installation's mode: the mode, as the newest reply there says.
+    mode: str | None = None
     #: The inputs that already have a reply.
     answered: set[str] = field(default_factory=set)
     #: The issue holds an item under containment.
@@ -99,6 +101,21 @@ def reply_of(comment: Comment, own_login: str) -> model.Reply | None:
     if data is None or not validate(data, kind="Reply").ok:
         return None
     return model.Reply.model_validate(data)
+
+
+#: The label on the issue that holds the installation's mode.
+MODE_LABEL = "kind:mode"
+
+
+def mode_of(issue: Issue, own_login: str) -> model.Mode | None:
+    """The record an issue carries when the blackboard opened it to hold
+    the installation's mode."""
+    if issue.author != own_login:
+        return None
+    data = markers.find(markers.MODE, issue.body)
+    if data is None or not validate(data, kind="Mode").ok:
+        return None
+    return model.Mode.model_validate(data)
 
 
 def incident_of(issue: Issue, own_login: str) -> model.Incident | None:
@@ -180,6 +197,9 @@ def read(issue: Issue, own_login: str) -> View:
                 view.assessments.pop((given.run_id, assessor(given.assessed_by)), None)
             else:
                 view.assessments[(given.run_id, assessor(given.assessed_by))] = given
+        if reply.mode is not None:
+            # On the issue that holds the installation's mode: what the mode is as of this reply.
+            view.mode = getattr(reply.mode, "value", reply.mode)
         if reply.brief_source:
             view.brief_source = reply.brief_source
         if reply.kept is not None:

@@ -1,0 +1,4 @@
+# fails: report.kind-missing
+kind: Ask
+contract_version: "0.1"
+operation: record_report

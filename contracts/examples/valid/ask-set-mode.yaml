@@ -1,0 +1,6 @@
+# A person turns autonomous mode on, carried by cat with the person named.
+kind: Ask
+contract_version: "0.1"
+operation: set_mode
+mode: autonomous
+asked_for: {actor_class: person, person: Ana Lopez, message: "https://example.slack.com/archives/C1/p1"}

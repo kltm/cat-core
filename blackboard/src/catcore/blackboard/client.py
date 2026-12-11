@@ -26,7 +26,7 @@ from catcore.contracts import model
 
 from . import compose
 from .ledger import Comment, Ledger
-from .view import View, read, reply_of
+from .view import MODE_LABEL, View, mode_of, read, reply_of
 
 _SLACK_ID = re.compile(r"<[@#!][A-Z0-9][^>\s]*>|\b[UWCG][A-Z0-9]{8,11}\b")
 _MENTION = re.compile(r"(?<![A-Za-z0-9`])@(?=[A-Za-z0-9])")
@@ -45,12 +45,17 @@ def tidy(text: str) -> str:
     return _MENTION.sub("", _SLACK_ID.sub("", text or "")).strip()
 
 
+class ModeNotOpened(Exception):
+    """The blackboard has not yet opened the issue that holds the mode."""
+
+
 class Client:
     def __init__(self, ledger: Ledger, *, blackboard: str) -> None:
         #: The ledger, reached as the caller's own account.
         self.ledger = ledger
         #: The account whose replies are the blackboard's.
         self.blackboard = blackboard
+        self._mode_at: int | None = None
 
     # ------------------------------------------------------------------
     # Asking
@@ -114,6 +119,28 @@ class Client:
         return {"name": name or kept_name(path), "repository": repository, "commit": commit, "path": path,
                 "sha256": hashlib.sha256(content).hexdigest(),
                 "origin": f"https://github.com/{repository}/blob/{commit}/{path}", "origin_version": commit}
+
+    # The mode. Each is written on the one issue that holds it.
+
+    def set_mode(self, mode: str, text: str, *, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(self._mode_issue(), "set_mode", text, mode=mode, asked_for=asked_for)
+
+    def interrupt(self, text: str = "A meeting is called.", *, asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(self._mode_issue(), "interrupt", text, asked_for=asked_for)
+
+    def request_report(self, text: str = "A status report is asked for.", *,
+                       asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(self._mode_issue(), "request_report", text, asked_for=asked_for)
+
+    def clear_report(self, text: str = "The meeting's report is cleared.", *,
+                     asked_for: Mapping[str, Any] | None = None) -> Comment:
+        return self.ask(self._mode_issue(), "clear_report", text, asked_for=asked_for)
+
+    def record_report(self, text: str, *, report_kind: str, meeting_reason: str | None = None) -> Comment:
+        """cat's report, as the comment's own text: a status report, the
+        call of a meeting with its reason, or the meeting's report."""
+        return self.ask(self._mode_issue(), "record_report", text, report_kind=report_kind,
+                        meeting_reason=meeting_reason)
 
     def record_answer(self, title: str, answer: Mapping[str, Any], text: str) -> int:
         """Open an answer record: an issue that carries the answer. Its number."""
@@ -239,6 +266,27 @@ class Client:
             return content.decode("utf-8")
         except UnicodeDecodeError:
             return None
+
+    def mode_at(self) -> int | None:
+        """The issue that holds the installation's mode: the first one the
+        blackboard opened as that. None until the blackboard has opened it."""
+        if self._mode_at is None:
+            for number in sorted(self.ledger.labelled(MODE_LABEL)):
+                if mode_of(self.ledger.issue(number), self.blackboard) is not None:
+                    self._mode_at = number
+                    break
+        return self._mode_at
+
+    def mode(self) -> str:
+        """The installation's mode now. Event-driven where nothing says otherwise."""
+        number = self.mode_at()
+        return (self.read(number).mode if number is not None else None) or "event-driven"
+
+    def _mode_issue(self) -> int:
+        number = self.mode_at()
+        if number is None:
+            raise ModeNotOpened
+        return number
 
     def answer_to(self, number: int, node_id: str) -> model.Reply | None:
         """The blackboard's answer to one input, by the input's id: enacted,

@@ -231,6 +231,9 @@ class MemoryLedger:
     def incidents(self) -> list[int]:
         return [n for n, issue in self.issues.items() if issue.open and "kind:incident" in issue.labels]
 
+    def labelled(self, label: str) -> list[int]:
+        return [n for n, issue in self.issues.items() if label in issue.labels]
+
     def open_issues(self) -> list[int]:
         return [n for n, issue in self.issues.items() if issue.open]
 

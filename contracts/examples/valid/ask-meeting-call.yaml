@@ -1,0 +1,6 @@
+# cat calls a meeting by itself, and says why.
+kind: Ask
+contract_version: "0.1"
+operation: record_report
+report_kind: meeting-call
+meeting_reason: all-lines-cold

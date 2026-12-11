@@ -115,6 +115,52 @@ enums:
         description: Failed checks are named; the runner may answer once.
       rejected:
 
+  ModeState:
+    description: >-
+      The mode of an installation: one state for the whole of it.
+      Event-driven handling is always on; in autonomous mode cat also starts
+      work by itself. A meeting suspends only what cat starts by itself.
+    permissible_values:
+      event-driven:
+        description: cat acts for a person who asked, and never by itself.
+      autonomous:
+        description: cat also starts work by itself, within RESOURCES.
+      meeting:
+        description: >-
+          A meeting was called: cat starts nothing more by itself, and the
+          runs that are out are waited for.
+      awaiting-clearance:
+        description: >-
+          The meeting's report is recorded. cat starts nothing by itself
+          until a person clears it.
+
+  ReportKind:
+    description: The kinds of report cat records on the mode's issue.
+    permissible_values:
+      status:
+        description: Where the work stands. It stops nothing and asks for nothing.
+      meeting-call:
+        description: cat calls a meeting, and says why from a fixed list.
+      meeting:
+        description: The meeting's own report, which a person then clears.
+
+  MeetingReason:
+    description: Why cat called a meeting by itself.
+    permissible_values:
+      a-period:
+        description: The longest stretch RESOURCES allows has run.
+      all-lines-cold:
+        description: No line of work is warm.
+      only-cats-own-lines-warm:
+        description: Every line a person started or marked is cold, and only cat's own are warm.
+      overwhelmed:
+        description: More arrived than cat could take in.
+      resources-nearly-spent:
+      a-failure-repeated:
+      a-key-claim-refuted:
+      intent-unclear:
+        description: The work reached a point the INTENT does not speak to.
+
   RequestState:
     description: The state of a request that can launch a run (the status label).
     permissible_values:
@@ -280,6 +326,18 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      set_mode:
+        description: Turn autonomous mode on or off, for the installation. A person's.
+      interrupt:
+        description: Call a meeting. A person's.
+      request_report:
+        description: Ask cat for a status report, which stops nothing. A person's.
+      record_report:
+        description: cat's report - a status report, the call of a meeting, or the meeting's own.
+      clear_report:
+        description: >-
+          Clear a meeting's report, with a go-ahead or a change of
+          direction in the person's own words. Any person's.
 
   EventKind:
     description: What the blackboard tells cat happened.
@@ -338,6 +396,20 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      mode-opened:
+        description: The issue that holds the installation's mode was opened.
+      mode-set:
+        description: Autonomous mode was turned on or off.
+      meeting-called:
+        description: A meeting was called; cat starts nothing more by itself.
+      report-requested:
+        description: A person asked for a status report.
+      report-recorded:
+        description: cat recorded a report.
+      meeting-cleared:
+        description: A person cleared the meeting's report.
+      mode-unchanged:
+        description: What was asked of the mode changes nothing as it stands.
 
   CredentialKind:
     description: Where a credential is kept.
@@ -1063,6 +1135,17 @@ classes:
       run_id: {required: true, pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"}
       files: {range: FileRef, multivalued: true, inlined_as_list: true, required: true}
 
+  Mode:
+    is_a: Record
+    description: >-
+      The issue on which an installation's mode is kept, as a marker in
+      that issue's body. The blackboard opens it. Each change of mode, each
+      call of a meeting, each report, and each clearance is said there and
+      answered there; the newest answer says what the mode is.
+    attributes:
+      ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
+      opened_at: {range: datetime, required: true}
+
   Kept:
     is_a: Record
     description: >-
@@ -1191,6 +1274,17 @@ classes:
       outside_job:
         description: The job at an outside service that the run's work was done as.
         range: OutsideJob
+      mode:
+        description: >-
+          On the issue that holds the installation's mode: the mode as of
+          this reply. The newest such reply says what the mode is.
+        range: ModeState
+      report_kind:
+        description: For a report cat recorded, its kind.
+        range: ReportKind
+      meeting_reason:
+        description: For a meeting cat called by itself, why.
+        range: MeetingReason
       event: {range: Event, required: true}
 
   ReadOperation:
@@ -1498,6 +1592,15 @@ classes:
       run_id:
         description: For a hazard report, the run whose result is reported.
         pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
+      mode:
+        description: For `set_mode`, the mode asked for - event-driven or autonomous.
+        range: ModeState
+      report_kind:
+        description: For `record_report`, what kind of report it is.
+        range: ReportKind
+      meeting_reason:
+        description: For the call of a meeting by cat, why.
+        range: MeetingReason
 
   LogEntry:
     is_a: Record

@@ -95,6 +95,13 @@ REFUSALS = {
     "brief.kit-repository-not-listed": "A kit is named in a repository that is not on this installation's list of kit repositories.",
     "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
     "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
+    "launch.not-autonomous": "cat gave this go-ahead by itself, and the mode is event-driven: a person gives it, "
+                             "directly or through cat.",
+    "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "
+                                "clearance: cat starts nothing by itself until a person clears it.",
+    "mode.a-persons-to-ask": "The mode, a meeting, a report asked for, and a clearance are a person's to ask, "
+                             "directly or through cat with the person named.",
+    "report.not-from-cat": "A report is cat's to record.",
     "result.kits-differ": "The result names other kits than the run was launched with.",
     "result.outside-job-of-another-service": "The result names a job at another outside service than its class's.",
     "result.deliverable-missing": "The document the result returns is not among the run's files, or a class "
@@ -140,6 +147,42 @@ LEFT = {
     "model-provider": "What the model's provider retains of what it was sent.",
     "given-files-elsewhere": "Each file where the one who gave it had put it, and any copy given on to another request, such as a part of this one: report that request too.",
 }
+
+MODE_TITLE = "The mode of this installation"
+_MODES = {
+    "event-driven": "cat acts when a person asks, and starts nothing by itself.",
+    "autonomous": "cat also starts work by itself, within RESOURCES. People's requests go on as always.",
+    "meeting": "A meeting is called. cat starts nothing more by itself, and the runs that are out are waited "
+               "for. People's requests go on as always.",
+    "awaiting-clearance": "The meeting's report is recorded. cat starts nothing by itself until a person clears "
+                          "it. People's requests go on as always.",
+}
+_MODE_HELP = ("What can be said here, each on a line by itself: `/autonomous` or `/event-driven` turns "
+              "autonomous mode on or off; `/meeting` calls a meeting; `/report` asks cat for a status report, "
+              "which stops nothing; `/clear` clears a meeting's report. While a report awaits clearance, any "
+              "comment a person writes here clears it, and their words are the go-ahead or the change of "
+              "direction. The same can be said to cat in a channel thread.")
+REFUSALS["mode.nothing-asked"] = "Nothing was asked for that this issue takes. " + _MODE_HELP
+_REASONS = {
+    "a-period": "the longest stretch that RESOURCES allows has run",
+    "all-lines-cold": "no line of work is warm",
+    "only-cats-own-lines-warm": "every line a person started or marked is cold, and only cat's own are warm",
+    "overwhelmed": "more arrived than cat could take in",
+    "resources-nearly-spent": "what RESOURCES grants is nearly spent",
+    "a-failure-repeated": "the same failure happened again",
+    "a-key-claim-refuted": "a claim the work rested on was refuted",
+    "intent-unclear": "the work reached a point the INTENT does not speak to",
+}
+
+
+def mode_body(record: model.Mode) -> str:
+    """The body of the issue that holds the installation's mode."""
+    what = ("This issue holds the mode of this installation of the CAT System. There is one mode for the whole "
+            "of it. The blackboard's newest reply below says what it is.")
+    states = "\n".join(f"- **{name.replace('-', ' ') if name == 'awaiting-clearance' else name}**: {says}"
+                       for name, says in _MODES.items())
+    return "\n\n".join([what, states, _MODE_HELP, markers.encode(markers.MODE, record)])
+
 
 REMOVED_TITLE = "[removed]"
 REMOVED_BODY = "This issue's title and text were removed. The blackboard's reply below says when, and by whom."
@@ -510,6 +553,20 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         if reply.incident is not None:
             parts.append(f"The result is contained: it is not to be relayed, published, or quoted. "
                          f"Incident #{reply.incident.issue}: a person answers there, with `/remove` or `/dismiss`.")
+    elif reply.mode is not None and reply.enacted:
+        now = str(getattr(reply.mode, "value", reply.mode))
+        why = str(getattr(reply.meeting_reason, "value", reply.meeting_reason) or "")
+        head = {
+            "mode-opened": "**This issue was opened to hold the mode.**",
+            "mode-set": f"**The mode was set to `{now}`.**",
+            "meeting-called": "**A meeting is called.**" + (f" cat called it: {_REASONS.get(why, why)}." if why else ""),
+            "report-requested": "**A status report was asked for.** cat is told; nothing stops.",
+            "report-recorded": "**cat's report is recorded.**",
+            "meeting-cleared": "**The meeting's report is cleared.** cat may start work by itself again.",
+            "mode-unchanged": "**Nothing was changed.** What was asked changes nothing as the mode stands.",
+        }.get(kind, f"**{kind}.**")
+        parts.append(head)
+        parts.append(f"Mode: `{now}`. {_MODES.get(now, '')}")
     elif kind == "run-cancelled":
         if reply.run_id and reply.outcome:
             parts.append(f"**Stopped.** Run {run} was cancelled.")

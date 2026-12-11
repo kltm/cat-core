@@ -439,9 +439,15 @@ def test_an_issue_with_nothing_to_do_is_read_once_in_a_pass_and_not_at_all_in_th
     ledger.later(CHECK_PINS_EVERY_S + 1)
     seen = reads(ledger)
     board.sweep(ledger.now() - LONG_AGO)
-    assert seen == [number]
+    # The first round also opens the issue that holds the mode, which is another issue with reads of its own.
+    assert [n for n in seen if n == number] == [number]
     board.sweep(ledger.now() - LONG_AGO)
-    assert seen == [number]  # nothing was written on it since
+    assert [n for n in seen if n == number] == [number]  # nothing was written on it since
+    # The mode's issue settles too: a pass after it was looked at once reads nothing at all.
+    board.sweep(ledger.now() - LONG_AGO)
+    settled = len(seen)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert len(seen) == settled
     # Anything written on it brings the pass back, and the repair with it.
     ledger.labels_by_hand(number, ("status:failed",))
     board.sweep(ledger.now() - LONG_AGO)

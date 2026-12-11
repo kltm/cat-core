@@ -378,10 +378,12 @@ def test_what_the_timer_could_not_do_is_written_down() -> None:
     board.ledger = type("Broken", (), {"in_progress": lambda self: [number], "held": lambda self: [number],
                                        "issue": lambda self, n: (_ for _ in ()).throw(IndexError("boom")),
                                        "open_issues": lambda self: [number], "changed_at": lambda self, since: {},
+                                       "labelled": lambda self, label: (_ for _ in ()).throw(IndexError("boom")),
                                        "__enter__": lambda self: self, "__exit__": lambda self, *_: None})()
     board.tick()
     assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
                      ("held-launch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
+                     ("mode-not-opened", {"error": "IndexError", "detail": "boom"}),
                      ("dashboard-failed", {"error": "IndexError", "detail": "boom"})]
 
 

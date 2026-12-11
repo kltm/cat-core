@@ -1,0 +1,5 @@
+# fails: mode.not-one-a-person-sets
+kind: Ask
+contract_version: "0.1"
+operation: set_mode
+mode: awaiting-clearance

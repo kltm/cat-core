@@ -47,11 +47,12 @@ from .launch import (
     replay_workflow,
 )
 from .ledger import Comment, Issue, Ledger
+from .mode import SUSPENDED, Modes
 from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
 from .results import Results
-from .view import View, incident_of, read
+from .view import View, incident_of, mode_of, read
 
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
@@ -131,7 +132,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes):
     def __init__(
         self,
         ledger: Ledger,
@@ -184,6 +185,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._machines_asked: dict[str, datetime] = {}
         #: The reports read, by the workflow run that left each, and the lists already acted on.
         self._reports: dict[int, model.MachineReport | None] = {}
+        #: The issue that holds the installation's mode, once found: it is one issue for good.
+        self._mode_at: int | None = None
         #: The replays this service asked for, by name, and what each that ended left.
         self._replays_asked: dict[str, datetime] = {}
         self._replays_read: dict[tuple[str, int], model.ReplayReport | None] = {}
@@ -304,6 +307,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._cohere(number)
         view = self._swept = self._view(number)
         issue = view.issue
+        if mode_of(issue, self.own) is not None:
+            # The mode's own issue: each thing said on it that has no answer yet.
+            for comment in issue.comments:
+                if comment.author != self.own and comment.node_id not in view.answered:
+                    self.input(number, comment.node_id)
+            return
         # A part whose whole was not told, because the service stopped between the
         # two; telling it also starts a part that was waiting for this one.
         self._parts_changed.add(number)
@@ -503,6 +512,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if source.node_id in view.answered:
             return
         is_issue = source is issue
+        if mode_of(issue, self.own) is not None:
+            # The issue that holds the installation's mode: what is said on it is about the mode.
+            if not is_issue and isinstance(source, Comment):
+                self._mode_input(view, source)
+            return
         word = markers.command(source.body) if data is None else None
         if data is None and word is None and not is_issue:
             self._plain(view, source)
@@ -687,6 +701,15 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         if cell.effect != "move":
             self._refuse(view, answers, who, operation, cell.check or "")
             return
+        if operation == "approve_launch" and who.actor_class == "cat" and who.person is None:
+            # A go-ahead cat gives by itself, with no person named: enacted only in autonomous
+            # mode, and not while a meeting is called or its report awaits clearance. A person's
+            # go-ahead, given directly or carried by cat, is enacted whatever the mode.
+            now = self.mode()
+            if now != "autonomous":
+                self._refuse(view, answers, who, operation,
+                             "launch.meeting-uncleared" if now in SUSPENDED else "launch.not-autonomous")
+                return
         brief = self._brief_of(view)
         if brief is None:
             self._refuse(view, answers, who, operation, "launch.no-brief")
@@ -1594,6 +1617,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         except Exception as err:  # noqa: BLE001 -- a sweep that could not be made is made at the next tick
             self.note("sweep-failed", error=type(err).__name__, detail=str(err)[:300])
         try:
+            # The issue that holds the mode is there from the first round on, for a person to find.
+            with self.ledger:
+                self.mode_number(open_it=True)
+        except Exception as err:  # noqa: BLE001 -- an issue that could not be opened is opened at a later tick
+            self.note("mode-not-opened", error=type(err).__name__, detail=str(err)[:300])
+        try:
             self._dashboard()
         except Exception as err:  # noqa: BLE001 -- a page that could not be written is written at a later tick
             self.note("dashboard-failed", error=type(err).__name__, detail=str(err)[:300])
@@ -1621,7 +1650,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
                     self._dashboard_rows[number] = kept
                 if kept[1] is not None:
                     rows.append(kept[1])
-            page = dashboard.render(rows, ledger=self.ledger_name, incidents=self.ledger.incidents(), now=now)
+            held = self.mode_number()
+            page = dashboard.render(rows, ledger=self.ledger_name, incidents=self.ledger.incidents(), now=now,
+                                    mode=(self.mode(), held) if held is not None else None)
             if self.ledger.read(self.ledger_name, dashboard.PATH) != page.encode():
                 self.ledger.commit(self.ledger_name, {dashboard.PATH: page}, "The state of the work")
                 self.note("dashboard-written", requests=len(rows))

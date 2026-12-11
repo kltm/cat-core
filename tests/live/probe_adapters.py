@@ -63,6 +63,8 @@ def main(argv: list[str]) -> int:
     probe("runs in progress", lambda: f"{len(ledger.in_progress())}")
     probe("go-aheads kept", lambda: f"{len(ledger.held())}")
     probe("incidents open", lambda: f"{len(ledger.incidents())}")
+    probe("issues that hold the mode", lambda: f"{len(ledger.labelled('kind:mode'))}")
+    probe("issues with a label the ledger does not have", lambda: f"{len(ledger.labelled('kind:no-such-label-probe'))}")
     numbers = sorted({*opened, *recent})
     if numbers and own:
         newest = numbers[-1]
