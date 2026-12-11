@@ -55,6 +55,7 @@ from .repair import Repairs
 from .repositories import ASKED, Repositories
 from .resources import Resourced
 from .results import Results
+from .settled import Settled
 from .view import View, by_cat_alone, incident_of, mode_of, read, stretch_of
 
 #: A launch recorded this long ago and not yet started is completed.
@@ -170,6 +171,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         reads: Callable[..., Any] | None = None,
         directive: model.HazardDirective | None = None,
         directive_holds: Callable[[str, Mapping[str, str]], bool] | None = None,
+        settled: Settled | None = None,
     ) -> None:
         #: Reads a plain comment as what it asks for (`reading.read`, with
         #: its model). Without it a plain comment asks for nothing.
@@ -187,9 +189,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         # What follows is read again whenever it is missing: none of it is state.
         self._no_launch: set[str] = set()
         self._last_repair: dict[tuple[int, str, str | None], datetime] = {}
-        #: The issues the timer's last pass found nothing to do on, each
-        #: with GitHub's stamp of its last change at that pass.
-        self._settled: dict[int, str] = {}
+        #: The issues a pass found nothing to do on, each with GitHub's stamp
+        #: of its last change at that pass. It is kept across a restart where
+        #: the service gave somewhere to keep it: nothing is decided from it,
+        #: and an issue it does not name is simply read again.
+        self.settled = settled or Settled()
+        self._settled: dict[int, str] = self.settled.read()
         #: A repair waited its turn in this pass: the pass must come again.
         self._waiting = False
         self._pins_read: dict[int, datetime] = {}
@@ -297,6 +302,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         # to a request's repository does not change its issue.
         changed = self.ledger.changed_at(since)
         running = set(self.ledger.in_progress())
+        before = dict(self._settled)
         for number in dict.fromkeys([*changed, *sorted(running)]):
             stamp = changed.get(number)
             if number not in running and stamp is not None and self._settled.get(number) == stamp \
@@ -323,6 +329,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             else:
                 self._settled.pop(number, None)
         self.tick()
+        if self._settled != before:
+            # Kept, so that a restart does not read again every issue a pass has settled.
+            self.settled.write(self._settled)
 
     @_handling
     def _sweep(self, number: int) -> None:

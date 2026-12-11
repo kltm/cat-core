@@ -197,6 +197,15 @@ def update(
         typer.echo(f"  scp {reach}-q {files} {settings.resolve()} {where}:{stage}/")
         typer.echo(f"  ssh {reach}{where} 'sudo bash ~/{stage}/{script}'")
 
+    # Which parts this release changes, where the host's release is a tag of this clone.
+    from .parts import between
+
+    changes = between(plan.host_release, conf.core.tag) if plan.host_release else None
+    if changes is not None:
+        for part in ("the blackboard's service", "cat's service"):
+            if not changes[part]:
+                typer.echo(f"{part}: its code is the same between {plan.host_release} and {conf.core.tag}. "
+                           "It can be left as it is; `check` will then say it runs the older release.")
     if not plan.host_differs:
         typer.echo("the host already runs this release, with these settings")
     else:

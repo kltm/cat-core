@@ -22,6 +22,8 @@ from catcore.contracts import model, parse
 
 DEFAULT_DIRECTORY = "/etc/cat-blackboard"
 DEFAULT_JOURNAL = "/var/log/cat-blackboard/blackboard.jsonl"
+#: Where what a pass settled is kept, so that a restart does not read every issue again.
+DEFAULT_STATE = "/var/lib/cat-blackboard/settled.json"
 
 
 class ConfigError(Exception):
@@ -39,6 +41,8 @@ class Config:
     private_key: str
     webhook_secret: bytes
     journal: Path
+    #: Where the stamps of what a pass settled are kept. None: in the process only.
+    state: Path | None = None
     #: Empty when the directory holds no key for a model.
     model_key: str = ""
     #: The installation's hazard directive, when its settings name one.
@@ -91,5 +95,6 @@ def load(directory: str | Path | None = None) -> Config:
         private_key=_read(directory, "app-key.pem"),
         webhook_secret=_read(directory, "webhook-secret").encode(),
         journal=Path(os.environ.get("CAT_BLACKBOARD_JOURNAL") or DEFAULT_JOURNAL),
+        state=Path(os.environ.get("CAT_BLACKBOARD_STATE") or DEFAULT_STATE),
         model_key=_read(directory, "model-key") if (directory / "model-key").exists() else "",
     )

@@ -47,7 +47,11 @@ frequencies"). In order of cost:
    so before two machines found it).
 4. **`../what_changed.py TAG_A TAG_B`**, before a release: which services'
    code changed. Fixes are gathered into one release; cat's local trial is
-   left out when cat's code is the same.
+   left out when cat's code is the same, and so is its install.
+   `cat-install update` says the same thing of the host's own release, from
+   the same list (`catcore.install.parts`). A service left as it is keeps
+   the older release, which `check` then reports; that is the trade for not
+   installing what did not change.
 5. **`try_builder.py`, in the runner image**, when the builder's engine, its
    prompts, or the packages under it change: the tests written from a task,
    the building to them with the installation's real model, and the tests

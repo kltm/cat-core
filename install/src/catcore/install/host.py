@@ -14,6 +14,7 @@ USER = "cat-blackboard"
 PORT = 8791
 CONFIG = "/etc/cat-blackboard"
 LOG = "/var/log/cat-blackboard"
+STATE = "/var/lib/cat-blackboard"
 
 
 def unit() -> str:
@@ -28,6 +29,7 @@ Type=simple
 User={USER}
 Group={USER}
 Environment="CAT_BLACKBOARD_CONFIG={CONFIG}"
+Environment="CAT_BLACKBOARD_STATE={STATE}/settled.json"
 ExecStart=/opt/cat-core/current/bin/cat-blackboard serve --host 127.0.0.1 --port {PORT}
 Restart=on-failure
 RestartSec=5
@@ -36,7 +38,7 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateDevices=true
-ReadWritePaths={LOG}
+ReadWritePaths={LOG} {STATE}
 ReadOnlyPaths={CONFIG}
 ProtectKernelTunables=true
 ProtectKernelModules=true
@@ -79,7 +81,7 @@ def install_script(settings: model.Settings) -> str:
     return f"""\
 #!/usr/bin/env bash
 # Installs the blackboard service at {core.tag}. Creates the user {USER},
-# writes under /opt/cat-core, {CONFIG}, and {LOG}, installs a systemd unit,
+# writes under /opt/cat-core, {CONFIG}, {LOG}, and {STATE}, installs a systemd unit,
 # and (re)starts the service. It removes the App's key and webhook secret
 # from this directory once they are installed. It changes nothing else.
 set -euo pipefail
@@ -94,6 +96,7 @@ done
 id -u {USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {USER}
 install -d -m 0750 -o root -g {USER} {CONFIG}
 install -d -m 0750 -o {USER} -g {USER} {LOG}
+install -d -m 0750 -o {USER} -g {USER} {STATE}
 for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done

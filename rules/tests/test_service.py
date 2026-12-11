@@ -48,9 +48,10 @@ def journal_path(tmp_path: Path) -> Path:
     return tmp_path / "log" / "blackboard.jsonl"
 
 
-def app_with(ledger: FakeLedger, journal_path: Path):
+def app_with(ledger: FakeLedger, journal_path: Path, list_arrivals: bool = False):
     return create_app(webhook_secret=SECRET, webhook_path=PATH, ledger_factory=lambda: ledger,
-                      journal=Journal(journal_path), look_back_s=3600, retry_s=0.05)
+                      journal=Journal(journal_path), look_back_s=3600, retry_s=0.05,
+                      list_arrivals=list_arrivals)
 
 
 ISSUE = {
@@ -121,6 +122,22 @@ def test_the_services_own_events_are_marked_as_its_own(journal_path: Path) -> No
     assert [a["own"] for a in received] == [True, False]
 
 
+def test_what_arrived_while_it_was_stopped_is_handled_and_not_listed_unless_it_is_asked_for(
+        journal_path: Path) -> None:
+    """Listing each arrival cost 190 seconds of C-BRAIN's five-minute start,
+    for lines the sweep's own say as well. It is made only when asked for."""
+    ledger = FakeLedger(changed=[arrival("issue 14", "2026-12-07T17:05:00Z", action="closed")],
+                        pushed=[arrival("push refs/heads/main abc", "2026-12-07T17:03:00Z", event="push",
+                                        action="", repository="example-org/r-0012")])
+    with TestClient(app_with(ledger, journal_path)) as client:
+        wait_for(lambda: client.get(HEALTH).json()["recovered"])
+        assert client.get(HEALTH).json()["found_on_start"] == 0
+    recovered = next(one for one in entries(journal_path) if one["step"] == "recovered")
+    assert recovered["found"] == 0 and recovered["seconds"] >= 0
+    assert not [one for one in entries(journal_path) if one["step"] == "found-on-start"]
+    assert ledger.asked_since == []   # the listing was not asked for at all
+
+
 def test_what_arrived_while_it_was_stopped_is_listed_on_start(journal_path: Path) -> None:
     ledger = FakeLedger(
         changed=[
@@ -131,7 +148,7 @@ def test_what_arrived_while_it_was_stopped_is_listed_on_start(journal_path: Path
         pushed=[arrival("push refs/heads/main abc", "2026-12-07T17:03:00Z", event="push",
                         action="", repository="example-org/r-0012")],
     )
-    with TestClient(app_with(ledger, journal_path)) as client:
+    with TestClient(app_with(ledger, journal_path, list_arrivals=True)) as client:
         wait_for(lambda: client.get(HEALTH).json()["recovered"])
         assert client.get(HEALTH).json()["found_on_start"] == 3
     found = [e["arrival"] for e in entries(journal_path) if e["step"] == "found-on-start"]
@@ -352,3 +369,61 @@ def test_the_timers_round_comes_while_events_keep_arriving(journal_path: Path) -
         while time.monotonic() - start < 0.6:
             post(client, "issues", payload)  # never 0.1 s of quiet
         assert len(rounds) - before >= 3
+
+
+def test_what_a_pass_settled_is_kept_across_a_restart(tmp_path: Path) -> None:
+    """On C-BRAIN's ledger a restart read fifty issues again at about two
+    seconds each, because what a pass had settled was in the process only."""
+    from catcore.rules.settled import MOST, Settled
+
+    path = tmp_path / "settled.json"
+    first = Settled(path)
+    assert first.read() == {}
+    first.write({12: "2026-12-11T06:00:00Z", 14: "2026-12-11T06:01:00Z"})
+    assert Settled(path).read() == {12: "2026-12-11T06:00:00Z", 14: "2026-12-11T06:01:00Z"}
+    # The newest by stamp are the ones kept.
+    many = {number: f"2026-12-11T06:{number % 60:02d}:00Z" for number in range(MOST + 50)}
+    first.write(many)
+    kept = Settled(path).read()
+    assert len(kept) == MOST and all(many[number] == stamp for number, stamp in kept.items())
+    # A file that is not one, or a directory that cannot be written: nothing is kept, and nothing stops.
+    path.write_text("not json")
+    broken = Settled(path)
+    assert broken.read() == {} and broken.error == "JSONDecodeError"
+    nowhere = Settled(tmp_path / "no" / "such" / "file.json")
+    nowhere.write({1: "a"})
+    assert nowhere.read() == {1: "a"}   # it made the directory
+    # Without a path it is kept in the process only, as a test and a one-off command want.
+    memory = Settled()
+    memory.write({1: "a"})
+    assert memory.read() == {}
+
+
+def test_the_blackboard_reads_again_only_what_a_kept_pass_did_not_settle(tmp_path: Path) -> None:
+    from catcore.rules.settled import Settled
+
+    from .board import MemoryLedger
+    from .drive import RESEARCHER, SETTINGS
+
+    ledger = MemoryLedger()
+    number = ledger.opens("A question", "Please find out.")
+    path = tmp_path / "settled.json"
+
+    def board():  # type: ignore[no-untyped-def]
+        from catcore.rules.blackboard import Blackboard
+
+        return Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+                          settled=Settled(path))
+
+    long_ago = ledger.now().replace(year=2026, month=11)
+    first = board()
+    first.sweep(long_ago)      # files the request: something was written, so nothing is settled
+    assert Settled(path).read() == {}
+    first.sweep(long_ago)      # nothing to do this time
+    assert number in Settled(path).read()
+    # A second blackboard, as a restart makes one: it reads the request no further.
+    again = board()
+    reads = len(ledger.reads) if hasattr(ledger, "reads") else None
+    again.sweep(long_ago)
+    assert again._settled.get(number) == Settled(path).read().get(number)
+    assert reads is None or len(ledger.reads) == reads

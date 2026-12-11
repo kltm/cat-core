@@ -97,6 +97,7 @@ def create_app(
     ledger_factory: Callable[[], Ledger],
     journal: Journal,
     look_back_s: int | None = None,
+    list_arrivals: bool = False,
     retry_s: float = RETRY_S,
     board_factory: Callable[[Ledger], Board] | None = None,
     tick_s: float = TICK_S,
@@ -126,14 +127,18 @@ def create_app(
 
     def list_what_was_missed() -> bool:
         try:
+            at = time.monotonic()
             ledger = ledger_factory()
             own = ledger.own_login()
-            found = recover.missed(ledger, look_back_s=look_back_s)
             acting = board_factory(ledger) if board_factory is not None else None
             if acting is not None:
-                # What arrived while stopped is handled, in the order it happened.
+                # What arrived while stopped is handled. Each input is handled once, so
+                # the sweep's own lines say what was found; no list of arrivals is made here.
                 back = timedelta(seconds=look_back_s or recover.DEFAULT_LOOK_BACK_S)
                 acting.sweep(datetime.now(UTC) - back)
+            found: list[Arrival] = []
+            if list_arrivals:
+                found = recover.missed(ledger, look_back_s=look_back_s)
         except Exception as err:  # noqa: BLE001 -- tried again after a wait
             name = type(err).__name__
             if name != state.recovery_error:
@@ -147,7 +152,7 @@ def create_app(
             record("found-on-start", arrival=arrival.as_dict())
         state.recovered = True
         state.recovery_error = ""
-        record("recovered", found=len(found))
+        record("recovered", found=len(found), seconds=round(time.monotonic() - at, 1))
         return True
 
     def round_of_the_timer() -> None:

@@ -511,3 +511,43 @@ memory**, with a scripted model. It is not shown in an organization.
 - **Not in this stage:** purging a record after its event (the plan's later
   note; the removal path exists); a procedure's own sources read into the
   corpus; cat starting a procedure by itself in a cycle.
+
+## Making a release and an install quicker (after the slice, 2026-12-11)
+
+kltm, 2026-12-10: "let's work our way back throught the items you're
+holding here, maybe starting with trying to speed our development procedd
+up." The blackboard's start took about five minutes at every install.
+Timed against C-BRAIN's real ledger, read-only:
+
+| Reading | Seconds | What it is for |
+|---|---|---|
+| `changed_since`, 7 days | 97 | the journal's list of what arrived while stopped (893 changes) |
+| `pushed_since`, 7 days | 92 | the same, for pushes (666) |
+| `changed_at`, 7 days | 4 | the sweep's own list of issues to look at (50) |
+| one issue with its comments | 2.5 | what the sweep then reads, for each |
+
+So two things were done:
+
+- **The list of arrivals is no longer made on the way in.** It cost 190
+  seconds for journal lines that say nothing the sweep's own lines do not
+  (each input is handled once, and the sweep records what it did). It is
+  made only when the service is asked for it (`list_arrivals`), and the
+  `recovered` line now says how long the start took.
+- **What a pass settled is kept in a file** (`rules/settled.py`,
+  `/var/lib/cat-blackboard/settled.json`). An issue a pass found nothing to
+  do on was remembered with GitHub's stamp of its last change, in the
+  process only, so every restart read all fifty again at about two seconds
+  each. Nothing is decided from the file: an issue it does not name is
+  simply read again, and a file that cannot be read or written is no reason
+  to stop. The unit and the install script make the directory.
+- **A service whose code did not change can be left as it is.** The list of
+  what each part is built from is now one list (`install/parts.py`), which
+  `tests/what_changed.py` and `cat-install update` both read; update says,
+  of each service, whether its code differs between the host's release and
+  this one. A service left as it is keeps the older release, which `check`
+  reports.
+
+Not done: the start-up sweep still reads each issue in turn (one at a time,
+about two seconds each), which is what is left of the five minutes on a
+ledger with fifty open test requests. Reading them at once would need the
+adapter to be driven by more than one thread, which nothing here does yet.

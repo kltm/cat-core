@@ -22,6 +22,7 @@ from .blackboard import Blackboard
 from .journal import Journal
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import GitHubLedger
+from .settled import Settled
 
 
 def _ledger(cfg: config_module.Config) -> GitHubLedger:
@@ -61,6 +62,7 @@ def _serve(args: argparse.Namespace) -> int:
             return classes.load(ledger, organization)
 
         return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
+                          settled=Settled(cfg.state),
                           conformance=conforms, forget=journal.forget, reads=plain,
                           directive=cfg.directive, directive_holds=holds)
 
