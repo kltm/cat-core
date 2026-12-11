@@ -45,7 +45,7 @@ def test_a_command_is_ended_with_what_it_started_when_its_time_is_up(shop: Works
 def test_a_command_that_ended_is_not_waited_on_for_what_it_left_running(shop: Workshop) -> None:
     # What it left running holds its output open, and keeps printing.
     ran = shop.run("(while true; do echo more; sleep 0.1; done) & sleep 31415 & echo done; exit 3", timeout=30)
-    assert (ran.exit, ran.timed_out) == (3, False) and ran.output.startswith("done") and ran.seconds < 10
+    assert (ran.exit, ran.timed_out) == (3, False) and "done" in ran.output and ran.seconds < 10
     # And it is ended with the command.
     assert shop.run("pgrep -x sleep -a | grep -c 31415").output.strip() == "0"
 
