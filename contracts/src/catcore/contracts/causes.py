@@ -19,6 +19,7 @@ SENTENCES: dict[str, str] = {
     "step-limit": "The agent used all the steps it is allowed without finishing.",
     "outside-job-failed": "The outside service's job ended without a result.",
     "tests-not-passed": "The product does not pass its tests; the run's failure report says which.",
+    "tests-unsound": "A test of the product is itself wrong: no product that does what was asked could pass it.",
     "unknown": "The run recorded an error that is not on the list of known causes.",
     "did-not-start": "The launch was recorded and the runner never reported.",
     "killed": "The runner was ended from outside before it finished.",
@@ -41,8 +42,9 @@ EXIT_CODES: dict[str, int] = {
     "outside-job-failed": 17,
     "tests-not-passed": 18,
     "unknown": 19,
+    "tests-unsound": 20,
 }
-EXIT_MIN, EXIT_MAX = 10, 19
+EXIT_MIN, EXIT_MAX = 10, 29
 
 # What a runner can say about itself. The rest only the blackboard can find.
 RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
@@ -54,10 +56,15 @@ RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
 # quota, a limit, a result that failed its checks) is not. A product that
 # does not pass its tests comes with a report of what would be needed, which
 # is for a person, or cat, to read before anything is built again.
+# A run whose tests were unsound writes its tests afresh when it is started again.
 RETRYABLE: frozenset[str] = frozenset(
     {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start",
-     "outside-job-failed", "unknown", "not-recorded"}
+     "outside-job-failed", "unknown", "not-recorded", "tests-unsound"}
 )
+
+# The causes a run that builds something reports with its product as it stands and its tests:
+# the blackboard has the tests run again before it takes either for how the run ended.
+OF_ITS_TESTS: frozenset[str] = frozenset({"tests-not-passed", "tests-unsound"})
 
 # The only error sentences a status record may carry: the ones the harness
 # itself writes. Anything else is free text and is not accepted.

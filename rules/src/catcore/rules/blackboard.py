@@ -1348,7 +1348,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             which = "hazard"
         elif not_passed:
             # The run's report that its product does not pass is right: that is how the run ended.
-            which = "not-passed"
+            # Where the run says a test was itself wrong, it is started again, with tests written afresh.
+            which = "unsound" if result is not None and result.failure is not None \
+                and result.failure.cause == "tests-unsound" else "not-passed"
         elif not failed:
             which = "passes"
         else:
@@ -1435,6 +1437,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
             self._say(view, "result-rejected", answers=answers, who=who, operation="submit_result",
                       state="failed", run_id=run_id, outcome="failed", cause=after.cause,
                       failed_checks=failed_checks, incident=note, contained=True if note else None)
+            if after.cause in causes.RETRYABLE:
+                self._start_again(view)
 
     # ------------------------------------------------------------------
     # A product and its tests
@@ -1535,8 +1539,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting):
         self._say(view, "run-ended-without-result", answers=answers, who=who,
                   state=outcome, run_id=view.run_id, outcome=outcome, cause=cause, outside_job=outside_job)
         # A run that reached its time is started again like one that failed for a cause a second run may not meet.
-        again = (outcome == "failed" and cause in causes.RETRYABLE) or outcome == "timed-out"
-        if not again or view.automatic:
+        if (outcome == "failed" and cause in causes.RETRYABLE) or outcome == "timed-out":
+            self._start_again(view)
+
+    def _start_again(self, view: View) -> None:
+        """Start the run that just ended again, once: a run the blackboard
+        itself started is not started a second time."""
+        if view.automatic:
             return
         after = self._view(view.number)
         brief = self._brief_of(after)

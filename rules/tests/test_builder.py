@@ -50,10 +50,15 @@ class Agent:
     def __init__(self, shop: Workshop, turns: list[dict[str, str] | None]) -> None:
         self.shop, self.turns, self.given = shop, turns, []
 
+    def take_tools(self, tools: dict[str, Any]) -> None:
+        self.tools = tools
+
     def stream(self, state: dict, config: dict, stream_mode: str):  # type: ignore[no-untyped-def]
         self.given.append(state["messages"])
         act = self.turns.pop(0) if self.turns else None
-        if act:
+        if callable(act):
+            act(self.tools)   # a turn in which it calls a tool
+        elif act:
             self.shop.put({name: content.encode() for name, content in act.items()}, self.shop.product)
         yield {"messages": [*state["messages"], Said()]}
 
@@ -417,6 +422,36 @@ def test_tests_that_pass_with_nothing_built_are_written_again_before_anything_is
     notes = [entry["body"] for entry in trial.run.log]
     assert "tests-hollow" in notes and "tests-left-out" not in notes
     assert notes.index("tests-hollow") < notes.index("tests-pushed")
+
+
+def test_a_test_that_is_itself_wrong_ends_the_run_which_is_started_again_with_tests_written_afresh(tmp_path: Path) -> None:
+    heard = json.dumps({"wrong": True, "why": "Its own script is at fault."})
+
+    def objects(tools: dict[str, Any]) -> None:
+        tools["object_to_test"](test_id="t1", why="The test's own script cannot run where the tests are run.")
+
+    trial = Trial(tmp_path, [{"count.py": "print('four')\n"}, objects], answers=[TESTS, heard, REPORT])
+    assert trial.run.go() == causes.EXIT_CODES["tests-unsound"]
+    verdict = trial.read(f"blackboard/{RUN}/acceptance.yaml")
+    assert (verdict["verdict"], verdict["cause"]) == ("rejected", "tests-unsound")
+    result = trial.read(f"runs/{RUN}/result.yaml")
+    assert result["failure"]["cause"] == "tests-unsound" and "t1 is itself wrong" in result["failure"]["evidence"]
+    # The blackboard starts it again by itself, once: the second run is launched, and no person did it.
+    assert trial.kinds[-3:] == ["result-rejected", "launch-recorded", "launch-recorded"]
+    assert trial.view.run_id == "r-0001-02" and trial.view.automatic and trial.view.state == "launching"
+    text = next(comment.body for comment in trial.ledger.issue(trial.number).comments if "tests-unsound" in comment.body)
+    assert "is itself wrong" in text
+    # The second run writes its tests afresh, told in fixed words how the first ended.
+    again = Scripted(answers=[TESTS])
+    shop = Workshop(tmp_path / "work-2", separate=False)
+    ticks = iter(range(0, 10_000_000, 5))
+    second = Run(run_id="r-0001-02", repository=trial.repository, publish=trial.repository.publish, asked=again,
+                 builds=lambda: (shop, None), agent=Agent(shop, [{"count.py": COUNT}]),
+                 sleep=lambda _: trial.jobs(), clock=lambda: next(ticks), poll_s=0)
+    assert second.go() == 0 and trial.view.state == "done"
+    assert json.loads(again.asked[0][1])["earlier_runs"] == [{"ended": "failed", "cause": "tests-unsound"}]
+    # A second run that ended the same way is not started a third time.
+    assert trial.view.launches == 2
 
 
 @pytest.mark.parametrize("cause", ["rate-limit", "no-output"])

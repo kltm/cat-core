@@ -140,7 +140,7 @@ class Outcome(str, Enum):
 
 class FailureCause(str, Enum):
     """
-    Why a run is `failed`. One fixed list. The first ten a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
+    Why a run is `failed`. One fixed list. The first eleven a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
     """
     no_output = "no-output"
     """
@@ -177,6 +177,10 @@ class FailureCause(str, Enum):
     tests_not_passed = "tests-not-passed"
     """
     The product a run built does not pass its tests. The run's failure report says which, and the blackboard ran them again and found the same.
+    """
+    tests_unsound = "tests-unsound"
+    """
+    A test of the product could not pass for any product that does what the Brief asks: the test itself is wrong. The builder said so, and a reading that is not the builder's agreed. A run that is started again has tests written afresh.
     """
     unknown = "unknown"
     """

@@ -118,6 +118,13 @@ that does not pass: the reply names the failing tests, and
 what would be needed. It is not started again by the system. A person
 reads the report and then says `/retry`, or files a new Brief.
 
+A run that ends `failed` with the cause `tests-unsound` had a test that
+was itself wrong, as its builder said and a second reading agreed. The
+system starts it again once, with new tests; nothing is to be done unless
+the second run ends the same way.
+
+A product's `requirements.txt` may name packages and nothing else.
+
 A builder's commands are written by a model. On the machine they are run
 as a user who can read neither the run's token nor the model's key, with
 the cloud's addresses for the machine's own data closed, and with the

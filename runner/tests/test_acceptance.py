@@ -152,6 +152,28 @@ def test_a_test_that_runs_past_its_time_did_not_pass_and_one_there_was_no_time_f
     assert tried.ran == [{"id": "t1", "passed": False}, {"id": "t2", "passed": False}]
 
 
+def test_an_objection_to_a_test_is_upheld_only_by_a_plain_yes_from_a_reading_that_is_not_the_builders() -> None:
+    tests = written()
+    asked = Scripted(answers=[json.dumps({"wrong": True, "why": "Its own script misuses a tool."})])
+    assert acceptance.hear(asked, brief(), tests, "t1", "The test reads an argument that is never set.", "TypeError")
+    shown = json.loads(asked.asked[0][1])
+    assert shown["the_builders_objection"].startswith("The test reads") and "test_count.py" in shown["files_of_the_tests"]
+    assert shown["test"]["command"] == "python acceptance/test_count.py" and "product" not in shown
+    assert "would rather not do hard work" in asked.asked[0][0]
+    for answer in (json.dumps({"wrong": False, "why": "It is only strict."}), json.dumps({"wrong": "yes"}), "{}"):
+        assert not acceptance.hear(Scripted(answers=[answer, answer]), brief(), tests, "t1", "Too hard.", "")
+    assert not acceptance.hear(Scripted(answers=[ModelError("rate-limit")]), brief(), tests, "t1", "Too hard.", "")
+    assert not acceptance.hear(Scripted(answers=[json.dumps({"wrong": True})]), brief(), tests, "t9", "No such test.", "")
+
+
+def test_the_one_who_writes_the_tests_is_told_how_earlier_runs_ended_in_fixed_words() -> None:
+    asked = Scripted(answers=[answer()])
+    acceptance.write(brief(), asked, run_id="r-0046-02", brief_ref=BRIEF_REF,
+                     earlier=[{"run": "r-0046-01", "ended": "failed", "cause": "tests-unsound",
+                               "said_of_its_result": [{"by": "someone", "reason": "words of a person"}]}])
+    assert json.loads(asked.asked[0][1])["earlier_runs"] == [{"ended": "failed", "cause": "tests-unsound"}]
+
+
 def test_one_run_of_the_tests_has_its_time_and_a_test_there_is_none_left_for_is_not_run(shop: Workshop) -> None:
     tests = written(tests=[{"checks": "slow", "command": "sleep 20"}, {"checks": "quick", "command": "true"},
                            {"checks": "quick too", "command": "true"}], files=[])

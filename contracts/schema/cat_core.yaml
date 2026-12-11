@@ -61,7 +61,7 @@ enums:
 
   FailureCause:
     description: >-
-      Why a run is `failed`. One fixed list. The first ten a runner can
+      Why a run is `failed`. One fixed list. The first eleven a runner can
       report about itself, each with a process exit code; the rest only the
       blackboard can find.
     permissible_values:
@@ -86,6 +86,12 @@ enums:
           The product a run built does not pass its tests. The run's
           failure report says which, and the blackboard ran them again and
           found the same.
+      tests-unsound:
+        description: >-
+          A test of the product could not pass for any product that does
+          what the Brief asks: the test itself is wrong. The builder said
+          so, and a reading that is not the builder's agreed. A run that is
+          started again has tests written afresh.
       unknown:
         description: The run recorded an error that is not on this list.
       did-not-start:

@@ -126,3 +126,6 @@ checked:
   # A run that builds something reported that its product does not pass its
   # tests, and run again they did not.
   not-passed:  {to: failed, cause: tests-not-passed}
+  # The same, where the run said a test was itself wrong, and a reading that
+  # is not the builder's agreed: the run is started again, once.
+  unsound:     {to: failed, cause: tests-unsound}

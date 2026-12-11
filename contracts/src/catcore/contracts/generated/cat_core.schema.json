@@ -1138,7 +1138,7 @@
             "type": "string"
         },
         "FailureCause": {
-            "description": "Why a run is `failed`. One fixed list. The first ten a runner can report about itself, each with a process exit code; the rest only the blackboard can find.",
+            "description": "Why a run is `failed`. One fixed list. The first eleven a runner can report about itself, each with a process exit code; the rest only the blackboard can find.",
             "enum": [
                 "no-output",
                 "model-timeout",
@@ -1149,6 +1149,7 @@
                 "step-limit",
                 "outside-job-failed",
                 "tests-not-passed",
+                "tests-unsound",
                 "unknown",
                 "did-not-start",
                 "killed",

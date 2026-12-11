@@ -103,6 +103,31 @@ def test_the_directory_is_made_ready_with_an_interpreters_environment_of_its_own
     assert list(shop.product.iterdir()) == []
 
 
+def test_a_product_names_packages_and_nothing_else(shop: Workshop) -> None:
+    """By a line that installs the product itself, a product once put a program of its own in
+    place of one its tests call. Such a line is refused, and nothing is installed."""
+    assert shop.install().exit == 0   # no file: no packages
+    for line in ("-e .", ".", "./helper", "-r more.txt", "--index-url https://example.invalid/simple",
+                 "git+https://example.invalid/a/b", "helper @ file:///work/product", "https://example.invalid/x.whl"):
+        shop.put({"requirements.txt": f"# what the product needs\n{line}\n".encode()}, shop.product)
+        ran = shop.install()
+        assert ran.exit == 1 and "may name packages and nothing else" in ran.output, line
+    # Named plainly, packages are handed to the installer by name, and no line of the file is read by it.
+    asked: list[list[str]] = []
+    run = shop.run
+
+    def recording(command, **kwargs):  # type: ignore[no-untyped-def]
+        if isinstance(command, list) and command[:3] == ["python", "-m", "pip"]:
+            asked.append(command)
+            return workshop.Ran(exit=0, output="")
+        return run(command, **kwargs)
+
+    shop.run = recording  # type: ignore[method-assign]
+    shop.put({"requirements.txt": b"requests>=2.31   # for the service\n\nrdflib[sparql] ~= 7.0\n"}, shop.product)
+    assert shop.install().exit == 0
+    assert asked == [["python", "-m", "pip", "install", "--quiet", "--", "requests>=2.31", "rdflib[sparql] ~= 7.0"]]
+
+
 def test_the_clouds_addresses_read_closed_only_when_a_connection_is_refused_or_has_no_way(
         monkeypatch: pytest.MonkeyPatch) -> None:
     import errno

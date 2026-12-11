@@ -11,6 +11,10 @@ commands are run apart from it as they are on a machine:
       -v "$PWD/tests/live/try_builder.py:/try_builder.py:ro" -v OUT_DIR:/out \\
       --entrypoint python cat-core-runner:dev /try_builder.py "TASK" MINUTES
 
+With `-v TESTS_DIR:/tests:ro` beside these, the tests are not written: the
+ones in that directory are used (a `tests.yaml` and its `files/`, as a run
+keeps them), so that a builder can be tried on tests an earlier run had.
+
 It asks the model (which costs what a short run costs), and changes nothing
 anywhere but OUT_DIR, where it leaves the tests and the product. The key is
 read from its file and printed nowhere.
@@ -46,7 +50,16 @@ def main(task: str, minutes: float, out: Path = Path("/out")) -> int:
         print("the workshop could not be made ready")
         return 1
     began = time.monotonic()
-    written = acceptance.write(brief, asked, run_id=RUN, brief_ref=BRIEF)
+    kept = Path("/tests/tests.yaml")
+    if kept.is_file():
+        # The tests of an earlier run, as it kept them; only its own run's id and Brief are not this trial's.
+        record = {**yaml.safe_load(kept.read_text()), "run_id": RUN, "brief": BRIEF}
+        files = {path.name: path.read_bytes() for path in sorted((kept.parent / "files").glob("*")) if path.is_file()}
+        record["files"] = [{"path": f"runs/{RUN}/tests/files/{name}", "sha256": __import__("hashlib").sha256(content).hexdigest()}
+                           for name, content in files.items()]
+        written = acceptance.Written(record=record, files=files)
+    else:
+        written = acceptance.write(brief, asked, run_id=RUN, brief_ref=BRIEF)
     written, hollow = acceptance.sound(shop, written)
     first = [one["id"] for one in hollow]
     if hollow:
@@ -59,8 +72,9 @@ def main(task: str, minutes: float, out: Path = Path("/out")) -> int:
           f"at first: {first}; left out in the end: {[one['id'] for one in hollow]}", flush=True)
     print(yaml.safe_dump(written.record["tests"], sort_keys=False, width=140), flush=True)
     start = time.monotonic()
-    built = builder.build(brief, chat=chat, workshop=shop, written=written,
+    built = builder.build(brief, chat=chat, workshop=shop, written=written, asked=asked,
                           over=lambda: time.monotonic() - start > minutes * 60)
+    print("what the builder's steps noted:", json.dumps(built.notes), "| an objection upheld:", built.objection, flush=True)
     print(f"built in {time.monotonic() - start:.0f}s: rounds={built.rounds} stopped={built.stopped!r} "
           f"passed={built.tried.passed} model_calls={built.model_calls} tokens_in={built.tokens_in} "
           f"tokens_out={built.tokens_out}", flush=True)

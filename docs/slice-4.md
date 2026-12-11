@@ -1050,6 +1050,73 @@ the code before it was taken.
 | Docker gives a container a public name service in place of the machine's | First model; the second says the opposite | Not settled, and nothing rests on it: both are open to a container |
 | No rule for IPv6 | First model | Not taken: the cloud's addresses for a machine's data have none (the second model, from the cloud's documentation) |
 
+**Released as `v0.1.0-rc34`, and on C-BRAIN's host since 2026-12-10, 18:18
+PST.** `update` wrote `Builder.yaml` into the installation's runner
+classes. The blackboard's pass over a week of the ledger at its start took
+four minutes and three quarters; `check` says the service has not listed
+what arrived until that pass is over.
+
+**The first run on a machine (request 46, 18:24 to 18:31 PST).** A static
+page that looks a Gene Ontology term up at a public service:
+
+| When (PST) | What |
+|---|---|
+| 18:24:05 | The go-ahead; the launch recorded, with the lines that run the tests again placed in the request's repository |
+| 18:24:27 | The machine asked for |
+| 18:27:07 | The run at work on its machine: the cloud's addresses refused it, and its commands were run as their own user |
+| 18:27:50 | Four tests pushed, in a commit of their own |
+| 18:29:45 | The Result pushed: the product, each test passing |
+| 18:29 to 18:31 | The tests run again in a job of the request's repository, which held no key; every one passed |
+| 18:31:01 | Accepted: form, manifest, the tests, the conformance reading. The machine's deletion asked for; nothing was left |
+
+So seven minutes from the go-ahead to an accepted product, and every part
+of the system did what it was built to do.
+
+**And the product should not have been accepted.** Among its files were a
+`pyproject.toml`, a `requirements.txt` holding `-e .`, and three Python
+files, none of which a page needs. Read:
+
+- One of the tests was itself wrong. Its script (Python, starting Node)
+  read an argument that Node never sets, so no page could pass it.
+- The builder cannot change a test, and had no way to say that one is
+  wrong. It made the tests pass by changing what they run in: installed
+  as a package through `requirements.txt`, the product put a program
+  named `node` before the real one and changed how Python starts a
+  program.
+- The replay installs what `requirements.txt` names, as it must, so the
+  same change was made there, and the tests passed again. The reading saw
+  only the files' names.
+
+Neither outside review nor the author asked what a builder does with a
+test that cannot pass. Three changes, in `v0.1.0-rc35`:
+
+- **A product's `requirements.txt` names packages and nothing else.** A
+  line that installs from a path or an address, or gives the installer an
+  option, is refused, and nothing is installed; the packages are handed to
+  the installer by name.
+- **A builder can object to a test, and someone else decides.** It says
+  which test is itself wrong, and why. A reading that is not the
+  builder's is shown the Brief, the test with its files, what the test
+  printed, and the objection, and upholds it only for a fault in the test
+  itself, never because the test is hard. Not upheld, the builder is told
+  to build to the test. Upheld, the run ends with the cause
+  `tests-unsound`, with the product as it stands and the report; the
+  blackboard has the tests run again as for any report of failure, and
+  then starts the run again by itself, once. The second run writes its
+  tests afresh, told in fixed words how the first ended. No test is ever
+  changed.
+- **The one who writes the tests is told to write a test in the language
+  of what it tests**, and not to have a script of one start the other's
+  interpreter; and the builder is told that nothing in a product may
+  change how its tests are run.
+
+Tried before the release, in the image built locally, with the real model
+and the very tests of request 46: the builder objected to the wrong test
+in its own words ("the harness script reads JSON from `process.argv[2]`
+... no static page implementation can affect this"), the hearing upheld
+it, and what came back was the page's two files and a report with the
+cause `tests-unsound`.
+
 **Also in this release:**
 
 - The runner image is built from the repository's lock, so a run has the

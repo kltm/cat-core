@@ -422,7 +422,7 @@ def _built(result: model.Result, ctx: Context, report: Report) -> None:
     with the tests' file; whether the tests pass is found by running them
     again, which is not done here."""
     failure = result.failure
-    not_passed = failure is not None and failure.cause == "tests-not-passed"
+    not_passed = failure is not None and failure.cause in causes.OF_ITS_TESTS
     if ctx.classes is None:
         report.not_run.append("result.tests-missing")
     elif (getattr(ctx.classes.get(result.runner_class), "builds", None) and result.tests is None

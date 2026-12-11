@@ -25,6 +25,7 @@ import binascii
 import errno
 import json
 import os
+import re
 import selectors
 import signal
 import socket
@@ -48,6 +49,15 @@ METADATA = (("169.254.169.254", 80), ("168.63.129.16", 80), ("168.63.129.16", 32
 MAX_FILES, MAX_BYTES, MAX_FILE_BYTES = 300, 5_000_000, 1_000_000
 #: Directories of a product that are made again wherever it is used, and are not part of it.
 NOT_THE_PRODUCT = ("acceptance", ".venv", "venv", "node_modules", "__pycache__", ".git", ".pytest_cache")
+
+
+#: One line of a product's `requirements.txt`: a package by name, with the parts of it wanted and
+#: the versions allowed, and nothing else. No path, no address, no option.
+_REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[[A-Za-z0-9._,-]{1,100}\])?"
+                          r"(\s*(==|>=|<=|~=|!=|<|>)\s*[A-Za-z0-9.*+!_-]{1,40}(\s*,\s*(==|>=|<=|~=|!=|<|>)\s*[A-Za-z0-9.*+!_-]{1,40})*)?")
+REQUIREMENTS_REFUSED = ("requirements.txt may name packages and nothing else: each line a package's name, with the "
+                        "versions allowed if any (for example `requests>=2.31`). A line that installs from a path "
+                        "or an address, or gives an option, is refused, and nothing was installed.")
 
 
 class NotSeparate(Exception):
@@ -349,8 +359,25 @@ class Workshop:
     def install(self, directory: Path | str | None = None, *, timeout: float = 300) -> Ran:
         """Install the packages the product names, where it names any: a
         `requirements.txt` at its root. Done the same way wherever the
-        product's tests are run."""
-        return self.run('if [ -f requirements.txt ]; then python -m pip install --quiet -r requirements.txt; fi',
+        product's tests are run.
+
+        The file may name packages and nothing else. A line that installs
+        from a path or an address, or gives the installer an option, is
+        refused, and nothing is installed: by such a line a product put a
+        program of its own in place of one its tests call (seen on the
+        first run of a builder, 2026-12-10)."""
+        where = str(Path(directory or self.product) / "requirements.txt")
+        content, why = self.read([where])[where]
+        if content is None:
+            # No such file is no packages; a file that cannot be read is not installed from.
+            return Ran(exit=0, output="") if why == "file_not_found" else Ran(exit=1, output=REQUIREMENTS_REFUSED)
+        lines = [line.split(" #")[0].strip() for line in content.decode("utf-8", errors="replace").splitlines()]
+        named = [line for line in lines if line and not line.startswith("#")]
+        if len(named) > 100 or any(not _REQUIREMENT.fullmatch(line) for line in named):
+            return Ran(exit=1, output=REQUIREMENTS_REFUSED)
+        if not named:
+            return Ran(exit=0, output="")
+        return self.run(["python", "-m", "pip", "install", "--quiet", "--", *named],
                         cwd=directory or self.product, timeout=timeout)
 
 

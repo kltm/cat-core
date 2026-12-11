@@ -213,3 +213,46 @@ def test_the_real_agent_with_a_model_that_says_what_it_was_handed_builds_through
     assert built.tried.passed and built.files == {"count.py": COUNT.encode()}
     assert built.said.startswith("count.py prints")
     assert {"write_file", "edit_file", "execute", "run_acceptance_tests"} <= set(chat.__dict__["offered"])
+
+
+def test_a_builder_that_objects_to_a_test_is_heard_and_goes_on_or_stops_as_the_hearing_says(shop: Workshop) -> None:
+    """Deep Agents' own graph again. The builder says a test is itself wrong. Not upheld, it is told
+    to build to the test, and does. Upheld, it stops, and what comes back says the tests were unsound."""
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+
+    class Handed(GenericFakeChatModel):
+        def bind_tools(self, tools, **kwargs):  # type: ignore[no-untyped-def]
+            return self
+
+    written = the_tests()
+    path = str(shop.product / "count.py")
+    objection = {"name": "object_to_test", "args": {"test_id": "t1", "why": "Its script reads a file that is never there."}}
+    chat = Handed(messages=iter([
+        AIMessage(content="", tool_calls=[{**objection, "id": "c1"}]),
+        AIMessage(content="", tool_calls=[{"name": "write_file", "args": {"file_path": path, "content": COUNT}, "id": "c2"}]),
+        AIMessage(content="count.py prints the number of lines."),
+    ]))
+    asked = Scripted(answers=[json.dumps({"wrong": False, "why": "The test is right."})])
+    built = builder.build(brief(), chat=chat, workshop=shop, written=written, over=lambda: False, asked=asked)
+    assert built.tried.passed and built.objection is None
+    assert [note["step"] for note in built.notes] == ["objection-not-upheld", "tests-run"]
+
+    shop.clear(shop.product)
+    chat = Handed(messages=iter([
+        AIMessage(content="", tool_calls=[{**objection, "id": "c1"}]),
+        AIMessage(content="The test t1 cannot pass: its script reads a file that is never there."),
+    ]))
+    asked = Scripted(answers=[json.dumps({"wrong": True, "why": "Its script is at fault."}),
+                              json.dumps({"attempted": "Nothing yet.", "needed_to_finish": "A test that can pass."})])
+    built = builder.build(brief(), chat=chat, workshop=shop, written=written, over=lambda: False, fresh=False, asked=asked)
+    assert built.objection == {"test": "t1", "why": "Its script reads a file that is never there."} and built.rounds == 1
+    work = builder.as_work(built, written, brief(), asked, "runs/r-0046-01")
+    failure = work.failure or {}
+    assert (failure["cause"], failure["exit_code"]) == ("tests-unsound", causes.EXIT_CODES["tests-unsound"])
+    assert failure["evidence"].startswith("t1 is itself wrong, the builder says: Its script reads")
+    assert "objected that the test t1 is itself wrong" in failure["stopped_at"]
+    # With no one to hear it, no objection is heard.
+    chat = Handed(messages=iter([AIMessage(content="", tool_calls=[{**objection, "id": "c1"}]), AIMessage(content="Stopped.")]))
+    built = builder.build(brief(), chat=chat, workshop=shop, written=written, over=lambda: True, fresh=False)
+    assert built.objection is None

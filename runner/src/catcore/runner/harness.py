@@ -165,13 +165,15 @@ class Run:
         def used() -> float:
             return self.clock() - self.began
 
+        earlier = self._earlier(envelope)
         try:
             workshop, chat = self.builds()
             if not workshop.open():
                 raise engines.EngineFailure("setup")
             self._status(phase="writing-tests")
             written = acceptance.write(brief, self.asked, run_id=self.run_id, given=given, kits=guides,
-                                       brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256})
+                                       brief_ref={"path": envelope.brief.path, "sha256": envelope.brief.sha256},
+                                       earlier=earlier)
             # A test that passes with nothing built checks nothing. Such tests are written again,
             # once, and any that still pass with nothing built are left out.
             written, hollow = acceptance.sound(workshop, written, budget_s=min(120.0, tests_s))
@@ -204,11 +206,10 @@ class Run:
             self._status(state="failed")
             return causes.EXIT_CODES["unknown"]
         self._status(phase="building")
-        earlier = self._earlier(envelope)
         try:
             built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
                                   over=lambda: used() > 0.5 * limit, given=given, kits=guides, earlier=earlier,
-                                  agent=self.agent, tests_s=tests_s)
+                                  agent=self.agent, tests_s=tests_s, asked=self.asked)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
         work = builder.as_work(built, written, brief, self.asked, run_dir)
@@ -242,7 +243,8 @@ class Run:
                 self._status(phase="answering")
                 built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,
                                       over=lambda: used() > 0.75 * limit, given=given, kits=guides, earlier=earlier,
-                                      sent_back=[*failed, *reasons], fresh=False, agent=self.agent, tests_s=tests_s)
+                                      sent_back=[*failed, *reasons], fresh=False, agent=self.agent, tests_s=tests_s,
+                                      asked=self.asked)
             except engines.EngineFailure as failure:
                 return self._failed(envelope, run_dir, failure.cause)
             work = builder.as_work(built, written, brief, self.asked, run_dir)
@@ -262,7 +264,7 @@ class Run:
         if accepted:
             return 0
         # A failure report that the blackboard found to be right ends the run with its cause's code.
-        return causes.EXIT_CODES["tests-not-passed"] if verdict.cause == "tests-not-passed" else EXIT_REJECTED
+        return causes.EXIT_CODES[str(verdict.cause)] if str(verdict.cause) in causes.OF_ITS_TESTS else EXIT_REJECTED
 
     def _at_service(self, envelope: model.LaunchEnvelope):
         """The work of a run that is done at an outside service, or None
@@ -365,6 +367,7 @@ class Run:
             {
                 "run": run.run_id,
                 "ended": run.outcome,
+                **({"cause": run.cause} if run.cause else {}),
                 "said_of_its_result": [
                     {"by": a.assessed_by.person or a.assessed_by.account or a.assessed_by.actor_class,
                      "assessment": a.value, "reason": a.reason}

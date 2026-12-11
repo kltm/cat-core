@@ -496,7 +496,7 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append(f"**Run {run} ended: `{outcome}`.**")
         if reply.cause:
             parts.append(f"Cause: `{reply.cause}`. {causes.SENTENCES[reply.cause]}")
-        if reply.cause == "tests-not-passed" and reply.run_id:
+        if reply.cause in causes.OF_ITS_TESTS and reply.run_id:
             parts.append(f"What the run tried, and what it says would be needed, is in `runs/{reply.run_id}/result.yaml` "
                          "of the request's repository, with the product as it stands and its tests.")
         if reply.outside_job is not None:
