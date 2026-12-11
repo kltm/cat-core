@@ -642,6 +642,8 @@ def _ask_of_a_mark_or_a_state(ask: model.Ask, ctx: Context, report: Report) -> N
         report.failed.append(Failed("mark.no-rationale", "rationale"))
     if not marking and any(one is not None for one in (ask.mark, ask.heat, ask.rationale, ask.whole_line)):
         report.failed.append(Failed("mark.with-another-operation", "mark"))
+    if (ask.operation == "request_repository") != (ask.repository is not None):
+        report.failed.append(Failed("repository.with-its-operation-only", "repository"))
     if (ask.operation == "record_synthesis") != (ask.synthesis is not None):
         report.failed.append(Failed("synthesis.with-its-operation-only", "synthesis"))
     if (ask.operation == "record_decision") != (ask.decision is not None):

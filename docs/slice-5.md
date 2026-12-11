@@ -427,3 +427,39 @@ Built 2026-12-11, not yet released or shown live.
   it is a `Known` record or another run's finding); an Antagonist required
   by a class or a kit (cat chooses one); an Antagonist on cat's own decision
   record.
+
+## Stage G, as built
+
+Built 2026-12-11, not yet released or shown live.
+
+- **A repository asked for after a launch** (`request_repository`,
+  `rules/repositories.py`). cat asks on the record, with a typed input; a
+  runner asks by a file of its own repository under `blackboard/asked/`,
+  which is answered once per file. The blackboard makes it, named by one
+  scheme (`<org>/r-NNNN-<product|notes>-NN`), writes a README that names the
+  record and who asked, and copies in the files the caller named by pointer,
+  each read where it is (the plan's **D8b, as assumed**: the blackboard
+  creates it and copies in what the caller names). No credential is
+  returned, and no agent can make one. The reply names the repository, what
+  it holds, and the commit, so every such repository has a record from the
+  moment it exists. Refused: before any launch, by anyone but cat or a
+  runner, past what RESOURCES grants (`repositories`, nothing granted by
+  default), and for a file in neither the record's own repository nor one
+  the installation lists as its code. What is copied in goes through the
+  hazard checkpoint like anything else.
+- **cat's draft kits** (`draft_kit`). cat writes one into its notebook under
+  `kits/<name>/SKILL.md`, in the same form as the group's kits, with a line
+  in it saying it is a draft. Text only, as the design's decision 17 asks:
+  no script, no file but the one. `find_kits` shows them marked
+  `your_own_draft`; the blackboard carries one only on a Brief cat wrote
+  itself (`brief.kit-is-cats-draft` otherwise), and a person makes it the
+  group's by a pull request in the kits repository. Every report lists them
+  with where they are.
+- **Choices made here:** the naming scheme for a repository; that nothing is
+  granted unless RESOURCES says so; that a runner asks by a file under
+  `blackboard/asked/`, which is the one place it can write that the
+  blackboard already watches.
+- **Not in this stage:** how large such a repository may be and how long it
+  is kept (the design says both belong in RESOURCES); a runner's own
+  reading of what was made (it is on the ledger, which a runner does not
+  read); a draft kit a person has promoted being recognised as the same kit.

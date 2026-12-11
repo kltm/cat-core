@@ -29,6 +29,7 @@ _OPERATIONS = {
     "record_report": "the report",
     "clear_report": "the clearance",
     "set_mark": "the mark",
+    "request_repository": "the repository asked for",
     "record_decision": "the decision record",
     "record_synthesis": "the record that joins others",
     "record_state": "the record of what is known not to be so",
@@ -148,6 +149,15 @@ REFUSALS = {
     "state.not-provisional": "It is not provisional: a person made it or already confirmed it.",
     "state.a-persons-stands": "A person made or confirmed this record. cat withdraws only its own.",
     "state.withdrawn": "This record was withdrawn. What is known now is recorded anew.",
+    "brief.kit-is-cats-draft": "A kit of cat's notebook is a draft of cat's own. It is carried only by a run cat "
+                               "started itself; a person promotes a draft by a pull request in the kits repository.",
+    "repository.not-said": "What is asked for does not say what it is for, or is not readable.",
+    "repository.not-yours-to-ask": "This is for an agent that cannot make a repository itself. A person makes one.",
+    "repository.before-a-launch": "Nothing has run on this record yet: there is nothing to keep.",
+    "repository.none-granted": "RESOURCES grants no repository on a record. Whoever may write it decides that.",
+    "repository.as-many-as-granted": "As many repositories have been made on this record as RESOURCES grants.",
+    "repository.file-elsewhere": "A file named is in neither this record's own repository nor one the "
+                                 "installation lists as its code.",
     "synthesis.not-from-cat": "A record that joins what others found is cat's to write.",
     "synthesis.joins-fewer-than-two": "It joins fewer than two records.",
     "decision.not-from-cat": "A decision record is cat's to write.",
@@ -624,6 +634,11 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         else:
             parts.append("`/withdraw` withdraws it, when it no longer holds.")
         parts += _came_from(reply, "It is about")
+    elif kind == "repository-made" and reply.made is not None:
+        made = reply.made
+        kept = ", ".join(f"`{one}`" for one in (made.files or [])[:12]) or "nothing but its README"
+        parts.append(f"**A repository was made:** [{made.repository}](https://github.com/{made.repository}). "
+                     f"It holds {kept}. The blackboard wrote it; no agent can.")
     elif kind == "synthesis-recorded":
         parts.append("**Recorded: what several records found, joined.** It is kept closed, and the ledger's search "
                      "finds it. It is cat's reading; what it rests on is in the records it joins.")

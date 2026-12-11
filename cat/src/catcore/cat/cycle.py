@@ -63,6 +63,8 @@ class Prepared:
     mode_at: int | None = None
     #: In a meeting: why cat called it, when cat did. Empty when a person called it.
     reason: str = ""
+    #: cat's own draft kits, each as its notebook's index gives it.
+    drafts: list[dict[str, Any]] = field(default_factory=list)
     unknown_rules: tuple[str, ...] = ()
 
     @property
@@ -349,7 +351,8 @@ def facts(made: Prepared) -> dict[str, Any]:
             if kind == "incident-opened" and reply.incident is not None:
                 incidents.append({"number": number, "incident": reply.incident.issue})
     return {"started_by_cat": own, "waiting_for_a_persons_go_ahead": waits, "provisional_for_a_person_to_confirm": provisional,
-            "disputed": disputed, "marks_people_set": marks, "incidents": incidents, "still_running": running}
+            "disputed": disputed, "marks_people_set": marks, "incidents": incidents, "still_running": running,
+            "your_draft_kits": made.drafts}
 
 
 def report_shown(made: Prepared, now: datetime, address: str, kind: str) -> dict[str, Any]:
@@ -435,6 +438,10 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     out += listed("Marks people set in this stretch", [
         f"- {link(one['number'])} {one['title']}: {one['mark']}" + (f" ({one['heat']:+d})" if one["heat"] else "")
         for one in given["marks_people_set"]])
+    out += listed("Draft kits cat wrote", [
+        f"- `{one['name']}`: {str(one.get('description') or '')[:200]} — in cat's notebook at "
+        f"`{one.get('path') or ''}`; a person makes it the group's by a pull request in the kits repository"
+        for one in given["your_draft_kits"]])
     out += listed("Incidents", [f"- on {link(one['number'])}: incident {link(one['incident'])}"
                                for one in given["incidents"]])
     out += listed("Still running", [f"- {link(one['number'])} {one['title']}" for one in given["still_running"]])

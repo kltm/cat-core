@@ -52,6 +52,7 @@ from .mode import SUSPENDED, Modes
 from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
+from .repositories import ASKED, Repositories
 from .resources import Resourced
 from .results import Results
 from .view import View, by_cat_alone, incident_of, mode_of, read, stretch_of
@@ -153,7 +154,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced, Lines):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced, Lines, Repositories):
     def __init__(
         self,
         ledger: Ledger,
@@ -655,6 +656,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 return
             if operation == "set_mark":
                 self._mark(view, source.node_id, who, ask)
+                return
+            if operation == "request_repository":
+                self._repository_asked(view, source.node_id, who, ask, aside)
                 return
         else:
             operation = _COMMANDS[word or ""]
@@ -1300,6 +1304,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if ref == "refs/heads/run-status":
             self._status(view, repository)
             return
+        asked = [path for path in paths if path.startswith(f"{ASKED}/")]
+        if asked:
+            # A run asks for a repository by a file of its own repository.
+            self._runner_asked(view, repository, asked)
         # A runner's push to its run's directory: the Result, or its answer
         # to one that was sent back, which need not change the Result's file.
         named = dict.fromkeys(m.group(1) for path in paths if (m := _RUN_PATH.fullmatch(path)))

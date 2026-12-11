@@ -265,6 +265,14 @@ enums:
       idea:
         description: Unverified. It becomes a finding only with later support.
 
+  RepositoryKind:
+    description: What a repository asked for after a launch is for.
+    permissible_values:
+      product:
+        description: Something a run built, to be kept and read by people.
+      notes:
+        description: Working notes of a piece of work, which people may read.
+
   ClaimVerdict:
     description: >-
       How a claim came out of an Antagonist's attempt to break it. The
@@ -375,6 +383,11 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      request_repository:
+        description: >-
+          Ask the blackboard for a repository: for a product, or for notes.
+          A runner asks by a file in its own repository; cat asks on the
+          record the repository is to belong to. No credential is returned.
       record_synthesis:
         description: >-
           A record that joins what several records found. cat's, by itself
@@ -463,6 +476,8 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      repository-made:
+        description: A repository was made for a record, as its caller asked.
       synthesis-recorded:
         description: A record that joins what several records found was recorded.
       stretch-opened:
@@ -1254,6 +1269,34 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  RepositoryAsked:
+    description: >-
+      A repository asked for on a record: what it is for, and the files, by
+      pointer, the blackboard is to copy into it. No credential is returned:
+      the blackboard writes it on the caller's behalf.
+    attributes:
+      kind: {range: RepositoryKind, required: true}
+      purpose:
+        description: What it is for, in a sentence, which goes in its README.
+        required: true
+      files:
+        description: >-
+          The files to copy in, each where it now is. A file of the record's
+          own repository, or of another the installation lists as its code.
+        range: GivenFile
+        multivalued: true
+        inlined_as_list: true
+
+  Made:
+    description: A repository the blackboard made, as its reply states it.
+    attributes:
+      repository: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
+      kind: {range: RepositoryKind, required: true}
+      commit: {pattern: "^[0-9a-f]{40}(?!\\n)$"}
+      files:
+        description: The files copied into it, by their path there.
+        multivalued: true
+
   Synthesis:
     is_a: Record
     description: >-
@@ -1447,6 +1490,12 @@ classes:
         required: true
         minimum_cardinality: 1
         pattern: "^[A-Za-z][A-Za-z0-9-]{0,63}(?!\\n)$"
+      repositories:
+        description: >-
+          How many repositories may be asked for on one record, after its
+          launch. Where it is left out, none may be.
+        range: integer
+        minimum_value: 0
       own_lines_share:
         description: >-
           How much of a stretch's runs may go to lines of work cat started
@@ -1609,6 +1658,9 @@ classes:
       mark:
         description: A mark as it now stands on this record, or its marks taken off.
         range: MarkNote
+      made:
+        description: A repository the blackboard made for this record.
+        range: Made
       known:
         description: On a record of what is known not to be so, which of the four it is.
         range: KnownKind
@@ -1943,6 +1995,9 @@ classes:
       synthesis:
         description: For `record_synthesis`, the record.
         range: Synthesis
+      repository:
+        description: For `request_repository`, what is asked for.
+        range: RepositoryAsked
       mark:
         description: For `set_mark`, the mark.
         range: MarkKind

@@ -24,6 +24,7 @@ from catcore.contracts.log import Log
 from catcore.model import Model
 
 from . import cycle, gate, tools, turn
+from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
 from .prompt import system
@@ -311,6 +312,7 @@ class Cat:
             if item.payload.get("report") == "status":
                 made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
                                      whatever_the_mode=True)
+                made.drafts = self._drafts()
                 self._report("status", made, item, documents, where(str(item.payload.get("asked_in") or "")))
                 return
             last = self.store.fact("cycle-at")
@@ -319,6 +321,7 @@ class Cat:
             now = self.now()
             made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
                                  since=datetime.fromisoformat(last) if last else None)
+            made.drafts = self._drafts()
             self._mode = made.mode
             if made.mode == "meeting" and made.stretch is not None:
                 self.store.note("cycle-at", now.isoformat())
@@ -385,6 +388,18 @@ class Cat:
                 made.drawn = after
                 self._call_meeting(made, asked["reason"], str(asked.get("why") or ""))
                 self.wakes("the mode")
+
+    def _drafts(self) -> list[dict[str, Any]]:
+        """cat's own draft kits, which a report lists for a person to promote."""
+        if self.notebook is None:
+            return []
+        from catcore.blackboard import kits as kept
+
+        try:
+            return kept.find(self.client.ledger, [f"{self.ledger.partition('/')[0]}/{NOTEBOOK}"])
+        except Exception as err:  # noqa: BLE001 -- a report without them is better than none
+            self.log.write("drafts not read", error_class=type(err).__name__)
+            return []
 
     def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> bool:
         """cat's own call of a meeting, with its reason from the fixed

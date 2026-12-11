@@ -17,17 +17,20 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+import yaml as yaml_module
 from catcore.blackboard import NotValid, lines
 from catcore.blackboard import kits as kept
 from catcore.blackboard.client import Client, kept_name
 from catcore.blackboard.ledger import Comment
 from catcore.blackboard.view import View, after_of, part_of
 from catcore.contracts import CONTRACT_VERSION, markers
+from catcore.contracts import kits as form
 from catcore.contracts import model as contracts
 from catcore.contracts.identity import find_identity_data
 from catcore.model import Tool
 
 from . import drive as google
+from . import notebook as notebook_module
 from .notebook import NotebookFailed
 from .slack import Message, Slack
 from .store import Thread
@@ -451,6 +454,36 @@ def take_google_doc(ctx: Context, address: str) -> dict[str, Any]:
     return made
 
 
+#: What a draft kit cat wrote is, and how a person makes it the group's.
+DRAFT_NOTE = ("This kit is a draft cat wrote. Only a run cat starts itself carries it. A person makes it the "
+              "group's by opening a pull request in the group's kits repository with these files.")
+
+
+def draft_kit(ctx: Context, name: str, what_it_is_for: str, body: str) -> dict[str, Any]:
+    """Write, or write over, one of cat's own draft kits in its notebook."""
+    if ctx.notebook is None:
+        raise Refused("no-notebook")
+    if not form.is_name(name):
+        raise Refused("kit-name-not-in-the-form", takes="lower-case words joined by hyphens")
+    if len(plain(body, 40_000).strip()) < 200:
+        raise Refused("a-kit-says-how-to-work", note="Write how the work is to be done, not what it is about.")
+    front = yaml_module.safe_dump({"name": name, "description": plain(what_it_is_for, 1000).strip()},
+                                  sort_keys=False)
+    text = f"---\n{front}---\n\n{plain(body, 40_000).strip()}\n\n<!-- {DRAFT_NOTE} -->\n"
+    made, failed = form.parse(text, name)
+    if made is None:
+        raise Refused("kit-not-in-the-form", failed_checks=sorted({one.check for one in failed}))
+    try:
+        commit = ctx.notebook.commit({f"{form.DIRECTORY}/{name}/{form.MAIN}": text.encode()},
+                                     f"A draft kit: {name}")
+    except NotebookFailed as err:
+        raise Refused("notebook-not-written", step=err.step) from None
+    ctx.kits = None
+    ctx.written(0, "draft_kit", None)
+    return {"kit": name, "commit": commit[:7], "where": f"{_notebook_repository(ctx)}/{form.DIRECTORY}/{name}",
+            "note": DRAFT_NOTE + " Name it in a Brief's kits like any other, in a run you start yourself."}
+
+
 def web_search(ctx: Context, query: str, domain: str = "") -> dict[str, Any]:
     if ctx.search is None:
         raise Refused("web-search-not-set-up")
@@ -473,25 +506,38 @@ def web_search(ctx: Context, query: str, domain: str = "") -> dict[str, Any]:
 # ----------------------------------------------------------------------
 
 
+def _notebook_repository(ctx: Context) -> str:
+    """cat's notebook, by its name in the organization."""
+    return f"{ctx.ledger.partition('/')[0]}/{notebook_module.REPOSITORY}"
+
+
 def _known_kits(ctx: Context) -> dict[str, dict[str, Any]]:
-    """The installation's kits, by name, as its repositories list them now."""
+    """The installation's kits, by name, as its repositories list them now,
+    and cat's own drafts, which only a run of cat's own carries."""
     if ctx.kits is None:
-        ctx.kits = {one["name"]: one for one in kept.find(ctx.client.ledger, ctx.kit_repositories)}
+        found = {one["name"]: one for one in kept.find(ctx.client.ledger, ctx.kit_repositories)}
+        if ctx.notebook is not None:
+            for one in kept.find(ctx.client.ledger, [_notebook_repository(ctx)]):
+                found.setdefault(one["name"], {**one, "draft": True})
+        ctx.kits = found
     return ctx.kits
 
 
 def find_kits(ctx: Context, query: str = "") -> dict[str, Any]:
-    if not ctx.kit_repositories:
+    if not ctx.kit_repositories and ctx.notebook is None:
         raise Refused("kits-not-set-up")
     words = [word for word in query.lower().split() if len(word) > 2]
     found = [one for one in _known_kits(ctx).values()
              if not words or any(word in f"{one['name']} {one['description']}".lower() for word in words)]
     ctx.reads.append({"kits": query, "found": [one["name"] for one in found]})
     return {"kits": [{"name": one["name"], "what_it_is_for": plain(one["description"], 1100),
-                      "for_classes": one.get("classes") or "any"} for one in found[:25]],
+                      "for_classes": one.get("classes") or "any",
+                      **({"your_own_draft": True} if one.get("draft") else {})} for one in found[:25]],
             "kits_in_all": len(_known_kits(ctx)),
             "note": "A kit is the group's own way of doing a kind of work, which a runner follows. Name the "
-                    "ones that fit in a Brief's kits."}
+                    "ones that fit in a Brief's kits. One marked as your own draft is one you wrote: only a run "
+                    "you start yourself carries it, and a person promotes it by a pull request in the group's "
+                    "kits repository."}
 
 
 def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, context: str,
@@ -518,6 +564,9 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
         brief["context"] = context
     if kits:
         brief["kits"] = [{"name": name, "repository": known[name]["repository"]} for name in dict.fromkeys(kits)]
+    drafts = [name for name in kits or [] if known.get(name, {}).get("draft")]
+    if drafts and not ctx.alone:
+        raise Refused("a-draft-kit-is-for-your-own-runs", drafts=drafts)
     left = [{"name": str(one.get("name") or ""), "reason": str(one.get("reason") or "")} for one in leave_off or []]
     if any(not one["name"] or not one["reason"] for one in left):
         raise Refused("a-kit-is-left-off-with-its-reason")
@@ -870,6 +919,22 @@ def record_synthesis(ctx: Context, joins: list[int], says: str, disagreements: s
     return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id))}
 
 
+def ask_for_a_repository(ctx: Context, number: int, kind: str, purpose: str,
+                         files: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """Ask the blackboard for a repository on a record: it makes it and
+    copies in the files named, each where it now is."""
+    named = [{"name": kept_name(str(one.get("name") or one.get("path") or "")),
+              "repository": str(one.get("repository") or ""), "path": str(one.get("path") or ""),
+              "commit": str(one.get("commit") or ""), "sha256": str(one.get("sha256") or "")}
+             for one in files or []]
+    if any(not (one["repository"] and one["path"] and one["commit"] and one["sha256"]) for one in named):
+        raise Refused("a-file-is-named-by-where-it-is",
+                      note="Each file needs its repository, path, commit, and sha256, as read_result gives them.")
+    asked = {"kind": kind, "purpose": plain(purpose, 600), **({"files": named} if named else {})}
+    return _ask(ctx, number, "request_repository", lambda: ctx.client.request_repository(
+        number, asked, f"A repository for this record, asked for by cat{'' if ctx.alone else ' for a person'}."))
+
+
 def ask_for_report(ctx: Context) -> dict[str, Any]:
     person = ctx.person()
     told = _of_the_mode(ctx, "request_report", lambda: ctx.client.request_report(
@@ -1173,6 +1238,22 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           failed={"type": "string", "description": "What failed, and why."},
           proposes={"type": "string", "description": "What you propose next, and the options."},
           in_short={"type": "string", "description": "Three lines at most, for the channel."}),
+    _tool(ask_for_a_repository, "Ask the blackboard for a repository on a record, for something a run built or "
+          "for working notes: it makes it and copies in the files you name, each where it is now.",
+          ["number", "kind", "purpose"], number=_NUMBER,
+          kind={"type": "string", "enum": ["product", "notes"]}, purpose=_TEXT,
+          files={"type": "array", "description": "The files to copy in, each as a result's product gives it.",
+                 "items": {"type": "object", "properties": {
+                     "name": {"type": "string", "description": "What it is called in the new repository."},
+                     "repository": _TEXT, "path": _TEXT, "commit": _TEXT, "sha256": _TEXT},
+                     "required": ["repository", "path", "commit", "sha256"], "additionalProperties": False}}),
+    _tool(draft_kit, "Write one of your own draft kits: how a kind of work is to be done, for a runner to "
+          "follow. Only a run you start yourself carries it; a person makes it the group's.",
+          ["name", "what_it_is_for", "body"],
+          name={"type": "string", "description": "Lower-case words joined by hyphens."},
+          what_it_is_for={"type": "string", "description": "What it is for, in a sentence or two."},
+          body={"type": "string", "description": "How the work is to be done: what to look at first, what a "
+                "result must hold, what to avoid. Written for a runner, in Markdown."}),
     _tool(record_synthesis, "Record what several records found, joined: what they come to together, and where "
           "they do not agree. Read each first. It is your reading, and rests on the records it joins.",
           ["joins", "says"], joins={"type": "array", "items": {"type": "integer"}, "minItems": 2},
@@ -1196,7 +1277,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 IN_A_CYCLE = frozenset({
     "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
     "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known",
-    "record_synthesis", "ask_for_a_meeting", "decide",
+    "record_synthesis", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
 })
 #: The tools of a turn that writes a report: it reads, and writes its sections.
 FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})
@@ -1210,11 +1291,12 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     has_search = ctx is not None and ctx.search is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
-    has_kits = ctx is not None and bool(ctx.kit_repositories)
+    has_kits = ctx is not None and (bool(ctx.kit_repositories) or ctx.notebook is not None)
     alone = ctx is not None and ctx.alone
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
+            and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
 
 

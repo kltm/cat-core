@@ -34,13 +34,31 @@ def directive_kit(directive: model.HazardDirective) -> kept.Found:
     return kept.Found(kit=made, repository=None, commit=None, path=None, files={form.MAIN: text.encode()})
 
 
+#: cat's notebook, the one repository cat itself writes, where it keeps its drafts.
+NOTEBOOK = "cat-notebook"
+
+
 class Kitting:
+    def _notebook(self: Blackboard) -> str | None:
+        """cat's notebook, where cat keeps its drafts: a repository of the
+        installation's organization, named after cat's own. None for an
+        installation whose cat has none."""
+        if self.settings.cat is None:
+            return None
+        return f"{self.settings.organization}/{NOTEBOOK}"
+
     def _kits(self: Blackboard, brief: model.Brief) -> tuple[list[Failed], list[kept.Found]]:
         """The kits a run of this Brief carries, each read where it is
-        kept; and why the Brief cannot be run with them, when it cannot."""
+        kept; and why the Brief cannot be run with them, when it cannot.
+
+        A kit of cat's notebook is a draft of cat's own: it may be named
+        only by a Brief cat wrote, and the run carries it as a draft."""
         failed: list[Failed] = []
         found: list[kept.Found] = []
         listed = list(self.settings.kit_repositories or [])
+        draft = self._notebook()
+        if draft is not None and brief.written_by.actor_class == "cat":
+            listed = [*listed, draft]
         left_off = [one.name for one in brief.kits_left_off or []]
         wanted: list[tuple[str, model.KitRef]] = [(f"kits[{i}]", one) for i, one in enumerate(brief.kits or [])]
         named = {one.name for _, one in wanted}
@@ -55,6 +73,11 @@ class Kitting:
         for where, one in wanted:
             if one.name == ALWAYS:
                 failed.append(Failed("brief.kit-name-reserved", where))
+                continue
+            if one.repository is not None and one.repository == self._notebook() and (
+                    brief.written_by.actor_class != "cat"):
+                # A draft of cat's own, named by a Brief that is not cat's.
+                failed.append(Failed("brief.kit-is-cats-draft", where))
                 continue
             if one.repository is not None and one.repository not in listed:
                 failed.append(Failed("brief.kit-repository-not-listed", where))

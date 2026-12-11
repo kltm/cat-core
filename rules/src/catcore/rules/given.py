@@ -83,6 +83,25 @@ class Given:
                 failed.append(Failed("files.unreadable-without-text", f"files[{index}]"))
         return failed, contents
 
+    def _hazardous(self: Blackboard, view: View, answers: str, who: model.Actor, operation: str,
+                   contents: dict[str, bytes], aside: set[str]) -> bool:
+        """Whether what is in these files is hazardous, read as a text: the
+        item is then contained and nothing more is said of what was asked.
+        True also when it could not be decided."""
+        texts = {name: text for name, content in contents.items() if (text := text_of(content)) is not None}
+        found = set(hazard.check(texts)) - aside
+        if not found and self.directive is not None and f"directive.{self.directive.name}" not in aside:
+            held = self._directive_holds(view, texts)
+            if held is None:
+                return True
+            if held:
+                found.add(f"directive.{self.directive.name}")
+        if found:
+            self._contain(view, model.ItemRef(item_kind="comment", node_id=answers), sorted(found),
+                          "hazard-check", self._who(self.own))
+            return True
+        return False
+
     def _keep(
         self: Blackboard, view: View, source: Issue | Comment, who: model.Actor, operation: str,
         files: list[model.GivenFile], aside: set[str], answers: str | None = None,

@@ -443,6 +443,17 @@
                     ],
                     "description": "For `record_report`, what kind of report it is."
                 },
+                "repository": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/RepositoryAsked"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `request_repository`, what is asked for."
+                },
                 "request": {
                     "anyOf": [
                         {
@@ -1412,6 +1423,7 @@
                 "part-filed",
                 "part-ended",
                 "launch-held",
+                "repository-made",
                 "synthesis-recorded",
                 "stretch-opened",
                 "decision-recorded",
@@ -2724,6 +2736,42 @@
             "title": "MachineUse",
             "type": "string"
         },
+        "Made": {
+            "additionalProperties": false,
+            "description": "A repository the blackboard made, as its reply states it.",
+            "properties": {
+                "commit": {
+                    "pattern": "^[0-9a-f]{40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "files": {
+                    "description": "The files copied into it, by their path there.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "$ref": "#/$defs/RepositoryKind"
+                },
+                "repository": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "repository",
+                "kind"
+            ],
+            "title": "Made",
+            "type": "object"
+        },
         "Manifest": {
             "additionalProperties": false,
             "description": "Every file a run left, so that nothing it produced is unreachable.",
@@ -2956,6 +3004,7 @@
                 "correct_outcome",
                 "record_answer",
                 "give_files",
+                "request_repository",
                 "record_synthesis",
                 "record_decision",
                 "set_mark",
@@ -3824,6 +3873,17 @@
                     ],
                     "description": "On a record of what is known not to be so, which of the four it is."
                 },
+                "made": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Made"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "A repository the blackboard made for this record."
+                },
                 "mark": {
                     "anyOf": [
                         {
@@ -4098,6 +4158,44 @@
             "title": "ReportPaths",
             "type": "object"
         },
+        "RepositoryAsked": {
+            "additionalProperties": false,
+            "description": "A repository asked for on a record: what it is for, and the files, by pointer, the blackboard is to copy into it. No credential is returned: the blackboard writes it on the caller's behalf.",
+            "properties": {
+                "files": {
+                    "description": "The files to copy in, each where it now is. A file of the record's own repository, or of another the installation lists as its code.",
+                    "items": {
+                        "$ref": "#/$defs/GivenFile"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "$ref": "#/$defs/RepositoryKind"
+                },
+                "purpose": {
+                    "description": "What it is for, in a sentence, which goes in its README.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "kind",
+                "purpose"
+            ],
+            "title": "RepositoryAsked",
+            "type": "object"
+        },
+        "RepositoryKind": {
+            "description": "What a repository asked for after a launch is for.",
+            "enum": [
+                "product",
+                "notes"
+            ],
+            "title": "RepositoryKind",
+            "type": "string"
+        },
         "Request": {
             "additionalProperties": false,
             "description": "What a person, or another agent, asks for.",
@@ -4248,6 +4346,14 @@
                     "minimum": 0,
                     "type": [
                         "number",
+                        "null"
+                    ]
+                },
+                "repositories": {
+                    "description": "How many repositories may be asked for on one record, after its launch. Where it is left out, none may be.",
+                    "minimum": 0,
+                    "type": [
+                        "integer",
                         "null"
                     ]
                 },

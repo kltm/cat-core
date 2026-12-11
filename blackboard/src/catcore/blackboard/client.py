@@ -135,6 +135,10 @@ class Client:
         body = compose("record_state", tidy(text), known=known, asked_for=asked_for)
         return self.ledger.open_issue(tidy(title), body, [])
 
+    def request_repository(self, number: int, repository: Mapping[str, Any], text: str) -> Comment:
+        """Ask for a repository on a record: the blackboard makes it."""
+        return self.ask(number, "request_repository", text, repository=repository)
+
     def record_synthesis(self, title: str, synthesis: Mapping[str, Any], text: str, *,
                          asked_for: Mapping[str, Any] | None = None) -> int:
         """Open a record that joins what several records found. Its number."""
