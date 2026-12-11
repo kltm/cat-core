@@ -1,0 +1,25 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Explorer
+version: "1"
+description: >-
+  Candidates worth testing: hypotheses, options, and leads on a question,
+  each with what would count for it and what against. It answers nothing,
+  and nothing it returns is a finding. Follow a candidate up with a
+  Researcher to test it.
+# A model says what to search for; the run looks at a few sources (scholarly
+# abstracts, an encyclopedia, the open web where the installation gives its
+# runs a search) and at what the Brief names, and proposes at most eight
+# candidates. A passage that prompted one is kept with it; it stays an idea.
+# The blackboard checks the form only: every candidate can be tested, and
+# none is given as a finding.
+engine: explorer
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: false
+can_answer_sent_back: true
+searches_the_web: true
+proposes: true
+default_limits: {time_s: 900}
+returns:
+  - {name: candidates that can be tested, check: result.candidate-not-testable}

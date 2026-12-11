@@ -420,9 +420,10 @@ class Engine:
     def __init__(self, name: str, sleep: Callable[[float], None] = time.sleep, asked: Model | None = None,
                  earlier: list[dict[str, Any]] | None = None, given: list[Page] | None = None,
                  kits: list[Guide] | None = None) -> None:
-        if name not in ("reader", "first-sentence", "careless", "stubborn", "slow", "openscientist", "lightweight"):
+        if name not in ("reader", "first-sentence", "careless", "stubborn", "slow", "openscientist", "lightweight",
+                        "explorer", "antagonist"):
             raise EngineFailure("setup")
-        if name in ("reader", "lightweight") and asked is None:
+        if name in ("reader", "lightweight", "explorer", "antagonist") and asked is None:
             raise EngineFailure("setup")
         self.name = name
         self._sleep = sleep
@@ -448,6 +449,8 @@ class Engine:
             return self.at_service(brief, self._given, self._kits)
         if self.name == "lightweight":
             return self._lightweight(brief, read_page, run_dir, None)
+        if self.name in ("explorer", "antagonist"):
+            return self._inquiry(brief, read_page, run_dir, None)
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, earlier=self._earlier,  # type: ignore[arg-type]
                           given=self._given, kits=self._kits)
@@ -462,12 +465,26 @@ class Engine:
         return lightweight(brief, read_page, run_dir, self._asked, self.find, failed,  # type: ignore[arg-type]
                            self._earlier, self._given, self._kits, web=self.searches_the_web)
 
+    def _inquiry(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str] | None) -> Work:
+        """The Explorer, which proposes, or the Antagonist, which tries to break."""
+        from . import inquiry
+
+        if self.find is None:
+            raise EngineFailure("setup")
+        if self.name == "explorer":
+            return inquiry.explorer(brief, read_page, run_dir, self._asked, self.find,  # type: ignore[arg-type]
+                                    self._given, self._kits, web=self.searches_the_web, failed_checks=failed)
+        return inquiry.antagonist(brief, read_page, run_dir, self._asked, self.find,  # type: ignore[arg-type]
+                                  self._given, self._kits, failed_checks=failed)
+
     def answer(self, brief: model.Brief, read_page: Fetch, run_dir: str, failed: list[str]) -> Work:
         if self.name == "openscientist":
             # The service takes no second instruction: its class cannot answer.
             raise EngineFailure("outside-job-failed")
         if self.name == "lightweight":
             return self._lightweight(brief, read_page, run_dir, failed)
+        if self.name in ("explorer", "antagonist"):
+            return self._inquiry(brief, read_page, run_dir, failed)
         if self.name == "reader":
             return reader(brief, read_page, run_dir, self._asked, failed, self._earlier,  # type: ignore[arg-type]
                           self._given, self._kits)

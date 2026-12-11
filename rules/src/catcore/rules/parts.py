@@ -99,10 +99,11 @@ class Parts:
         is launched on the go-ahead `go`. The part as it then stands, or
         None when a result could not be kept: nothing is launched then."""
         given = f"given:{go}"
-        if given in view.answered or not after_of(view.issue):
+        before = [*after_of(view.issue), *self._attacked(view)]
+        if given in view.answered or not before:
             return view
         have = {one.name: one.sha256 for one in (view.kept.files if view.kept is not None else [])}
-        files = [one for one in self._results_of(after_of(view.issue)) if have.get(one.name) != one.sha256]
+        files = [one for one in self._results_of(list(dict.fromkeys(before))) if have.get(one.name) != one.sha256]
         if not files:
             return view
         kept = self._keep(view, view.issue, self._who(self.own), "approve_launch", files, set(), answers=given)
@@ -110,6 +111,15 @@ class Parts:
             return None
         self._say(view, "files-kept", answers=given, who=self._who(self.own), kept=kept)
         return self._view(view.number)
+
+    def _attacked(self: Blackboard, view: View) -> list[int]:
+        """For a request whose class tries to break other results: the
+        requests its Brief descends from, whose accepted results it is given."""
+        brief = self._brief_of(view)
+        definition = self.classes.get(brief.runner_class) if brief is not None else None
+        if brief is None or definition is None or not definition.attacks:
+            return []
+        return sorted({ref.number for ref in brief.descends_from or [] if ref.repository == self.ledger_name})
 
     def _results_of(self: Blackboard, numbers: list[int]) -> list[model.GivenFile]:
         """The accepted result of each part named, as a file to give,

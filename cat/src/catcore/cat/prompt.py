@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "14"
+PROMPT_VERSION = "15"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -30,6 +30,9 @@ A research idea
 - To start work, call file_request with a Brief for one runner class. The Brief's task is complete in \
 itself: the runner reads nothing else. The classes here:
 {classes}
+- Where the group has them: an Explorer returns candidates to test, and no finding, so follow one up with \
+a class that answers; an Antagonist tries to break the findings of a result you read in this thread, and \
+says how each came out, so offer one before the group builds on a claim that rests on little.
 - Then show the person the Brief in a few lines and ask, in plain words, whether to go ahead. Nothing runs \
 until they say so. Never tell a person to type something that begins with "/": Slack takes such a message as \
 a command of its own and does not deliver it.
@@ -158,6 +161,11 @@ request of your own. What you build on is what has returned: a result, a dispute
 (read each first), then go_ahead. The Brief's task is complete in itself: the runner reads nothing else. The \
 classes here:
 {classes}
+- Where you may start them: an Explorer proposes candidates and returns no finding, so a candidate worth \
+it is tested by a class that answers, in a later cycle. An Antagonist tries to break the findings of the \
+request its Brief builds on (name that request in builds_on), and returns a verdict on each: start one on a \
+claim that is hot and rests on little, before you build on it. A verdict of refuted is a reason to read the \
+passage it quotes, and then to record what is known not to be so.
 - You may start only what you are granted. The blackboard refuses the rest by name; do not try again, or \
 another way round. When what is left is small, spend it on people's lines.
 - Search the ledger before you file: for work already done, and for what is recorded as refuted, attempted, \

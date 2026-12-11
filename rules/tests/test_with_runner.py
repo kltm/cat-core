@@ -40,9 +40,10 @@ class InItsRepository:
         return True
 
 
-def launched(engine: str, *, pages: list[str] | None = None, given: dict[str, Any] | None = None, **options: Any):
+def launched(engine: str, *, pages: list[str] | None = None, given: dict[str, Any] | None = None,
+             of_its_class: dict[str, Any] | None = None, **options: Any):
     ledger = MemoryLedger()
-    definition = RESEARCHER.model_copy(update={"engine": engine})
+    definition = RESEARCHER.model_copy(update={"engine": engine, **(of_its_class or {})})
     board = Blackboard(ledger, SETTINGS, {"Researcher": definition}, now=ledger.now, sleep=lambda _: None)
     if given:
         files = [place(ledger, name, content, **({"text_of": name.removesuffix(".txt")}

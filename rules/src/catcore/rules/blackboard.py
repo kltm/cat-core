@@ -789,6 +789,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if without_kits:
             self._refuse(view, answers, who, operation, without_kits)
             return
+        if self.classes[brief.runner_class].attacks and not self._results_of(self._attacked(view)):
+            # A class that tries to break other results, and no accepted result among what its Brief came from.
+            self._refuse(view, answers, who, operation, "launch.nothing-to-attack")
+            return
         granted_at = None
         if alone:
             # And only within what RESOURCES grants cat, read now.
@@ -818,6 +822,28 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             self._refuse(given, answers, who, operation, "launch.given-files-lost")
             return
         self._launch(given, brief, answers, who, operation, automatic=False, granted_at=granted_at)
+
+    def _of_its_class(self, view: View, definition: model.RunnerClassDefinition, result: model.Result) -> list[Failed]:
+        """What a Result must be for its class, beyond what every Result
+        must be: a class that proposes returns candidates that can be
+        tested and no finding; a class that attacks returns a verdict on a
+        claim of each result it was given, and on no other."""
+        failed: list[Failed] = []
+        statements = list(result.statements or [])
+        if definition.proposes:
+            for at, one in enumerate(statements):
+                if one.label == "finding":
+                    failed.append(Failed("result.candidate-given-as-a-finding", f"statements[{at}]"))
+                elif not ((one.would_support or "").strip() and (one.would_refute or "").strip()):
+                    failed.append(Failed("result.candidate-not-testable", f"statements[{at}]"))
+        if definition.attacks:
+            given = set(self._attacked(view))
+            for at, one in enumerate(statements):
+                if one.verdict is None or one.about is None:
+                    failed.append(Failed("result.verdict-missing", f"statements[{at}]"))
+                elif one.about.request not in given:
+                    failed.append(Failed("result.verdict-on-another-record", f"statements[{at}]"))
+        return failed
 
     def _service(self, definition: model.RunnerClassDefinition) -> model.OutsideService | None:
         """The outside service a class wraps, as this installation's settings name it."""
@@ -1380,6 +1406,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if (result is not None and result.outside_job is not None and definition is not None
                 and result.outside_job.service != definition.service):
             failed.append(Failed("result.outside-job-of-another-service", "outside_job"))
+        if result is not None and definition is not None and result.failure is None and not failed:
+            failed += self._of_its_class(view, definition, result)
         tests, replay, not_passed = None, None, False
         if (result is not None and definition is not None and definition.builds and result.tests is not None
                 and not failed):
@@ -1419,7 +1447,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if not failed and result is not None and self.directive is not None and named not in aside:
             held = self._directive_holds(view, {
                 "summary": result.summary or "",
-                "statements": "\n".join(s.text for s in result.statements or []),
+                "statements": "\n".join(" ".join(part for part in (s.text, s.would_support, s.would_refute, s.ran)
+                                                  if part) for s in result.statements or []),
                 "quotations": "\n".join(r.quote for s in result.statements or [] for r in s.receipts or []),
             })
             # A document returned is read whole, a piece at a time: a reading is shown so much of a text.

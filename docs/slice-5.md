@@ -384,3 +384,46 @@ in an organization.
   person asking; the graph of the lines drawn; the heat report's history
   over time and by rule (a report gives each line's heat and rules as they
   stand when it is written).
+
+## Stage E, as built
+
+Built 2026-12-11, not yet released or shown live.
+
+- **Explorer** (`skeleton/runner-templates/classes/Explorer.yaml`, engine
+  `explorer`): candidates worth testing, and no finding. A model says what
+  to search for; the run looks at what a few searches find (scholarly
+  abstracts, an encyclopedia, the open web where the installation gives its
+  runs a search) and at what the Brief names, and proposes at most eight
+  candidates, each with what would count for it and what against. A passage
+  that prompted one is kept with it, and it stays an idea. The class is
+  marked `proposes: true`, and the blackboard then checks its Result for
+  that form: nothing given as a finding, and every candidate saying both
+  what would support and what would refute it.
+- **Antagonist** (`Antagonist.yaml`, engine `antagonist`): a verdict on each
+  finding of another request's accepted result. Its Brief names that request
+  in `descends_from`; the blackboard gives the run that result as a file, as
+  it gives a part what the parts before it returned, and refuses the launch
+  when there is none (`launch.nothing-to-attack`). The run reads each
+  finding's source again, searches for what speaks against the findings,
+  and a model says how each came out: supported, refuted, or set aside,
+  with a line of what it checked and the passage that shows it. A claim
+  whose source cannot be read again is set aside, never supported; a
+  verdict with no passage of its own stands as an idea. The class is marked
+  `attacks: true`, and the blackboard checks that each statement gives a
+  verdict on a claim of a record the run was given.
+- **The contract** gains, on a `Statement`: `would_support`, `would_refute`
+  (a candidate), and `about`, `verdict`, `ran` (a verdict, with `ClaimRef`
+  and `ClaimVerdict`); on a class definition: `proposes` and `attacks`.
+  cat's `read_result` shows all of them, and its instructions say when each
+  class is worth starting, in a thread and in a cycle.
+- **Tried with the real model and the real searches**
+  (`tests/live/try_inquiry.py`): the Explorer returned seven candidates,
+  each testable; the Antagonist, given one finding that said what its page
+  says and one that said far more, came out supported and refuted, each with
+  a quoted passage, and searched for the contrary case. Europe PMC answered
+  503 throughout, which the run reported as a search that did not answer.
+- **Not in this stage:** a hypothesis as a record of its own with its state
+  (the design's; a candidate is a statement of a Result, and what becomes of
+  it is a `Known` record or another run's finding); an Antagonist required
+  by a class or a kit (cat chooses one); an Antagonist on cat's own decision
+  record.

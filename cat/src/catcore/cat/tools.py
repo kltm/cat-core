@@ -273,7 +273,11 @@ def read_result(ctx: Context, number: int, run: str = "", start: int = 0) -> dic
     document = ctx.client.returned_document(number, run or None) if found.get("deliverable") else None
     ctx.reads.append({"result": number, "run": found.get("run_id")})
     statements = [
-        {"label": one.get("label"), "text": plain(str(one.get("text", "")), 800),
+        {"id": one.get("id"), "label": one.get("label"), "text": plain(str(one.get("text", "")), 800),
+         # A candidate an Explorer proposed, or an Antagonist's verdict on a claim of another result.
+         **{name: plain(str(one[name]), 400) for name in ("would_support", "would_refute", "verdict", "ran")
+            if one.get(name)},
+         **({"about": one["about"]} if isinstance(one.get("about"), dict) else {}),
          "receipts": [{"reference": receipt.get("reference"), "standing": receipt.get("standing"),
                        "quote": plain(str(receipt.get("quote", "")), 400)}
                       for receipt in (one.get("receipts") or [])[:4]]}

@@ -1,0 +1,25 @@
+kind: RunnerClassDefinition
+contract_version: "0.1"
+name: Antagonist
+version: "1"
+description: >-
+  A skeptic: it tries to break the findings of another request's accepted
+  result, and returns a verdict on each (supported, refuted, or set aside)
+  with what it checked. Its Brief builds on the request whose result it is
+  to try. Use it on a claim others are about to build on. It can be wrong:
+  a person reads a sample.
+# The blackboard gives the run the accepted result of each request its Brief
+# descends from. The run reads each finding's source again, searches for
+# what speaks against the findings, and a model says how each came out,
+# quoting the passage that shows it. A claim whose source cannot be read
+# again is set aside, never supported. It takes up at most eight findings.
+engine: antagonist
+runtimes: [actions-job]
+latitudes: [narrow]
+requires_receipts: true
+can_answer_sent_back: true
+searches_the_web: true
+attacks: true
+default_limits: {time_s: 1200}
+returns:
+  - {name: a verdict on each claim taken up, check: result.verdict-missing}

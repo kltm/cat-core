@@ -797,6 +797,42 @@
             "title": "CheckResult",
             "type": "object"
         },
+        "ClaimRef": {
+            "additionalProperties": false,
+            "description": "One claim of another run's result.",
+            "properties": {
+                "request": {
+                    "type": "integer"
+                },
+                "run_id": {
+                    "pattern": "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "statement": {
+                    "description": "The claim's id in that result.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "request",
+                "statement"
+            ],
+            "title": "ClaimRef",
+            "type": "object"
+        },
+        "ClaimVerdict": {
+            "description": "How a claim came out of an Antagonist's attempt to break it. The Antagonist can be wrong: a person reads a sample.",
+            "enum": [
+                "supported",
+                "refuted",
+                "set-aside"
+            ],
+            "title": "ClaimVerdict",
+            "type": "string"
+        },
         "Cloud": {
             "additionalProperties": false,
             "description": "Where an installation's run machines are made. No credential is here: the workflow that makes them signs in through GitHub, with the sign-in's ids kept as organization variables, and the installation's host holds no cloud right. What names a machine and its network is not here either: the workflow makes both from the number GitHub gives the organization, so that no installation can name another's.",
@@ -4480,6 +4516,13 @@
             "additionalProperties": false,
             "description": "A class of runner as a contract: what comes back and how it is checked.",
             "properties": {
+                "attacks": {
+                    "description": "A run of the class tries to break the claims of other results. It is given the accepted result of each request its Brief descends from, and returns a verdict on each claim it took up.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
                 "builds": {
                     "description": "A run of the class builds a product. It returns the product and the tests of it that were written before the building, or a failure report; the blackboard has the tests run again before it accepts either.",
                     "type": [
@@ -4538,6 +4581,13 @@
                 "name": {
                     "pattern": "^[A-Z][A-Za-z]+(?!\\n)$",
                     "type": "string"
+                },
+                "proposes": {
+                    "description": "A run of the class returns candidates and never findings: each an idea, with what would count for it and what against, so that it can be tested by another run. Its Result is checked for that form and for nothing else.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
                 },
                 "requires_receipts": {
                     "type": "boolean"
@@ -4902,11 +4952,29 @@
             "additionalProperties": false,
             "description": "",
             "properties": {
+                "about": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ClaimRef"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For an Antagonist's verdict - the claim it is a verdict on."
+                },
                 "id": {
                     "type": "string"
                 },
                 "label": {
                     "$ref": "#/$defs/StatementLabel"
+                },
+                "ran": {
+                    "description": "For a verdict - what was done to test the claim, in a line.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "receipts": {
                     "items": {
@@ -4919,6 +4987,31 @@
                 },
                 "text": {
                     "type": "string"
+                },
+                "verdict": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ClaimVerdict"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For an Antagonist's verdict - how the claim came out of the attempt to break it."
+                },
+                "would_refute": {
+                    "description": "For a candidate - what, if found, would count against it.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "would_support": {
+                    "description": "For a candidate an Explorer proposes: what, if found, would count for it. With `would_refute`, it puts the candidate in a form that can be tested.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             },
             "required": [

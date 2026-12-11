@@ -104,6 +104,14 @@ REFUSALS = {
     "brief.kit-repository-not-listed": "A kit is named in a repository that is not on this installation's list of kit repositories.",
     "brief.kit-always-applied": "The Brief leaves off the kit that carries this installation's hazard directive. Every run carries it.",
     "brief.kit-name-reserved": "The Brief names the kit the blackboard itself writes for every run.",
+    "launch.nothing-to-attack": "This class tries to break the claims of other results, and none of the records its "
+                                "Brief came from has an accepted result. Name the request whose result it is to try.",
+    "result.candidate-given-as-a-finding": "This class proposes candidates: nothing it returns is a finding.",
+    "result.candidate-not-testable": "A candidate does not say what would count for it and what against it.",
+    "result.verdict-missing": "A statement gives no verdict, or does not name the claim it is a verdict on.",
+    "result.verdict-on-another-record": "A verdict is on a claim of a record the run was not given.",
+    "result.verdict-and-its-claim-go-together": "A verdict names the claim it is on, and a claim is named only for "
+                                                "a verdict.",
     "launch.a-persons-to-start": "A person filed this request, so a person starts it. cat works on a person's idea "
                                  "by itself in a request of its own that builds on this one.",
     "launch.not-autonomous": "cat gave this go-ahead by itself, and the mode is event-driven: a person gives it, "

@@ -387,6 +387,9 @@ def _result(result: model.Result, ctx: Context, report: Report) -> None:
     for i, statement in enumerate(statements):
         if statement.label == "finding" and not statement.receipts:
             report.failed.append(Failed("result.finding-without-receipt", f"statements[{i}]"))
+        if (statement.verdict is None) != (statement.about is None):
+            # A verdict names the claim it is on, and a claim is named only for a verdict.
+            report.failed.append(Failed("result.verdict-and-its-claim-go-together", f"statements[{i}]"))
         for j, receipt in enumerate(statement.receipts or []):
             where = f"statements[{i}].receipts[{j}]"
             if receipt.reference not in read:

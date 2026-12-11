@@ -142,7 +142,7 @@ def test_outcome_has_four_values() -> None:
 
 def test_text_a_runner_wrote_is_marked_in_the_schema() -> None:
     assert runner_text_fields(model.Result) == ["summary"]
-    assert runner_text_fields(model.Statement) == ["text"]
+    assert set(runner_text_fields(model.Statement)) == {"text", "would_support", "would_refute", "ran"}
     assert set(runner_text_fields(model.Receipt)) == {"claim", "quote", "searched"}
     assert runner_text_fields(model.StatusRecord) == []
     assert runner_text_fields(model.LaunchEnvelope) == []
