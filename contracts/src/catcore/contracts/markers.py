@@ -26,6 +26,7 @@ ASK = "cat:ask"
 REPLY = "cat:reply"
 INCIDENT = "cat:incident"
 MODE = "cat:mode"
+STRETCH = "cat:stretch"
 
 #: The commands that need no marker: a line that is one of these. The last
 #: two answer an incident, on the incident's own issue.

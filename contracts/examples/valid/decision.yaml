@@ -1,0 +1,26 @@
+# What cat decided in one cycle, and what it rested on.
+kind: Decision
+contract_version: "0.1"
+cycle: 3
+woke_on: an event
+read: [12, 14]
+wrote:
+  - {record: 15, operation: submit_request}
+  - {record: 15, operation: file_brief}
+  - {record: 15, operation: approve_launch}
+leads:
+  - line: 12
+    heat: 5
+    rules: [a-person-spoke, a-result-to-read]
+    chosen: true
+    why: The result names a second pathway that nothing on the ledger has looked at.
+  - line: 9
+    heat: -2
+    rules: [nothing-new]
+    chosen: false
+    why: Nothing new in three days, and no person has marked it.
+summary: Followed up the second pathway on line 12 with one Researcher. Left line 9.
+intent_version: 0123456789abcdef0123456789abcdef01234567
+resources_version: 0123456789abcdef0123456789abcdef01234567
+drawn: {started: 4, out: 1, granted: 12}
+decided_at: "2026-12-10T22:10:00Z"

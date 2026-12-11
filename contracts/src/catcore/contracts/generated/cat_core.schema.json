@@ -316,6 +316,17 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "decision": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Decision"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `record_decision`, the record."
+                },
                 "files": {
                     "description": "For `give_files`, what is given.",
                     "items": {
@@ -1042,6 +1053,130 @@
             "title": "CredentialKind",
             "type": "string"
         },
+        "Decision": {
+            "additionalProperties": false,
+            "description": "What cat decided in one cycle of autonomous mode, and what the decision rested on, in fields that can be checked. It is a structured explanation given afterwards. It is not a record of how the model reasoned, and is not presented as one. What was read, what was written, and what was spent are written by code.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "cycle": {
+                    "minimum": 1,
+                    "type": "integer"
+                },
+                "decided_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "drawn": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Drawn"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "intent_version": {
+                    "description": "The commit of `lab-intent` at which cat had read INTENT. Written by code.",
+                    "pattern": "^[0-9a-f]{7,40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Decision"
+                    ],
+                    "type": "string"
+                },
+                "leads": {
+                    "items": {
+                        "$ref": "#/$defs/Lead"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "read": {
+                    "description": "The records cat read in the cycle, by number. Written by code.",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "resources_version": {
+                    "description": "The commit of `lab-intent` at which cat had read RESOURCES. Written by code.",
+                    "pattern": "^[0-9a-f]{7,40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "summary": {
+                    "description": "What cat chose and what it left, in a few lines.",
+                    "type": "string"
+                },
+                "woke_on": {
+                    "description": "What started the cycle - an event, the clock, or the mode.",
+                    "type": "string"
+                },
+                "wrote": {
+                    "items": {
+                        "$ref": "#/$defs/Written"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "cycle",
+                "woke_on",
+                "summary",
+                "decided_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Decision",
+            "type": "object"
+        },
+        "Drawn": {
+            "additionalProperties": false,
+            "description": "What cat had started by itself when a cycle ended, against the grant. Written by code.",
+            "properties": {
+                "granted": {
+                    "description": "How many runs the grant gives a stretch.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "out": {
+                    "description": "Runs cat started by itself that were out, or kept to be started.",
+                    "type": "integer"
+                },
+                "started": {
+                    "description": "Runs cat started by itself in this stretch.",
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "started",
+                "out"
+            ],
+            "title": "Drawn",
+            "type": "object"
+        },
         "EarlierRun": {
             "additionalProperties": false,
             "description": "",
@@ -1222,6 +1357,8 @@
                 "part-filed",
                 "part-ended",
                 "launch-held",
+                "stretch-opened",
+                "decision-recorded",
                 "mark-set",
                 "state-recorded",
                 "state-confirmed",
@@ -2235,6 +2372,48 @@
             "title": "LaunchEnvelope",
             "type": "object"
         },
+        "Lead": {
+            "additionalProperties": false,
+            "description": "One line of work cat considered in a cycle.",
+            "properties": {
+                "chosen": {
+                    "description": "Whether cat gave it attention in this cycle.",
+                    "type": "boolean"
+                },
+                "heat": {
+                    "description": "The line's heat as code reckoned it for this cycle. Written by code.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "line": {
+                    "description": "The line, by the number of its first record.",
+                    "type": "integer"
+                },
+                "rules": {
+                    "description": "The heat rules that applied to it. Written by code.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "why": {
+                    "description": "One line of why it was chosen, or left.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "line",
+                "chosen",
+                "why"
+            ],
+            "title": "Lead",
+            "type": "object"
+        },
         "Limits": {
             "additionalProperties": false,
             "description": "",
@@ -2721,6 +2900,7 @@
                 "correct_outcome",
                 "record_answer",
                 "give_files",
+                "record_decision",
                 "set_mark",
                 "record_state",
                 "set_mode",
@@ -3516,6 +3696,13 @@
                         }
                     ]
                 },
+                "cycle": {
+                    "description": "For a decision record, which cycle of its stretch it is of.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
                 "descends_from": {
                     "description": "The records this one came from, by number, as the blackboard checked them when it accepted a Brief or recorded what is known not to be so. The newest such reply says what the record descends from.",
                     "items": {
@@ -3769,6 +3956,13 @@
                         {
                             "type": "null"
                         }
+                    ]
+                },
+                "stretch": {
+                    "description": "On the issue that holds the mode: the issue that is the record of the stretch this reply begins. On that record: itself.",
+                    "type": [
+                        "integer",
+                        "null"
                     ]
                 },
                 "superseded_by": {
@@ -4820,6 +5014,47 @@
             "title": "StatusRecord",
             "type": "object"
         },
+        "Stretch": {
+            "additionalProperties": false,
+            "description": "The record of one stretch of autonomous mode, as a marker in the body of an issue the blackboard opens when the stretch begins: when autonomous mode is turned on, or a meeting's report is cleared. cat leaves its decision record for each cycle there, and a report links to it.",
+            "properties": {
+                "began_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Stretch"
+                    ],
+                    "type": "string"
+                },
+                "ledger": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                },
+                "resources_version": {
+                    "description": "The commit of `lab-intent` at which RESOURCES was read when the stretch began.",
+                    "pattern": "^[0-9a-f]{7,40}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "ledger",
+                "began_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Stretch",
+            "type": "object"
+        },
         "Test": {
             "additionalProperties": false,
             "description": "One acceptance test of a product: a command, run in the product's directory, and the exit it must end with.",
@@ -5010,6 +5245,24 @@
             ],
             "title": "WebSearchProvider",
             "type": "string"
+        },
+        "Written": {
+            "additionalProperties": false,
+            "description": "One thing cat wrote on the ledger in a cycle. Written by code.",
+            "properties": {
+                "operation": {
+                    "$ref": "#/$defs/Operation"
+                },
+                "record": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "record",
+                "operation"
+            ],
+            "title": "Written",
+            "type": "object"
         }
     },
     "$id": "https://berkeleybop.github.io/cat-core/contracts",

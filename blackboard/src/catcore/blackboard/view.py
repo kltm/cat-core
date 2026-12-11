@@ -57,6 +57,11 @@ class MarkFact:
         return by_a_person(self.by)
 
 
+def by_cat_alone(who: model.Actor | None) -> bool:
+    """cat acting by itself: its own account, with no person named."""
+    return who is not None and who.actor_class == "cat" and not who.person
+
+
 def by_a_person(who: model.Actor | None) -> bool:
     """A person, directly, or through cat, which then names them."""
     return who is not None and (who.actor_class == "person" or (who.actor_class == "cat" and bool(who.person)))
@@ -83,6 +88,10 @@ class View:
     launch_pin: model.Pin | None = None
     #: On the issue that holds the installation's mode: the mode, as the newest reply there says.
     mode: str | None = None
+    #: There, the issue that is the record of the newest stretch; on that record, itself.
+    stretch: int | None = None
+    #: On the record of a stretch: the decision records, by cycle, each with the input that carries it.
+    decisions: dict[int, str] = field(default_factory=dict)
     #: The inputs that already have a reply.
     answered: set[str] = field(default_factory=set)
     #: The issue holds an item under containment.
@@ -144,6 +153,19 @@ def reply_of(comment: Comment, own_login: str) -> model.Reply | None:
 
 #: The label on the issue that holds the installation's mode.
 MODE_LABEL = "kind:mode"
+#: The label on the record of a stretch of autonomous mode.
+STRETCH_LABEL = "kind:stretch"
+
+
+def stretch_of(issue: Issue, own_login: str) -> model.Stretch | None:
+    """The record an issue carries when the blackboard opened it as the
+    record of a stretch of autonomous mode."""
+    if issue.author != own_login:
+        return None
+    data = markers.find(markers.STRETCH, issue.body)
+    if data is None or not validate(data, kind="Stretch").ok:
+        return None
+    return model.Stretch.model_validate(data)
 
 
 def mode_of(issue: Issue, own_login: str) -> model.Mode | None:
@@ -269,6 +291,10 @@ def read(issue: Issue, own_login: str) -> View:
         if reply.mode is not None:
             # On the issue that holds the installation's mode: what the mode is as of this reply.
             view.mode = getattr(reply.mode, "value", reply.mode)
+        if reply.stretch is not None:
+            view.stretch = reply.stretch
+        if reply.event.event_kind == "decision-recorded" and reply.cycle is not None:
+            view.decisions[reply.cycle] = reply.answers
         if reply.brief_source:
             view.brief_source = reply.brief_source
         if reply.kept is not None:

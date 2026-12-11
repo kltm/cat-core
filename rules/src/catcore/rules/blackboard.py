@@ -52,9 +52,9 @@ from .mode import SUSPENDED, Modes
 from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
-from .resources import Resourced, by_cat_alone
+from .resources import Resourced
 from .results import Results
-from .view import View, incident_of, mode_of, read
+from .view import View, by_cat_alone, incident_of, mode_of, read, stretch_of
 
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
@@ -334,6 +334,12 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 if comment.author != self.own and comment.node_id not in view.answered:
                     self.input(number, comment.node_id)
             return
+        if stretch_of(issue, self.own) is not None:
+            for comment in issue.comments:
+                if (comment.author != self.own and comment.node_id not in view.answered
+                        and markers.find(markers.ASK, comment.body) is not None):
+                    self.input(number, comment.node_id)
+            return
         # A part whose whole was not told, because the service stopped between the
         # two; telling it also starts a part that was waiting for this one.
         self._parts_changed.add(number)
@@ -538,6 +544,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             # The issue that holds the installation's mode: what is said on it is about the mode.
             if not is_issue and isinstance(source, Comment):
                 self._mode_input(view, source)
+            return
+        if stretch_of(issue, self.own) is not None:
+            # The record of a stretch: cat's decision records.
+            if not is_issue and isinstance(source, Comment):
+                self._stretch_input(view, source)
             return
         word = markers.command(source.body) if data is None else None
         bare = word is not None and markers.without(source.body).strip().strip("`").strip() == word

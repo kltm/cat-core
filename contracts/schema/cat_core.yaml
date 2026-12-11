@@ -363,6 +363,10 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      record_decision:
+        description: >-
+          What cat decided in one cycle of autonomous mode, and what it
+          rested on. cat's, on the record of the stretch that is under way.
       set_mark:
         description: >-
           Mark a record, or the line of work that descends from it - heat
@@ -443,6 +447,10 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      stretch-opened:
+        description: The record of a stretch of autonomous mode was opened.
+      decision-recorded:
+        description: cat's decision record for one cycle was recorded.
       mark-set:
         description: A record, or its line, was marked, or its marks were taken off.
       state-recorded:
@@ -1201,6 +1209,94 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  Stretch:
+    is_a: Record
+    description: >-
+      The record of one stretch of autonomous mode, as a marker in the body
+      of an issue the blackboard opens when the stretch begins: when
+      autonomous mode is turned on, or a meeting's report is cleared. cat
+      leaves its decision record for each cycle there, and a report links
+      to it.
+    attributes:
+      ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
+      began_at: {range: datetime, required: true}
+      resources_version:
+        description: The commit of `lab-intent` at which RESOURCES was read when the stretch began.
+        pattern: "^[0-9a-f]{7,40}(?!\\n)$"
+
+  Lead:
+    description: One line of work cat considered in a cycle.
+    attributes:
+      line:
+        description: The line, by the number of its first record.
+        range: integer
+        required: true
+      heat:
+        description: The line's heat as code reckoned it for this cycle. Written by code.
+        range: integer
+      rules:
+        description: The heat rules that applied to it. Written by code.
+        multivalued: true
+      chosen:
+        description: Whether cat gave it attention in this cycle.
+        range: boolean
+        required: true
+      why:
+        description: One line of why it was chosen, or left.
+        required: true
+
+  Written:
+    description: One thing cat wrote on the ledger in a cycle. Written by code.
+    attributes:
+      record: {range: integer, required: true}
+      operation: {range: Operation, required: true}
+
+  Drawn:
+    description: What cat had started by itself when a cycle ended, against the grant. Written by code.
+    attributes:
+      started:
+        description: Runs cat started by itself in this stretch.
+        range: integer
+        required: true
+      out:
+        description: Runs cat started by itself that were out, or kept to be started.
+        range: integer
+        required: true
+      granted:
+        description: How many runs the grant gives a stretch.
+        range: integer
+
+  Decision:
+    is_a: Record
+    description: >-
+      What cat decided in one cycle of autonomous mode, and what the
+      decision rested on, in fields that can be checked. It is a structured
+      explanation given afterwards. It is not a record of how the model
+      reasoned, and is not presented as one. What was read, what was
+      written, and what was spent are written by code.
+    attributes:
+      cycle: {range: integer, required: true, minimum_value: 1}
+      woke_on:
+        description: What started the cycle - an event, the clock, or the mode.
+        required: true
+      read:
+        description: The records cat read in the cycle, by number. Written by code.
+        range: integer
+        multivalued: true
+      wrote: {range: Written, multivalued: true, inlined_as_list: true}
+      leads: {range: Lead, multivalued: true, inlined_as_list: true}
+      summary:
+        description: What cat chose and what it left, in a few lines.
+        required: true
+      intent_version:
+        description: The commit of `lab-intent` at which cat had read INTENT. Written by code.
+        pattern: "^[0-9a-f]{7,40}(?!\\n)$"
+      resources_version:
+        description: The commit of `lab-intent` at which cat had read RESOURCES. Written by code.
+        pattern: "^[0-9a-f]{7,40}(?!\\n)$"
+      drawn: {range: Drawn}
+      decided_at: {range: datetime, required: true}
+
   MarkNote:
     description: A mark, as the blackboard's reply states it.
     attributes:
@@ -1428,6 +1524,14 @@ classes:
           On the issue that holds the installation's mode: the mode as of
           this reply. The newest such reply says what the mode is.
         range: ModeState
+      stretch:
+        description: >-
+          On the issue that holds the mode: the issue that is the record of
+          the stretch this reply begins. On that record: itself.
+        range: integer
+      cycle:
+        description: For a decision record, which cycle of its stretch it is of.
+        range: integer
       descends_from:
         description: >-
           The records this one came from, by number, as the blackboard
@@ -1767,6 +1871,9 @@ classes:
       run_id:
         description: For a hazard report, the run whose result is reported.
         pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
+      decision:
+        description: For `record_decision`, the record.
+        range: Decision
       mark:
         description: For `set_mark`, the mark.
         range: MarkKind

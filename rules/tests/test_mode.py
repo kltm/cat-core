@@ -203,3 +203,54 @@ def test_the_modes_issue_is_put_back_when_it_is_changed_by_hand() -> None:
     ledger.edits_by_hand(reply.node_id, reply.body.replace("autonomous", "event-driven"))
     board.sweep(ledger.now() - LONG_AGO)
     assert board.mode() == "autonomous"
+
+
+def decision(cycle: int = 1, **changes: object) -> str:
+    record = {"kind": "Decision", "contract_version": "0.1", "cycle": cycle, "woke_on": "the clock",
+              "leads": [{"line": 3, "chosen": False, "why": "Nothing new on it."}],
+              "summary": "Started nothing.", "decided_at": "2026-12-08T12:10:00Z", **changes}
+    return "What was decided.\n\n" + ask("record_decision", decision=record)
+
+
+def test_a_stretch_has_a_record_of_its_own_where_cat_leaves_each_cycles_decision() -> None:
+    ledger, board, mode = opened()
+    assert view(ledger, mode).stretch is None
+    say(ledger, board, mode, "/autonomous")
+    first = view(ledger, mode).stretch
+    issue = ledger.issue(first)
+    assert issue.author == OWN and "kind:stretch" in issue.labels and issue.open
+    assert validate(markers.find(markers.STRETCH, issue.body), kind="Stretch").ok
+    assert f"recorded at #{first}" in ledger.issue(mode).comments[-1].body
+    # cat's decision record is recorded there, by its cycle; nobody else's is.
+    say(ledger, board, first, decision(1), author=CAT)
+    reply = last(ledger, first)
+    assert (reply.event.event_kind, reply.cycle, view(ledger, first).decisions) == (
+        "decision-recorded", 1, {1: reply.answers})
+    say(ledger, board, first, decision(2))
+    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.not-from-cat"]
+    say(ledger, board, first, decision(2, leads=[{"line": 3, "chosen": True, "why": "a"},
+                                                {"line": 3, "chosen": False, "why": "b"}]), author=CAT)
+    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.line-repeated"]
+    # A person's comment there asks for nothing, and is not answered.
+    before = len(ledger.issue(first).comments)
+    say(ledger, board, first, "Why was line 3 left?")
+    assert len(ledger.issue(first).comments) == before + 1
+    # The record stays open through a meeting, and takes no more once the report is recorded.
+    say(ledger, board, mode, "/meeting")
+    say(ledger, board, first, decision(2), author=CAT)
+    assert last(ledger, first).cycle == 2 and ledger.issue(first).open
+    say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
+    assert not ledger.issue(first).open
+    say(ledger, board, first, decision(3), author=CAT)
+    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.stretch-ended"]
+    # A clearance begins another stretch, with a record of its own.
+    say(ledger, board, mode, "/clear")
+    second = view(ledger, mode).stretch
+    assert second != first and ledger.issue(second).open and not ledger.issue(first).open
+    # Reopened by hand, the old record is closed again; the new one, closed by hand, is opened.
+    ledger.reopen(first)
+    ledger.closes(second)
+    board.sweep(ledger.now() - LONG_AGO)
+    assert not ledger.issue(first).open and ledger.issue(second).open
+    say(ledger, board, mode, "/event-driven")
+    assert not ledger.issue(second).open

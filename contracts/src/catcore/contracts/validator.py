@@ -54,6 +54,8 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Mode,
         model.Resources,
         model.Known,
+        model.Stretch,
+        model.Decision,
         model.KitIndex,
         model.MachineReport,
         model.StatusRecord,
@@ -636,6 +638,8 @@ def _ask_of_a_mark_or_a_state(ask: model.Ask, ctx: Context, report: Report) -> N
         report.failed.append(Failed("mark.no-rationale", "rationale"))
     if not marking and any(one is not None for one in (ask.mark, ask.heat, ask.rationale, ask.whole_line)):
         report.failed.append(Failed("mark.with-another-operation", "mark"))
+    if (ask.operation == "record_decision") != (ask.decision is not None):
+        report.failed.append(Failed("decision.with-its-operation-only", "decision"))
     recording = ask.operation == "record_state"
     if recording and (ask.known is None) == (ask.standing is None):
         report.failed.append(Failed("state.one-of-record-or-standing", "known"))
@@ -652,6 +656,12 @@ def _known(known: model.Known, ctx: Context, report: Report) -> None:
         report.failed.append(Failed("state.avoid-without-condition", "condition"))
     for index in _repeats(list(known.about or [])):
         report.failed.append(Failed("state.about-repeated", f"about[{index}]"))
+
+
+@_check("Decision")
+def _decision(decision: model.Decision, ctx: Context, report: Report) -> None:
+    for index in _repeats([lead.line for lead in decision.leads or []]):
+        report.failed.append(Failed("decision.line-repeated", f"leads[{index}]"))
 
 
 @_check("Pin")

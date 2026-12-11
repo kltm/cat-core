@@ -29,6 +29,7 @@ _OPERATIONS = {
     "record_report": "the report",
     "clear_report": "the clearance",
     "set_mark": "the mark",
+    "record_decision": "the decision record",
     "record_state": "the record of what is known not to be so",
 }
 
@@ -136,6 +137,8 @@ REFUSALS = {
     "state.not-provisional": "It is not provisional: a person made it or already confirmed it.",
     "state.a-persons-stands": "A person made or confirmed this record. cat withdraws only its own.",
     "state.withdrawn": "This record was withdrawn. What is known now is recorded anew.",
+    "decision.not-from-cat": "A decision record is cat's to write.",
+    "decision.stretch-ended": "This stretch is over, or is not the one under way: its record takes no more.",
     "mode.a-persons-to-ask": "The mode, a meeting, a report asked for, and a clearance are a person's to ask, "
                              "directly or through cat with the person named.",
     "report.not-from-cat": "A report is cat's to record.",
@@ -210,6 +213,21 @@ _REASONS = {
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",
 }
+
+
+def stretch_title(record: model.Stretch) -> str:
+    return f"A stretch of autonomous mode, from {record.began_at.strftime('%Y-%m-%d %H:%M')} UTC"
+
+
+def stretch_body(record: model.Stretch) -> str:
+    """The body of the issue that is the record of one stretch."""
+    what = ("This issue is the record of one stretch of autonomous mode: the time from when the mode was turned on, "
+            "or a meeting's report was cleared, to the next meeting. In it cat leaves a decision record for each "
+            "cycle: the lines of work it considered, what it chose and what it left, and one line of why for each. "
+            "What it read, what it wrote, and what it had started against the grant are written by code. A decision "
+            "record shows what a decision rested on. It is not a record of how the model reasoned.")
+    how = "Nothing is asked here. The mode is changed, and a meeting called, on the issue that holds the mode."
+    return "\n\n".join([what, how, markers.encode(markers.STRETCH, record)])
 
 
 def mode_body(record: model.Mode) -> str:
@@ -593,6 +611,10 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         else:
             parts.append("`/withdraw` withdraws it, when it no longer holds.")
         parts += _came_from(reply, "It is about")
+    elif kind == "stretch-opened":
+        parts.append("**The record of this stretch was opened.**")
+    elif kind == "decision-recorded":
+        parts.append(f"**Decision recorded** for cycle {reply.cycle}.")
     elif kind == "state-confirmed":
         parts.append("**Confirmed.** A person stands behind this record; it is no longer provisional.")
     elif kind == "state-withdrawn":
@@ -655,6 +677,8 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         }.get(kind, f"**{kind}.**")
         parts.append(head)
         parts.append(f"Mode: `{now}`. {_MODES.get(now, '')}")
+        if reply.stretch is not None:
+            parts.append(f"A stretch begins. cat's decisions in it are recorded at #{reply.stretch}.")
         if reply.resources_version:
             parts.append(f"What cat may start by itself is what RESOURCES grants; it was read at commit "
                          f"`{reply.resources_version[:7]}` of `lab-intent`, and is read again at each run cat starts.")

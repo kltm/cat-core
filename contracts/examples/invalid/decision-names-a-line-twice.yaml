@@ -1,0 +1,10 @@
+# fails: decision.line-repeated
+kind: Decision
+contract_version: "0.1"
+cycle: 1
+woke_on: the clock
+leads:
+  - {line: 12, chosen: true, why: It is hot.}
+  - {line: 12, chosen: false, why: It is cold.}
+summary: Both at once.
+decided_at: "2026-12-10T22:10:00Z"

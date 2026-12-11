@@ -21,8 +21,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 
-from .view import MarkFact, View, by_a_person, part_of
+from .view import MarkFact, View, by_a_person, by_cat_alone, part_of
 
 #: How many records one walk up the links reads before it stops.
 WALK = 200
@@ -162,6 +163,44 @@ def lines(views: Mapping[int, View]) -> list[Line]:
             open=[view.number for view in of if view.state in ("filed", "briefed", "launching", "running")],
         ))
     return out
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """What cat has started by itself, against what it is granted."""
+
+    #: Runs cat started by itself since the stretch began.
+    started: int = 0
+    #: Of cat's own, those out now or kept to be started.
+    out: int = 0
+    #: Of the first, those on lines cat itself started that no person has taken up.
+    on_its_own_lines: int = 0
+
+
+def drawn(numbers: Iterable[int], view_of: Callable[[int], View | None], since: datetime,
+          but: int | None = None) -> Drawn:
+    """What cat started by itself among some records, read from the
+    blackboard's replies: a launch counts when cat gave its go-ahead with no
+    person named and the blackboard did not start it again by itself. The
+    record `but` is left out of what is out: it is the one being decided."""
+    started = out = own = 0
+    for number in numbers:
+        view = view_of(number)
+        if view is None:
+            continue
+        mine = [reply for _, reply in view.replies
+                if reply.enacted and reply.event.event_kind == "launch-recorded" and reply.operation is not None
+                and by_cat_alone(reply.event.asked_by) and not reply.automatic]
+        here = sum(1 for reply in mine if reply.event.time >= since)
+        started += here
+        if here and cats_own(number, ancestry(number, view_of)):
+            own += here
+        if number == but:
+            continue
+        running = view.state in ("launching", "running") and any(reply.run_id == view.run_id for reply in mine)
+        if running or (view.held is not None and by_cat_alone(view.held_by)):
+            out += 1
+    return Drawn(started=started, out=out, on_its_own_lines=own)
 
 
 def read_all(numbers: Iterable[int], view_of: Callable[[int], View | None]) -> dict[int, View]:

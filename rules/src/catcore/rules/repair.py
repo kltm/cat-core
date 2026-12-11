@@ -37,7 +37,7 @@ from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, states, 
 
 from . import hazard, replies
 from .ledger import Comment, Issue
-from .view import View, incident_of, mode_of
+from .view import View, incident_of, mode_of, stretch_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -212,6 +212,9 @@ class Repairs:
             return
         if mode_of(view.issue, self.own) is not None:
             self._cohere_mode(view)
+            return
+        if stretch_of(view.issue, self.own) is not None:
+            self._cohere_stretch(view)
             return
         if view.known is not None:
             self._cohere_known(view)

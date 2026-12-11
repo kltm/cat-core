@@ -1,0 +1,6 @@
+# The marker in the body of the issue that is the record of one stretch of autonomous mode.
+kind: Stretch
+contract_version: "0.1"
+ledger: example-org/ledger
+began_at: "2026-12-10T21:00:00Z"
+resources_version: 0123456789abcdef0123456789abcdef01234567

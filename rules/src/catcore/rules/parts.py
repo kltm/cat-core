@@ -17,8 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from catcore.contracts import Failed, model, states
 
-from .resources import by_cat_alone
-from .view import View, after_of, part_of
+from .view import View, after_of, by_cat_alone, part_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard

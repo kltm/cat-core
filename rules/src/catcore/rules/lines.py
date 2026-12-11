@@ -24,8 +24,7 @@ from catcore.blackboard import lines
 from catcore.contracts import Failed, identity_failures, markers, model, validate
 
 from .ledger import NoSuchIssue
-from .resources import by_cat_alone
-from .view import View, by_a_person
+from .view import View, by_a_person, by_cat_alone
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
