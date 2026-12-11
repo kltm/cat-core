@@ -808,8 +808,10 @@ system's intake repository in the same organization. That repository is
 archived, and the blackboard's App may change every repository's settings
 (GitHub's reference: updating a repository, which un-archives one, needs
 the administration permission, which an installation's token can carry).
-While that entry stands, the App's key is still a way to the cloud. Its
-removal is the operator's.
+While that entry stood, the App's key was still a way to the cloud. **The
+operator removed it on 2026-12-10**, after the machine runtime was shown:
+for this installation's organization the application now trusts the
+machines workflow and nothing else.
 
 **Shown live, once the operator had added the entry to the cloud's
 directory (2026-12-10, 14:40 PST):** a `list`, dispatched by hand. The job
