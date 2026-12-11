@@ -1230,6 +1230,20 @@ given the driver's calls as they are written, and the two trials after
 that passed, each page right when opened in a browser, and each looked at
 by its builder first.
 
+**Released as `v0.1.0-rc37`, on C-BRAIN's host since 21:04 PST. Two runs
+on machines at once (requests 49 and 50, 21:05 to 21:13 PST)**, each seven
+minutes from its go-ahead, each accepted, no machine left:
+
+| Request | What was asked | What came back, read and tried |
+|---|---|---|
+| 49 | A Node program that turns a YAML file into CSV, with the `yaml` package from npm | `tocsv.mjs` and a `package.json` naming `yaml` and nothing else; five tests, each a Node script; the replay's job installed the package and passed. Run by hand in the image: right, quoting included, and exit 2 for a file that is not there |
+| 50 | The page of requests 46 to 48 | `index.html` and `app.js`; five tests, four driving the page in the browser, one against the public service; a picture of the page in `looks/`, which the acceptance pin vouches for and a caller is given the address of. Opened in a browser on the workstation: right for all three inputs |
+
+Not seen live: a failed build's report read by cat (it is in the tests of
+the blackboard with the harness, through cat's own tool); an objection
+upheld and the run started again (seen twice with the real model in the
+image); a product sent back.
+
 **Also in this release:**
 
 - The runner image is built from the repository's lock, so a run has the
