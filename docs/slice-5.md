@@ -666,3 +666,40 @@ activity gives numbers that are a recollection, which is the one thing that
 cannot be used to judge whether the system works. When the ledger is long the
 per-line rows will need a cutoff, ordered by heat with the full count stated;
 the per-class counts and the totals stay cheap.
+
+## Released and installed as v0.1.0-rc38 (2026-12-11)
+
+The release went by the six steps in `operations/setup-findings.md` with no
+hand work beyond them. Both of C-BRAIN's services run it, and `check` reports
+nothing differing.
+
+- The image's digest was verified at ghcr.io itself
+  (`docker-content-digest` for the tag), not only read out of the build's
+  log, which is what that step had said to do.
+- `update` added `Explorer.yaml` and `Antagonist.yaml` to
+  `runner-templates`, since it writes a class that is missing whether or not
+  `--refresh-classes` is passed. It was deliberately not passed: C-BRAIN has
+  four trial classes this release does not ship, and a refresh would also
+  overwrite a class the group had edited.
+- The start-up measured **175 seconds** cold, with nothing to do, against
+  about five minutes at rc37, and it wrote `settled.json`, so the next
+  restart skips the per-issue reads. What is left of the cost is the sweep
+  reading each issue in turn.
+- The spending's state was written at the install as designed: root-owned,
+  mode 0644, `state: ok`, a `good_until` ten years out, and `cat-install` as
+  the keeper. Nothing of it stops anything until a keeper is installed or it
+  is turned over by hand.
+- The blackboard opened the mode's issue on its first pass at the new
+  release (C-BRAIN's ledger #51). Autonomous mode is off: a person turns it
+  on there.
+
+The group's first grant is in `cbrain-skunkworks/lab-intent/RESOURCES.md`,
+deliberately small so that a whole stretch can be read in one sitting: an
+hour, one run at a time, two in a stretch, fifteen minutes each,
+`[Lightweight]` only, and half the stretch for cat's own lines. Its prose
+says why each number is what it is, and what the widened grant will be.
+
+Not verified: `cat.channel`. cat's Slack app has no `channels:read` scope, so
+the id was taken from the two channels cat's own store on the host shows it
+has talked in, and the one used after the 2026-12-09 cutover was chosen. A
+report in the wrong channel is that inference being wrong.
