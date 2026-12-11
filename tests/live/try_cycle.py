@@ -1,7 +1,7 @@
 """Run cycles of autonomous mode with an installation's real model, on a
 ledger held in memory.
 
-    python tests/live/try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES]
+    python tests/live/try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES] [ok|stopped|stale]
 
 Nothing outside this process is touched but the model: the ledger, the
 blackboard, and Slack are the tests' own, in memory. The ledger is seeded
@@ -17,11 +17,19 @@ It prints what the cycle was shown, each tool the model called with what
 came back, and the decision record. Read it before a release: a scripted
 model shows that the code holds, and only this shows what the instructions
 get a model to do. The key is read from its file and printed nowhere.
+
+The last argument is what the host's keeper of the spending says, which is
+`ok` where it is left out. With `stopped` or `stale` the cycle should be left
+alone before the model is asked at all: nothing should be shown, no tool
+called, and the model should cost nothing. That is the point of running it —
+a cycle that cannot start anything must not think about it.
 """
 from __future__ import annotations
 
 import json
 import sys
+import tempfile
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,7 +37,7 @@ sys.path.insert(0, str(ROOT / "rules"))
 
 from catcore.blackboard import documents
 from catcore.cat import cat as cat_module
-from catcore.contracts import markers, parse
+from catcore.contracts import CONTRACT_VERSION, dump, markers, model, parse
 from catcore.model import make
 from tests.board import ORG, ask, brief
 from tests.drive import grant, push_result, push_status, say
@@ -51,6 +59,25 @@ as what has been shown true. Muscle cells and tumour cells matter most to us.
 """
 
 
+class Counted:
+    """The installation's model, counting what it was asked. A cycle that
+    cannot start anything should leave this at nought."""
+
+    def __init__(self, model: object) -> None:
+        self._model, self.calls = model, 0
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._model, name)
+
+    def step(self, *args: object, **kw: object) -> object:
+        self.calls += 1
+        return self._model.step(*args, **kw)   # type: ignore[attr-defined]
+
+    def ask(self, *args: object, **kw: object) -> object:
+        self.calls += 1
+        return self._model.ask(*args, **kw)    # type: ignore[attr-defined]
+
+
 def show(label: str, data: object, limit: int = 1800) -> None:
     text = data if isinstance(data, str) else json.dumps(data, indent=1, default=str)
     print(f"\n--- {label} ---\n{text[:limit]}{' [cut]' if len(text) > limit else ''}")
@@ -63,10 +90,27 @@ def main(argv: list[str]) -> int:
     settings = parse(Path(argv[0]).read_text(), "Settings")
     key = Path(argv[1]).read_text().strip()
     cycles = int(argv[2]) if len(argv) > 2 else 1
+    says = argv[3] if len(argv) > 3 else "ok"
+    if says not in ("ok", "stopped", "stale"):
+        print(__doc__, file=sys.stderr)
+        return 2
     model_settings = settings.cat.model or settings.model
     world = World()
-    world.cat.model = make(model_settings, key, timeout_s=120, retries=1)
+    counted = Counted(make(model_settings, key, timeout_s=120, retries=1))
+    world.cat.model = counted
     ledger, board = world.ledger, world.board
+
+    # What the host's keeper of the spending says, as a file of this run's own.
+    kept = Path(tempfile.mkdtemp(prefix="try-cycle-")) / "spending.yaml"
+    kept.write_text(dump(model.Spending(
+        kind="Spending", contract_version=CONTRACT_VERSION,
+        state="stopped" if says == "stopped" else "ok",
+        good_until=ledger.now() + timedelta(seconds=-1 if says == "stale" else 3600),
+        reason="Turned over by this trial." if says != "ok" else None,
+        keeper="try-cycle")))
+    world.cat.spending_path = str(kept)
+    board.spending_path = kept
+    print(f"the spending's keeper says: {says}")
 
     # The group's documents, and its grant.
     ledger.create_repository("lab-intent")
@@ -137,6 +181,8 @@ def main(argv: list[str]) -> int:
             push_status(ledger, board, number)
             push_result(ledger, board, number)
             world.events(number)
+    # What the cycles themselves cost, before any person asks for anything.
+    in_cycles = counted.calls
     # A person calls a meeting; the runs that are out return; cat reports.
     world.cat.channel = "C0000000001"
     say(ledger, board, mode, "/meeting")
@@ -159,6 +205,15 @@ def main(argv: list[str]) -> int:
     show("the report, as recorded", markers.without(reported.body) if reported else "NO REPORT", 9000)
     for channel, thread, text in world.slack.posts:
         show(f"posted to Slack ({channel}, thread {thread})", text)
+    print(f"\nthe spending's keeper said: {says}")
+    print(f"the model was asked {in_cycles} time(s) in the cycles, and {counted.calls - in_cycles} "
+          "more for the report a person called a meeting for")
+    # A stop holds back only what cat starts by itself. Writing a report a
+    # person asked for is that person's ask, and goes on: it is how cat hands
+    # the stretch back, and refusing it would leave the group no account of it.
+    if says != "ok" and in_cycles:
+        print("WRONG: the keeper said to stop, and a cycle asked the model anyway")
+        return 1
     return 0
 
 
