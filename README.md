@@ -75,6 +75,8 @@ runner uses on its draft before it pushes:
 | `cat-install setup` | Creates an installation's repositories, labels, and forms; safe to run twice |
 | `cat-install host` | Writes the files a host needs to run the service |
 | `cat-install check` | Lists where the organization, the App, and the host differ from the settings |
+| `cat-install cloud-trust` | Prints what a cloud's directory must be told to trust for an installation's run machines; changes nothing |
+| `cat-runner machine ...` | For the machines workflow: a machine's name, its start data, and the report a use leaves |
 | `cat-runner start` | Inside a run: reports that it started |
 
 ## Licence

@@ -57,3 +57,53 @@ To go back to a copy, on the host, as a person:
 What cat heard between the copy and the update is then not in what it
 keeps. A release does not open a file that a later release has kept: its
 health then says `StoreIsNewer`, and the file is left as it was.
+
+## Runs on cloud machines
+
+Only for an installation whose settings name a cloud (`cloud`), and only
+for runner classes that name a machine among their runtimes. The
+blackboard holds no cloud right: it asks this repository's `machines`
+workflow, which calls cat-core's own machines workflow, and that one signs
+in to the cloud through GitHub.
+
+What a person does once, and no script can:
+
+| Step | Done by | Verified by |
+|---|---|---|
+| The cloud's directory trusts cat-core's machines workflow as this repository calls it, and nothing else of this organization | A person signed in to the cloud. `cat-install cloud-trust --settings settings.yaml` prints what to trust; for Azure, cat-core's `operations/cloud-trust-azure.sh` shows what is trusted now and adds the entry with `--apply` | One `list` dispatched by hand (below): its job signs in |
+| The sign-in's three ids are organization variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`) | A person | `check` |
+| This repository holds the id of the App a run's token is minted from as the variable `CAT_BLACKBOARD_APP_ID`, and its key as the secret `CAT_BLACKBOARD_APP_KEY` | A person, from the App's own files | `check` |
+
+**What is trusted is one branch of cat-core, `machines`.** A release does
+not move it. Whoever moves it changes what runs with the cloud's rights.
+An entry in the cloud's directory that trusts a repository of this
+organization by its branch, as an earlier system's may, lets whoever can
+write to that repository sign in: remove it.
+
+What the system does by itself: it makes a machine for a run (no public
+address; a network of the installation's own that refuses every
+connection in), has it deleted when the run ends, lists the machines
+while any may be left and has each deleted that no run accounts for, and
+looks into a machine whose run has said nothing for the settings' silence
+limit. A run whose machine is gone or stopped is ended and started again
+once.
+
+By hand, from a workstation signed in to GitHub (each makes no machine):
+
+    gh workflow run machines.yml -R ORGANIZATION/cat-operations -f use=list
+    gh workflow run machines.yml -R ORGANIZATION/cat-operations -f use=look -f run_id=r-0041-01
+    gh workflow run machines.yml -R ORGANIZATION/cat-operations -f use=delete -f run_id=r-0041-01
+
+A machine is named `cat-o<the organization's number>-<the run's id>`. A
+machine that has stopped itself is still paid for until it is deleted. The
+network and its rule set (`cat-o<number>-runs`) are made once and stay.
+
+## The state of the work
+
+The blackboard keeps one page, `DASHBOARD.md` in the ledger's repository:
+what is in progress, what waits and for what, what ended with no result
+in the last fourteen days and why, what is done, and the incidents that
+await a person. It is written from the ledger's records, at most every
+five minutes, and only when something changed. Nothing is to be done to
+it by hand: an edit is written over.
+

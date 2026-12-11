@@ -540,8 +540,9 @@ cleared.
 
 ## Stage D, as planned: the VM runtime and Builder
 
-Started 2026-12-10 (kltm: "start stage D"). Nothing of it is built yet;
-this is what was found and what is to be built.
+Started 2026-12-10 (kltm: "start stage D"). This section is the plan as
+it stood before anything was built: what was found and what was to be
+built. What was built, reviewed, and shown follows it.
 
 **Found, by reading and by probes that change nothing:**
 
