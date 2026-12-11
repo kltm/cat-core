@@ -55,9 +55,10 @@ frequencies"). In order of cost:
    head says how it is run. It costs what a short run costs at the model,
    and a few minutes.
    After any accepted product, read its files, and open a page among
-   them in a browser: the first two products accepted on a machine each
-   passed every check and were wrong (one had changed how its tests ran,
-   one showed nothing in a browser).
+   them in a browser (`look_at_page.sh`): the first two products accepted
+   on a machine each passed every check and were wrong (one had changed
+   how its tests ran, one showed nothing in a browser). The same look at
+   what `try_builder.py` leaves would have found both without a machine.
 6. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with

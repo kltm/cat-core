@@ -31,7 +31,7 @@ installation lacks most, and by what the rest stands on:
 
 | # | Must show | Status |
 |---|---|---|
-| 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). A test class on a machine (request 44). Not shown for Builder, which is not built |
+| 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). A test class on a machine (request 44). Shown for `Builder` on a machine at its third run (request 48), after two accepted products that were wrong (requests 46 and 47); see "Stage D, continued" |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Shown on C-BRAIN. Request 43: two machines made, each looked into when its run said nothing, each deleted with nothing left, by the blackboard alone. Request 44: a run on a machine started, did its work, was accepted, and its machine was deleted nine seconds later. A job of `cat-operations` that does not run the machines workflow is refused by the cloud |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
 | 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
@@ -1151,6 +1151,41 @@ in the browser (one against the public service itself), the product passed
 them and passed again alone, and the page, opened in a browser on the
 workstation, showed the term for a known id and a plain message for the
 other two.
+
+**Released as `v0.1.0-rc36`, on C-BRAIN's host since 19:52 PST. The third
+run on a machine (request 48, 19:53 to 20:01 PST)**, the same task:
+
+| When (PST) | What |
+|---|---|
+| 19:53:46 | The go-ahead |
+| 19:54:07 | The machine asked for (the image is now 1.18 gigabytes; the run was at work 2 minutes 46 seconds later, as before) |
+| 19:56:53 | The run at work |
+| 19:58:01 | Five tests pushed: one of the files, three that drive the page in the browser with a stand-in for the service, one against the service itself |
+| 19:58:41 | The Result pushed: `index.html` and `app.js`, every test passing |
+| 19:59 to 20:00 | The tests run again in the request's repository's job, browser and all; every one passed |
+| 20:00:58 | Accepted |
+| 20:01:12 | The machine's deletion; nothing was left a minute later |
+
+Opened in a browser on the operator's workstation (`tests/live/look_at_page.sh`),
+the page showed the term's name and definition for a known id, fetched
+from the public service; a plain message for text that is not an id; and
+a plain message for an id the service does not know.
+
+**Line 1 of what the slice must show is shown for Builder**, on the one
+runtime it supports, at the third run. What the three runs were:
+
+| Run | Release | The system's parts | The product |
+|---|---|---|---|
+| Request 46 | `rc34` | All worked | Accepted, and wrong: it had changed how its tests ran, to pass a test that was itself wrong |
+| Request 47 | `rc35` | All worked | Accepted, and wrong: honest tests, on a stand-in for a page, passed by a page that shows nothing |
+| Request 48 | `rc36` | All worked | Accepted, and right, as far as a person looking at it can tell |
+
+Each of the first two faults was in what the design left out, not in what
+was built, and each was found only by reading what a run returned. Not
+yet seen live: a builder's objection upheld and the run started again
+(tried with the real model in the image, and in the tests of the
+blackboard with the harness); a product sent back; a report of failure
+found right.
 
 **Also in this release:**
 
