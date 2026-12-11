@@ -612,6 +612,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if is_issue and named == "record_state" and view.state is None and view.known is None:
             self._record_known(view, who, data or {}, aside)
             return
+        if is_issue and named == "record_synthesis" and view.state is None and not view.synthesis:
+            self._record_synthesis(view, who, data or {}, aside)
+            return
+        if view.synthesis:
+            # A record that joins others: a mark may be set on it, and nothing else is asked there.
+            if not is_issue and data is not None and data.get("operation") == "set_mark":
+                self._known_input(view, source.node_id, who, data, aside)
+            return
         if view.known is not None:
             # A record of what is known not to be so: a word on its standing, or a mark.
             if not is_issue:

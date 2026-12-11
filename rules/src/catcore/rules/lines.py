@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 
 #: The labels of a record of what is known not to be so.
 KNOWN_LABEL, PROVISIONAL, WITHDRAWN = "kind:state", "provisional", "withdrawn"
+#: The label of a record that joins what several records found.
+SYNTHESIS_LABEL = "kind:synthesis"
 
 
 class Lines:
@@ -137,6 +139,35 @@ class Lines:
         self._say(self._view(view.number), "state-recorded", answers=answers, who=who, operation=operation,
                   known=kind, provisional=True if provisional else None, descends_from=about)
 
+    def _record_synthesis(self: Blackboard, view: View, who: model.Actor, data: dict[str, Any], aside: set[str]) -> None:
+        """An issue that carries a record joining what several records
+        found: checked, labelled, closed, and said to be recorded."""
+        operation, answers = "record_synthesis", view.issue.node_id
+        issue = view.issue
+        failed = identity_failures({"title": issue.title, "body": markers.without(issue.body)})
+        failed += validate(data, kind="Ask").failed
+        if not failed:
+            failed = list(validate(data.get("synthesis"), kind="Synthesis").failed)
+        failed = self._allowed(failed, aside)
+        asked_for = data.get("asked_for") or {}
+        if who.actor_class == "cat" and isinstance(asked_for, dict) and asked_for.get("person"):
+            who = model.Actor(actor_class="cat", account=who.account, person=asked_for["person"],
+                              message=asked_for.get("message"))
+        if not failed and who.actor_class != "cat":
+            failed = [Failed("synthesis.not-from-cat")]
+        if failed:
+            self._refuse(view, answers, who, operation, sorted(set(failed), key=lambda one: (one.check, one.where)))
+            return
+        joined, past = self._descent(view, list(model.Synthesis.model_validate(data["synthesis"]).joins))
+        if past:
+            self._refuse(view, answers, who, operation, [Failed(past, "joins")])
+            return
+        self.ledger.set_label(view.number, SYNTHESIS_LABEL, True)
+        if issue.open:
+            self.ledger.close(view.number)
+        self._say(self._view(view.number), "synthesis-recorded", answers=answers, who=who, operation=operation,
+                  descends_from=joined)
+
     def _stand(self: Blackboard, view: View, answers: str, who: model.Actor, ask: model.Ask) -> None:
         """A word on a record of what is known not to be so: a person
         confirms one cat recorded by itself; a person withdraws any, and
@@ -182,6 +213,14 @@ class Lines:
             self._mark(view, answers, who, ask)
         else:
             self._refuse(view, answers, who, None, "input.not-asked-this-way")
+
+    def _cohere_synthesis(self: Blackboard, view: View) -> None:
+        """A record that joins others: its label, and closed."""
+        if SYNTHESIS_LABEL not in view.issue.labels:
+            self.ledger.set_label(view.number, SYNTHESIS_LABEL, True)
+        if view.issue.open:
+            self.ledger.close(view.number)
+        self._rule_2(self._view(view.number))
 
     def _cohere_known(self: Blackboard, view: View) -> None:
         """A record of what is known not to be so: its labels as its replies

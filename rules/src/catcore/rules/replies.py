@@ -30,6 +30,7 @@ _OPERATIONS = {
     "clear_report": "the clearance",
     "set_mark": "the mark",
     "record_decision": "the decision record",
+    "record_synthesis": "the record that joins others",
     "record_state": "the record of what is known not to be so",
 }
 
@@ -139,6 +140,8 @@ REFUSALS = {
     "state.not-provisional": "It is not provisional: a person made it or already confirmed it.",
     "state.a-persons-stands": "A person made or confirmed this record. cat withdraws only its own.",
     "state.withdrawn": "This record was withdrawn. What is known now is recorded anew.",
+    "synthesis.not-from-cat": "A record that joins what others found is cat's to write.",
+    "synthesis.joins-fewer-than-two": "It joins fewer than two records.",
     "decision.not-from-cat": "A decision record is cat's to write.",
     "decision.stretch-ended": "This stretch is over, or is not the one under way: its record takes no more.",
     "mode.a-persons-to-ask": "The mode, a meeting, a report asked for, and a clearance are a person's to ask, "
@@ -613,6 +616,10 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         else:
             parts.append("`/withdraw` withdraws it, when it no longer holds.")
         parts += _came_from(reply, "It is about")
+    elif kind == "synthesis-recorded":
+        parts.append("**Recorded: what several records found, joined.** It is kept closed, and the ledger's search "
+                     "finds it. It is cat's reading; what it rests on is in the records it joins.")
+        parts += _came_from(reply, "It joins")
     elif kind == "stretch-opened":
         parts.append("**The record of this stretch was opened.**")
     elif kind == "decision-recorded":

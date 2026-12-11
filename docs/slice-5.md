@@ -325,3 +325,62 @@ has run only with a scripted model.
   for a turn a person or an event started (slice 3's part D2, still not
   built); telling a person's thread of work cat started by itself on their
   line.
+
+## Stage F, as built
+
+Built 2026-12-11, not yet released or shown live. **The slice's first line
+(one INTENT runs a stretch and ends in a cleared meeting) is shown with
+everything in memory**, with a scripted model (`rules/tests/test_meeting.py`)
+and with C-BRAIN's real model (`tests/live/try_cycle.py`). It is not shown
+in an organization.
+
+- **What calls a meeting.** A person, at any time (stage A). Code, at the
+  start of a cycle and before the model is asked, from the state of the
+  work (`cycle.meeting_reason`): the longest stretch has run; more is
+  waiting in cat's queue than it can take in; everything the grant gives a
+  stretch is spent and nothing is out; and, once a stretch is past its first
+  cycle and nothing is out, every line is cold, or only cat's own lines are
+  warm. The model, in a cycle (`ask_for_a_meeting`), with one of three
+  reasons that need judgement: the same failure again, a claim the work
+  rested on refuted, the INTENT not speaking to where the work has got. Each
+  is recorded by cat's `record_report` with the reason, from the contract's
+  fixed list.
+- **The meeting.** Nothing more is started. While a run cat started by
+  itself is out, cat waits, and the model is not asked; the run's return, or
+  the clock, wakes it. Then the report is written.
+- **A report** is one comment on the issue that holds the mode. A turn of
+  its own writes cat's sections (what was done and found, what failed, what
+  cat proposes), from the results it reads; its instructions say to report
+  only what the records show and how well supported each thing is. Code
+  adds, under its own heading, what the records themselves say: the lines
+  with their heat and rules, people's first and cat's own apart; what cat
+  started by itself, with how each ended and cat's own assessment; what
+  waits for a person (a go-ahead, a provisional record to confirm, a
+  disputed result); the marks people set; incidents; what is still running.
+  It names the stretch's record, the versions of INTENT and RESOURCES, and
+  how much of the grant was drawn.
+- **A status report** is the same thing with nothing stopped: asked for on
+  the ledger (`/report`) or through cat (`ask_for_report`), in any mode, and
+  told in the thread it was asked in.
+- **Telling the group.** `settings.cat.channel` names the Slack channel cat
+  reports to. There cat says, in fixed words, that a meeting is called and
+  why, and that a report is recorded, with a few lines of the model's own.
+  A reply in the thread of a meeting's report reaches cat with no mention
+  needed, and cat carries a clearance from it (`clear_meeting`). With no
+  channel, everything is on the ledger alone.
+- **Clearance** is stage A's. A new stretch begins with a record of its
+  own, and the first cycle after it is shown what the person said.
+- **A synthesis** (`record_synthesis`, the contract's `Synthesis`): a closed
+  record, cat's, that joins what two or more records found and says where
+  they do not agree. It is in the line of each record it joins.
+- **Tried with a real model:** two cycles and a meeting a person called. The
+  report said which findings rested on one source, reported its own two
+  runs that did not answer their Briefs as failures, and proposed options.
+  The trial changed two things: a line marked to avoid is not listed as
+  waiting for a go-ahead, and reading a record of what is known not to be so
+  now gives its claim and evidence.
+- **Not in this stage:** the one launch of cat's own that a meeting allows
+  (a Builder to present what has returned); a report on a period with no
+  person asking; the graph of the lines drawn; the heat report's history
+  over time and by rule (a report gives each line's heat and rules as they
+  stand when it is written).

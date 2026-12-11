@@ -31,8 +31,9 @@ WALK = 200
 
 def is_record(view: View) -> bool:
     """A record that can be in a line: a request, an answer that was
-    recorded, or a record of what is known not to be so."""
-    return view.state is not None or view.known is not None or view.answer
+    recorded, a record of what is known not to be so, or one that joins
+    what others found."""
+    return view.state is not None or view.known is not None or view.answer or view.synthesis
 
 
 def parents_of(view: View) -> list[int]:

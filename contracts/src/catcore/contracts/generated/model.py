@@ -556,6 +556,10 @@ class Operation(str, Enum):
     """
     Files given with a request after it was filed. The blackboard copies them into the request's repository and vouches for the copies.
     """
+    record_synthesis = "record_synthesis"
+    """
+    A record that joins what several records found. cat's, by itself or for a person.
+    """
     record_decision = "record_decision"
     """
     What cat decided in one cycle of autonomous mode, and what it rested on. cat's, on the record of the stretch that is under way.
@@ -679,6 +683,10 @@ class EventKind(str, Enum):
     launch_held = "launch-held"
     """
     A go-ahead for a part that comes after others: recorded, and enacted by the blackboard when those are done.
+    """
+    synthesis_recorded = "synthesis-recorded"
+    """
+    A record that joins what several records found was recorded.
     """
     stretch_opened = "stretch-opened"
     """
@@ -2531,6 +2539,20 @@ class Mode(Record):
         return v
 
 
+class Synthesis(Record):
+    """
+    What several records found, joined: a closed issue that names the records it was built from and says what they come to together, with what they disagree on. It is in the line of each record it joins. It is cat's reading, and each thing it says rests on the records it names, where the receipts are.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    joins: list[int] = Field(default=..., description="""The records it was built from, by number. At least two.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Synthesis']} })
+    says: str = Field(default=..., description="""What the records come to together.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Synthesis']} })
+    disagreements: Optional[str] = Field(default=None, description="""Where the records it joins do not agree, when they do not.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Synthesis']} })
+    recorded_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Synthesis', 'Known']} })
+    kind: Literal["Synthesis"] = Field(default="Synthesis", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+
 class Stretch(Record):
     """
     The record of one stretch of autonomous mode, as a marker in the body of an issue the blackboard opens when the stretch begins: when autonomous mode is turned on, or a meeting's report is cleared. cat leaves its decision record for each cycle there, and a report links to it.
@@ -2682,7 +2704,7 @@ class Known(Record):
     evidence: Optional[list[Evidence]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['FailureReport', 'Known']} })
     condition: Optional[str] = Field(default=None, description="""What it depends on, and what would change it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Known']} })
     about: Optional[list[int]] = Field(default=None, description="""The records it is about, by number. They place it in a line of work.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Known']} })
-    recorded_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Known']} })
+    recorded_at: datetime  = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Synthesis', 'Known']} })
     kind: Literal["Known"] = Field(default="Known", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
 
@@ -3770,6 +3792,7 @@ class Ask(Record):
                        'MachineNote',
                        'MachineReport']} })
     decision: Optional[Decision] = Field(default=None, description="""For `record_decision`, the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
+    synthesis: Optional[Synthesis] = Field(default=None, description="""For `record_synthesis`, the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
     mark: Optional[MarkKind] = Field(default=None, description="""For `set_mark`, the mark.""", json_schema_extra = { "linkml_meta": {'domain_of': ['MarkNote', 'Reply', 'Ask']} })
     heat: Optional[int] = Field(default=None, description="""For a mark of heat, how far the line's heat is moved, up or down.""", ge=-3, le=3, json_schema_extra = { "linkml_meta": {'domain_of': ['Lead', 'MarkNote', 'Ask']} })
     rationale: Optional[str] = Field(default=None, description="""For a mark of heat or of avoid, the reason, in a sentence or two.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
@@ -4487,6 +4510,7 @@ class CatSettings(ConfiguredBaseModel):
                        'CatSettings',
                        'Settings']} })
     zone: Optional[str] = Field(default=None, description="""The time zone cat gives times in, by its IANA name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
+    channel: Optional[str] = Field(default=None, description="""The Slack channel cat reports to in autonomous mode, by its id: where it says that a meeting is called and where a report is. Without one, a report is on the ledger alone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
 
     @field_validator('account')
     def pattern_account(cls, v):
@@ -4511,6 +4535,19 @@ class CatSettings(ConfiguredBaseModel):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid zone format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('channel')
+    def pattern_channel(cls, v):
+        pattern=re.compile(r"^[CG][A-Z0-9]{8,20}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid channel format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid channel format: {v}"
             raise ValueError(err_msg)
         return v
 
@@ -4628,6 +4665,7 @@ ConformanceReading.model_rebuild()
 Acceptance.model_rebuild()
 Pin.model_rebuild()
 Mode.model_rebuild()
+Synthesis.model_rebuild()
 Stretch.model_rebuild()
 Lead.model_rebuild()
 Written.model_rebuild()

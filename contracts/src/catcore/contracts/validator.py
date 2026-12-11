@@ -55,6 +55,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Resources,
         model.Known,
         model.Stretch,
+        model.Synthesis,
         model.Decision,
         model.KitIndex,
         model.MachineReport,
@@ -638,6 +639,8 @@ def _ask_of_a_mark_or_a_state(ask: model.Ask, ctx: Context, report: Report) -> N
         report.failed.append(Failed("mark.no-rationale", "rationale"))
     if not marking and any(one is not None for one in (ask.mark, ask.heat, ask.rationale, ask.whole_line)):
         report.failed.append(Failed("mark.with-another-operation", "mark"))
+    if (ask.operation == "record_synthesis") != (ask.synthesis is not None):
+        report.failed.append(Failed("synthesis.with-its-operation-only", "synthesis"))
     if (ask.operation == "record_decision") != (ask.decision is not None):
         report.failed.append(Failed("decision.with-its-operation-only", "decision"))
     recording = ask.operation == "record_state"
@@ -656,6 +659,14 @@ def _known(known: model.Known, ctx: Context, report: Report) -> None:
         report.failed.append(Failed("state.avoid-without-condition", "condition"))
     for index in _repeats(list(known.about or [])):
         report.failed.append(Failed("state.about-repeated", f"about[{index}]"))
+
+
+@_check("Synthesis")
+def _synthesis(synthesis: model.Synthesis, ctx: Context, report: Report) -> None:
+    if len(set(synthesis.joins or [])) < 2:
+        report.failed.append(Failed("synthesis.joins-fewer-than-two", "joins"))
+    for index in _repeats(list(synthesis.joins or [])):
+        report.failed.append(Failed("synthesis.part-repeated", f"joins[{index}]"))
 
 
 @_check("Decision")

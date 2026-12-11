@@ -99,6 +99,11 @@ class Context:
     alone: bool = False
     #: In a cycle: what the model said it decided, which ends the turn.
     decided: dict[str, Any] | None = None
+    #: In a cycle: the meeting the model asked for, with its reason.
+    meeting: dict[str, Any] | None = None
+    #: A turn that writes a report, and what the model wrote for it.
+    reporting: bool = False
+    reported: dict[str, Any] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -204,6 +209,7 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
         "known": view.known, "provisional": view.provisional or None, "withdrawn": view.withdrawn or None,
         "came_from": lines.parents_of(view) or None,
         "marks": [_mark_of(ctx, view, one) for one in view.marks.values()] or None,
+        "record": _carried(view),
         "filed_at": view.issue.created_at,
         "labels": sorted(view.issue.labels), "asked": plain(view.issue.body),
         "part_of": named.number if (named := part_of(view.issue)) is not None else None,
@@ -214,6 +220,17 @@ def read_request(ctx: Context, number: int) -> dict[str, Any]:
                         for (run, who), one in view.assessments.items()],
         "the_blackboard_said": [plain(comment.body) for comment, _ in view.replies[-6:]],
     }
+
+
+def _carried(view: View) -> dict[str, Any] | None:
+    """What a record of what is known not to be so, or one that joins others, says: its own fields."""
+    if not (view.known or view.synthesis):
+        return None
+    asked = markers.find(markers.ASK, view.issue.body) or {}
+    carried = asked.get("known") if view.known else asked.get("synthesis")
+    if not isinstance(carried, dict):
+        return None
+    return {name: value for name, value in carried.items() if name not in ("kind", "contract_version")}
 
 
 def _failed_build(ctx: Context, number: int, run: str) -> dict[str, Any] | None:
@@ -813,9 +830,53 @@ def stand_on_known(ctx: Context, number: int, standing: str) -> dict[str, Any]:
 # ----------------------------------------------------------------------
 
 
+def ask_for_a_meeting(ctx: Context, reason: str, why: str) -> dict[str, Any]:
+    """In a cycle: cat's own call of a meeting. It is called when the cycle ends."""
+    if not ctx.alone or ctx.reporting:
+        raise Refused("only-in-a-cycle")
+    ctx.meeting = {"reason": reason, "why": plain(why, 600)}
+    return {"asked": True, "note": "The meeting is called when this cycle ends. Start nothing more, and call decide."}
+
+
+def report(ctx: Context, found: str, failed: str = "", proposes: str = "", in_short: str = "") -> dict[str, Any]:
+    """The end of a turn that writes a report: cat's own sections of it."""
+    if not ctx.reporting:
+        raise Refused("only-for-a-report")
+    ctx.reported = {"found": found, "failed": failed, "proposes": proposes, "in_short": in_short}
+    ctx.silent = "reported"
+    return {"reported": True}
+
+
+def record_synthesis(ctx: Context, joins: list[int], says: str, disagreements: str = "") -> dict[str, Any]:
+    person = ctx.asker()
+    record: dict[str, Any] = {"kind": "Synthesis", "contract_version": CONTRACT_VERSION,
+                              "joins": sorted({int(number) for number in joins}), "says": plain(says, 3000),
+                              "recorded_at": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if disagreements.strip():
+        record["disagreements"] = plain(disagreements, 1500)
+    text = [record["says"]]
+    if record.get("disagreements"):
+        text += ["", f"Where they do not agree: {record['disagreements']}"]
+    text += ["", "Joined from " + ", ".join(f"#{number}" for number in record["joins"]) + ", by cat"
+             + (f" for {person['person']}, in Slack." if person else ", by itself.")]
+    number = ctx.client.record_synthesis(f"What {', '.join(f'#{n}' for n in record['joins'])} found together"[:120],
+                                         record, "\n".join(text), asked_for=person)
+    node_id = ctx.client.read(number).issue.node_id
+    ctx.written(number, "record_synthesis", node_id)
+    return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id))}
+
+
+def ask_for_report(ctx: Context) -> dict[str, Any]:
+    person = ctx.person()
+    told = _of_the_mode(ctx, "request_report", lambda: ctx.client.request_report(
+        f"{person['person']} asked cat in Slack for a status report.", asked_for=person))
+    return {**told, "note": "The report is written in a turn of its own, and is posted in this thread when it is "
+                            "recorded. Say that it is coming; do not write one here."}
+
+
 def decide(ctx: Context, summary: str, leads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The end of a cycle: what was considered, and why. Code writes the record from it."""
-    if not ctx.alone:
+    if not ctx.alone or ctx.reporting:
         raise Refused("only-in-a-cycle")
     ctx.decided = {"summary": summary, "leads": list(leads or [])}
     ctx.silent = "decided"
@@ -1098,6 +1159,22 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           supersedes={"type": "array", "items": {"type": "integer"}}),
     _tool(comment, "Add a comment to a request, when it adds something.", ["number", "text"], number=_NUMBER,
           text=_TEXT),
+    _tool(ask_for_a_meeting, "Call a meeting yourself, when the work should stop for the group's people: the same "
+          "failure happened again, a claim the work rested on was refuted, or the work reached a point the INTENT "
+          "does not speak to.", ["reason", "why"],
+          reason={"type": "string", "enum": ["a-failure-repeated", "a-key-claim-refuted", "intent-unclear"]}, why=_TEXT),
+    _tool(report, "End the turn with your sections of the report. Call it last, once.", ["found"],
+          found={"type": "string", "description": "What was done and what was found, each with its request's "
+                 "number and how well supported it is."},
+          failed={"type": "string", "description": "What failed, and why."},
+          proposes={"type": "string", "description": "What you propose next, and the options."},
+          in_short={"type": "string", "description": "Three lines at most, for the channel."}),
+    _tool(record_synthesis, "Record what several records found, joined: what they come to together, and where "
+          "they do not agree. Read each first. It is your reading, and rests on the records it joins.",
+          ["joins", "says"], joins={"type": "array", "items": {"type": "integer"}, "minItems": 2},
+          says=_TEXT, disagreements=_TEXT),
+    _tool(ask_for_report, "Carry the person's request for a status report: where the work stands, which stops "
+          "nothing. Only when they asked.", []),
     _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "
           "left, with one line of why for each, and a few lines of what you did. Call it last, once.",
           ["summary"], summary=_TEXT,
@@ -1114,8 +1191,13 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 #: carries nobody's word there, takes no file, and speaks in no thread.
 IN_A_CYCLE = frozenset({
     "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
-    "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known", "decide",
+    "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known",
+    "record_synthesis", "ask_for_a_meeting", "decide",
 })
+#: The tools of a turn that writes a report: it reads, and writes its sections.
+FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})
+#: The tools no turn a person or an event started is offered.
+NOT_IN_A_THREAD = frozenset({"decide", "ask_for_a_meeting", "report"})
 
 
 def offered(ctx: Context | None = None) -> list[Tool]:
@@ -1129,7 +1211,11 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
-            and ((tool.name in IN_A_CYCLE) if alone else tool.name != "decide")]
+            and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
+
+
+def _allowed(ctx: Context | None) -> frozenset[str]:
+    return FOR_A_REPORT if ctx is not None and ctx.reporting else IN_A_CYCLE
 
 
 def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
@@ -1138,8 +1224,9 @@ def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
     found = TOOLS.get(name)
     if found is None:
         return json.dumps({"refused": "tool-not-known"})
-    if ctx.alone and name not in IN_A_CYCLE:
-        return json.dumps({"refused": "a-persons-to-ask", "note": "This is done for a person who asked, in a thread."})
+    if ctx.alone and name not in _allowed(ctx):
+        return json.dumps({"refused": "a-persons-to-ask", "note": "This is done for a person who asked, in a thread."}
+                          if name not in NOT_IN_A_THREAD and name not in IN_A_CYCLE else {"refused": "not-in-this-turn"})
     tool, function = found
     known = tool.parameters["properties"]
     missing = [one for one in tool.parameters["required"] if one not in arguments]

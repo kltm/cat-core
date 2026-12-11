@@ -1,0 +1,6 @@
+# fails: synthesis.joins-fewer-than-two
+kind: Synthesis
+contract_version: "0.1"
+joins: [12]
+says: It says what it says.
+recorded_at: "2026-12-11T05:00:00Z"

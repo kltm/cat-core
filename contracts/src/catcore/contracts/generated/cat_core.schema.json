@@ -472,6 +472,17 @@
                     ],
                     "description": "For `record_state` on a record that exists, a person's word on it."
                 },
+                "synthesis": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Synthesis"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `record_synthesis`, the record."
+                },
                 "value": {
                     "anyOf": [
                         {
@@ -718,6 +729,14 @@
                     "description": "The GitHub account cat writes on the ledger as. An input from it is cat's, and may name the person cat asks for.",
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(?!\\n)$",
                     "type": "string"
+                },
+                "channel": {
+                    "description": "The Slack channel cat reports to in autonomous mode, by its id: where it says that a meeting is called and where a report is. Without one, a report is on the ledger alone.",
+                    "pattern": "^[CG][A-Z0-9]{8,20}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 },
                 "group": {
                     "description": "The group's name, as cat says it.",
@@ -1357,6 +1376,7 @@
                 "part-filed",
                 "part-ended",
                 "launch-held",
+                "synthesis-recorded",
                 "stretch-opened",
                 "decision-recorded",
                 "mark-set",
@@ -2900,6 +2920,7 @@
                 "correct_outcome",
                 "record_answer",
                 "give_files",
+                "record_synthesis",
                 "record_decision",
                 "set_mark",
                 "record_state",
@@ -5053,6 +5074,54 @@
                 "contract_version"
             ],
             "title": "Stretch",
+            "type": "object"
+        },
+        "Synthesis": {
+            "additionalProperties": false,
+            "description": "What several records found, joined: a closed issue that names the records it was built from and says what they come to together, with what they disagree on. It is in the line of each record it joins. It is cat's reading, and each thing it says rests on the records it names, where the receipts are.",
+            "properties": {
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "disagreements": {
+                    "description": "Where the records it joins do not agree, when they do not.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "joins": {
+                    "description": "The records it was built from, by number. At least two.",
+                    "items": {
+                        "type": "integer"
+                    },
+                    "type": "array"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Synthesis"
+                    ],
+                    "type": "string"
+                },
+                "recorded_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "says": {
+                    "description": "What the records come to together.",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "joins",
+                "says",
+                "recorded_at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Synthesis",
             "type": "object"
         },
         "Test": {

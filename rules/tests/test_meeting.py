@@ -1,0 +1,185 @@
+"""What ends a stretch of autonomous mode: a meeting is called, the runs
+that are out are waited for, cat reports, and a person clears the report."""
+from __future__ import annotations
+
+import json
+
+from catcore.cat import cat as cat_module
+from catcore.cat import cycle
+from catcore.contracts import markers
+
+from .board import ask
+from .drive import grant, push_result, push_status, say
+from .test_cycle import FIRST, autonomous, decisions, shown
+from .test_with_cat import ANA, BEN, CAT, CHANNEL, World, calls
+
+FOLLOW = calls("file_request", title="Which of those pathways are in muscle?", ask="Which are in muscle cells?",
+               task="Of the pathways found, say which are reported in muscle cells.", runner_class="Researcher",
+               builds_on=[FIRST])
+REPORT = calls("report", found="One follow-up ran (#4): it reports the potassium-channel pathway, from one source.",
+               failed="Nothing failed.", proposes="Look for a second source before building on it.",
+               in_short="One follow-up ran and returned. Its finding rests on one source.")
+
+
+def began(*steps: object, **granted: object) -> tuple[World, int, int]:
+    """Autonomous mode is on, cat has heard of it, and its first cycle has run."""
+    world, _, mode, _ = autonomous(*steps)
+    world.cat.channel = CHANNEL
+    if granted:
+        grant(world.ledger, **granted)
+    world.events(mode)
+    return world, mode, world.client.read(mode).stretch
+
+
+def last_post(world: World) -> tuple[str, str]:
+    """The newest thing cat said in Slack: its time, and its words."""
+    return list(world.slack._threads)[-1], world.slack.posts[-1][2]
+
+
+def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
+    world, mode, stretch = began(
+        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=4),
+        calls("decide", summary="Followed up line 1.", leads=[{"line": FIRST, "chosen": True, "why": "A result to build on."}]),
+        runs_per_stretch=1)
+    follow = 4
+    assert world.client.read(follow).state == "launching" and world.board.mode() == "autonomous"
+
+    # The run returns. Everything the grant gives a stretch is spent: code calls the meeting, and cat reports.
+    world.model.steps += [calls("read_result", number=follow), REPORT]
+    push_status(world.ledger, world.board, follow)
+    push_result(world.ledger, world.board, follow)
+    world.events(follow)
+    assert world.board.mode() == "awaiting-clearance" and not world.ledger.issue(stretch).open
+    called, reported = world.slack.posts[-2][2], world.slack.posts[-1][2]
+    assert called.startswith("A meeting is called: what RESOURCES grants for a stretch is spent.") and "My report follows" in called
+    assert reported.startswith("*The meeting's report is recorded:*") and "rests on one source" in reported
+    replies = [reply for _, reply in world.client.read(mode).replies]
+    assert [(one.event.event_kind, one.meeting_reason, one.report_kind) for one in replies[-2:]] == [
+        ("meeting-called", "resources-nearly-spent", "meeting-call"), ("report-recorded", None, "meeting")]
+
+    # The report on the ledger: cat's own sections, and what code put together from the records.
+    report = markers.without(world.client.read(mode).source(replies[-1].answers).body)
+    assert report.startswith("# The meeting's report") and "because what RESOURCES grants for a stretch is spent" in report
+    assert f"each cycle's decision record is at [#{stretch}]" in report and "cat started 1 of the 1 runs" in report
+    assert "## What was done, and what was found\n\nOne follow-up ran (#4)" in report
+    assert "## From the records" in report and "### Lines of work people started or marked" in report
+    assert f"[#{FIRST}]" in report and "a-person-spoke (+3)" in report
+    assert f"- [#{follow}](https://github.com/example-org/ledger/issues/{follow}) Which of those pathways are in muscle?: done" in report
+    assert "## To clear this report" in report
+    # No decision record was written for the meeting's turn, and the model was asked for nothing else.
+    assert sorted(decisions(world, mode)) == [1] and not world.model.steps
+
+    # Until it is cleared cat starts nothing by itself, and still does what a person asks.
+    own = world.ledger.opens("An idea", "An idea.\n\n" + ask("submit_request", request={
+        "kind": "Request", "contract_version": "0.1", "title": "An idea", "ask": "An idea.",
+        "asker": {"actor_class": "cat", "account": CAT}}), author=CAT)
+    world.board.input(own)
+    say(world.ledger, world.board, own, ask("file_brief", brief={
+        "kind": "Brief", "contract_version": "0.1", "id": "brief-own", "request": {"repository": "example-org/ledger", "number": own},
+        "task": "Look.", "runner_class": "Researcher", "latitude": "narrow",
+        "written_by": {"actor_class": "cat", "account": CAT}}), author=CAT)
+    say(world.ledger, world.board, own, ask("approve_launch"), author=CAT)
+    assert [c.name for c in world.client.read(own).replies[-1][1].failed_checks] == ["launch.meeting-uncleared"]
+    assert not world.cat.wakes("an event")
+
+    # A person clears it in the thread of the report, in their own words. Another stretch begins.
+    at, _ = last_post(world)
+    world.model.steps += [
+        calls("clear_meeting", direction="Look at the second source first."), "Cleared. I will look at the second source first.",
+        calls("decide", summary="Nothing to start yet under the new direction."),
+    ]
+    world.says(BEN, "Good. Cleared: look at the second source first.", at)
+    assert world.board.mode() == "autonomous" and world.client.read(mode).stretch != stretch
+    cleared = world.client.read(mode).replies[-1][1]
+    assert (cleared.event.event_kind, cleared.event.asked_by.person) == ("meeting-cleared", "Ben Okafor")
+    world.events(mode)
+    given = shown(world)
+    assert "second source first" in given["said_at_the_last_clearance"] and given["stretch"]["cycle"] == 1
+    assert given["what_you_are_granted"]["started_so_far"] == 0      # the count begins again with the stretch
+    assert sorted(decisions(world, mode)) == [1]
+
+
+def test_a_meeting_a_person_calls_waits_for_the_runs_that_are_out() -> None:
+    world, mode, stretch = began(
+        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=4), calls("decide", summary="Followed up line 1."))
+    follow = 4
+    posts = len(world.slack.posts)
+    say(world.ledger, world.board, mode, "/meeting")
+    world.events(mode)
+    # A run of cat's own is out: nothing is written yet, and the model is not asked.
+    assert world.board.mode() == "meeting" and len(world.slack.posts) == posts and not world.model.steps
+    world.model.steps += [REPORT]
+    push_status(world.ledger, world.board, follow)
+    push_result(world.ledger, world.board, follow)
+    world.events(follow)
+    assert world.board.mode() == "awaiting-clearance" and len(world.slack.posts) == posts + 1
+    report = markers.without(world.ledger.issue(mode).comments[-2].body)
+    assert "The meeting was called because" not in report and "# The meeting's report" in report
+    # Cleared on the ledger, in plain words.
+    say(world.ledger, world.board, mode, "Thanks. Go on as you were.")
+    assert world.board.mode() == "autonomous" and stretch != world.client.read(mode).stretch
+
+
+def test_a_person_asks_cat_for_a_status_report_and_nothing_stops() -> None:
+    world, mode, stretch = began(calls("decide", summary="Nothing to start."))
+    world.model.steps += [calls("ask_for_report"), "A status report is coming, in this thread.",
+                          calls("report", found="One request of a person's has returned.", in_short="One result is back.")]
+    asked = world.says(ANA, f"<@{world.slack.own_id()}> where do things stand?")
+    world.events(mode)
+    assert world.board.mode() == "autonomous" and world.ledger.issue(stretch).open
+    kinds = [reply.event.event_kind for _, reply in world.client.read(mode).replies]
+    assert kinds[-2:] == ["report-requested", "report-recorded"]
+    channel, thread, text = world.slack.posts[-1]
+    assert (channel, thread) == (CHANNEL, asked.ts) and text.startswith("*A status report is recorded:*")
+    assert "Nothing has stopped." in text and "One result is back." in text
+    report = markers.without(world.ledger.issue(mode).comments[-2].body)
+    assert report.startswith("# A status report") and "## To clear this report" not in report
+
+    # Asked for on the ledger with no stretch under way, it is written all the same, and told in the channel.
+    say(world.ledger, world.board, mode, "/event-driven")
+    world.model.steps += [calls("report", found="Nothing is running.")]
+    say(world.ledger, world.board, mode, "/report")
+    world.events(mode)
+    assert world.board.mode() == "event-driven"
+    report = markers.without(world.ledger.issue(mode).comments[-2].body)
+    assert "No stretch of autonomous mode is under way (the mode is `event-driven`)" in report
+    assert world.slack.posts[-1][1] is None and not world.model.steps
+
+
+def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
+    world, mode, stretch = began(calls("decide", summary="Nothing to start."))
+    organization, now = "example-org", world.ledger.now
+
+    def due(waiting: int = 0) -> str | None:
+        return cycle.meeting_reason(cycle.prepare(world.client, organization, now()), waiting)
+
+    # A person's line is warm: no meeting. More in the queue than cat can take in: one.
+    assert due() is None and due(waiting=cycle.OVERWHELMED + 1) == "overwhelmed"
+    # Four days on, nothing has happened on any line: all are cold.
+    world.ledger.later(96 * 3600)
+    grant(world.ledger, stretch_s=30 * 86400)
+    assert due() == "all-lines-cold"
+    # A line of cat's own that cat itself marked hot does not keep a stretch going.
+    own = world.ledger.opens("An idea of cat's", "An idea.\n\n" + ask("submit_request", request={
+        "kind": "Request", "contract_version": "0.1", "title": "An idea of cat's", "ask": "An idea.",
+        "asker": {"actor_class": "cat", "account": CAT}}), author=CAT)
+    world.board.input(own)
+    say(world.ledger, world.board, own, ask("set_mark", mark="heat", heat=2, rationale="It fits the INTENT."), author=CAT)
+    assert due() == "only-cats-own-lines-warm"
+    # A person takes it up, and the stretch goes on.
+    say(world.ledger, world.board, own, "/keep")
+    assert due() is None
+    # The longest stretch is the backstop.
+    grant(world.ledger, stretch_s=3600)
+    assert due() == "a-period"
+
+    # And the model asks for one itself, with a reason from its own short list: the cycle ends, and code calls it.
+    grant(world.ledger, stretch_s=30 * 86400)
+    world.model.steps += [calls("ask_for_a_meeting", reason="intent-unclear", why="The INTENT does not say whether plant toxins count."),
+                          calls("decide", summary="Asked for a meeting."), REPORT]
+    assert world.cat.wakes("an event", "cycle:asks") and world.cat.works()
+    assert world.board.mode() == "meeting" and "does not speak to" in world.slack.posts[-1][2]
+    while world.cat.works():
+        pass
+    assert world.board.mode() == "awaiting-clearance" and json.dumps(decisions(world, mode)[2])
+    assert cat_module.MEETING_CALLED and stretch

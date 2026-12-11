@@ -1,0 +1,9 @@
+# What two records found, joined.
+kind: Synthesis
+contract_version: "0.1"
+joins: [12, 15]
+says: >-
+  Both runs report action on voltage-gated potassium channels; only #15 shows
+  it in muscle cells.
+disagreements: "#12 names Kv1.3 alone; #15 also names Kv1.1, from one source."
+recorded_at: "2026-12-11T05:00:00Z"

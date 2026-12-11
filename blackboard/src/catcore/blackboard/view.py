@@ -128,6 +128,8 @@ class View:
     known: str | None = None
     provisional: bool = False
     withdrawn: bool = False
+    #: The issue is a record that joins what several records found.
+    synthesis: bool = False
 
     @property
     def number(self) -> int:
@@ -160,8 +162,9 @@ STRETCH_LABEL = "kind:stretch"
 def stretch_began(view: View) -> datetime | None:
     """On the issue that holds the mode: when the stretch under way began,
     which is the newest time autonomous mode was turned on or a meeting's
-    report was cleared. None outside autonomous mode."""
-    if view.mode != "autonomous":
+    report was cleared. A meeting that is called belongs to the stretch it
+    ends. None when no stretch is under way."""
+    if view.mode not in ("autonomous", "meeting"):
         return None
     began = None
     was = "event-driven"
@@ -169,7 +172,7 @@ def stretch_began(view: View) -> datetime | None:
         now = _value(reply.mode)
         if not reply.enacted or now is None:
             continue
-        if now == "autonomous" and was != "autonomous":
+        if now == "autonomous" and was not in ("autonomous", "meeting"):
             began = reply.event.time
         was = now
     return began
@@ -287,9 +290,12 @@ def read(issue: Issue, own_login: str) -> View:
             continue
         if reply.event.event_kind == "answer-recorded":
             view.answer = True
-        if reply.event.event_kind in ("request-filed", "answer-recorded", "state-recorded") and view.filed_by is None:
+        if (reply.event.event_kind in ("request-filed", "answer-recorded", "state-recorded", "synthesis-recorded")
+                and view.filed_by is None):
             view.filed_by = reply.event.asked_by
-        if reply.event.event_kind in ("brief-accepted", "state-recorded"):
+        if reply.event.event_kind == "synthesis-recorded":
+            view.synthesis = True
+        if reply.event.event_kind in ("brief-accepted", "state-recorded", "synthesis-recorded"):
             # What the record came from is what the newest Brief, or the record itself, was checked to name.
             view.parents = list(reply.descends_from or [])
         if reply.event.event_kind == "state-recorded":

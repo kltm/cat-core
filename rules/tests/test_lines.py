@@ -254,3 +254,31 @@ def test_cats_own_lines_have_the_share_of_a_stretch_the_grant_gives_them() -> No
     say(ledger, board, follow[1], go, author=CAT)
     assert refused(ledger, follow[1]) == ["resources.runs-per-stretch"]
     assert push_status and push_result
+
+
+def test_a_synthesis_joins_what_several_records_found_and_is_in_each_of_their_lines() -> None:
+    ledger, board = make()
+    one, two = filed(ledger, board), filed(ledger, board)
+    record = {"kind": "Synthesis", "contract_version": CONTRACT_VERSION, "joins": [one, two],
+              "says": "Both report action on potassium channels.", "recorded_at": "2026-12-08T12:00:00Z"}
+
+    def joined(author: str = CAT, **changes: object) -> int:
+        number = ledger.opens("What the two runs found together",
+                              "Both report it.\n\n" + ask("record_synthesis", synthesis={**record, **changes}), author=author)
+        board.input(number)
+        return number
+
+    number = joined()
+    reply, issue = last(ledger, number), ledger.issue(number)
+    assert (reply.event.event_kind, reply.descends_from) == ("synthesis-recorded", [one, two])
+    assert not issue.open and "kind:synthesis" in issue.labels and view(ledger, number).synthesis
+    found = {line.root: line.members for line in lines.lines(views(ledger))}
+    assert found == {one: [one, number], two: [two, number]}
+    # It joins at least two records, each of this ledger, and is cat's to write.
+    assert refused(ledger, joined(joins=[one])) == ["synthesis.joins-fewer-than-two"]
+    assert refused(ledger, joined(joins=[one, 999])) == ["descent.not-a-record-here"]
+    assert refused(ledger, joined(author="a-researcher")) == ["synthesis.not-from-cat"]
+    # Opened by hand, it is closed again.
+    ledger.reopen(number)
+    board.sweep(ledger.now().replace(year=2026, month=11))
+    assert not ledger.issue(number).open

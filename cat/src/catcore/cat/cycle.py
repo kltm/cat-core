@@ -56,8 +56,13 @@ class Prepared:
     events: list[dict[str, Any]] = field(default_factory=list)
     #: What the person who cleared the last meeting said, as it is on the ledger.
     direction: str = ""
-    #: The summary of the last cycle's decision.
+    #: The summary of the last cycle's decision, and of each cycle of the stretch.
     last: str = ""
+    decisions: dict[int, str] = field(default_factory=dict)
+    #: The issue that holds the mode.
+    mode_at: int | None = None
+    #: In a meeting: why cat called it, when cat did. Empty when a person called it.
+    reason: str = ""
     unknown_rules: tuple[str, ...] = ()
 
     @property
@@ -70,29 +75,37 @@ class Prepared:
 
 
 def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
-            since: datetime | None = None) -> Prepared:
+            since: datetime | None = None, whatever_the_mode: bool = False) -> Prepared:
     """Read the ledger, and reckon what a cycle is given. `since` is when
-    the last cycle was prepared; with none, the stretch's start."""
+    the last cycle was prepared; with none, the stretch's start. Outside a
+    stretch nothing more than the mode is read, unless a report asks for
+    the lines whatever the mode."""
     made = Prepared(_now=now)
     mode_view = client.mode_view()
     if mode_view is None:
         return made
-    made.mode = mode_view.mode or "event-driven"
-    made.stretch, made.began = mode_view.stretch, stretch_began(mode_view)
-    if made.mode != "autonomous" or made.stretch is None or made.began is None:
+    made.mode, made.mode_at = mode_view.mode or "event-driven", mode_view.number
+    called = next((reply for _, reply in reversed(mode_view.replies)
+                   if reply.enacted and reply.event.event_kind == "meeting-called"), None)
+    if made.mode == "meeting" and called is not None and called.meeting_reason is not None:
+        made.reason = str(getattr(called.meeting_reason, "value", called.meeting_reason))
+    began = stretch_began(mode_view)
+    under_way = made.mode in ("autonomous", "meeting") and mode_view.stretch is not None and began is not None
+    if not under_way and not whatever_the_mode:
         return made
     made.granted = client.resources(organization)
-    cleared = next((reply for _, reply in reversed(mode_view.replies)
-                    if reply.enacted and reply.event.event_kind == "meeting-cleared"), None)
-    said = mode_view.source(cleared.answers) if cleared is not None else None
-    made.direction = plain(getattr(said, "body", "") or "", 1500)
-
-    stretch_view = client.read(made.stretch)
-    made.cycle = max(stretch_view.decisions, default=0) + 1
-    if stretch_view.decisions:
-        newest = stretch_view.source(stretch_view.decisions[max(stretch_view.decisions)])
-        carried = (markers.find(markers.ASK, getattr(newest, "body", "") or "") or {}).get("decision") or {}
-        made.last = plain(str(carried.get("summary") or ""), 1500)
+    if under_way:
+        made.stretch, made.began = mode_view.stretch, began
+        cleared = next((reply for _, reply in reversed(mode_view.replies)
+                        if reply.enacted and reply.event.event_kind == "meeting-cleared"), None)
+        said = mode_view.source(cleared.answers) if cleared is not None else None
+        made.direction = plain(getattr(said, "body", "") or "", 1500)
+        stretch_view = client.read(made.stretch)
+        made.cycle = max(stretch_view.decisions, default=0) + 1
+        for number, node in sorted(stretch_view.decisions.items()):
+            carried = (markers.find(markers.ASK, getattr(stretch_view.source(node), "body", "") or "") or {})
+            made.decisions[number] = plain(str((carried.get("decision") or {}).get("summary") or ""), 1500)
+        made.last = made.decisions[max(made.decisions)] if made.decisions else ""
 
     made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
                   if lines_of.is_record(view)}
@@ -109,6 +122,8 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     given = heat_of.weights(intent)
     made.unknown_rules = given.unknown
     made.heats = {line.root: heat_of.of(line, made.views, now, given) for line in made.lines}
+    if made.began is None:
+        return made
     made.drawn = lines_of.drawn(list(made.views), view_of, made.began)
 
     after = since or made.began
@@ -250,3 +265,182 @@ def words(record: dict[str, Any]) -> str:
         of = f" of {drawn['granted']}" if drawn.get("granted") is not None else ""
         out += ["", f"Runs cat has started by itself in this stretch: {drawn.get('started')}{of}; out now: {drawn.get('out')}."]
     return "\n".join(out)
+
+
+# ----------------------------------------------------------------------
+# A meeting, and a report
+# ----------------------------------------------------------------------
+
+#: How many items waiting in cat's queue are more than it can take in.
+OVERWHELMED = 25
+#: The reasons cat itself gives for a meeting, in a cycle. The others are code's to see.
+CATS_REASONS = ("a-failure-repeated", "a-key-claim-refuted", "intent-unclear")
+REASONS = {
+    "a-period": "the longest stretch that RESOURCES allows has run",
+    "all-lines-cold": "no line of work is warm",
+    "only-cats-own-lines-warm": "every line a person started or marked is cold, and only my own are warm",
+    "overwhelmed": "more arrived than I could take in",
+    "resources-nearly-spent": "what RESOURCES grants for a stretch is spent",
+    "a-failure-repeated": "the same failure happened again",
+    "a-key-claim-refuted": "a claim the work rested on was refuted",
+    "intent-unclear": "the work reached a point the INTENT does not speak to",
+}
+
+
+def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
+    """Why a meeting is due, as code sees it from the state of the work, or
+    None. Quiescence comes from heat: what directs attention also ends a
+    stretch. The longest stretch is the backstop, for when heat never falls."""
+    grant = made.granted.record
+    if made.mode != "autonomous" or grant is None:
+        return None
+    if made.over:
+        return "a-period"
+    if waiting > OVERWHELMED:
+        return "overwhelmed"
+    if made.drawn.started >= grant.runs_per_stretch and made.drawn.out == 0:
+        return "resources-nearly-spent"
+    if made.cycle <= 1 or not made.lines or made.drawn.out or any(line.running for line in made.lines):
+        return None   # a stretch that has only begun, or with work out, is not quiet yet
+    warm = [line for line in made.lines if not made.heats[line.root].cold]
+    if not warm:
+        return "all-lines-cold"
+    if all(line.cats_own for line in warm):
+        return "only-cats-own-lines-warm"
+    return None
+
+
+def facts(made: Prepared) -> dict[str, Any]:
+    """What code says in a report, from the records alone."""
+    began = made.began
+    inside = (lambda at: began is None or at >= began)
+
+    def title(view: View) -> str:
+        return view.issue.title[:100]
+
+    own, waits, provisional, disputed, marks, incidents, running = [], [], [], [], [], [], []
+    for number, view in sorted(made.views.items()):
+        launched = [reply for _, reply in view.replies if reply.enacted and reply.operation is not None
+                    and reply.event.event_kind == "launch-recorded" and by_cat_alone(reply.event.asked_by)
+                    and inside(reply.event.time)]
+        run = view.runs.get(view.run_id or "")
+        if launched:
+            mine = next((getattr(one.value, "value", one.value) for (at, who), one in view.assessments.items()
+                         if at == view.run_id and not who.startswith("person:")), None)
+            own.append({"number": number, "title": title(view), "state": view.state,
+                        "outcome": getattr(run, "outcome", None), "cats_assessment": mine})
+        avoided = getattr(lines_of.marks_on(number, made.views).get("decision"), "mark", None) == "avoid"
+        if view.state == "briefed" and view.held is None and not by_cat_alone(view.filed_by) and not avoided:
+            waits.append({"number": number, "title": title(view)})
+        if view.known and view.provisional and not view.withdrawn:
+            provisional.append({"number": number, "title": title(view), "known": view.known})
+        if view.state in ("launching", "running"):
+            running.append({"number": number, "title": title(view)})
+        for _, reply in view.replies:
+            if not reply.enacted or not inside(reply.event.time):
+                continue
+            kind = str(getattr(reply.event.event_kind, "value", reply.event.event_kind))
+            if reply.assessment is not None and getattr(reply.assessment.value, "value", reply.assessment.value) == "disputed":
+                disputed.append({"number": number, "title": title(view),
+                                 "by": "a person" if by_a_person(reply.event.asked_by) else "cat"})
+            if kind == "mark-set" and by_a_person(reply.event.asked_by) and reply.mark is not None:
+                marks.append({"number": number, "title": title(view),
+                              "mark": getattr(reply.mark.mark, "value", reply.mark.mark), "heat": reply.mark.heat})
+            if kind == "incident-opened" and reply.incident is not None:
+                incidents.append({"number": number, "incident": reply.incident.issue})
+    return {"started_by_cat": own, "waiting_for_a_persons_go_ahead": waits, "provisional_for_a_person_to_confirm": provisional,
+            "disputed": disputed, "marks_people_set": marks, "incidents": incidents, "still_running": running}
+
+
+def report_shown(made: Prepared, now: datetime, address: str, kind: str) -> dict[str, Any]:
+    """What the turn that writes a report is given."""
+    state = shown(made, now, address)
+    state.pop("your_last_decision", None)
+    state.pop("since_your_last_cycle", None)
+    return {"a_report_is_to_be_written": kind, **state,
+            "your_decisions_in_this_stretch": [{"cycle": number, "decided": text}
+                                               for number, text in sorted(made.decisions.items())] or "none",
+            "what_code_will_add_to_the_report": facts(made)}
+
+
+def report_text(made: Prepared, now: datetime, address: str, kind: str, said: dict[str, Any],
+                reason: str = "", intent_version: str = "") -> str:
+    """A report as it is recorded: what cat says, in its sections, and what
+    code adds from the records. The two are kept apart, and said to be."""
+    def link(number: int) -> str:
+        return f"[#{number}]({address}/{number})"
+
+    def section(head: str, text: str) -> list[str]:
+        return [f"## {head}", "", plain(text, 6000) or "_Nothing was said here._", ""]
+
+    def listed(head: str, rows: list[str], none: str = "") -> list[str]:
+        if not rows and not none:
+            return []
+        return [f"### {head}", "", *(rows or [none]), ""]
+
+    grant = made.granted.record
+    head = "The meeting's report" if kind == "meeting" else "A status report"
+    out = [f"# {head}", ""]
+    about = []
+    if made.began is not None:
+        about.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC, and this was written "
+                     f"{now.strftime('%Y-%m-%d %H:%M')} UTC, after {max(made.decisions, default=0)} cycles; "
+                     f"each cycle's decision record is at {link(made.stretch)}." if made.stretch else "")
+    else:
+        about.append(f"Written {now.strftime('%Y-%m-%d %H:%M')} UTC. No stretch of autonomous mode is under way "
+                     f"(the mode is `{made.mode}`).")
+    if reason:
+        about.append(f"The meeting was called because {REASONS.get(reason, reason)}.")
+    if grant is not None and made.began is not None:
+        about.append(f"cat started {made.drawn.started} of the {grant.runs_per_stretch} runs RESOURCES grants a "
+                     f"stretch (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")
+    if intent_version:
+        about.append(f"It worked under INTENT as of `{intent_version[:7]}`.")
+    out += [" ".join(one for one in about if one), "",
+            ("The first three sections are cat's own words. Everything under \"From the records\" was put together "
+            "by code from the ledger."), ""]
+    out += section("What was done, and what was found", str(said.get("found") or ""))
+    out += section("What failed, and why", str(said.get("failed") or ""))
+    out += section("What cat proposes", str(said.get("proposes") or ""))
+
+    given = facts(made)
+    out += ["## From the records", ""]
+
+    def line_row(one: lines_of.Line) -> str:
+        heat = made.heats[one.root]
+        rules = ", ".join(f"{rule.rule} ({rule.weight:+d})" for rule in heat.applied) or "no rule applied"
+        mark = f"; a mark by {'a person' if heat.mark.a_persons else 'cat'} ({heat.from_mark:+d})" if heat.mark else ""
+        decision = f"; marked to {heat.decision}" if heat.decision else ""
+        return (f"- {link(one.root)} {made.views[one.root].issue.title[:90]}: heat {heat.total} "
+                f"({rules}{mark}{decision}); {len(one.members)} record{'s' if len(one.members) != 1 else ''}"
+                + (f", {len(one.open)} not ended" if one.open else ""))
+
+    ordered = sorted(made.lines, key=lambda one: (-made.heats[one.root].total, one.root))
+    out += listed("Lines of work people started or marked",
+                  [line_row(one) for one in ordered if not one.cats_own], "None.")
+    out += listed("Lines cat started by itself, which no person has taken up",
+                  [line_row(one) for one in ordered if one.cats_own],
+                  "None. A person takes one up by marking it, and stops one by marking it to avoid.")
+    out += listed("What cat started by itself in this stretch", [
+        f"- {link(one['number'])} {one['title']}: {one['outcome'] or one['state']}"
+        + (f"; cat's own assessment: {one['cats_assessment']}" if one["cats_assessment"] else "")
+        for one in given["started_by_cat"]], "Nothing.")
+    asks = ([f"- {link(one['number'])} {one['title']}: recorded by cat as {one['known']}, provisional until a "
+             "person confirms it" for one in given["provisional_for_a_person_to_confirm"]]
+            + [f"- {link(one['number'])} {one['title']}: waits for its person's go-ahead"
+               for one in given["waiting_for_a_persons_go_ahead"]]
+            + [f"- {link(one['number'])} {one['title']}: its result is disputed by {one['by']}"
+               for one in given["disputed"]])
+    out += listed("For a person to answer", asks, "Nothing.")
+    out += listed("Marks people set in this stretch", [
+        f"- {link(one['number'])} {one['title']}: {one['mark']}" + (f" ({one['heat']:+d})" if one["heat"] else "")
+        for one in given["marks_people_set"]])
+    out += listed("Incidents", [f"- on {link(one['number'])}: incident {link(one['incident'])}"
+                               for one in given["incidents"]])
+    out += listed("Still running", [f"- {link(one['number'])} {one['title']}" for one in given["still_running"]])
+    if kind == "meeting":
+        out += ["## To clear this report", "",
+                ("cat starts nothing by itself until a person clears it. Any person does, by a comment on this "
+                "issue in their own words (a go-ahead, or a change of direction), or by telling cat in a channel "
+                "thread. Turning autonomous mode off is `/event-driven`, here."), ""]
+    return "\n".join(out).rstrip() + "\n"

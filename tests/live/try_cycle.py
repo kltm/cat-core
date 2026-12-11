@@ -137,7 +137,28 @@ def main(argv: list[str]) -> int:
             push_status(ledger, board, number)
             push_result(ledger, board, number)
             world.events(number)
-    print(f"\nposted to Slack: {len(world.slack.posts)} (a cycle posts nothing)")
+    # A person calls a meeting; the runs that are out return; cat reports.
+    world.cat.channel = "C0000000001"
+    say(ledger, board, mode, "/meeting")
+    world.events(mode)
+    for number in sorted(ledger.issues):
+        if world.client.read(number).state in ("launching", "running"):
+            push_status(ledger, board, number)
+            push_result(ledger, board, number)
+            world.events(number)
+    history = world.cat.store.thread(cat_module.CYCLE).history
+    newest = max(i for i, one in enumerate(history) if one.kind == "event")
+    calls = {call["id"]: call for one in history[newest:] if one.kind == "call" for call in one.calls}
+    for one in history[newest:]:
+        if one.kind == "result":
+            call = calls.get(one.call_id, {})
+            show(f"(report) called {call.get('name')}", {"arguments": call.get("arguments")}, 1500)
+    print(f"\nthe mode is now: {board.mode()}")
+    reported = next((comment for comment in reversed(ledger.issue(mode).comments)
+                     if comment.author != world.board.own and "report" in comment.body[:40].lower()), None)
+    show("the report, as recorded", markers.without(reported.body) if reported else "NO REPORT", 9000)
+    for channel, thread, text in world.slack.posts:
+        show(f"posted to Slack ({channel}, thread {thread})", text)
     return 0
 
 

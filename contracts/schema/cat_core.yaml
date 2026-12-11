@@ -363,6 +363,10 @@ enums:
         description: >-
           Files given with a request after it was filed. The blackboard
           copies them into the request's repository and vouches for the copies.
+      record_synthesis:
+        description: >-
+          A record that joins what several records found. cat's, by itself
+          or for a person.
       record_decision:
         description: >-
           What cat decided in one cycle of autonomous mode, and what it
@@ -447,6 +451,8 @@ enums:
         description: >-
           A go-ahead for a part that comes after others: recorded, and
           enacted by the blackboard when those are done.
+      synthesis-recorded:
+        description: A record that joins what several records found was recorded.
       stretch-opened:
         description: The record of a stretch of autonomous mode was opened.
       decision-recorded:
@@ -1209,6 +1215,27 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  Synthesis:
+    is_a: Record
+    description: >-
+      What several records found, joined: a closed issue that names the
+      records it was built from and says what they come to together, with
+      what they disagree on. It is in the line of each record it joins. It
+      is cat's reading, and each thing it says rests on the records it
+      names, where the receipts are.
+    attributes:
+      joins:
+        description: The records it was built from, by number. At least two.
+        range: integer
+        multivalued: true
+        required: true
+      says:
+        description: What the records come to together.
+        required: true
+      disagreements:
+        description: Where the records it joins do not agree, when they do not.
+      recorded_at: {range: datetime, required: true}
+
   Stretch:
     is_a: Record
     description: >-
@@ -1874,6 +1901,9 @@ classes:
       decision:
         description: For `record_decision`, the record.
         range: Decision
+      synthesis:
+        description: For `record_synthesis`, the record.
+        range: Synthesis
       mark:
         description: For `set_mark`, the mark.
         range: MarkKind
@@ -2148,6 +2178,12 @@ classes:
       zone:
         description: The time zone cat gives times in, by its IANA name.
         pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}(?!\\n)$"
+      channel:
+        description: >-
+          The Slack channel cat reports to in autonomous mode, by its id:
+          where it says that a meeting is called and where a report is.
+          Without one, a report is on the ledger alone.
+        pattern: "^[CG][A-Z0-9]{8,20}(?!\\n)$"
 
   Settings:
     is_a: Record
