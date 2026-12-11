@@ -241,3 +241,66 @@ Built 2026-12-10, not yet released or shown live.
 - **Not in this stage:** the heat a line has (computed from rules, in stage
   D); the graph drawn for a report (stage F); a `Known` record lapsing by
   itself when its condition changes.
+
+## Stage D, as built
+
+Built 2026-12-10 and 2026-12-11, not yet released or shown live. The cycle
+has run only with a scripted model.
+
+- **A stretch has a record of its own.** When autonomous mode is turned on,
+  or a meeting's report is cleared, the blackboard opens an issue for the
+  stretch that begins (`kind:stretch`), and its reply on the mode's issue
+  names it. It is open while the stretch is under way and through a meeting,
+  and closed when the meeting's report is recorded or the mode is turned
+  off; that is put back when changed by hand. A report links to it.
+- **A decision record for each cycle** (`record_decision`, the contract's
+  `Decision`), as cat's comment on the stretch's record, answered by the
+  blackboard: from cat only, and only while the stretch is under way. The
+  model gives the lines it considered, whether each was given attention, a
+  line of why, and a summary. Code writes the rest from what the turn did:
+  what was read, what was written, the heat and rules of each line as they
+  were reckoned, what cat had drawn against its grant, and the versions of
+  INTENT and RESOURCES. A line the model names that is not a line is left
+  out. A cycle the model ends without deciding still leaves its record.
+- **Heat is reckoned by code** (`blackboard/heat.py`). Eight rules, each a
+  fact read from the blackboard's replies, with the records that made it
+  apply: a person spoke, a result waits to be read, a person accepted, a
+  person disputed, work is out, a run failed, something was refuted, nothing
+  new. Each has a weight, which a group tunes in the front matter of its
+  INTENT (`heat: {weights: {...}, window_h: ...}`); a rule INTENT names that
+  is not one is said and not used. A mark's movement is a part of its own.
+  A line is cold when its heat is nought or less, it is not marked to keep,
+  and no work on it is out; one marked to avoid is cold on purpose. What cat
+  did by itself raises no heat: the rule that a person spoke reads only what
+  a person asked.
+- **What a cycle is given** (`cat/cycle.py`, `prepare` and `shown`): the
+  stretch and which cycle of it this is; the grant and what is left of it;
+  what the person who cleared the last meeting said; cat's last decision;
+  what happened since the last cycle; and each line with its heat, its
+  rules, and its records. People's lines come before cat's own, by heat;
+  those marked to avoid come last.
+- **The cycle's turn** (`Cat._cycle`): a turn of its own kind, in a thread
+  of the store that belongs to no Slack thread. It has its own instructions
+  (`prompt.CYCLE`): the INTENT is context and never a goal; people's lines
+  first; heat is not truth; start nothing when nothing is worth starting.
+  Its tools are those cat may use by itself; one that carries a person's
+  word is refused. A request it files names nobody, and says what it builds
+  on only of records the turn read (`builds_on`). Nothing is posted.
+- **What wakes it:** an event on the ledger that cat did not cause, after
+  the thread the event belongs to has heard of it; and the clock, every
+  fifteen minutes, with the model asked at most once an hour when nothing is
+  new. One cycle runs at a time, after people's messages, and a cycle asked
+  for before another began is not run again for what that one saw.
+- **cat's own assessment** of a result, its own marks, and its own records
+  of what is known not to be so are made in the cycle with the tools of
+  stages A to C, each with nobody named.
+- **Choices made here:** where decision records are kept (a record for each
+  stretch, so that the mode's issue stays short); the rules and their
+  weights; that the model is asked only when something is new or an hour
+  has passed.
+- **Not in this stage:** what calls a meeting, and the reports (stage F); a
+  floor for each line and the turn of a line that has waited, as numbers in
+  RESOURCES (the cycle's instructions say it in words); the decision record
+  for a turn a person or an event started (slice 3's part D2, still not
+  built); telling a person's thread of work cat started by itself on their
+  line.

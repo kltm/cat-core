@@ -95,6 +95,10 @@ class Context:
     kit_repositories: tuple[str, ...] = ()
     #: The kits found this turn, by name.
     kits: dict[str, dict[str, Any]] | None = None
+    #: A cycle of autonomous mode: a turn no person started, in which cat acts by itself.
+    alone: bool = False
+    #: In a cycle: what the model said it decided, which ends the turn.
+    decided: dict[str, Any] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -117,6 +121,11 @@ class Context:
             raise Refused("not-from-a-direct-message")
         return {"actor_class": "person", "person": self.slack.name(self.message.user),
                 "message": self.slack.link(self.message.channel, self.message.ts)}
+
+    def asker(self) -> dict[str, Any] | None:
+        """The person an input is written for, or None in a cycle of
+        autonomous mode, where cat acts by itself and names nobody."""
+        return None if self.alone else self.person()
 
     def public(self) -> None:
         if self.message is not None and self.message.direct:
@@ -466,7 +475,7 @@ def find_kits(ctx: Context, query: str = "") -> dict[str, Any]:
 
 def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, context: str,
            may_read: list[str], time_s: int, kits: list[str] | None = None,
-           leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+           leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None) -> dict[str, Any]:
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
     known = _known_kits(ctx) if kits else {}
@@ -493,7 +502,7 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
         raise Refused("a-kit-is-left-off-with-its-reason")
     if left:
         brief["kits_left_off"] = left
-    came_from = _came_from(ctx, number)
+    came_from = _came_from(ctx, number, builds_on)
     if came_from:
         brief["descends_from"] = [{"repository": ctx.ledger, "number": one} for one in came_from]
     return brief
@@ -503,18 +512,28 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
 _READS_A_RECORD = frozenset({"read_request", "read_result", "read_whole"})
 
 
-def _came_from(ctx: Context, number: int) -> list[int]:
+def _came_from(ctx: Context, number: int, builds_on: list[int] | None = None) -> list[int]:
     """The records a Brief came from: those read in this conversation
     before it was written, by this turn or an earlier one of the thread.
-    Code fills this in from what was read, and the model has no say in it."""
+    The model may say which of them the work builds on, and may name none
+    it did not read. In a cycle of autonomous mode, where one turn reads
+    many records to choose among them, only this turn's reads count, and
+    only those it names."""
     read: list[int] = []
-    for entry in ctx.thread.history:
+    for entry in [] if ctx.alone else ctx.thread.history:
         for call in entry.calls if entry.kind == "call" else []:
             named = (call.get("arguments") or {}).get("number")
             if call.get("name") in _READS_A_RECORD and isinstance(named, int):
                 read.append(named)
     for one in ctx.reads:
         read += [named for key in ("request", "result", "whole") if isinstance(named := one.get(key), int)]
+    if builds_on is not None or ctx.alone:
+        named = [int(one) for one in builds_on or []]
+        not_read = sorted(set(named) - set(read))
+        if not_read:
+            raise Refused("builds-on-what-was-not-read", not_read=not_read,
+                          note="Read a record before you say that work builds on it.")
+        read = named
     found: list[int] = []
     for one in dict.fromkeys(read):
         if one == number:
@@ -531,11 +550,12 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, wh
           after: list[int] | None = None) -> tuple[int, tuple[Comment, contracts.Reply] | None]:
     """File a request for the person who asked, with what is given with
     it. Its number, and the blackboard's answer."""
-    person = ctx.person()
+    person = ctx.asker()
+    asker = {"actor_class": "cat", "account": ctx.account}
+    if person is not None:
+        asker.update(person=person["person"], message=person["message"])
     request: dict[str, Any] = {
-        "kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": ask,
-        "asker": {"actor_class": "cat", "account": ctx.account, "person": person["person"],
-                  "message": person["message"]}}
+        "kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": ask, "asker": asker}
     if given:
         request["files"] = given
     if whole is not None:
@@ -550,13 +570,16 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, wh
 
 def _with_a_brief(ctx: Context, number: int, filed: tuple[Comment, contracts.Reply] | None, task: str,
                   runner_class: str, context: str, may_read: list[str] | None, time_s: int,
-                  kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                  kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None,
+                  builds_on: list[int] | None = None) -> dict[str, Any]:
     if filed is None or not filed[1].enacted:
         return {"number": number, "address": ctx.address(number), "request": _told(filed)}
-    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off)
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off, builds_on)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
     return {"number": number, "address": ctx.address(number), "brief": told,
-            "next": "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
+            "next": "Nothing runs until you give your own go-ahead with go_ahead, which the blackboard holds to "
+                    "what you are granted." if ctx.alone else
+                    "Show the person the Brief in a few lines and ask, in plain words, whether to go ahead. "
                     "Nothing runs until they say so."}
 
 
@@ -570,13 +593,15 @@ def _kits_are_known(ctx: Context, kits: list[str] | None) -> None:
 def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: str, context: str = "",
                  may_read: list[str] | None = None, time_s: int = 0,
                  documents: list[str] | None = None, kits: list[str] | None = None,
-                 leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    ctx.person()
+                 leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None) -> dict[str, Any]:
+    ctx.asker()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
     _kits_are_known(ctx, kits)
+    _came_from(ctx, 0, builds_on)  # refused before anything is filed, when it names what was not read
     number, filed = _file(ctx, title, ask, _documents(ctx, documents))
-    return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off)
+    return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off,
+                         builds_on)
 
 
 def file_whole(ctx: Context, title: str, ask: str, documents: list[str] | None = None) -> dict[str, Any]:
@@ -677,22 +702,26 @@ def change_brief(ctx: Context, number: int, task: str, runner_class: str, contex
     return _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
 
 
+#: What cat says of an input it writes with no person named.
+_ALONE = "cat's own, by itself, in autonomous mode."
+
+
 def go_ahead(ctx: Context, number: int) -> dict[str, Any]:
-    person = ctx.person()
-    return _ask(ctx, number, "approve_launch", lambda: ctx.client.approve_launch(
-        number, f"A go-ahead from {person['person']}, given to cat in Slack.", asked_for=person))
+    person = ctx.asker()
+    text = f"A go-ahead from {person['person']}, given to cat in Slack." if person else f"A go-ahead: {_ALONE}"
+    return _ask(ctx, number, "approve_launch", lambda: ctx.client.approve_launch(number, text, asked_for=person))
 
 
 def stop(ctx: Context, number: int) -> dict[str, Any]:
-    person = ctx.person()
-    return _ask(ctx, number, "cancel_run", lambda: ctx.client.cancel_run(
-        number, f"A stop from {person['person']}, given to cat in Slack.", asked_for=person))
+    person = ctx.asker()
+    text = f"A stop from {person['person']}, given to cat in Slack." if person else f"A stop: {_ALONE}"
+    return _ask(ctx, number, "cancel_run", lambda: ctx.client.cancel_run(number, text, asked_for=person))
 
 
 def run_again(ctx: Context, number: int) -> dict[str, Any]:
-    person = ctx.person()
-    return _ask(ctx, number, "retry", lambda: ctx.client.retry(
-        number, f"{person['person']} asked cat in Slack to run this again.", asked_for=person))
+    person = ctx.asker()
+    text = f"{person['person']} asked cat in Slack to run this again." if person else f"Run again: {_ALONE}"
+    return _ask(ctx, number, "retry", lambda: ctx.client.retry(number, text, asked_for=person))
 
 
 # ----------------------------------------------------------------------
@@ -732,11 +761,12 @@ def read_lines(ctx: Context) -> dict[str, Any]:
 
 def mark(ctx: Context, number: int, mark: str, reason: str = "", heat: int = 0,
          this_record_only: bool = False) -> dict[str, Any]:
-    person = ctx.person()
-    words = {"heat": f"{person['person']} moved the heat here", "keep": f"{person['person']} marked this to keep",
-             "avoid": f"{person['person']} marked this to avoid",
-             "clear": f"{person['person']} took the marks here off"}.get(mark, "A mark")
-    text = f"{words}, through cat in Slack." + (f"\n\nThe reason, as cat took it: {plain(reason, 600)}" if reason.strip() else "")
+    person = ctx.asker()
+    who = person["person"] if person else "cat, by itself,"
+    words = {"heat": f"{who} moved the heat here", "keep": f"{who} marked this to keep",
+             "avoid": f"{who} marked this to avoid", "clear": f"{who} took the marks here off"}.get(mark, "A mark")
+    text = (f"{words}{', through cat in Slack' if person else ''}."
+            + (f"\n\nThe reason{', as cat took it' if person else ''}: {plain(reason, 600)}" if reason.strip() else ""))
     return _ask(ctx, number, "set_mark", lambda: ctx.client.set_mark(
         number, mark, text, heat=int(heat) if mark == "heat" else None,
         rationale=plain(reason, 600) if mark in ("heat", "avoid") and reason.strip() else None,
@@ -745,7 +775,7 @@ def mark(ctx: Context, number: int, mark: str, reason: str = "", heat: int = 0,
 
 def record_known(ctx: Context, known: str, claim: str, evidence: list[dict[str, Any]], condition: str = "",
                  about: list[int] | None = None) -> dict[str, Any]:
-    person = ctx.person()
+    person = ctx.asker()
     record: dict[str, Any] = {
         "kind": "Known", "contract_version": CONTRACT_VERSION, "known": known, "claim": plain(claim, 1200),
         "evidence": [{name: plain(str(value), 600) for name, value in one.items()
@@ -761,7 +791,8 @@ def record_known(ctx: Context, known: str, claim: str, evidence: list[dict[str, 
                   for one in record["evidence"])]
     if record.get("condition"):
         lines_of += ["", f"It depends on: {record['condition']}"]
-    lines_of += ["", f"Recorded for {person['person']}, through cat in Slack."]
+    lines_of += ["", f"Recorded for {person['person']}, through cat in Slack." if person else
+                 "Recorded by cat, by itself: provisional until a person confirms it."]
     title = f"{head}: {record['claim']}"
     number = ctx.client.record_state(title[:120], record, "\n".join(lines_of), asked_for=person)
     node_id = ctx.client.read(number).issue.node_id
@@ -770,10 +801,25 @@ def record_known(ctx: Context, known: str, claim: str, evidence: list[dict[str, 
 
 
 def stand_on_known(ctx: Context, number: int, standing: str) -> dict[str, Any]:
-    person = ctx.person()
+    person = ctx.asker()
     word = "confirmed" if standing == "confirmed" else "withdrew"
-    return _ask(ctx, number, "record_state", lambda: ctx.client.stand(
-        number, standing, f"{person['person']} {word} this record, through cat in Slack.", asked_for=person))
+    text = (f"{person['person']} {word} this record, through cat in Slack." if person
+            else f"cat {word} this record of its own, by itself.")
+    return _ask(ctx, number, "record_state", lambda: ctx.client.stand(number, standing, text, asked_for=person))
+
+
+# ----------------------------------------------------------------------
+# A cycle of autonomous mode
+# ----------------------------------------------------------------------
+
+
+def decide(ctx: Context, summary: str, leads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The end of a cycle: what was considered, and why. Code writes the record from it."""
+    if not ctx.alone:
+        raise Refused("only-in-a-cycle")
+    ctx.decided = {"summary": summary, "leads": list(leads or [])}
+    ctx.silent = "decided"
+    return {"decided": True}
 
 
 # ----------------------------------------------------------------------
@@ -847,8 +893,8 @@ def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:
 
 def assess(ctx: Context, number: int, value: str, reason: str, mine: bool = False, run: str = "") -> dict[str, Any]:
     ctx.public()
-    person = None if mine else ctx.person()
-    text = "cat's own reading of this result." if mine else f"{person['person']}'s assessment, given to cat in Slack."
+    person = None if mine or ctx.alone else ctx.person()
+    text = "cat's own reading of this result." if person is None else f"{person['person']}'s assessment, given to cat in Slack."
     return _ask(ctx, number, "record_assessment", lambda: ctx.client.record_assessment(
         number, text, value=value, reason=reason, run_id=run or None, asked_for=person))
 
@@ -931,6 +977,8 @@ _TIME = {"type": "integer", "description": "The most seconds the run may take. L
 _LEAVE_OFF = {"type": "array", "description": "Kits the class brings that this run is to go without, each with why.",
               "items": {"type": "object", "properties": {"name": {"type": "string"}, "reason": {"type": "string"}},
                         "required": ["name", "reason"], "additionalProperties": False}}
+_BUILDS_ON = {"type": "array", "items": {"type": "integer"},
+              "description": "The records this work builds on, by number: each one you read before this."}
 _DOCUMENTS = {"type": "array", "items": {"type": "string"},
               "description": "The documents to give with the request, by the names read_document gave this turn."}
 
@@ -967,7 +1015,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
-          kits=_KITS, leave_off=_LEAVE_OFF),
+          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON),
     _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
           "Brief names them. With no query, every kit.", [], query=_TEXT),
     _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
@@ -1050,9 +1098,24 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           supersedes={"type": "array", "items": {"type": "integer"}}),
     _tool(comment, "Add a comment to a request, when it adds something.", ["number", "text"], number=_NUMBER,
           text=_TEXT),
+    _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "
+          "left, with one line of why for each, and a few lines of what you did. Call it last, once.",
+          ["summary"], summary=_TEXT,
+          leads={"type": "array", "items": {"type": "object", "properties": {
+              "line": {"type": "integer", "description": "The line, by the number it starts at."},
+              "chosen": {"type": "boolean"}, "why": _TEXT},
+              "required": ["line", "chosen", "why"], "additionalProperties": False}}),
     _tool(leave_thread, "Leave this thread, when a person tells you to.", []),
     _tool(stay_silent, "End the turn and post nothing.", [], reason=_TEXT),
 )}
+
+
+#: The tools of a cycle of autonomous mode: what cat does by itself. It
+#: carries nobody's word there, takes no file, and speaks in no thread.
+IN_A_CYCLE = frozenset({
+    "search_ledger", "read_request", "read_result", "read_whole", "read_lines", "find_kits", "web_search",
+    "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known", "decide",
+})
 
 
 def offered(ctx: Context | None = None) -> list[Tool]:
@@ -1062,9 +1125,11 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
     has_kits = ctx is not None and bool(ctx.kit_repositories)
+    alone = ctx is not None and ctx.alone
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "take_attachment" or has_notebook)
-            and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)]
+            and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
+            and ((tool.name in IN_A_CYCLE) if alone else tool.name != "decide")]
 
 
 def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
@@ -1073,6 +1138,8 @@ def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
     found = TOOLS.get(name)
     if found is None:
         return json.dumps({"refused": "tool-not-known"})
+    if ctx.alone and name not in IN_A_CYCLE:
+        return json.dumps({"refused": "a-persons-to-ask", "note": "This is done for a person who asked, in a thread."})
     tool, function = found
     known = tool.parameters["properties"]
     missing = [one for one in tool.parameters["required"] if one not in arguments]

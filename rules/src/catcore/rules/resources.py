@@ -23,14 +23,10 @@ from typing import TYPE_CHECKING
 from catcore.blackboard import documents, lines
 from catcore.contracts import Failed, model
 
-from .view import View
+from .view import View, stretch_began
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
-
-#: The replies that begin a stretch: autonomous mode turned on, and a meeting's report cleared.
-_BEGINS = frozenset({"mode-set", "meeting-cleared"})
-
 
 class Resourced:
     """The part of the blackboard that holds cat to what RESOURCES grants."""
@@ -40,25 +36,9 @@ class Resourced:
         return documents.resources(self.ledger, self.ledger_name.partition("/")[0])
 
     def stretch_since(self: Blackboard) -> datetime | None:
-        """When the stretch that is under way began: the newest time
-        autonomous mode was turned on or a meeting's report was cleared.
-        None outside autonomous mode."""
+        """When the stretch that is under way began. None outside autonomous mode."""
         number = self.mode_number()
-        if number is None:
-            return None
-        view = self._view(number)
-        if view.mode != "autonomous":
-            return None
-        began = None
-        was = "event-driven"
-        for _, reply in view.replies:
-            now = _value(reply.mode)
-            if not reply.enacted or now is None:
-                continue
-            if now == "autonomous" and was != "autonomous" and reply.event.event_kind in _BEGINS:
-                began = reply.event.time
-            was = now
-        return began
+        return stretch_began(self._view(number)) if number is not None else None
 
     def _cats_own(self: Blackboard, since: datetime, but: int) -> lines.Drawn:
         """What cat started by itself since a time, read from the ledger."""

@@ -17,12 +17,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from catcore.blackboard.client import Client
+from catcore.blackboard.view import by_cat_alone
 from catcore.contracts import markers
 from catcore.contracts import model as contracts
 from catcore.contracts.log import Log
 from catcore.model import Model
 
-from . import gate, tools, turn
+from . import cycle, gate, tools, turn
+from .prompt import cycle as cycle_system
 from .prompt import system
 from .slack import Message, Slack, thread_key, where
 from .store import Entry, Item, Store, Thread
@@ -32,6 +34,14 @@ from .web_search import Search
 MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-result", "outcome-corrected"})
 #: The events cat tells the thread of in fixed words, with no model.
 TOLD = frozenset({"incident-opened", "run-cancelled"})
+#: The queue's name for the cycles of autonomous mode: one at a time, and after people's messages.
+CYCLE = "cycle"
+#: How long cat goes without a cycle, in autonomous mode, when no event wakes it.
+CYCLE_EVERY_S = 900
+#: With nothing new on the ledger, how long cat leaves between two looks.
+QUIET_EVERY_S = 3600
+#: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
+CYCLE_LIMITS = turn.Limits(steps=30, seconds=600, question_steps=10_000, context=40_000)
 
 INCIDENT = ("Something on request #{number} was set aside as possibly hazardous, and incident #{incident} "
             "was opened for it. A person answers on that incident's issue, with `/remove` or `/dismiss` on a "
@@ -65,6 +75,8 @@ class Cat:
         self.answered = answered or tools.waiting(client)
         self.zone, self.now = zone, now
         self._names: dict[str, str] = {}
+        #: The installation's mode as cat last read it or was told it. None until then.
+        self._mode: str | None = None
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
 
@@ -94,10 +106,40 @@ class Cat:
         """The blackboard said something on a request. False when it is
         nothing cat acts on, or was already taken."""
         kind = _value(reply.event.event_kind)
-        if kind not in MEETING | TOLD:
+        if reply.enacted and reply.mode is not None:
+            self._mode = _value(reply.mode)
+        took = kind in MEETING | TOLD and self.store.put(
+            f"event:{reply.event.id}", f"request:{number}", False,
+            {"number": number, "seq": reply.event.seq, "kind": kind})
+        # In autonomous mode cat also wakes at what happens on the ledger, after the thread it
+        # belongs to has heard of it, and never at what cat did itself.
+        woke = (kind in cycle.TELLS | {"mode-set", "meeting-cleared"} and not by_cat_alone(reply.event.asked_by)
+                and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
+        return bool(took or woke)
+
+    def wakes(self, why: str, key: str | None = None) -> bool:
+        """Put a cycle of autonomous mode in the queue. It is handled after
+        people's messages, and does nothing unless the mode is autonomous."""
+        if self._mode != "autonomous":
             return False
-        return self.store.put(f"event:{reply.event.id}", f"request:{number}", False,
-                              {"number": number, "seq": reply.event.seq, "kind": kind})
+        at = self.now()
+        return self.store.put(key or f"{CYCLE}:{why}:{at.isoformat()}", CYCLE, False, {"why": why, "at": at.isoformat()})
+
+    def ticks(self) -> bool:
+        """On the clock: read the mode again, and in autonomous mode wake
+        for a cycle when none has run for a while."""
+        now = self.now()
+        looked = self.store.fact("cycle-looked")
+        # Until the mode has been read once, it is asked for again after a minute, and no sooner.
+        every = CYCLE_EVERY_S if self._mode is not None else 60
+        if looked and (now - datetime.fromisoformat(looked)).total_seconds() < every:
+            return False
+        self.store.note("cycle-looked", now.isoformat())
+        self._mode = self.client.mode()
+        last = self.store.fact("cycle-at")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < CYCLE_EVERY_S:
+            return False
+        return self.wakes("the clock")
 
     def starts(self, since: datetime) -> int:
         """On start: take up again what was being handled, and take in what
@@ -114,6 +156,8 @@ class Cat:
         try:
             if item.people:
                 self._message(Message(**item.payload["message"]))
+            elif item.thread == CYCLE:
+                self._cycle(item)
             else:
                 self._event(item)
         except Exception as err:  # noqa: BLE001 -- one item that fails does not stop the ones after it
@@ -232,6 +276,76 @@ class Cat:
                        steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out,
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
+
+    # ------------------------------------------------------------------
+    # A cycle of autonomous mode
+    # ------------------------------------------------------------------
+
+    def _cycle(self, item: Item) -> None:
+        """One cycle: code prepares the state of the work, the model judges
+        and acts within what cat is granted, and code writes the decision
+        record. Nothing is posted anywhere."""
+        woke_on, asked_at = str(item.payload.get("why") or "the clock"), str(item.payload.get("at") or "")
+        with self._lock(CYCLE):
+            last = self.store.fact("cycle-at")
+            if last and asked_at and last >= asked_at:
+                return  # a cycle that began after this one was asked for has seen what it would see
+            now = self.now()
+            organization = self.ledger.partition("/")[0]
+            documents = dict(self.documents)
+            intent = documents.get("INTENT")
+            made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
+                                 since=datetime.fromisoformat(last) if last else None)
+            if made.mode != "autonomous" or made.stretch is None:
+                self.log.write("cycle left alone", reason=f"mode {made.mode}")
+                return
+            grant = made.granted.record
+            if grant is None:
+                self.log.write("cycle left alone", reason=made.granted.check)
+                return
+            quiet = not made.events and woke_on == "the clock"
+            if quiet and last and (now - datetime.fromisoformat(last)).total_seconds() < QUIET_EVERY_S:
+                self.log.write("cycle left alone", reason="nothing new")
+                return
+            self.store.note("cycle-at", now.isoformat())
+            thread = self.store.thread(CYCLE, "", "")
+            if not any(one.id == item.key for one in thread.history):
+                shown = cycle.shown(made, now, f"https://github.com/{self.ledger}/issues")
+                thread.history.append(Entry(kind="event", id=item.key, at=now.isoformat(),
+                                            text=json.dumps(shown, default=str)))
+            ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
+                                ledger=self.ledger, classes=tuple(name for name in self.classes if name in grant.classes),
+                                answered=self.answered, now=self.now, on_write=self._asked, search=self.search,
+                                kit_repositories=self.kit_repositories, alone=True)
+            system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
+                                                    if name in grant.classes},
+                                      self._directive, documents, made.granted.text)
+            out = turn.run(thread, system_now, self.model, ctx, CYCLE_LIMITS, names=self._name, zone=self.zone,
+                           keep=lambda: self.store.save(thread))
+            decided = ctx.decided or {}
+            summary = str(decided.get("summary") or out.text or
+                          f"The cycle ended with no decision of the model's ({out.stopped or 'it said nothing'}).")
+            read = [named for one in ctx.reads for key in ("request", "result", "whole")
+                    if isinstance(named := one.get(key), int)]
+            after = cycle.redrawn(self.client, made, ctx.writes) if ctx.writes else made.drawn
+            record = cycle.decision(made, self.now(), woke_on=woke_on, leads=decided.get("leads"), summary=summary,
+                                    read=read, wrote=ctx.writes, drawn=after,
+                                    intent_version=getattr(intent, "version", "") or "")
+            thread.history.append(Entry(kind="cat", text=summary, at=self.now().isoformat()))
+            self.store.save(thread)
+            recorded = False
+            try:
+                written = self.client.record_decision(made.stretch, record, cycle.words(record))
+                self._asked({"request": made.stretch, "operation": "record_decision", "input_id": written.node_id})
+                answer = self.answered(made.stretch, written.node_id)
+                recorded = answer is not None and bool(answer[1].enacted)
+            except Exception as err:  # noqa: BLE001 -- the cycle's work stands; its record is said to be missing
+                self.log.write("decision not recorded", error_class=type(err).__name__)
+            self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
+                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads, wrote=ctx.writes,
+                           decided=bool(ctx.decided), recorded=recorded,
+                           context={name: one.version for name, one in documents.items()},
+                           resources=made.granted.version)
 
     def _name(self, user: str) -> str:
         if user not in self._names:

@@ -1,0 +1,176 @@
+"""A cycle of autonomous mode: cat wakes with no person asking, is shown the
+state of the work as code prepared it, acts within what it is granted, and
+leaves a decision record."""
+from __future__ import annotations
+
+import json
+
+from catcore.cat import cat as cat_module
+from catcore.contracts import markers
+
+from .drive import grant, push_result, push_status, say
+from .test_with_cat import ANA, CAT, CHANNEL, World, asks_and_approves, calls
+
+#: The request `asks_and_approves` files, and the one a cycle then files after the mode's issue and the stretch's.
+FIRST = 1
+
+
+def autonomous(*steps: object) -> tuple[World, int, int, str]:
+    """A person's request has returned, and the group turns autonomous mode on."""
+    world, first, thread = asks_and_approves()
+    push_status(world.ledger, world.board, first)
+    push_result(world.ledger, world.board, first)
+    world.model.steps += ["The result is back.", *steps]
+    world.events(first)
+    grant(world.ledger)
+    world.board.tick()
+    mode = world.board.mode_number()
+    say(world.ledger, world.board, mode, "/autonomous")
+    return world, first, mode, thread
+
+
+def decisions(world: World, mode: int) -> dict[int, dict]:
+    """The decision records of the stretch under way, by cycle, as they are on the ledger."""
+    stretch = world.client.read(world.client.read(mode).stretch)
+    return {cycle: markers.find(markers.ASK, stretch.source(node).body)["decision"]
+            for cycle, node in stretch.decisions.items()}
+
+
+def shown(world: World) -> dict:
+    """What the newest cycle was given."""
+    history = world.cat.store.thread(cat_module.CYCLE).history
+    return json.loads(next(one.text for one in reversed(history) if one.kind == "event"))
+
+
+def test_cat_follows_up_a_persons_idea_by_itself_and_every_decision_is_on_the_ledger() -> None:
+    world, first, mode, thread = autonomous(
+        calls("read_result", number=FIRST),
+        calls("file_request", title="Which of those pathways are in muscle?", ask="Which are in muscle cells?",
+              task="Of the pathways found, say which are reported in muscle cells.", runner_class="Researcher",
+              builds_on=[FIRST]),
+        calls("go_ahead", number=4),
+        calls("decide", summary="Followed up the result on line 1 with one Researcher.",
+              leads=[{"line": FIRST, "chosen": True, "why": "Its result names pathways nothing has looked at in muscle."},
+                     {"line": 999, "chosen": False, "why": "Not a line."}]),
+    )
+    posts = len(world.slack.posts)
+    world.events(mode)                       # cat hears that the mode is autonomous, and wakes
+    stretch = world.client.read(mode).stretch
+    follow = max(world.ledger.issues)
+    seen = world.client.read(follow)
+    # cat filed it by itself, naming what it built on, and started it within its grant.
+    assert (seen.filed_by.actor_class, seen.filed_by.person, seen.parents, seen.state) == ("cat", None, [first], "launching")
+    launched = next(reply for _, reply in seen.replies if reply.event.event_kind == "launch-recorded" and reply.operation)
+    assert launched.resources_version and launched.event.asked_by.person is None
+    # Nothing was posted to anyone.
+    assert len(world.slack.posts) == posts
+    # What it was shown was prepared by code: the grant, the line, and its heat with the rules that gave it.
+    given = shown(world)
+    assert given["what_you_are_granted"]["left"] == 3 and given["stretch"]["cycle"] == 1
+    line = given["lines"][0]
+    assert (line["starts_at"], line["whose"]) == (first, "a person's")
+    assert {one["rule"] for one in line["rules"]} >= {"a-person-spoke", "a-result-to-read"}
+    # The decision record: the model's lines and reasons; what was read, written, and drawn from what the turn did.
+    record = decisions(world, mode)[1]
+    assert (record["woke_on"], record["read"], record["drawn"]) == ("an event", [first], {"started": 1, "out": 1, "granted": 3})
+    assert [(one["record"], one["operation"]) for one in record["wrote"]] == [
+        (follow, "submit_request"), (follow, "file_brief"), (follow, "approve_launch")]
+    assert [one["line"] for one in record["leads"]] == [first]          # a line that is not one is left out
+    assert record["leads"][0]["heat"] == line["heat"] and "a-result-to-read" in record["leads"][0]["rules"]
+    assert record["resources_version"] == launched.resources_version
+    assert f"Line #{first}" in world.ledger.issue(stretch).comments[-2].body
+    # cat's own writes do not wake it again.
+    assert not world.cat.works()
+
+    # Its run returns: no thread hears of it, and cat wakes, reads it, and judges it by itself.
+    world.model.steps += [
+        calls("read_result", number=follow),
+        calls("assess", number=follow, value="accepted", reason="Each pathway has a source that names muscle cells."),
+        calls("mark", number=first, mark="heat", heat=1, reason="The muscle pathways bear on the group's first question."),
+        calls("record_known", known="unknown", claim="A report of the second pathway in cardiac muscle.",
+              evidence=[{"reference": f"#{follow}"}], about=[follow]),
+        calls("decide", summary="Read the follow-up, accepted it, and raised the line's heat.",
+              leads=[{"line": first, "chosen": True, "why": "The follow-up returned and bears on the first question."}]),
+    ]
+    push_status(world.ledger, world.board, follow)
+    push_result(world.ledger, world.board, follow)
+    world.events(follow)
+    assert len(world.slack.posts) == posts
+    after = world.client.read(follow)
+    assert [who for (_, who) in after.assessments] == [CAT]
+    heat = world.client.read(first).marks["heat"]
+    assert (heat.heat, heat.a_persons) == (1, False)
+    known = world.client.read(max(world.ledger.issues))
+    assert (known.known, known.provisional, known.parents) == ("unknown", True, [follow])
+    second = decisions(world, mode)[2]
+    assert second["read"] == [follow] and second["drawn"]["out"] == 0 and second["leads"][0]["chosen"]
+    assert shown(world)["your_last_decision"].startswith("Followed up the result")
+    assert shown(world)["since_your_last_cycle"][0]["event"] == "result-accepted"
+    assert thread
+
+
+def test_a_cycle_does_only_what_is_cats_to_do_by_itself_and_is_held_to_its_grant() -> None:
+    world, first, mode, _ = autonomous(
+        calls("set_mode", mode="event-driven"),                                # a person's to ask
+        calls("file_request", title="An idea", ask="An idea?", task="Look into it.", runner_class="Researcher",
+              builds_on=[FIRST]),                                               # not read in this cycle
+        calls("go_ahead", number=FIRST),                                        # a request that has ended
+        "I started nothing.",                                                   # and no decision of its own
+    )
+    world.events(mode)
+    history = world.cat.store.thread(cat_module.CYCLE).history
+    results = [json.loads(one.text) for one in history if one.kind == "result"]
+    assert results[0]["refused"] == "a-persons-to-ask"
+    assert results[1] == {"refused": "builds-on-what-was-not-read", "not_read": [first],
+                          "note": "Read a record before you say that work builds on it."}
+    assert results[2]["enacted"] is False and results[2]["failed_checks"]
+    assert world.board.mode() == "autonomous" and max(world.ledger.issues) == world.client.read(mode).stretch
+    # A cycle that ends with no decision of the model's still leaves its record, in the model's words.
+    record = decisions(world, mode)[1]
+    assert record["summary"] == "I started nothing." and "leads" not in record
+    assert [one["operation"] for one in record["wrote"]] == ["approve_launch"]
+
+    # Past the grant, the blackboard refuses by name, and the model is told.
+    grant(world.ledger, runs_per_stretch=1)
+    world.model.steps += [
+        calls("file_request", title="One", ask="One?", task="One.", runner_class="Researcher"),
+        calls("go_ahead", number=4),
+        calls("file_request", title="Two", ask="Two?", task="Two.", runner_class="Researcher"),
+        calls("go_ahead", number=5),
+        calls("decide", summary="Started one of two: the grant gives one run in this stretch."),
+    ]
+    world.ledger.later(5)
+    assert world.cat.wakes("an event", "cycle:again") and world.cat.works()
+    results = [json.loads(one.text) for one in world.cat.store.thread(cat_module.CYCLE).history if one.kind == "result"]
+    assert results[-2]["failed_checks"] == ["resources.runs-per-stretch"]
+    assert decisions(world, mode)[2]["drawn"] == {"started": 1, "out": 1, "granted": 1}
+
+
+def test_a_cycle_runs_only_in_autonomous_mode_and_not_twice_for_what_one_has_seen() -> None:
+    world, _, mode, _ = autonomous()
+    # cat has not heard of the mode: nothing wakes it. On the clock it reads the mode, and wakes.
+    assert not world.cat.wakes("an event")
+    world.model.steps += [calls("decide", summary="Nothing to start.")]
+    assert world.cat.ticks() and world.cat.works()
+    assert sorted(decisions(world, mode)) == [1]
+    # On the clock again, with nothing new: no cycle, and the model is not asked.
+    world.ledger.later(cat_module.CYCLE_EVERY_S + 60)
+    asked = world.model.asked if hasattr(world.model, "asked") else None
+    assert world.cat.ticks() and world.cat.works()
+    assert sorted(decisions(world, mode)) == [1] and (asked is None or world.model.asked == asked)
+    # Two wakes for what one cycle sees: the second does nothing.
+    world.ledger.later(cat_module.QUIET_EVERY_S)
+    world.model.steps += [calls("decide", summary="Still nothing to start.")]
+    assert world.cat.wakes("an event", "cycle:a") and world.cat.wakes("an event", "cycle:b")
+    while world.cat.works():
+        pass
+    assert sorted(decisions(world, mode)) == [1, 2] and not world.model.steps
+    # A meeting is called: cat hears of it, and no cycle runs.
+    say(world.ledger, world.board, mode, "/meeting")
+    world.events(mode)
+    assert not world.cat.wakes("an event")
+    # Told of the mode by no event (a webhook was lost), a cycle that is asked for reads it and stops.
+    world.cat._mode = "autonomous"
+    assert world.cat.wakes("the clock") and world.cat.works()
+    assert sorted(decisions(world, mode)) == [1, 2]
+    assert ANA and CHANNEL

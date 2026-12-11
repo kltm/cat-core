@@ -103,6 +103,11 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
                             cat.reads(documents(cat))
                         except Exception as err:  # noqa: BLE001 -- the documents cat has stay as they are
                             cat.log.write("documents not read", error_class=type(err).__name__)
+                if first:
+                    try:
+                        cat.ticks()
+                    except Exception as err:  # noqa: BLE001 -- the clock comes round again
+                        cat.log.write("clock not read", error_class=type(err).__name__)
                 if cat.works():
                     state.handled += 1
                 else:

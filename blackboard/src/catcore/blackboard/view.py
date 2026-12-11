@@ -157,6 +157,24 @@ MODE_LABEL = "kind:mode"
 STRETCH_LABEL = "kind:stretch"
 
 
+def stretch_began(view: View) -> datetime | None:
+    """On the issue that holds the mode: when the stretch under way began,
+    which is the newest time autonomous mode was turned on or a meeting's
+    report was cleared. None outside autonomous mode."""
+    if view.mode != "autonomous":
+        return None
+    began = None
+    was = "event-driven"
+    for _, reply in view.replies:
+        now = _value(reply.mode)
+        if not reply.enacted or now is None:
+            continue
+        if now == "autonomous" and was != "autonomous":
+            began = reply.event.time
+        was = now
+    return began
+
+
 def stretch_of(issue: Issue, own_login: str) -> model.Stretch | None:
     """The record an issue carries when the blackboard opened it as the
     record of a stretch of autonomous mode."""

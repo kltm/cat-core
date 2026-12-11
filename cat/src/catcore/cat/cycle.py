@@ -1,0 +1,247 @@
+"""What cat is shown at the start of a cycle of autonomous mode, and the
+decision record it leaves at the end.
+
+A cycle is a turn no person started. Before the model is asked anything,
+code reads the ledger and prepares what the turn is given: the mode and the
+stretch, what RESOURCES grants and how much of it cat has drawn, the lines
+of work with the heat of each and the rules that gave it, what happened
+since the last cycle, and what the person who cleared the last meeting said
+is next. The model judges; it does not gather.
+
+After the turn, code writes the decision record: the lines the model says
+it considered and why, with what was read, what was written, and what was
+drawn filled in from what the turn in fact did.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any
+
+from catcore.blackboard import heat as heat_of
+from catcore.blackboard import lines as lines_of
+from catcore.blackboard.client import Client
+from catcore.blackboard.documents import Granted
+from catcore.blackboard.view import View, by_a_person, by_cat_alone, stretch_began
+from catcore.contracts import CONTRACT_VERSION, markers
+
+from .tools import plain
+
+#: How far back the lines of work are reckoned from: every open record, and what changed in this many days.
+LINES_DAYS = 30
+#: How many events since the last cycle the turn is shown.
+EVENTS = 40
+#: The events a cycle is told of. What cat did by itself is never among them.
+TELLS = frozenset({
+    "request-filed", "brief-accepted", "result-accepted", "result-rejected", "run-ended-without-result",
+    "outcome-corrected", "run-cancelled", "assessment-recorded", "mark-set", "state-recorded", "state-confirmed",
+    "state-withdrawn", "incident-opened",
+})
+
+
+@dataclass
+class Prepared:
+    """The state of the work at the start of a cycle."""
+
+    mode: str = "event-driven"
+    #: The record of the stretch under way, when it began, and which cycle of it this is.
+    stretch: int | None = None
+    began: datetime | None = None
+    cycle: int = 1
+    granted: Granted = field(default_factory=Granted)
+    drawn: lines_of.Drawn = field(default_factory=lines_of.Drawn)
+    lines: list[lines_of.Line] = field(default_factory=list)
+    heats: dict[int, heat_of.Heat] = field(default_factory=dict)
+    views: dict[int, View] = field(default_factory=dict)
+    events: list[dict[str, Any]] = field(default_factory=list)
+    #: What the person who cleared the last meeting said, as it is on the ledger.
+    direction: str = ""
+    #: The summary of the last cycle's decision.
+    last: str = ""
+    unknown_rules: tuple[str, ...] = ()
+
+    @property
+    def over(self) -> bool:
+        """The longest stretch the grant gives has run."""
+        grant = self.granted.record
+        return grant is not None and self.began is not None and self._now - self.began > timedelta(seconds=grant.stretch_s)
+
+    _now: datetime = field(default_factory=datetime.now)
+
+
+def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
+            since: datetime | None = None) -> Prepared:
+    """Read the ledger, and reckon what a cycle is given. `since` is when
+    the last cycle was prepared; with none, the stretch's start."""
+    made = Prepared(_now=now)
+    mode_view = client.mode_view()
+    if mode_view is None:
+        return made
+    made.mode = mode_view.mode or "event-driven"
+    made.stretch, made.began = mode_view.stretch, stretch_began(mode_view)
+    if made.mode != "autonomous" or made.stretch is None or made.began is None:
+        return made
+    made.granted = client.resources(organization)
+    cleared = next((reply for _, reply in reversed(mode_view.replies)
+                    if reply.enacted and reply.event.event_kind == "meeting-cleared"), None)
+    said = mode_view.source(cleared.answers) if cleared is not None else None
+    made.direction = plain(getattr(said, "body", "") or "", 1500)
+
+    stretch_view = client.read(made.stretch)
+    made.cycle = max(stretch_view.decisions, default=0) + 1
+    if stretch_view.decisions:
+        newest = stretch_view.source(stretch_view.decisions[max(stretch_view.decisions)])
+        carried = (markers.find(markers.ASK, getattr(newest, "body", "") or "") or {}).get("decision") or {}
+        made.last = plain(str(carried.get("summary") or ""), 1500)
+
+    made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
+                  if lines_of.is_record(view)}
+
+    def view_of(number: int) -> View | None:
+        if number not in made.views:
+            try:
+                made.views[number] = client.read(number)
+            except Exception:  # noqa: BLE001 -- a record that cannot be read is left out
+                return None
+        return made.views[number]
+
+    made.lines = lines_of.lines(made.views)
+    given = heat_of.weights(intent)
+    made.unknown_rules = given.unknown
+    made.heats = {line.root: heat_of.of(line, made.views, now, given) for line in made.lines}
+    made.drawn = lines_of.drawn(list(made.views), view_of, made.began)
+
+    after = since or made.began
+    for number, view in sorted(made.views.items()):
+        for _, reply in view.replies:
+            kind = str(getattr(reply.event.event_kind, "value", reply.event.event_kind))
+            if (reply.enacted and reply.event.time > after and kind in TELLS
+                    and not by_cat_alone(reply.event.asked_by)):
+                made.events.append({
+                    "record": number, "title": view.issue.title[:120], "event": kind,
+                    "outcome": getattr(reply.outcome, "value", reply.outcome),
+                    "by": "a person" if by_a_person(reply.event.asked_by) else reply.event.asked_by.actor_class,
+                    "at": reply.event.time})
+    made.events = sorted(made.events, key=lambda one: one["at"])[-EVENTS:]
+    return made
+
+
+def redrawn(client: Client, made: Prepared, wrote: list[dict[str, Any]]) -> lines_of.Drawn:
+    """What cat has drawn after a cycle's writes: the records it wrote on
+    are read again, and the rest are as they were prepared."""
+    if made.began is None:
+        return made.drawn
+    fresh: dict[int, View | None] = {}
+
+    def view_of(number: int) -> View | None:
+        if number in written:
+            if number not in fresh:
+                try:
+                    fresh[number] = client.read(number)
+                except Exception:  # noqa: BLE001 -- a record that cannot be read is counted as it was
+                    fresh[number] = made.views.get(number)
+            return fresh[number]
+        return made.views.get(number)
+
+    written = {one["request"] for one in wrote if isinstance(one.get("request"), int)} - {made.stretch}
+    return lines_of.drawn(sorted(set(made.views) | written), view_of, made.began)
+
+
+def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
+    """What the turn is given, as data."""
+    grant = made.granted.record
+    own_cap = int(grant.own_lines_share * grant.runs_per_stretch) if grant and grant.own_lines_share is not None else None
+    granted: dict[str, Any] = {"granted": False, "why": made.granted.check} if grant is None else {
+        "runs_in_this_stretch": grant.runs_per_stretch, "started_so_far": made.drawn.started,
+        "left": max(0, grant.runs_per_stretch - made.drawn.started),
+        "at_once": grant.runs_at_once, "out_now": made.drawn.out,
+        "classes_you_may_start": list(grant.classes), "longest_run_s": grant.run_time_s,
+        "on_lines_of_your_own": None if own_cap is None else {
+            "may_start": own_cap, "started_so_far": made.drawn.on_its_own_lines,
+            "left": max(0, own_cap - made.drawn.on_its_own_lines)},
+    }
+
+    def record(number: int) -> dict[str, Any]:
+        view = made.views[number]
+        run = view.runs.get(view.run_id or "")
+        said = {"number": number, "title": view.issue.title[:120],
+                "kind": "known-not-so" if view.known else "answer" if view.answer else "request",
+                "state": view.known if view.known else view.state,
+                "outcome": getattr(run, "outcome", None) if run is not None else None,
+                "provisional": True if view.provisional else None,
+                "came_from": lines_of.parents_of(view) or None,
+                "assessed_by": sorted({who for (_, who) in view.assessments}) or None}
+        return {name: value for name, value in said.items() if value is not None}
+
+    def line(one: lines_of.Line) -> dict[str, Any]:
+        heat = made.heats[one.root]
+        return {"starts_at": one.root, "address": f"{address}/{one.root}",
+                "whose": "your own" if one.cats_own else "a person's", **heat.said(),
+                "running": one.running or None, "not_ended": one.open or None,
+                "records": [record(number) for number in one.members if not made.views[number].withdrawn]}
+
+    ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
+                                                  -made.heats[one.root].total, one.root))
+    ends = made.began + timedelta(seconds=grant.stretch_s) if grant is not None and made.began is not None else None
+    return {
+        "now": now, "mode": made.mode,
+        "stretch": {"began": made.began, "ends_by": ends, "cycle": made.cycle},
+        "what_you_are_granted": granted,
+        "said_at_the_last_clearance": made.direction or None,
+        "your_last_decision": made.last or None,
+        "since_your_last_cycle": made.events or "nothing",
+        "lines": [line(one) for one in ordered] or "none yet",
+    }
+
+
+def decision(made: Prepared, now: datetime, *, woke_on: str, leads: list[dict[str, Any]] | None, summary: str,
+             read: list[int], wrote: list[dict[str, Any]], drawn: lines_of.Drawn | None = None,
+             intent_version: str = "") -> dict[str, Any]:
+    """The decision record of a cycle. The model gives the lines it
+    considered and why; everything else here is what the turn in fact did."""
+    known = {line.root for line in made.lines}
+    said: list[dict[str, Any]] = []
+    for one in leads or []:
+        root = one.get("line")
+        why = plain(str(one.get("why") or ""), 400)
+        if not isinstance(root, int) or root not in known or not why or any(root == had["line"] for had in said):
+            continue
+        heat = made.heats[root]
+        said.append({"line": root, "heat": heat.total, "rules": [rule.rule for rule in heat.applied],
+                     "chosen": bool(one.get("chosen")), "why": why})
+    after = drawn or made.drawn
+    grant = made.granted.record
+    record: dict[str, Any] = {
+        "kind": "Decision", "contract_version": CONTRACT_VERSION, "cycle": made.cycle, "woke_on": woke_on,
+        "read": sorted(set(read)),
+        "wrote": [{"record": one["request"], "operation": one["operation"]} for one in wrote
+                  if isinstance(one.get("request"), int) and one.get("operation") != "record_decision"],
+        "leads": said, "summary": plain(summary, 1500) or "Nothing was said of this cycle.",
+        "drawn": {"started": after.started, "out": after.out,
+                  **({"granted": grant.runs_per_stretch} if grant is not None else {})},
+        "decided_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    if intent_version:
+        record["intent_version"] = intent_version
+    if made.granted.version:
+        record["resources_version"] = made.granted.version
+    return {name: value for name, value in record.items() if value not in ([], None)}
+
+
+def words(record: dict[str, Any]) -> str:
+    """A decision record, as a person reads it."""
+    out = [f"**Cycle {record['cycle']}**, started by {record['woke_on']}.", "", record["summary"]]
+    if record.get("leads"):
+        out.append("")
+    for lead in record.get("leads", []):
+        rules = ", ".join(lead.get("rules") or []) or "no rule applied"
+        out.append(f"- Line #{lead['line']} (heat {lead.get('heat')}: {rules}): "
+                   f"{'given attention' if lead['chosen'] else 'left'}. {lead['why']}")
+    wrote = record.get("wrote") or []
+    if wrote:
+        out += ["", "Written in this cycle: " + ", ".join(f"`{one['operation']}` on #{one['record']}" for one in wrote) + "."]
+    drawn = record.get("drawn") or {}
+    if drawn:
+        of = f" of {drawn['granted']}" if drawn.get("granted") is not None else ""
+        out += ["", f"Runs cat has started by itself in this stretch: {drawn.get('started')}{of}; out now: {drawn.get('out')}."]
+    return "\n".join(out)

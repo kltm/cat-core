@@ -139,6 +139,10 @@ class Client:
         """A word on a record of what is known not to be so: confirmed, or withdrawn."""
         return self.ask(number, "record_state", text, standing=standing, asked_for=asked_for)
 
+    def record_decision(self, stretch: int, decision: Mapping[str, Any], text: str) -> Comment:
+        """cat's decision record for one cycle, on the record of the stretch under way."""
+        return self.ask(stretch, "record_decision", text, decision=decision)
+
     # The mode. Each is written on the one issue that holds it.
 
     def set_mode(self, mode: str, text: str, *, asked_for: Mapping[str, Any] | None = None) -> Comment:
@@ -311,6 +315,11 @@ class Client:
         """The installation's mode now. Event-driven where nothing says otherwise."""
         number = self.mode_at()
         return (self.read(number).mode if number is not None else None) or "event-driven"
+
+    def mode_view(self) -> View | None:
+        """The issue that holds the mode, as the blackboard's replies give it."""
+        number = self.mode_at()
+        return self.read(number) if number is not None else None
 
     def _mode_issue(self) -> int:
         number = self.mode_at()
