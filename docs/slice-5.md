@@ -37,7 +37,7 @@ tried by itself, and each stands on the ones before it:
 | Stage | What | Shows by itself |
 |---|---|---|
 | A | The mode: where it is kept on the ledger, who may change it, the two states a meeting adds, and the one rule that follows from it (a go-ahead cat gives by itself is enacted only in autonomous mode with no meeting uncleared) | A person turns the mode on and off, on the ledger or through cat; cat's own go-ahead is refused outside it; a meeting stops it; any person's clearance lifts it |
-| B | RESOURCES: read from `lab-intent`, with the limits in a form code reads; the blackboard refuses what goes past them; cat reads them to plan | A launch of cat's own past a limit is refused by name; the plain limits of the settings are what an installation without RESOURCES has |
+| B | RESOURCES: read from `lab-intent`, with the limits in a form code reads; the blackboard refuses what goes past them; cat reads them to plan | A launch of cat's own past a limit is refused by name; with no RESOURCES cat is granted nothing, and autonomous mode is not turned on |
 | C | Lines, marks, and what is known not to be so: what a record descends from, written by code; `set_mark` (heat with its reason, keep, avoid); `record_state` (refuted, attempted, avoid, unknown) | A person marks a line and cat cannot overwrite the mark; the lines of a ledger can be listed with their heat and where it came from |
 | D | The cycle: cat, in autonomous mode, wakes on an event or the clock, is shown the state of the lines as code prepares it, judges, files work, gives its own go-ahead, and leaves a decision record; its own assessment of a result | A stretch in which cat follows up a person's idea by itself, with every decision on the ledger |
 | E | Explorer and Antagonist | Each class passes its contract's examples |
@@ -68,6 +68,8 @@ capability and the standard library").
 | The design's 7: is an Antagonist required | cat's choice in the cycle, steered by a heat rule (a hot claim with thin support asks for one). A class or a kit may name it later | Nothing yet shows which results need one |
 | The design's 17: the limits on cat's draft kits | Kept as they were proposed: text only, and used only by launches cat starts by itself | He flagged them to look at again, after use |
 | The plan's D8b: content of a repository asked for after launch | As assumed: the blackboard creates it and copies in the files the caller names | His: "we'll see when we try" |
+| What RESOURCES bounds, and what becomes of the settings' limits (the plan: "plain settings until slice 5, then RESOURCES") | RESOURCES bounds only what cat starts by itself. The settings' limits stay, as the installation's own, for everything. With no RESOURCES, cat is granted nothing | The design's section 3: "event-driven mode is as we have now; RESOURCES is not relevant", and "RESOURCES is the authority delegated to cat for an autonomous stretch. The system's fixed limits apply in both modes" |
+| The units RESOURCES is written in | What the blackboard dispatches and can count: runs, and the time each may take. Not money or tokens | The design's reading of the budget-enforcer: the blackboard "can count what it dispatches" and "cannot see tokens or money spent inside a run"; a limit in money is a separate enforcer's |
 | Where the mode is kept on the ledger (the plan's 4.3: "not stated yet") | One issue the blackboard keeps for the installation, on which each change of mode, each call of a meeting, each report, and each clearance is said and answered | The agent's proposal in the plan; it keeps the mode where everything else is, readable and changeable by a person with no tool |
 
 ## Stage A, as planned: the mode
@@ -145,3 +147,43 @@ Built 2026-12-10, not yet released or shown live.
 - **Tried against GitHub:** the adapter's reading of issues by label
   (`tests/live/probe_adapters.py`), with a label the ledger has and one it
   does not.
+
+## Stage B, as built
+
+Built 2026-12-10, not yet released or shown live.
+
+- **The file.** `RESOURCES.md` at the top of `lab-intent`, beside `LAB.md`
+  and `INTENT.md`. The lines between two `---` at its top are a `Resources`
+  record: `stretch_s`, `runs_at_once`, `runs_per_stretch`, `classes`, and
+  optionally `run_time_s`. The rest is prose, for people and for cat. The
+  skeleton's `lab-intent/README.md` has one to copy. `setup` never writes it.
+- **One reader, used twice** (`blackboard/documents.py`, `resources`): the
+  grant at the newest commit, or why there is none (`resources.not-written`;
+  `resources.not-valid` with what failed). The blackboard and cat's client
+  call the same function, so a plan and a limit read the same grant.
+- **What the blackboard holds cat to** (`rules/resources.py`), at each run
+  cat starts with no person named, by a go-ahead or by running a request
+  again: the class is one the grant names; the run's time is within it; the
+  stretch has not run its longest; cat has not started as many runs in the
+  stretch as granted; and no more of cat's own are out, or kept to be
+  started, than granted at once. Each is refused by its own name. A run it
+  allows names the commit the grant was read at.
+- **A stretch** begins when autonomous mode is turned on or a meeting's
+  report is cleared. The blackboard reads that from the mode's issue, and
+  counts cat's own runs from the ledger's records since then. It keeps no
+  count of its own.
+- **A person's run is not counted.** What a person asks for, directly or
+  through cat, is neither bounded by the grant nor counted against it.
+- **Autonomous mode needs a grant.** Turning it on with no RESOURCES, or one
+  that is not valid, is refused with what is missing. A grant taken away
+  while the mode is on is met at cat's next run, which is refused by name.
+- **A go-ahead of cat's own that is kept** (no room, or a part that comes
+  after others) is enacted as one is given: in autonomous mode with no
+  meeting uncleared, and within the grant as it then stands. Until then it
+  stays kept.
+- **cat** is given the grant by `read_mode`, as the blackboard reads it.
+- **Known cost:** counting cat's own runs reads each issue changed since the
+  stretch began, once for each run cat starts by itself.
+- **Not in this stage:** the rule for how much cat's own lines may draw
+  beside the lines people started (it needs lines, stage C), and the floor
+  and the turn of a waiting line (the cycle, stage D).

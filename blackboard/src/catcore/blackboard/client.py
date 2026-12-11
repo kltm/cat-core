@@ -329,6 +329,13 @@ class Client:
 
         return load(self.ledger, organization)
 
+    def resources(self, organization: str) -> Any:
+        """What the group grants cat to do by itself, as the blackboard
+        reads it: the grant at a commit, or why there is none."""
+        from .documents import resources
+
+        return resources(self.ledger, organization)
+
     def documents(self, organization: str) -> dict[str, Any]:
         """The group's LAB and INTENT, as it wrote them, each at the commit
         it was read at. Empty when the group has written none."""

@@ -9,7 +9,7 @@ from catcore.contracts import markers, validate
 from catcore.rules.blackboard import Blackboard
 
 from .board import OWN, MemoryLedger, ask, brief
-from .drive import RESEARCHER, SETTINGS, make, say, view
+from .drive import RESEARCHER, SETTINGS, grant, make, say, view
 
 CAT = SETTINGS.cat.account
 ANA = {"actor_class": "person", "person": "Ana Lopez", "message": "https://example.slack.com/archives/C1/p1"}
@@ -19,6 +19,7 @@ LONG_AGO = timedelta(days=30)
 def opened() -> tuple[MemoryLedger, Blackboard, int]:
     """An installation after its first round: the mode's issue is there."""
     ledger, board = make()
+    grant(ledger)
     board.tick()
     number = board.mode_number()
     assert number is not None

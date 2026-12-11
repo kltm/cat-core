@@ -1146,6 +1146,47 @@ classes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
 
+  Resources:
+    is_a: Record
+    description: >-
+      What a group grants cat to do by itself in autonomous mode: the front
+      matter of `RESOURCES.md` in the organization's `lab-intent`
+      repository. cat reads it to plan, and the blackboard refuses what goes
+      past it. It bounds only what cat starts by itself: what a person asks
+      for is bounded by the installation's settings alone, which hold for
+      cat's own work as well.
+    attributes:
+      stretch_s:
+        description: >-
+          The longest cat may go on starting work by itself before a meeting,
+          in seconds, counted from when autonomous mode was turned on or a
+          meeting's report was last cleared.
+        range: integer
+        required: true
+        minimum_value: 600
+      runs_at_once:
+        description: How many runs cat started by itself may be out at the same time.
+        range: integer
+        required: true
+        minimum_value: 1
+      runs_per_stretch:
+        description: How many runs cat may start by itself in one stretch.
+        range: integer
+        required: true
+        minimum_value: 1
+      run_time_s:
+        description: >-
+          The longest one run cat starts by itself may be given, in seconds.
+          Where it is left out, the installation's own limit holds.
+        range: integer
+        minimum_value: 60
+      classes:
+        description: The runner classes cat may start by itself.
+        multivalued: true
+        required: true
+        minimum_cardinality: 1
+        pattern: "^[A-Za-z][A-Za-z0-9-]{0,63}(?!\\n)$"
+
   Kept:
     is_a: Record
     description: >-
@@ -1279,6 +1320,11 @@ classes:
           On the issue that holds the installation's mode: the mode as of
           this reply. The newest such reply says what the mode is.
         range: ModeState
+      resources_version:
+        description: >-
+          For a launch cat started by itself, and for autonomous mode turned
+          on: the commit of `lab-intent` at which RESOURCES was read.
+        pattern: "^[0-9a-f]{7,40}(?!\\n)$"
       report_kind:
         description: For a report cat recorded, its kind.
         range: ReportKind

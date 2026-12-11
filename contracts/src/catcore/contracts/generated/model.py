@@ -1425,7 +1425,7 @@ class KitEntry(ConfiguredBaseModel):
                        'RunnerClassDefinition',
                        'Credential']} })
     description: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Artifact', 'RunnerClassDefinition']} })
-    classes: Optional[list[str]] = Field(default=None, description="""The runner classes the kit is for. None named means any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry']} })
+    classes: Optional[list[str]] = Field(default=None, description="""The runner classes the kit is for. None named means any.""", json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Resources']} })
     path: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['FileRef',
                        'GivenFile',
                        'KeptFile',
@@ -1715,8 +1715,8 @@ class PlainLimits(ConfiguredBaseModel):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    runs_at_once: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
-    run_time_s: int = Field(default=..., ge=60, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
+    runs_at_once: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
+    run_time_s: int = Field(default=..., ge=60, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
     result_max_bytes: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
     given_max_bytes: Optional[int] = Field(default=None, description="""The most the files given with one request may hold together. A larger gift is refused unread.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
     answer_within_s: Optional[int] = Field(default=None, description="""An input not answered within this is found by the timer.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits']} })
@@ -2437,6 +2437,34 @@ class Mode(Record):
         return v
 
 
+class Resources(Record):
+    """
+    What a group grants cat to do by itself in autonomous mode: the front matter of `RESOURCES.md` in the organization's `lab-intent` repository. cat reads it to plan, and the blackboard refuses what goes past it. It bounds only what cat starts by itself: what a person asks for is bounded by the installation's settings alone, which hold for cat's own work as well.
+    """
+    linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
+
+    stretch_s: int = Field(default=..., description="""The longest cat may go on starting work by itself before a meeting, in seconds, counted from when autonomous mode was turned on or a meeting's report was last cleared.""", ge=600, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    runs_at_once: int = Field(default=..., description="""How many runs cat started by itself may be out at the same time.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
+    runs_per_stretch: int = Field(default=..., description="""How many runs cat may start by itself in one stretch.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    run_time_s: Optional[int] = Field(default=None, description="""The longest one run cat starts by itself may be given, in seconds. Where it is left out, the installation's own limit holds.""", ge=60, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
+    classes: list[str] = Field(default=..., description="""The runner classes cat may start by itself.""", min_length=1, json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Resources']} })
+    kind: Literal["Resources"] = Field(default="Resources", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True, 'domain_of': ['Record', 'Credential']} })
+    contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
+
+    @field_validator('classes')
+    def pattern_classes(cls, v):
+        pattern=re.compile(r"^[A-Za-z][A-Za-z0-9-]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid classes format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid classes format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+
 class Kept(Record):
     """
     The files given with a request, as the blackboard keeps them: a commit of the request's repository and each file in it. A file it does not list is not vouched for, whatever directory it is in.
@@ -2648,6 +2676,7 @@ class Reply(Record):
     waits_for_room: Optional[bool] = Field(default=None, description="""For a go-ahead that is held because as many runs are in progress as the installation runs at once: it is enacted when one ends.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     mode: Optional[ModeState] = Field(default=None, description="""On the issue that holds the installation's mode: the mode as of this reply. The newest such reply says what the mode is.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    resources_version: Optional[str] = Field(default=None, description="""For a launch cat started by itself, and for autonomous mode turned on: the commit of `lab-intent` at which RESOURCES was read.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     report_kind: Optional[ReportKind] = Field(default=None, description="""For a report cat recorded, its kind.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     meeting_reason: Optional[MeetingReason] = Field(default=None, description="""For a meeting cat called by itself, why.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     event: Event = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
@@ -2664,6 +2693,19 @@ class Reply(Record):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid run_id format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('resources_version')
+    def pattern_resources_version(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{7,40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid resources_version format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid resources_version format: {v}"
             raise ValueError(err_msg)
         return v
 
@@ -4321,6 +4363,7 @@ ConformanceReading.model_rebuild()
 Acceptance.model_rebuild()
 Pin.model_rebuild()
 Mode.model_rebuild()
+Resources.model_rebuild()
 Kept.model_rebuild()
 KitIndex.model_rebuild()
 StatusRecord.model_rebuild()

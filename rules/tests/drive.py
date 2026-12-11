@@ -7,7 +7,7 @@ from catcore.contracts import parse
 from catcore.rules.blackboard import Blackboard
 from catcore.rules.view import View, read
 
-from .board import OWN, MemoryLedger, ask, brief, place, result_files, status_file
+from .board import ORG, OWN, MemoryLedger, ask, brief, place, result_files, status_file
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
 #: The example settings name a cloud. Most tests are of an installation with none, whose
@@ -119,3 +119,16 @@ def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> Non
         board.tick()
     else:
         raise ValueError(what)
+
+
+def grant(ledger: MemoryLedger, text: str | None = None, **changed: object) -> str:
+    """The group writes RESOURCES: what cat may start by itself. The commit."""
+    granted = {"stretch_s": 86400, "runs_at_once": 2, "runs_per_stretch": 3, "classes": ["Researcher"], **changed}
+    if text is None:
+        lines = "\n".join(f"{name}: {value!r}" if not isinstance(value, list) else f"{name}: [{', '.join(value)}]"
+                          for name, value in granted.items() if value is not None)
+        text = f"---\n{lines}\n---\n\n# RESOURCES\n\nWhat this group grants cat to do by itself.\n"
+    repository = f"{ORG}/lab-intent"
+    if not ledger.repository_exists(repository):
+        ledger.create_repository("lab-intent")
+    return ledger._commit(repository, {"RESOURCES.md": text})

@@ -51,6 +51,7 @@ from .mode import SUSPENDED, Modes
 from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
+from .resources import Resourced, by_cat_alone
 from .results import Results
 from .view import View, incident_of, mode_of, read
 
@@ -132,7 +133,7 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced):
     def __init__(
         self,
         ledger: Ledger,
@@ -701,10 +702,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if cell.effect != "move":
             self._refuse(view, answers, who, operation, cell.check or "")
             return
-        if operation == "approve_launch" and who.actor_class == "cat" and who.person is None:
-            # A go-ahead cat gives by itself, with no person named: enacted only in autonomous
-            # mode, and not while a meeting is called or its report awaits clearance. A person's
-            # go-ahead, given directly or carried by cat, is enacted whatever the mode.
+        alone = by_cat_alone(who)
+        if alone:
+            # A run cat starts by itself, with no person named: only in autonomous mode, and not
+            # while a meeting is called or its report awaits clearance. A person's go-ahead, given
+            # directly or carried by cat, is enacted whatever the mode.
             now = self.mode()
             if now != "autonomous":
                 self._refuse(view, answers, who, operation,
@@ -721,17 +723,26 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if without_kits:
             self._refuse(view, answers, who, operation, without_kits)
             return
+        granted_at = None
+        if alone:
+            # And only within what RESOURCES grants cat, read now.
+            past, granted_at = self._not_granted(view, brief)
+            if past is not None:
+                self._refuse(view, answers, who, operation, [past])
+                return
         unmet = self._unmet(view)
         if unmet:
             # A part that comes after others: the go-ahead is kept, and
             # enacted when they are done.
-            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for=unmet)
+            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for=unmet,
+                      resources_version=granted_at)
             return
         others = [n for n in self.ledger.in_progress() if n != view.number]
         if len(others) >= self.settings.limits.runs_at_once:
             # As many runs as the installation runs at once: the go-ahead is
             # kept, and enacted when one of them ends. Nobody gives it twice.
-            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for_room=True)
+            self._say(view, "launch-held", answers=answers, who=who, operation=operation, waits_for_room=True,
+                      resources_version=granted_at)
             return
         # A part that comes after others, all done: it is given what each returned.
         given = self._give_results(view, answers)
@@ -740,7 +751,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         if self._kept_contents(given) is None:
             self._refuse(given, answers, who, operation, "launch.given-files-lost")
             return
-        self._launch(given, brief, answers, who, operation, automatic=False)
+        self._launch(given, brief, answers, who, operation, automatic=False, granted_at=granted_at)
 
     def _service(self, definition: model.RunnerClassDefinition) -> model.OutsideService | None:
         """The outside service a class wraps, as this installation's settings name it."""
@@ -977,7 +988,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
     def _launch(
-        self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool
+        self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool,
+        granted_at: str | None = None,
     ) -> None:
         """Record the launch, then start the runner. The record comes first,
         so that a stop between the two leaves a launch to complete."""
@@ -993,6 +1005,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             state="launching",
             run_id=run_id,
             automatic=True if automatic else None,
+            resources_version=granted_at or None,
         )
         self._start(self._view(view.number), brief)
 

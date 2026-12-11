@@ -99,6 +99,17 @@ REFUSALS = {
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "
                                 "clearance: cat starts nothing by itself until a person clears it.",
+    "resources.not-written": "This group has written no RESOURCES (`RESOURCES.md` in its `lab-intent` repository), "
+                             "so cat is granted nothing to start by itself.",
+    "resources.not-valid": "The group's RESOURCES cannot be read as a grant: the lines between the two `---` at "
+                           "its top are missing or fail a check. cat is granted nothing until it is put right.",
+    "resources.class-not-granted": "RESOURCES does not grant cat this runner class to start by itself.",
+    "resources.run-time": "The run would be given more time than RESOURCES grants one that cat starts by itself.",
+    "resources.stretch-over": "The longest stretch RESOURCES grants has run: cat starts nothing more by itself "
+                              "until a meeting's report is cleared.",
+    "resources.runs-per-stretch": "cat has started as many runs by itself in this stretch as RESOURCES grants.",
+    "resources.runs-at-once": "As many runs that cat started by itself are out, or kept to be started, as "
+                              "RESOURCES grants at once.",
     "mode.a-persons-to-ask": "The mode, a meeting, a report asked for, and a clearance are a person's to ask, "
                              "directly or through cat with the person named.",
     "report.not-from-cat": "A report is cat's to record.",
@@ -515,6 +526,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
     elif kind == "launch-recorded" and reply.pin is None:
         again = " The blackboard is starting it again by itself, once." if reply.automatic else ""
         parts.append(f"**Launch recorded** for run {run}. The runner is being started.{again}")
+        if reply.resources_version:
+            parts.append(f"cat started this run by itself, within RESOURCES as read at commit "
+                         f"`{reply.resources_version[:7]}` of `lab-intent`.")
     elif kind == "launch-recorded":
         parts.append(f"**Run {run} was handed to its runtime.**")
         parts.append(_references(reply.pin))
@@ -567,6 +581,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         }.get(kind, f"**{kind}.**")
         parts.append(head)
         parts.append(f"Mode: `{now}`. {_MODES.get(now, '')}")
+        if reply.resources_version:
+            parts.append(f"What cat may start by itself is what RESOURCES grants; it was read at commit "
+                         f"`{reply.resources_version[:7]}` of `lab-intent`, and is read again at each run cat starts.")
     elif kind == "run-cancelled":
         if reply.run_id and reply.outcome:
             parts.append(f"**Stopped.** Run {run} was cancelled.")

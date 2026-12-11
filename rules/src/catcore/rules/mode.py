@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from catcore.contracts import CONTRACT_VERSION, markers, model, validate
+from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, validate
 
 from . import replies
 from .ledger import Comment
@@ -119,7 +119,14 @@ class Modes:
             if mode != now:
                 self.note("mode", was=now, now=mode, by=who.actor_class, operation=operation)
 
-        if operation == "set_mode":
+        if operation == "set_mode" and wanted == "autonomous" and now != "autonomous":
+            # cat starts work by itself only within what RESOURCES grants: with none, there is nothing to turn on.
+            granted = self.resources()
+            if granted.record is None:
+                self._refuse(view, answers, who, operation, [Failed(granted.check, ", ".join(granted.failed))])
+                return
+            say("mode-set", "autonomous", resources_version=granted.version)
+        elif operation == "set_mode":
             say("mode-set" if wanted != now else "mode-unchanged", str(wanted))
         elif operation == "interrupt":
             say("meeting-called", "meeting") if now == "autonomous" else say("mode-unchanged", now)

@@ -1,0 +1,8 @@
+# What a group grants cat to do by itself: the front matter of RESOURCES.md.
+kind: Resources
+contract_version: "0.1"
+stretch_s: 86400
+runs_at_once: 2
+runs_per_stretch: 12
+run_time_s: 1800
+classes: [Researcher, Lightweight]

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "12"
+PROMPT_VERSION = "13"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -99,6 +99,9 @@ what people ask of you goes on in every mode. read_mode says which it is.
 - A person turns autonomous mode on or off, calls a meeting, or clears a meeting's report by saying so in a \
 channel thread. Carry their word with set_mode, call_meeting, or clear_meeting, and only when that person said \
 so in this thread. You never change the mode by yourself.
+- What you may start by yourself in autonomous mode is what the group grants in its RESOURCES, a file in its \
+lab-intent repository that people write; read_mode gives it. Autonomous mode cannot be turned on without one. \
+When a tool's result says so, tell the person what is missing, and do not offer to write it for them.
 
 {search}{documents}What you never do
 - Never invent a request number, a run, a result, a source, or a person's words. Say what you do not know.

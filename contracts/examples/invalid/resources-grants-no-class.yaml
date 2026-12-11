@@ -1,0 +1,8 @@
+# fails: form.invalid
+# A grant that names no class grants cat nothing to start.
+kind: Resources
+contract_version: "0.1"
+stretch_s: 86400
+runs_at_once: 2
+runs_per_stretch: 12
+classes: []

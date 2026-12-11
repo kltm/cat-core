@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from catcore.contracts import Failed, model, states
 
+from .resources import by_cat_alone
 from .view import View, after_of, part_of
 
 if TYPE_CHECKING:
@@ -79,10 +80,20 @@ class Parts:
             self.note("held-launch-waits", request={"repository": self.ledger_name, "number": number})
             return
         held, who = view.held, view.held_by
+        granted_at = None
+        if by_cat_alone(who):
+            # A go-ahead cat gave by itself is enacted as one is given: only in autonomous mode
+            # with no meeting uncleared, and within RESOURCES as it stands now. Until then it waits.
+            past, granted_at = (Failed("launch.not-autonomous"), "") if self.mode() != "autonomous" else \
+                self._not_granted(view, brief)
+            if past is not None:
+                self.note("held-launch-waits", request={"repository": self.ledger_name, "number": number},
+                          check=past.check)
+                return
         given = self._give_results(view, held)
         if given is None or self._kept_contents(given) is None or f"held:{held}" in given.answered:
             return
-        self._launch(given, brief, f"held:{held}", who, "approve_launch", automatic=False)
+        self._launch(given, brief, f"held:{held}", who, "approve_launch", automatic=False, granted_at=granted_at)
 
     def _give_results(self: Blackboard, view: View, go: str) -> View | None:
         """Give a part what each part it comes after returned, before it

@@ -13,7 +13,7 @@ from catcore.contracts.log import Log
 from catcore.model import Call, ModelError, Scripted, Step
 
 from .board import LEDGER, ORG, OWN, As
-from .drive import make, push_result, push_status
+from .drive import grant, make, push_result, push_status
 
 CAT = "example-cat[bot]"
 ANA, BEN = "U0000000ANA", "U0000000BEN"
@@ -631,12 +631,14 @@ def test_cat_carries_a_persons_word_on_the_mode_and_never_from_a_direct_message(
     # Before the blackboard's first round there is no issue for the mode, and the tools say so.
     assert json.loads(tools_call(world, "read_mode")) == {
         "refused": "mode-not-opened", "note": "The blackboard has not yet opened the issue that holds the mode."}
+    grant(world.ledger)
     world.board.tick()
     mode = world.board.mode_number()
     first = world.says(ANA, f"<@{world.slack.own_id()}> please turn autonomous mode on")
     history = world.cat.store.thread(f"slack:{CHANNEL}:{first.ts}").history
     read, told = (json.loads(entry.text) for entry in history if entry.kind == "result")
     assert read["mode"] == "event-driven" and read["kept_at"].endswith(f"/issues/{mode}")
+    assert (read["resources"]["granted"], read["resources"]["runs_in_a_stretch"]) == (True, 3)
     assert (told["enacted"], told["mode"]) == (True, "autonomous") and world.board.mode() == "autonomous"
     # The ledger names the person and links their message; cat wrote neither.
     reply = world.client.read(mode).replies[-1][1]

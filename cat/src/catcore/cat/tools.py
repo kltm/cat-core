@@ -683,11 +683,25 @@ def _of_the_mode(ctx: Context, what: str, write: Callable[[], Comment]) -> dict[
     return {**told, "mode": ctx.client.mode(), "kept_at": ctx.address(number)}
 
 
+def _granted(ctx: Context) -> dict[str, Any]:
+    """What RESOURCES grants you to start by yourself, as the blackboard reads it."""
+    granted = ctx.client.resources(ctx.ledger.partition("/")[0])
+    if granted.record is None:
+        return {"granted": False, "why": granted.check, "failed": list(granted.failed) or None,
+                "note": "You are granted nothing to start by yourself, and autonomous mode cannot be turned on, "
+                        "until the group writes RESOURCES.md in its lab-intent repository."}
+    grant = granted.record
+    return {"granted": True, "read_at_commit": granted.version[:7],
+            "runs_at_once": grant.runs_at_once, "runs_in_a_stretch": grant.runs_per_stretch,
+            "longest_stretch_s": grant.stretch_s, "longest_run_s": grant.run_time_s, "classes": list(grant.classes),
+            "note": "This bounds only what you start by yourself. What a person asks for is not counted against it."}
+
+
 def read_mode(ctx: Context) -> dict[str, Any]:
     number = _mode_issue(ctx)
     now = ctx.client.mode()
     ctx.reads.append({"mode": now})
-    return {"mode": now, "means": _MODES.get(now, ""), "kept_at": ctx.address(number)}
+    return {"mode": now, "means": _MODES.get(now, ""), "kept_at": ctx.address(number), "resources": _granted(ctx)}
 
 
 def set_mode(ctx: Context, mode: str) -> dict[str, Any]:
@@ -866,7 +880,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
     _tool(read_mode, "Read the installation's mode: event-driven or autonomous, and whether a meeting is called "
-          "or its report awaits clearance.", []),
+          "or its report awaits clearance; and what the group's RESOURCES grants you to start by yourself.", []),
     _tool(set_mode, "Carry the person's word to turn autonomous mode on or off. Only when they said so.",
           ["mode"], mode={"type": "string", "enum": ["autonomous", "event-driven"]}),
     _tool(call_meeting, "Carry the person's call of a meeting: what you start by yourself stops until a meeting's "
