@@ -246,6 +246,7 @@ _REASONS = {
     "only-cats-own-lines-warm": "every line a person started or marked is cold, and only cat's own are warm",
     "overwhelmed": "more arrived than cat could take in",
     "resources-nearly-spent": "what RESOURCES grants is nearly spent",
+    "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
     "a-failure-repeated": "the same failure happened again",
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",

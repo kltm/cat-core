@@ -190,6 +190,11 @@ enums:
         description: No line of work is warm.
       only-cats-own-lines-warm:
         description: Every line a person started or marked is cold, and only cat's own are warm.
+      waiting-on-people:
+        description: >-
+          Every warm line a person started waits on that person's own
+          go-ahead, which is not cat's to give. cat has nothing it may act
+          on, and says so rather than waking to find the same thing.
       overwhelmed:
         description: More arrived than cat could take in.
       resources-nearly-spent:

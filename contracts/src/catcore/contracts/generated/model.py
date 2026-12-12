@@ -338,6 +338,10 @@ class MeetingReason(str, Enum):
     """
     Every line a person started or marked is cold, and only cat's own are warm.
     """
+    waiting_on_people = "waiting-on-people"
+    """
+    Every warm line a person started waits on that person's own go-ahead, which is not cat's to give. cat has nothing it may act on, and says so rather than waking to find the same thing.
+    """
     overwhelmed = "overwhelmed"
     """
     More arrived than cat could take in.

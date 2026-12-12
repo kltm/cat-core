@@ -22,7 +22,7 @@ from catcore.blackboard import NotValid, lines
 from catcore.blackboard import kits as kept
 from catcore.blackboard.client import Client, kept_name
 from catcore.blackboard.ledger import Comment
-from catcore.blackboard.view import View, after_of, part_of
+from catcore.blackboard.view import View, after_of, by_cat_alone, part_of
 from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.contracts import kits as form
 from catcore.contracts import model as contracts
@@ -808,6 +808,27 @@ def change_brief(ctx: Context, number: int, task: str, runner_class: str, contex
 _ALONE = "cat's own, by itself, in autonomous mode."
 
 
+def prepare_request(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
+                    may_read: list[str] | None = None, time_s: int = 0, kits: list[str] | None = None,
+                    builds_on: list[int] | None = None) -> dict[str, Any]:
+    """In a cycle: write the Brief for a request a person filed and left
+    without one. It starts nothing — the person's own go-ahead does — so this
+    takes no authority from them; it only saves them writing the Brief."""
+    if not ctx.alone or ctx.reporting:
+        raise Refused("only-in-a-cycle")
+    view = ctx.client.read(number)
+    if by_cat_alone(view.filed_by):
+        raise Refused("your-own-request", note="Use file_request for your own work, and go_ahead to start it.")
+    if view.state != "filed":
+        raise Refused("already-briefed" if view.state else "not-a-request",
+                      state=view.state, note="Only a request a person left without a Brief can be prepared.")
+    _came_from(ctx, number, builds_on)
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, None, builds_on)
+    told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
+    return {**told, "note": "The Brief is on their request and nothing is running: it waits for that person's "
+                            "go-ahead, which is not yours to give. Say what you prepared in your decision."}
+
+
 def go_ahead(ctx: Context, number: int) -> dict[str, Any]:
     person = ctx.asker()
     text = f"A go-ahead from {person['person']}, given to cat in Slack." if person else f"A go-ahead: {_ALONE}"
@@ -1299,6 +1320,11 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
           kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT),
+    _tool(prepare_request, "In a cycle: write the Brief for a request a person filed and left without one, so "
+          "that starting it is one word from them. It starts nothing, and their go-ahead is still theirs to "
+          "give.", ["number", "task", "runner_class"],
+          number=_NUMBER, task={"type": "string", "description": "What the runner is to do. Complete in itself."},
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, kits=_KITS, builds_on=_BUILDS_ON),
     _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
           "Brief names them. With no query, every kit.", [], query=_TEXT),
     _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
@@ -1454,7 +1480,8 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 #: carries nobody's word there, takes no file, and speaks in no thread.
 IN_A_CYCLE = frozenset({
     "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
-    "file_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known", "stand_on_known",
+    "file_request", "prepare_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known",
+    "stand_on_known",
     "record_synthesis", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
 })
 #: The tools of a turn that writes a report: it reads, and writes its sections.

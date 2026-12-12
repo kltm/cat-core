@@ -2980,6 +2980,7 @@
                 "a-period",
                 "all-lines-cold",
                 "only-cats-own-lines-warm",
+                "waiting-on-people",
                 "overwhelmed",
                 "resources-nearly-spent",
                 "a-failure-repeated",

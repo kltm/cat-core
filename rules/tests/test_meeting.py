@@ -8,7 +8,7 @@ from catcore.cat import cat as cat_module
 from catcore.cat import cycle
 from catcore.contracts import markers
 
-from .board import ask
+from .board import ORG, ask, brief
 from .drive import grant, push_result, push_status, say
 from .test_cycle import FIRST, autonomous, decisions, shown
 from .test_with_cat import ANA, BEN, CAT, CHANNEL, World, calls
@@ -189,3 +189,39 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
         pass
     assert world.board.mode() == "awaiting-clearance" and json.dumps(decisions(world, mode)[2])
     assert cat_module.MEETING_CALLED and stretch
+
+
+def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> None:
+    """The stretch of 2026-12-11 23:35 UTC: cat woke every five minutes,
+    found the four questions a person had filed warm but not its to start,
+    and had no reason to call a meeting, so it span. A line whose every open
+    record waits on its own person's go-ahead is not work available."""
+    from catcore.cat.cycle import cats_to_act_on, meeting_reason, prepare
+
+    world, _, _, _ = autonomous()
+    world.cat.channel = CHANNEL
+    # A person's request, briefed and waiting for that person's go-ahead.
+    theirs = world.ledger.opens("A question of a person's", "Please look into this.")
+    world.board.input(theirs)
+    say(world.ledger, world.board, theirs, ask("file_brief", brief=brief(theirs)))
+    assert world.client.read(theirs).state == "briefed"
+
+    made = prepare(world.client, ORG, world.ledger.now())
+    line = next(one for one in made.lines if one.root == theirs)
+    assert not cats_to_act_on(line, made.views)
+    # It is warm — a person spoke on it — and still not cat's to act on.
+    assert not made.heats[theirs].cold
+    made.cycle = 2
+    # While another line has a result to read, there is work: no meeting.
+    assert any(cats_to_act_on(one, made.views) for one in made.lines)
+    assert meeting_reason(made) is None
+    # With every other line marked to avoid, the only warm one is theirs,
+    # and cat says so rather than waking to find the same thing.
+    for number in sorted(made.views):
+        if number != theirs:
+            say(world.ledger, world.board, number, "Not ours to pursue.\n\n/avoid")
+    made = prepare(world.client, ORG, world.ledger.now())
+    made.cycle = 2
+    warm = [one for one in made.lines if not made.heats[one.root].cold]
+    assert [one.root for one in warm] == [theirs]
+    assert meeting_reason(made) == "waiting-on-people"

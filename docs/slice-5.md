@@ -803,3 +803,43 @@ comment, and of thirty-nine readers of `view.replies` only `tools.py`'s
 the system is read, so it is not in this release, which also carries a
 hundred-run stretch: a failure then could not be attributed to either. It is
 the next change.
+
+## What the second stretch found: cat could not prepare, and could not say so
+
+The stretch of 2026-12-11 23:35 UTC did real work in its first cycle — an
+assessment and a synthesis of three results — and then nothing at all, for
+forty minutes: one step a cycle, about 13,000 tokens of input every five
+minutes, writing nothing. Four questions a person had filed sat `filed` and
+untouched. kltm: "can you expand on why cat is paralyzed again?"
+
+Two defects, one cause.
+
+**Cat could not prepare a person's request.** The rule that cat may never
+approve one is right, and came from the first real-model trial, where cat
+gave its own go-ahead to a request a person had filed and not approved. But
+the instruction written beside it went further — "leave its question to
+them: do not start the same work under a request of your own" — and so
+forbade cat from *writing the Brief*, which approves nothing and is the one
+step that would move the request. A request a person files with no Brief was
+therefore the one kind of work cat could neither do nor prepare, and filing
+work as a person was the surest way to make it unreachable.
+
+`prepare_request` is the fix: in a cycle, cat writes the Brief on a request a
+person filed and left without one, and nothing runs. It refuses cat's own
+requests and anything already briefed. The blackboard needed no change — it
+never had an author check on a Brief, so the prohibition was only ever in the
+instructions. Those now say to prepare it, and that the go-ahead is still
+theirs alone (prompt 19).
+
+**And it could not report being stuck.** A meeting is called when no line is
+warm, or when only cat's own are. The four waiting questions were warm — a
+person had spoken on each — so from the inside there was visible work, and
+`meeting_reason` returned nothing. Cat could neither act nor hand back, so it
+span. `cats_to_act_on` now says a line whose every open record is a person's
+request waiting on that person's go-ahead is not work available, and the new
+`MeetingReason` value `waiting-on-people` is what cat reports when every warm
+line is of that kind.
+
+Both were found by watching a real stretch; no scripted test had asked about
+either, and the second is invisible unless a cycle runs repeatedly with
+nothing to do.

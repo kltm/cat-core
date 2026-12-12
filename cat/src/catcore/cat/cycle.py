@@ -14,6 +14,7 @@ drawn filled in from what the turn in fact did.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -24,7 +25,7 @@ from catcore.blackboard import spending as spending_of
 from catcore.blackboard.client import Client
 from catcore.blackboard.documents import Granted
 from catcore.blackboard.view import View, by_a_person, by_cat_alone, stretch_began
-from catcore.contracts import CONTRACT_VERSION, markers
+from catcore.contracts import CONTRACT_VERSION, markers, states
 
 from .tools import plain
 
@@ -319,12 +320,26 @@ REASONS = {
     "a-period": "the longest stretch that RESOURCES allows has run",
     "all-lines-cold": "no line of work is warm",
     "only-cats-own-lines-warm": "every line a person started or marked is cold, and only my own are warm",
+    "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
     "overwhelmed": "more arrived than I could take in",
     "resources-nearly-spent": "what RESOURCES grants for a stretch is spent",
     "a-failure-repeated": "the same failure happened again",
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",
 }
+
+
+def cats_to_act_on(line: lines_of.Line, views: Mapping[int, View]) -> bool:
+    """Whether a line holds anything cat may itself do something with. False
+    when every record of it that has not ended is a person's own request
+    waiting for that person's go-ahead: cat may neither start those nor take
+    their question up, so such a line is not work available to it."""
+    open_now = [views[number] for number in line.members
+                if number in views and not views[number].withdrawn and views[number].state not in states.FINAL]
+    if not open_now:
+        return True   # nothing open: what has returned is cat's to build on
+    return not all(view.state == "briefed" and view.held is None and not by_cat_alone(view.filed_by)
+                   for view in open_now)
 
 
 def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
@@ -347,6 +362,12 @@ def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
         return "all-lines-cold"
     if all(line.cats_own for line in warm):
         return "only-cats-own-lines-warm"
+    # A line whose every open record waits on its own person's go-ahead is
+    # warm and is not work cat may do. Counting it as work left cat awake
+    # every five minutes with nothing it could act on, and no reason to
+    # report that (2026-12-11, the stretch of 23:35 UTC).
+    if not any(cats_to_act_on(one, made.views) for one in warm):
+        return "waiting-on-people"
     return None
 
 

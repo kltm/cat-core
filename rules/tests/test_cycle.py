@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import json
 
+from catcore.blackboard.view import by_cat_alone
 from catcore.cat import cat as cat_module
 from catcore.cat import cycle as cycle_of
 from catcore.contracts import markers
 
-from .board import ORG
+from .board import ORG, ask
 from .drive import grant, push_result, push_status, say
-from .test_with_cat import ANA, CAT, CHANNEL, LEDGER, World, asks_and_approves, calls
+from .test_with_cat import ANA, CAT, CHANNEL, LEDGER, World, asks_and_approves, calling, calls
 
 #: The request `asks_and_approves` files, and the one a cycle then files after the mode's issue and the stretch's.
 FIRST = 1
@@ -221,3 +222,33 @@ def test_how_often_cat_wakes_is_the_groups_and_the_quiet_pace_follows_it() -> No
                 cycle_every_s=300)
     # A group that quickens the cycle quickens the quiet pace with it.
     assert (quick.cycle_every_s, quick.quiet_every_s) == (300, 1200)
+
+
+def test_a_cycle_prepares_a_persons_request_and_still_cannot_start_it() -> None:
+    """kltm, 2026-12-11, of four questions he filed that cat left alone:
+    "can you expand on why cat is paralyzed again?" Cat may not approve a
+    person's request, which is right; it may now write the Brief, which
+    starts nothing and saves them the work."""
+    world, _, mode, _ = autonomous(
+        calls("read_request", number=4),
+        calling("prepare_request", {
+            "number": 4, "task": "Find what is reported, each claim with its passage.",
+            "runner_class": "Researcher"}),
+        calls("decide", summary="Prepared #5 for its person; starting it is theirs."),
+    )
+    asked = world.ledger.opens("A question of a person's", "Please look into this.")
+    world.board.input(asked)
+    assert world.client.read(asked).state == "filed"
+    world.events(mode)
+
+    seen = world.client.read(asked)
+    # The Brief is on their request, and nothing is running: it waits for them.
+    assert seen.state == "briefed" and seen.run_id is None
+    briefed = next(reply for _, reply in seen.replies
+                   if reply.enacted and reply.event.event_kind == "brief-accepted")
+    assert by_cat_alone(briefed.event.asked_by)
+    # And cat still cannot start it: that rule is untouched.
+    say(world.ledger, world.board, asked, ask("approve_launch"), author=CAT)
+    last = world.client.read(asked).replies[-1][1]
+    assert not last.enacted
+    assert [one.name for one in last.failed_checks or []] == ["launch.a-persons-to-start"]
