@@ -252,3 +252,22 @@ def test_a_cycle_prepares_a_persons_request_and_still_cannot_start_it() -> None:
     last = world.client.read(asked).replies[-1][1]
     assert not last.enacted
     assert [one.name for one in last.failed_checks or []] == ["launch.a-persons-to-start"]
+
+
+def test_direction_is_the_newest_word_in_this_stretch_and_a_mode_comment_carries_it() -> None:
+    """kltm, 2026-12-12: a one-word "hold" given when he cleared one meeting
+    was still being obeyed in a later stretch, and the words of the comment
+    that turned the mode back on were never shown to cat at all."""
+    world, _, mode, _ = autonomous()
+    say(world.ledger, world.board, mode, "/event-driven")
+    say(world.ledger, world.board, mode, "Hold off for now.\n\n/autonomous")
+    made = cycle_of.prepare(world.client, ORG, world.ledger.now())
+    # The words of the comment that turns the mode on are the direction.
+    assert "Hold off for now." in made.direction
+    # A later stretch does not inherit them: what was said for one stretch
+    # was being obeyed in the next, which is what span cat for forty minutes.
+    say(world.ledger, world.board, mode, "/event-driven")
+    say(world.ledger, world.board, mode, "Work the four new questions first.\n\n/autonomous")
+    made = cycle_of.prepare(world.client, ORG, world.ledger.now())
+    assert "Work the four new questions first." in made.direction
+    assert "Hold off for now." not in made.direction

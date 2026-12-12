@@ -118,9 +118,19 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     made.spending = spending_of.read(spending_path, now)
     if under_way:
         made.stretch, made.began = mode_view.stretch, began
-        cleared = next((reply for _, reply in reversed(mode_view.replies)
-                        if reply.enacted and reply.event.event_kind == "meeting-cleared"), None)
-        said = mode_view.source(cleared.answers) if cleared is not None else None
+        # What a person last said about what to do next: a clearance, or
+        # turning the mode on, whichever came last, and only within this
+        # stretch. Before this, direction came from a clearance alone and
+        # outlived the stretch it was given for: a one-word "hold" given at
+        # one meeting was still being obeyed two stretches later, while the
+        # words of the comment that turned the mode on were never shown at
+        # all (2026-12-12).
+        said_by_a_person = [reply for _, reply in mode_view.replies
+                            if reply.enacted and reply.event.time >= began
+                            and str(getattr(reply.event.event_kind, "value", reply.event.event_kind))
+                            in ("meeting-cleared", "mode-set")]
+        latest = said_by_a_person[-1] if said_by_a_person else None
+        said = mode_view.source(latest.answers) if latest is not None else None
         made.direction = plain(getattr(said, "body", "") or "", 1500)
         stretch_view = client.read(made.stretch)
         made.cycle = max(stretch_view.decisions, default=0) + 1

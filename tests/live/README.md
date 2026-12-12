@@ -115,3 +115,39 @@ Neither service is restarted for this: both read the file as they need it. A
 keeper that has died looks like, and it must stop cat exactly as `stopped`
 does. What a person asks of cat goes on throughout; only what cat starts by
 itself is held back.
+
+## Where are we, and resetting
+
+Two scripts written on 2026-12-12, after four claims about live state in one
+session turned out to be wrong: a grant said to be live that had never been
+committed, a direction said to have reached cat that never did, and work said
+to be under way that had not started.
+
+**`where_are_we.sh SETTINGS [USER@HOST] [SSH_KEY]`** prints what the
+installation is actually running, and reads only: this checkout's commit, tag,
+uncommitted and unpushed work; the settings' tag, digest, cycle and limits;
+RESOURCES **as the organization has it**, not as a clone has it; the mode, and
+the newest word a person said on the mode's issue; what waits on a person; and
+each service's release, health and spending state, with cat's newest cycles.
+Run it before a change and after one. A claim about live state that this has
+not printed is a recollection, not a fact.
+
+Note how it finds a person's comment: by the absence of the system's own
+markers, not by the author's login, since an App's login does not end in
+`[bot]`. The first version got that wrong and reported the blackboard's own
+words as the person's.
+
+**`reset_a_stretch.sh SETTINGS DIRECTION_FILE [--apply]`** puts an
+installation back to a clean stretch: the mode to event-driven, every still
+open test request of the system's own closed (not merely marked, so it leaves
+the dashboard and cat's view), then the mode to autonomous with the direction
+file's words as the comment. Without `--apply` it says what it would do and
+changes nothing. It never touches a person's real requests, cat's store, or
+the records of earlier stretches.
+
+Why the direction goes in that comment: since `v0.1.0-rc41` the direction cat
+is shown is the newest thing a person said **in this stretch**, by a clearance
+or by the comment that turned the mode on. Before that it came from a
+clearance alone and outlived its stretch — a one-word "hold" was still being
+obeyed two stretches later, while the words of the comment that turned the
+mode back on were never shown at all.
