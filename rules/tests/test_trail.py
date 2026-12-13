@@ -125,19 +125,34 @@ def test_a_reply_in_the_file_that_is_not_one_is_left_out(tmp_path: Path) -> None
     assert store.error == "Reply"
 
 
-def test_an_installation_older_than_the_copy_fills_in_rather_than_differing(tmp_path: Path) -> None:
+def test_an_installation_older_than_the_copy_is_filled_in_from_the_ledger(tmp_path: Path) -> None:
     # What every installation running before this release looks like: the
-    # issue has replies the copy never saw. It is not a difference, and the
-    # journal says so.
+    # issue has replies the copy never saw. The coherency pass fills the
+    # copy in from the comments, which are still the source, so no record
+    # needs a migration and none is left out of the comparison.
     noted: list[tuple[str, dict[str, Any]]] = []
     store = Trail(tmp_path)
-    _ledger, board, number = to("running", trail=store,
+    ledger, board, number = to("running", trail=store,
                                note=lambda kind, **fields: noted.append((kind, fields)))
-    store.write(number, store.replies(number)[2:])
+    on_the_issue = [reply.event.seq for _, reply in view(ledger, number).replies]
+    store.write(number, [])
+    assert store.replies(number) == [], "the copy knows nothing of this record"
     board._cohere(number)
     kinds = [kind for kind, _ in noted]
-    assert "trail-filling-in" in kinds
+    assert "trail-filled-in" in kinds
     assert "trail-differs" not in kinds
+    assert [reply.event.seq for reply in store.replies(number)] == on_the_issue
+    # And it is a true copy, not merely the right number of replies.
+    assert differs(ledger, board, number) == []
+
+
+def test_a_record_with_no_replies_yet_is_left_alone(tmp_path: Path) -> None:
+    noted: list[tuple[str, dict[str, Any]]] = []
+    ledger, board = make(trail=Trail(tmp_path), note=lambda kind, **fields: noted.append((kind, fields)))
+    number = ledger.opens("A question nobody has answered", "Please find out.")
+    board._cohere(number)
+    assert not [kind for kind, _ in noted if kind.startswith("trail-")]
+    assert board.trail.replies(number) == []
 
 
 def test_a_difference_is_written_to_the_journal(tmp_path: Path) -> None:

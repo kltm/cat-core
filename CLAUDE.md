@@ -40,8 +40,11 @@ section for a part before changing that part.
   directory). A field added to `View` is therefore built the same way from
   both, and `trail.differences` compares every field by name, so a new one
   is covered without being named there. Through step 4 of the encyclopedia
-  plan the comments are still the source and the copy is only compared
-  against them; `trail-differs` in the journal means they disagree.
+  plan the comments are still the source: the coherency pass rebuilds the
+  copy from them for any record that does not hold them all, then compares.
+  `trail-differs` in the journal means the two disagree, which is a defect in
+  how a reply is written into the copy; `trail-filled-in` is the rebuild and
+  is expected once per record.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in

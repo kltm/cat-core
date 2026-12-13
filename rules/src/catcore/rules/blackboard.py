@@ -430,18 +430,24 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         journal. Nothing is decided here: it is how the copy earns the right
         to be read from, before progress leaves the comments.
 
-        A trail that does not yet hold every reply the comments hold is an
-        installation that was running before the copy existed, which is not
-        a difference. It fills in as the record is replied to."""
+        A trail that does not hold every reply the comments hold is filled
+        in from them here. That is the rebuild: the ledger is still the
+        source, so an installation that was running before the copy existed
+        is made whole the first time the blackboard looks at each record,
+        and no migration is needed. The comparison that follows is then
+        trivially equal on that first pass and means something on every
+        later one, where it asks what it is for: whether writing each reply
+        into the copy has kept the copy true."""
+        if not view.replies:
+            return
         held = self.trail.replies(view.number)
-        if not held:
-            return
-        theirs = {reply.event.seq for _, reply in view.replies}
-        mine = {reply.event.seq for reply in held}
-        if theirs - mine:
-            self.note("trail-filling-in", request={"repository": self.ledger_name, "number": view.number},
-                      missing=len(theirs - mine), held=len(mine))
-            return
+        theirs = [reply for _, reply in view.replies]
+        missing = {reply.event.seq for reply in theirs} - {reply.event.seq for reply in held}
+        if missing:
+            self.trail.write(view.number, theirs)
+            self.note("trail-filled-in", request={"repository": self.ledger_name, "number": view.number},
+                      filled=len(missing), held=len(theirs))
+            held = self.trail.replies(view.number)
         differs = trail_differences(view, of_replies(view.issue, held))
         if differs:
             self.note("trail-differs", request={"repository": self.ledger_name, "number": view.number},
