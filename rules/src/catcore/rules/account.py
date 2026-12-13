@@ -210,7 +210,9 @@ def _act(view: View, reply: model.Reply, address: str) -> str | None:
     # run-started, part-ended and no-change are the machinery advancing, or a
     # restatement of what another act already says. cat writing a reading is
     # an act, but the reading itself is in this account: saying that it was
-    # written adds nothing a reader of the account needs.
+    # written adds nothing a reader of the account needs. A cycle choosing
+    # this line is the same: its reason is below, under cat's name, with the
+    # cycle and the day in it.
     return None
 
 
@@ -319,7 +321,24 @@ def in_order(view: View, address: str, said: Mapping[str, Any]) -> list[str]:
     points = [str(one).strip() for one in (said.get("points") or []) if str(one).strip()]
     if points:
         out += ["### Points of interest — cat's reading", "", *(f"- {one}" for one in points), ""]
+    chosen = _chosen(view)
+    if chosen:
+        out += ["### Why cat chose this work — cat's reading", "", *chosen, ""]
     return out
+
+
+def _chosen(view: View) -> list[str]:
+    """Why each cycle of autonomous mode gave this line of work its
+    attention, in cat's own words. Every cycle that chose it is kept: they
+    are a record of attention over time, and the newest does not replace
+    the one before it, as a reading of the record does."""
+    rows = []
+    for _, reply in view.replies:
+        if not reply.enacted or reply.lead is None or _value(reply.event.event_kind) != "line-chosen":
+            continue
+        when = reply.event.time.strftime("%Y-%m-%d")
+        rows.append(f"- **Cycle {reply.cycle}**, {when} — {' '.join(reply.lead.why.split())}")
+    return rows
 
 
 def cross_references(view: View, address: str, said: Mapping[str, Any]) -> list[str]:

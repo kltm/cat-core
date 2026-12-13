@@ -1613,6 +1613,7 @@
                 "commentary-recorded",
                 "stretch-opened",
                 "decision-recorded",
+                "line-chosen",
                 "mark-set",
                 "state-recorded",
                 "state-confirmed",
@@ -4095,7 +4096,7 @@
                     ]
                 },
                 "cycle": {
-                    "description": "For a decision record, which cycle of its stretch it is of.",
+                    "description": "For a decision record, which cycle of its stretch it is of. For a line a cycle chose, the same.",
                     "type": [
                         "integer",
                         "null"
@@ -4164,6 +4165,17 @@
                         }
                     ],
                     "description": "On a record of what is known not to be so, which of the four it is."
+                },
+                "lead": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Lead"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For a line a cycle chose: the lead as cat wrote it in that cycle's decision record. Its `why` is cat's own sentence, and the account carries it under cat's name."
                 },
                 "made": {
                     "anyOf": [

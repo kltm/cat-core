@@ -707,6 +707,9 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append("**The record of this stretch was opened.**")
     elif kind == "decision-recorded":
         parts.append(f"**Decision recorded** for cycle {reply.cycle}.")
+    elif kind == "line-chosen":
+        parts.append(f"**cat gave this line of work its attention in cycle {reply.cycle}** of a stretch of "
+                     "autonomous mode. Its reason is in this record's account above, marked as cat's.")
     elif kind == "state-confirmed":
         parts.append("**Confirmed.** A person stands behind this record; it is no longer provisional.")
     elif kind == "state-withdrawn":

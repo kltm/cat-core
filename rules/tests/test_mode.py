@@ -3,6 +3,7 @@ states a meeting adds, and the one rule that follows from it."""
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from catcore.contracts import markers, validate
@@ -260,3 +261,53 @@ def test_a_stretch_has_a_record_of_its_own_where_cat_leaves_each_cycles_decision
     assert not ledger.issue(first).open and ledger.issue(second).open
     say(ledger, board, mode, "/event-driven")
     assert not ledger.issue(second).open
+
+
+def test_cats_reason_for_choosing_a_line_stands_in_the_account_of_that_work() -> None:
+    """The decision record says why a cycle gave a line its attention. The
+    reason belongs where the work is, not where the machinery is."""
+    noted: list[tuple[str, dict[str, Any]]] = []
+    ledger, board = make(note=lambda kind, **fields: noted.append((kind, fields)))
+    grant(ledger)
+    board.tick()
+    mode = board.mode_number()
+    assert mode is not None
+    number = briefed(ledger, board)
+    say(ledger, board, mode, "/autonomous")
+    stretch = view(ledger, mode).stretch
+    assert stretch is not None
+    why = "Its result names pathways nothing has looked at in muscle."
+    say(ledger, board, stretch, decision(1, leads=[{"line": number, "chosen": True, "why": why}]), author=CAT)
+
+    reply = last(ledger, number)
+    assert reply.lead is not None
+    assert (reply.event.event_kind, reply.cycle, reply.lead.why) == ("line-chosen", 1, why)
+    body = ledger.issue(number).body
+    assert "### Why cat chose this work — cat's reading" in body
+    assert "- **Cycle 1**" in body and why in body
+    # Under cat's heading and nowhere else: a rendered section is the blackboard's.
+    assert body.index(why) > body.index("### Why cat chose this work")
+
+    # The same decision read again writes nothing twice.
+    was = len(ledger.issue(number).comments)
+    say(ledger, board, stretch, decision(1, leads=[{"line": number, "chosen": True, "why": why}]), author=CAT)
+    assert len(ledger.issue(number).comments) == was
+
+    # A line considered and left says nothing on it; a later cycle that
+    # chooses it again is kept beside the first, not in place of it.
+    say(ledger, board, stretch, decision(2, leads=[{"line": number, "chosen": False, "why": "Its run has not ended."}]),
+        author=CAT)
+    assert kinds(ledger, number).count("line-chosen") == 1
+    say(ledger, board, stretch, decision(3, leads=[{"line": number, "chosen": True, "why": "The run ended."}]),
+        author=CAT)
+    assert kinds(ledger, number).count("line-chosen") == 2
+    body = ledger.issue(number).body
+    assert "- **Cycle 1**" in body and "- **Cycle 3**" in body
+
+    # A line whose first record the blackboard writes whole, and one that is
+    # no record of this ledger: there is no account to put a reading in, and
+    # the decision record still holds the reason.
+    say(ledger, board, stretch, decision(4, leads=[{"line": stretch, "chosen": True, "why": "Itself."}]), author=CAT)
+    say(ledger, board, stretch, decision(5, leads=[{"line": 998, "chosen": True, "why": "Gone."}]), author=CAT)
+    assert [fields["request"]["number"] for kind, fields in noted if kind == "line-not-accounted"] == [stretch, 998]
+    assert kinds(ledger, number).count("line-chosen") == 2

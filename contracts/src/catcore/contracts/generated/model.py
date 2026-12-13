@@ -782,6 +782,10 @@ class EventKind(str, Enum):
     """
     cat's decision record for one cycle was recorded.
     """
+    line_chosen = "line-chosen"
+    """
+    A cycle of autonomous mode gave a line of work its attention, and said why. It is written on the first record of that line, so that the reason stands in the account of the work it is about.
+    """
     mark_set = "mark-set"
     """
     A record, or its line, was marked, or its marks were taken off.
@@ -3420,7 +3424,8 @@ class Reply(Record):
     outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     mode: Optional[ModeState] = Field(default=None, description="""On the issue that holds the installation's mode: the mode as of this reply. The newest such reply says what the mode is.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     stretch: Optional[int] = Field(default=None, description="""On the issue that holds the mode: the issue that is the record of the stretch this reply begins. On that record: itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
-    cycle: Optional[int] = Field(default=None, description="""For a decision record, which cycle of its stretch it is of.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply']} })
+    cycle: Optional[int] = Field(default=None, description="""For a decision record, which cycle of its stretch it is of. For a line a cycle chose, the same.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply']} })
+    lead: Optional[Lead] = Field(default=None, description="""For a line a cycle chose: the lead as cat wrote it in that cycle's decision record. Its `why` is cat's own sentence, and the account carries it under cat's name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
     descends_from: Optional[list[int]] = Field(default=None, description="""The records this one came from, by number, as the blackboard checked them when it accepted a Brief or recorded what is known not to be so. The newest such reply says what the record descends from.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Reply']} })
     mark: Optional[MarkNote] = Field(default=None, description="""A mark as it now stands on this record, or its marks taken off.""", json_schema_extra = { "linkml_meta": {'domain_of': ['MarkNote', 'Reply', 'Ask']} })
     made: Optional[Made] = Field(default=None, description="""A repository the blackboard made for this record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })

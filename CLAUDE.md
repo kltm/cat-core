@@ -53,6 +53,17 @@ section for a part before changing that part.
   the encyclopedia plan they still hold every reply, so which replies exist
   is theirs to say and rule 2 reads a deletion from the place it left. When
   progress leaves them (step 5) that detection moves to the copy.
+- **An account's rendered sentences and cat's are never mixed**
+  (`rules/.../account.py`). The blackboard writes what the records fix; a
+  choice among true things is cat's and stands under a heading that says so.
+  Two of cat's reach a record's account: its reading of the record, where
+  the newest replaces the one before (`record_commentary`), and why a cycle
+  of autonomous mode chose that line of work, where every cycle is kept
+  beside the others. The second is written on the line's first record when
+  the decision record is read on the stretch's. **A reply the blackboard
+  writes on a record other than the one it is handling names a synthetic
+  `answers`** (`chose:<stretch>:<cycle>`, as `opened:<number>`), so reading
+  the input again writes nothing twice.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in

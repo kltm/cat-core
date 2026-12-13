@@ -192,6 +192,37 @@ class Modes:
             return
         decision = model.Decision.model_validate(data["decision"])
         self._say(view, "decision-recorded", answers=answers, who=who, operation=operation, cycle=decision.cycle)
+        self._chose(view.number, decision, who)
+
+    def _chose(self: Blackboard, stretch: int, decision: model.Decision, who: model.Actor) -> None:
+        """Put cat's reason for choosing a line of work in the account of
+        that work, which is where a reader of it looks.
+
+        The decision record says, of each line the cycle considered, whether
+        it was given attention and why. The why is cat's own sentence, and a
+        line's first record is where it belongs: a reader of the work finds
+        why a cycle chose it, instead of having to find the cycle. What the
+        cycle read, wrote, and spent stays on the decision record itself,
+        which is the stretch's to hold.
+
+        One reply per line per cycle: its `answers` names the stretch and the
+        cycle, so a decision the blackboard reads again writes nothing twice.
+        """
+        for lead in decision.leads or []:
+            if not lead.chosen or not lead.why.strip():
+                continue
+            view = self._view_or_none(lead.line)
+            if view is None or not self._has_an_account(view):
+                # A line that names no record of this ledger, or one whose
+                # text the blackboard writes whole: there is no account to
+                # put a reading in, and the decision record still holds it.
+                self.note("line-not-accounted", request={"repository": self.ledger_name, "number": lead.line},
+                          stretch=stretch, cycle=decision.cycle)
+                continue
+            answers = f"chose:{stretch}:{decision.cycle}"
+            if any(reply.answers == answers for _, reply in view.replies):
+                continue
+            self._say(view, "line-chosen", answers=answers, who=who, cycle=decision.cycle, lead=lead)
 
     def _cohere_stretch(self: Blackboard, view: View) -> None:
         """The record of a stretch: its label, and open only while it is
