@@ -11,11 +11,12 @@ list alone the same `View` can be built, without reading a single comment,
 which is what lets progress leave the comments (step 5 of the plan
 `the-ledger-as-an-encyclopedia`).
 
-Through step 4 nothing is decided from it. It is written and compared
-against the comments, and the comments remain the source. A record it does
-not hold, or holds short, is simply read from the ledger as before, so an
-installation that has been running since before this existed fills in as it
-goes and a file that cannot be read is no reason to stop.
+**It is what a record is read from** (part 2 of section 10 of that plan).
+The comments are what it is rebuilt from when it holds a record short, and
+what is read instead when the two disagree, because until progress leaves
+them they still hold every reply. So a copy that has gone bad, or that an
+older release wrote, or that a record is missing from, costs a rebuild and
+never a wrong answer: the ledger is still there to be read.
 
 **One writer.** Two blackboards against one ledger was nearly safe while the
 ledger was the truth, because each re-read what the other wrote. A store in
@@ -29,7 +30,14 @@ import os
 import tempfile
 from pathlib import Path
 
+from catcore.blackboard.ledger import Comment
+from catcore.blackboard.view import as_comment
 from catcore.contracts import model, validate
+
+#: One record's replies, each with the comment it was written as: the shape
+#: a `View` holds them in, so that what the store gives and what the
+#: comments give are the same thing.
+Held = list[tuple[Comment, model.Reply]]
 
 
 def _name(number: int) -> str:
@@ -46,16 +54,17 @@ class Trail:
         #: Why a file could not be read or written, for the journal.
         self.error = ""
         #: The copy held when there is no directory to keep one in.
-        self._memory: dict[int, list[model.Reply]] = {}
+        self._memory: dict[int, Held] = {}
 
     # ------------------------------------------------------------------
     # Reading
     # ------------------------------------------------------------------
 
-    def replies(self, number: int) -> list[model.Reply]:
-        """One record's replies, in the order they were written. Empty when
-        the record is not held, which is not distinguished from a record
-        with no replies: either way the ledger is read."""
+    def replies(self, number: int) -> Held:
+        """One record's replies, in the order they were written, each with
+        the comment it was written as. Empty when the record is not held,
+        which is not distinguished from a record with no replies: either way
+        the ledger is read and the copy is filled in from it."""
         if self.path is None:
             return list(self._memory.get(number, ()))
         file = self.path / _name(number)
@@ -70,16 +79,32 @@ class Trail:
             return []
         return self._of(data)
 
-    def _of(self, data: list[object]) -> list[model.Reply]:
+    def _of(self, data: list[object]) -> Held:
         """The replies a file holds. One that does not validate is left out
         rather than raised on: the trail is a copy, and a copy that has gone
-        bad must not stop the service that can read the ledger instead."""
-        out: list[model.Reply] = []
+        bad must not stop the service that can read the ledger instead.
+
+        A file an earlier release wrote held bare replies, with no comment
+        beside them. It is read as nothing held, so the record is filled in
+        from the comments the next time the blackboard looks at it, which is
+        the same rebuild an installation older than the copy gets. It is not
+        an error: nothing was lost and nothing needs a migration."""
+        out: Held = []
         for one in data:
-            if not isinstance(one, dict) or not validate(one, kind="Reply").ok:
+            if not isinstance(one, dict) or "reply" not in one:
+                return []
+            reply = one.get("reply")
+            if not isinstance(reply, dict) or not validate(reply, kind="Reply").ok:
                 self.error = "Reply"
                 continue
-            out.append(model.Reply.model_validate(one))
+            said = one.get("comment") if isinstance(one.get("comment"), dict) else {}
+            node_id = said.get("node_id") or ""
+            comment_id = said.get("id") or 0
+            if not isinstance(node_id, str) or not isinstance(comment_id, int):
+                self.error = "Comment"
+                continue
+            kept = model.Reply.model_validate(reply)
+            out.append((as_comment(kept, node_id, comment_id), kept))
         return out
 
     def numbers(self) -> list[int]:
@@ -100,24 +125,27 @@ class Trail:
     # Writing
     # ------------------------------------------------------------------
 
-    def append(self, number: int, reply: model.Reply) -> None:
-        """Add one reply to a record's trail, in the place its number gives
-        it. A reply whose number is already held replaces the one there: a
-        reply written again after a removal or a repair stands where the
-        first one stood, exactly as the ledger reads it."""
-        kept = [one for one in self.replies(number) if one.event.seq != reply.event.seq]
-        kept.append(reply)
-        kept.sort(key=lambda one: one.event.seq)
+    def append(self, number: int, said: Comment, reply: model.Reply) -> None:
+        """Add one reply to a record's trail, with the comment it was
+        written as, in the place its number gives it. A reply whose number
+        is already held replaces the one there: a reply written again after
+        a removal or a repair stands where the first one stood, under the
+        comment it now is, exactly as the ledger reads it."""
+        kept = [one for one in self.replies(number) if one[1].event.seq != reply.event.seq]
+        kept.append((said, reply))
+        kept.sort(key=lambda one: one[1].event.seq)
         self.write(number, kept)
 
-    def write(self, number: int, replies: list[model.Reply]) -> None:
+    def write(self, number: int, held: Held) -> None:
         if self.path is None:
-            self._memory[number] = list(replies)
+            self._memory[number] = list(held)
             return
         try:
             self.path.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile("w", dir=self.path, delete=False) as handle:
-                json.dump([one.model_dump(mode="json", exclude_none=True) for one in replies], handle)
+                json.dump([{"comment": {"node_id": said.node_id, "id": said.id},
+                            "reply": one.model_dump(mode="json", exclude_none=True)}
+                           for said, one in held], handle)
                 beside = Path(handle.name)
             os.replace(beside, self.path / _name(number))
             self.error = ""
@@ -151,9 +179,9 @@ class Trail:
         return ""
 
 
-#: What a `View` holds that is not read from the replies: the issue itself,
-#: and the comments the replies were written as, which the store does not
-#: keep because the point of the store is a reply that has no comment.
+#: What a `View` holds that is not compared field by field: the issue
+#: itself, which both sources are given, and the replies, which are
+#: compared by `_shape` instead because only part of a comment is kept.
 NOT_OF_REPLIES = ("issue", "replies")
 
 
@@ -164,8 +192,13 @@ def differences(of_comments: object, of_trail: object) -> list[str]:
 
     Every field is compared, by name, so that a field added to `View` later
     is covered without anyone remembering to add it here. The replies
-    themselves are compared by number and kind, since the comment each was
-    written as is deliberately not kept.
+    themselves are compared by number, kind, whether they were enacted, and
+    the comment each was written as, which is what the rules that put a
+    reply back or take it away reach it by.
+
+    It says nothing about a copy that holds a reply the comments do not:
+    compare only where both hold the same numbers, or a copy that is doing
+    its job reads as a copy that is wrong.
     """
     out: list[str] = []
     for name in sorted(set(vars(of_comments)) | set(vars(of_trail))):
@@ -179,9 +212,9 @@ def differences(of_comments: object, of_trail: object) -> list[str]:
     return sorted(out)
 
 
-def _shape(view: object) -> list[tuple[int, str, bool]]:
-    return [(reply.event.seq, str(reply.event.event_kind), reply.enacted)
-            for _, reply in getattr(view, "replies", [])]
+def _shape(view: object) -> list[tuple[int, str, bool, str]]:
+    return [(reply.event.seq, str(reply.event.event_kind), reply.enacted, said.node_id)
+            for said, reply in getattr(view, "replies", [])]
 
 
 def _alive(pid: str) -> bool:

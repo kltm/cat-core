@@ -422,40 +422,66 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
     # ------------------------------------------------------------------
 
     def _view(self, number: int) -> View:
-        return read(self._as_written(self.ledger.issue(number)), self.own)
+        """A record as the blackboard reads it: from its own copy of the
+        replies it wrote, with the comments as the rebuild.
 
-    def _trail_agrees(self, view: View) -> None:
-        """Compare the blackboard's own copy of a record's replies against
-        the comments it reads the record from, and write what differs to the
-        journal. Nothing is decided here: it is how the copy earns the right
-        to be read from, before progress leaves the comments.
+        Part 2 of the store (section 10 of the plan `the-ledger-as-an-
+        encyclopedia`). The comments are read as well, and that is not
+        waste: until progress leaves them they hold every reply, so they
+        are both what the copy is rebuilt from when it falls short and what
+        is read instead when the two disagree. A difference is therefore a
+        defect in the copy, never a change in what the blackboard does."""
+        of_comments = read(self._as_written(self.ledger.issue(number)), self.own)
+        of_copy = self._of_the_copy(of_comments)
+        return of_comments if of_copy is None else of_copy
 
-        A trail that does not hold every reply the comments hold is filled
-        in from them here. That is the rebuild: the ledger is still the
-        source, so an installation that was running before the copy existed
-        is made whole the first time the blackboard looks at each record,
-        and no migration is needed. The comparison that follows is then
-        trivially equal on that first pass and means something on every
-        later one, where it asks what it is for: whether writing each reply
-        into the copy has kept the copy true."""
-        if not view.replies:
-            return
+    def _of_the_copy(self, view: View) -> View | None:
+        """The record built from the blackboard's own copy of its replies,
+        or nothing when the copy cannot stand for the comments.
+
+        A copy that does not hold every reply the comments hold is filled
+        in from them here. That is the rebuild: the ledger is still what a
+        copy is made from, so an installation that was running before the
+        copy existed is made whole the first time the blackboard looks at
+        each record, and no migration is needed. The comparison that
+        follows is then trivially equal on that first pass and means
+        something on every later one, where it asks what it is for: whether
+        writing each reply into the copy has kept the copy true.
+
+        Which replies exist is still the comments' to say. A copy that
+        holds a reply they do not is a reply someone deleted by hand, and
+        rule 2 reads that from the place it left: the copy could answer it
+        instead, and must once progress leaves the comments, but through
+        step 4 the rule is the comments' and the copy stands aside."""
+        where = {"repository": self.ledger_name, "number": view.number}
         held = self.trail.replies(view.number)
-        theirs = [reply for _, reply in view.replies]
-        missing = {reply.event.seq for reply in theirs} - {reply.event.seq for reply in held}
+        if not view.replies and not held:
+            return None
+        theirs = {reply.event.seq for _, reply in view.replies}
+        missing = theirs - {reply.event.seq for _, reply in held}
         if missing:
-            self.trail.write(view.number, theirs)
-            self.note("trail-filled-in", request={"repository": self.ledger_name, "number": view.number},
-                      filled=len(missing), held=len(theirs))
+            # What the comments hold, over what the copy holds, so that
+            # filling a record in never takes out a reply the comments have
+            # lost: that one is the copy's to keep.
+            whole = {reply.event.seq: (said, reply) for said, reply in held}
+            whole.update({reply.event.seq: (said, reply) for said, reply in view.replies})
+            self.trail.write(view.number, [whole[place] for place in sorted(whole)])
+            self.note("trail-filled-in", request=where, filled=len(missing), held=len(whole))
             held = self.trail.replies(view.number)
-        differs = trail_differences(view, of_replies(view.issue, held))
-        if differs:
-            self.note("trail-differs", request={"repository": self.ledger_name, "number": view.number},
-                      fields=differs)
         if self.trail.error:
-            self.note("trail-not-read", request={"repository": self.ledger_name, "number": view.number},
-                      error_class=self.trail.error)
+            self.note("trail-not-read", request=where, error_class=self.trail.error)
             self.trail.error = ""
+            return None
+        ahead = {reply.event.seq for _, reply in held} - theirs
+        if ahead:
+            self.note("trail-ahead", request=where, replies=sorted(ahead))
+            return None
+        of_copy = of_replies(view.issue, held)
+        differs = trail_differences(view, of_copy)
+        if differs:
+            self.note("trail-differs", request=where, fields=differs)
+            return None
+        return of_copy
 
     def repository(self, number: int) -> str:
         return f"{self.settings.organization}/r-{number:04d}"
@@ -523,11 +549,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             # quote is left out when it matches.
             text = replies.compose(reply, acceptance=acceptance)
             self.note("reply-quote-withheld", request={"repository": self.ledger_name, "number": view.number})
-        self.ledger.reply(view.number, text)
-        # The blackboard's own copy, after the comment it copies: through
-        # step 4 the comment is the source, so the trail must not hold a
-        # reply the ledger does not.
-        self.trail.append(view.number, reply)
+        said = self.ledger.reply(view.number, text)
+        # The blackboard's own copy, after the comment it copies, and with
+        # the comment's ids: a reply is read back from the copy, and the
+        # rules that put one back or take it away reach its comment by id.
+        self.trail.append(view.number, said, reply)
         if enacted and reply.state:
             self.ledger.set_status(view.number, f"status:{reply.state}")
         if enacted and (kind == "request-filed" or reply.state in states.FINAL):

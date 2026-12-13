@@ -39,12 +39,20 @@ section for a part before changing that part.
   (`view.of_replies`, kept by `rules/.../trail.py` under the service's state
   directory). A field added to `View` is therefore built the same way from
   both, and `trail.differences` compares every field by name, so a new one
-  is covered without being named there. Through step 4 of the encyclopedia
-  plan the comments are still the source: the coherency pass rebuilds the
-  copy from them for any record that does not hold them all, then compares.
-  `trail-differs` in the journal means the two disagree, which is a defect in
-  how a reply is written into the copy; `trail-filled-in` is the rebuild and
-  is expected once per record.
+  is covered without being named there.
+- **A record is read from that copy** (`blackboard._view`), and the comments
+  are what it is rebuilt from. The copy holds each reply with the ids of the
+  comment it was written as, because the rules reach a comment by id.
+  **Every place the blackboard's own replies change writes to the copy**, not
+  only `_say`: rule 3's pin-lost rewrite and containment's reposting do too,
+  and a new one must. In the journal, `trail-filled-in` is the rebuild of a
+  record the copy holds short and is expected once per record;
+  `trail-differs` means the two disagree, which is a defect in how a reply is
+  written into the copy; `trail-ahead` means someone deleted a reply's
+  comment. On the last two the comments are read instead: through step 4 of
+  the encyclopedia plan they still hold every reply, so which replies exist
+  is theirs to say and rule 2 reads a deletion from the place it left. When
+  progress leaves them (step 5) that detection moves to the copy.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in

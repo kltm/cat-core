@@ -14,7 +14,7 @@ removal or a repair stands where the first one stood.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from catcore.contracts import markers, model, validate
@@ -272,22 +272,30 @@ def under_containment(note: model.IncidentNote) -> bool:
     return note.status in ("open", "removed") and not note.item.startswith("output:")
 
 
-def as_comment(reply: model.Reply) -> Comment:
+def as_comment(reply: model.Reply, node_id: str = "", comment_id: int = 0) -> Comment:
     """A reply from the blackboard's own store, as the comment it was
-    written as. The fold below reads a comment for when it was written, and
-    a reply's own time is that, to within how long the write took; the body
-    and the ids belong to the ledger and are empty here. A reply the store
-    holds and the ledger does not has no comment at all, which is the point
-    of the store, so this is what stands in its place."""
-    return Comment(node_id="", id=0, author="", body="",
-                   created_at=reply.event.time.isoformat())
+    written as.
+
+    The fold below reads a comment for when it was written, and a reply's
+    own time is that, to within how long the write took; it is written out
+    to the second, as GitHub gives it, so that the times of comments and of
+    replies still compare. The ids are the comment the store was told the
+    reply was written as, kept because the rules that put a reply back or
+    take it away reach it by its id. A reply the store holds and the ledger
+    does not has no comment at all, which is the point of the store, and
+    then both ids are empty. The body is the ledger's and is never kept:
+    what a reply means is read from the reply."""
+    at = reply.event.time
+    at = at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
+    return Comment(node_id=node_id, id=comment_id, author="", body="",
+                   created_at=at.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
-def of_replies(issue: Issue, replies: list[model.Reply]) -> View:
+def of_replies(issue: Issue, held: list[tuple[Comment, model.Reply]]) -> View:
     """The request's state from the blackboard's own copy of its replies,
     without reading a comment. The same fold as `read`, so the two cannot
     drift: what a reply means is said once."""
-    return _fold(issue, [(as_comment(reply), reply) for reply in replies])
+    return _fold(issue, list(held))
 
 
 def read(issue: Issue, own_login: str) -> View:

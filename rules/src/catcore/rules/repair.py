@@ -206,10 +206,6 @@ class Repairs:
     def _cohere_within(self: Blackboard, number: int) -> None:
         self._rule_6(self.ledger.issue(number))
         view = self._view(number)
-        # Before the rules, and for every kind of record: whether the
-        # blackboard's own copy of the replies still reads the same as the
-        # comments. It decides nothing and only writes to the journal.
-        self._trail_agrees(view)
         incident = incident_of(view.issue, self.own)
         if incident is not None:
             self._cohere_incident(view, incident)
@@ -410,8 +406,13 @@ class Repairs:
             if pin.repository not in there:
                 there[pin.repository] = self.ledger.repository_exists(pin.repository)
             if not there[pin.repository] or not self.ledger.commit_exists(pin.repository, pin.commit):
+                if not comment.id:
+                    continue  # a reply with no comment of its own: nothing to rewrite
                 marked = reply.model_copy(update={"pin": pin.model_copy(update={"lost": True})})
                 self.ledger.rewrite(comment.id, replies.compose(marked))
+                # The copy is what the reply is read back from, so a reply
+                # the blackboard rewrites is rewritten there too.
+                self.trail.append(view.number, comment, marked)
                 self._repaired(self._view(view.number), 3, "pin-lost", comment=comment.node_id)
                 wrote = True
             elif pin.tag and self.ledger.tag_commit(pin.repository, pin.tag) != pin.commit:

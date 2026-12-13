@@ -451,8 +451,12 @@ class Containment:
             # done over, the new one is found and only the old one goes.
             if not any(other.event.id == again.event.id and other.removed == again.removed
                        and other.pin == again.pin and other.kept == again.kept for _, other in origin.replies):
-                self.ledger.reply(origin.number, replies.compose(again, **self._quoted(again)))
-            self.ledger.delete_comment(comment.id)
+                said = self.ledger.reply(origin.number, replies.compose(again, **self._quoted(again)))
+                # The copy follows the comment: the reply now stands under
+                # the new one, and the old one is about to go.
+                self.trail.append(origin.number, said, again)
+            if comment.id:
+                self.ledger.delete_comment(comment.id)
         after = self._view(origin.number)
         if any(reply.removed or (reply.pin is not None and reply.pin.commit in new) for _, reply in after.replies):
             cleared.append("replies-posted-again")
