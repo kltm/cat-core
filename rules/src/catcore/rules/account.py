@@ -20,10 +20,13 @@ blackboard's own store. What someone did or said belongs here.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from catcore.blackboard.view import View
+from catcore.blackboard.view import View, incident_of, mode_of, stretch_of
 from catcore.contracts import causes, markers, model
+
+if TYPE_CHECKING:
+    from .blackboard import Blackboard
 
 #: What the account says of each state, in the summary. The eight are the
 #: whole of `RequestState`: a state absent here would be a contract change.
@@ -45,6 +48,34 @@ _MARKS = {"heat": "marked for attention", "keep": "marked to keep", "avoid": "ma
 #: The last line of every account, so that a reader knows who wrote what.
 KEPT_BY = ("_This account is kept by the blackboard from this record's own acts, and is rewritten as they "
            "happen. What is marked as cat's reading is cat's._")
+
+#: The region of an issue's body the blackboard owns. What a person or cat
+#: wrote above it is theirs and is never touched; the markers that carry the
+#: request stay at the end, where they were.
+OPENS = "<!-- cat:account -->"
+CLOSES = "<!-- /cat:account -->"
+
+
+def filed_text(body: str) -> str:
+    """What the record's writer wrote: everything above the account's own
+    region, without the markers."""
+    return markers.without((body or "").split(OPENS, 1)[0]).strip()
+
+
+def in_body(body: str, text: str) -> str:
+    """An issue's body with the account in the region the blackboard owns,
+    put in for the first time or rewritten in place."""
+    body = body or ""
+    region = f"{OPENS}\n\n{text.strip()}\n\n{CLOSES}"
+    if OPENS in body:
+        head, _, rest = body.partition(OPENS)
+        tail = rest.partition(CLOSES)[2] if CLOSES in rest else ""
+    else:
+        # The first time: the account goes below the writer's words and
+        # above the markers, which the blackboard reads the request from.
+        at = body.find("<!-- cat:")
+        head, tail = (body, "") if at < 0 else (body[:at], body[at:])
+    return "\n\n".join(one for one in (head.strip(), region, tail.strip()) if one) + "\n"
 
 _KNOWN = {
     "refuted": "what is known not to be so",
@@ -242,10 +273,12 @@ def summary(view: View, request: Mapping[str, Any] | None, said: Mapping[str, An
     """What was asked, how it is being done, and where it stands. Every
     sentence here is the only one the records allow, but for cat's."""
     out = ["## Summary", ""]
-    # What was asked, in the words it was asked in: the request's own `ask`
-    # where it has a structure, and otherwise the text of the issue as filed.
-    asked = str((request or {}).get("ask") or "").strip() or markers.without(view.issue.body or "").strip()
-    if asked:
+    # What was asked, in the words it was asked in and never paraphrased. A
+    # request filed as prose has those words immediately above the account,
+    # so they are not repeated; a structured request's `ask` is quoted here,
+    # since the structure itself is in a marker a reader does not see.
+    asked = str((request or {}).get("ask") or "").strip()
+    if asked and asked != filed_text(view.issue.body):
         out += ["**What was asked.**", "", *_quoted(asked)]
     said_class = _standing_class(view)
     if said_class:
@@ -356,3 +389,45 @@ def account_text(view: View, request: Mapping[str, Any] | None, address: str,
            *cross_references(view, address, said), *references(view)]
     out += ["---", "", KEPT_BY]
     return "\n".join(out).rstrip() + "\n"
+
+
+class Accounts:
+    """The part of the blackboard that keeps each record's account true.
+
+    The blackboard owns the account and no more: it writes the region it
+    marks in the body, and never the words above it. A record of its own
+    (the mode, a stretch, an incident, work under a procedure) has a text
+    the blackboard already writes whole, and gets no account.
+    """
+
+    def _has_an_account(self: Blackboard, view: View) -> bool:
+        return (view.state is not None and not view.answer and view.known is None
+                and not view.synthesis and view.procedure is None
+                and incident_of(view.issue, self.own) is None
+                and mode_of(view.issue, self.own) is None
+                and stretch_of(view.issue, self.own) is None)
+
+    def _write_account(self: Blackboard, number: int) -> None:
+        """Write the account of a record from its acts, where it differs
+        from what is there. A failure here never loses a reply: the reply is
+        already written, and the next change writes the account again."""
+        try:
+            view = self._view(number)
+            if not self._has_an_account(view):
+                return
+            asked = markers.find(markers.ASK, view.issue.body) or {}
+            request = asked.get("request") if isinstance(asked.get("request"), dict) else None
+            text = account_text(view, request, f"https://github.com/{self.ledger_name}/issues", self._cats_words(view))
+            body = in_body(view.issue.body, text)
+            if body != view.issue.body:
+                self.ledger.edit_issue(number, view.issue.title, body)
+        except Exception as err:  # noqa: BLE001 -- said in the log; written again at the next change
+            self.note("account-not-written", request={"repository": self.ledger_name, "number": number},
+                      error_class=type(err).__name__)
+
+    def _cats_words(self: Blackboard, view: View) -> dict[str, Any]:
+        """cat's own sentences for this account: why the work matters, which
+        of its acts are the points of interest, and what else is relevant.
+        Empty until cat writes them, which the account is built to do
+        without."""
+        return {}

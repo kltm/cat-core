@@ -35,6 +35,7 @@ from catcore.contracts import (
 from catcore.contracts.validator import TESTS_FILE, deliverable_text, run_directory
 
 from . import dashboard, hazard, replies
+from .account import Accounts
 from .arrivals import Arrival
 from .containment import Containment
 from .fresh import Fresh
@@ -156,7 +157,8 @@ def _handling(method: Callable[..., Any]) -> Callable[..., Any]:
     return within
 
 
-class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced, Lines, Repositories):
+class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Modes, Resourced, Lines,
+                 Repositories, Accounts):
     def __init__(
         self,
         ledger: Ledger,
@@ -280,6 +282,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 self._cohere(number)
                 self.input(number)
                 changes = payload.get("changes") or {}
+                # `handle` has already dropped what the blackboard's own
+                # account caused, so keeping the account true is not read
+                # here as a person changing the request.
                 if arrival.action == "edited" and ("body" in changes or "title" in changes):
                     self._text_edited(number, str((payload.get("issue") or {}).get("updated_at") or ""))
             elif arrival.event == "issues" and arrival.action in ("labeled", "unlabeled"):
@@ -502,6 +507,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             answers=answers,
             failed=[c.name for c in reply.failed_checks or []] or None,
         )
+        # The account in the issue's body, kept true as things change. Last,
+        # so that nothing here can lose the reply that carries the state.
+        self._write_account(view.number)
 
     def _refuse(
         self,

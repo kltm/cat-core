@@ -1,12 +1,14 @@
 """The account: a record's issue as a reader who arrives late finds it."""
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from catcore.contracts import markers, model
 from catcore.rules import account
 
-from .drive import to, view
+from .board import OWN
+from .drive import say, to, view
 
 ADDRESS = "https://github.com/an-org/a-ledger/issues"
 
@@ -28,10 +30,8 @@ def heads(text: str) -> list[str]:
 def test_the_account_reads_in_the_four_sections_a_reader_expects() -> None:
     text = rendered("done")
     assert heads(text) == ["## Summary", "## The work, in order", "## References"]
-    # The summary: what was asked in the words it was asked in, how it is
-    # being done, and where it stands. Each is the only sentence the records
-    # allow, so the blackboard writes it.
-    assert "> Please find out." in text
+    # The summary: how it is being done, and where it stands. Each is the
+    # only sentence the records allow, so the blackboard writes it.
     assert "**How it is being done.** Briefed as a `Researcher`." in text
     assert "**Where it stands.** Done: a result was accepted. One run in all." in text
     # The acts, in order, each with who did it.
@@ -112,3 +112,53 @@ def test_every_state_of_a_request_has_a_sentence() -> None:
     """A state with no sentence would read as a bare word to a person, so
     the eight of `RequestState` are covered and a ninth would fail here."""
     assert set(account._STANDING) == {one.value for one in model.RequestState}
+
+
+def test_the_blackboard_keeps_the_account_in_the_body_as_things_change() -> None:
+    ledger, board, number = to("briefed")
+    body = ledger.issue(number).body
+    assert account.OPENS in body and account.CLOSES in body
+    # The writer's own words are above the region and untouched; the marker
+    # the blackboard reads the request from is below it, where it was.
+    assert body.index("Please find out.") < body.index(account.OPENS)
+    assert "**Where it stands.** Briefed, waiting for a go-ahead." in body
+    # And it is rewritten as the record moves on.
+    say(ledger, board, number, "/go")
+    after = ledger.issue(number).body
+    assert "**Where it stands.** A go-ahead is given" in after
+    assert after.count(account.OPENS) == 1 and "Please find out." in account.filed_text(after)
+
+
+def test_an_account_a_person_edits_is_written_again() -> None:
+    ledger, board, number = to("briefed")
+    issue = ledger.issue(number)
+    mangled = issue.body.replace("Briefed, waiting for a go-ahead", "Done, all finished")
+    ledger.issues[number] = replace(issue, body=mangled, edited_by_another="a-researcher")
+    say(ledger, board, number, "/go")
+    after = ledger.issue(number).body
+    assert "Done, all finished" not in after and "A go-ahead is given" in after
+
+
+def test_a_record_the_blackboard_writes_whole_gets_no_account() -> None:
+    """The mode, a stretch, an incident and work under a procedure each have
+    a text the blackboard already writes entire."""
+    ledger, _board, _number = to("briefed")
+    for issue in ledger.issues.values():
+        if issue.author == OWN:
+            assert account.OPENS not in issue.body
+
+
+def test_a_structured_requests_ask_is_quoted_and_prose_is_not_repeated() -> None:
+    """A reader of a request filed as prose has those words immediately
+    above the account; repeating them is clutter. A structured request's
+    `ask` lives in a marker nobody sees, so it is quoted."""
+    ledger, _board, number = to("filed")
+    one = view(ledger, number)
+    plain = account.account_text(one, None, ADDRESS)
+    assert "**What was asked.**" not in plain and "Please find out." in account.filed_text(ledger.issue(number).body)
+
+    structured = account.account_text(one, {"ask": "Which pathways does crotamine act on?"}, ADDRESS)
+    assert "**What was asked.**" in structured
+    assert "> Which pathways does crotamine act on?" in structured
+    # Its words are quoted and never paraphrased.
+    assert account.account_text(one, {"ask": "Please find out."}, ADDRESS) == plain
