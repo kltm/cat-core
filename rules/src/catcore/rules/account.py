@@ -100,7 +100,9 @@ def who(actor: model.Actor | None) -> str:
             return person
         return f"`{actor.account}`" if actor.account else "a person"
     if kind == "cat":
-        return f"cat, for {person}" if person else "cat, by itself"
+        # No commas: this is read inside a sentence ("cat by itself filed
+        # this request"), not as an attribution standing on its own.
+        return f"cat for {person}" if person else "cat by itself"
     if kind == "runner":
         return "the run"
     if kind == "other-agent":

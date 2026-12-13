@@ -105,8 +105,8 @@ def test_who_acted_is_the_person_and_not_the_account_that_wrote_it() -> None:
 
     assert named(actor_class="person", person="Ana", account="ana-gh") == "Ana"
     assert named(actor_class="person", account="ana-gh") == "`ana-gh`"
-    assert named(actor_class="cat", person="Ana", account="cat[bot]") == "cat, for Ana"
-    assert named(actor_class="cat", account="cat[bot]") == "cat, by itself"
+    assert named(actor_class="cat", person="Ana", account="cat[bot]") == "cat for Ana"
+    assert named(actor_class="cat", account="cat[bot]") == "cat by itself"
     assert named(actor_class="runner", account="r") == "the run"
     assert account.who(None) == "someone"
 
