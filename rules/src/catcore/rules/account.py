@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from catcore.blackboard.view import View, incident_of, mode_of, stretch_of
-from catcore.contracts import causes, markers, model
+from catcore.contracts import CONTRACT_VERSION, causes, markers, model
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -206,7 +206,9 @@ def _act(view: View, reply: model.Reply, address: str) -> str | None:
     if kind == "repair-made":
         return f"The ledger was put back as the rules have it: {_repair(reply)}."
     # run-started, part-ended and no-change are the machinery advancing, or a
-    # restatement of what another act already says.
+    # restatement of what another act already says. cat writing a reading is
+    # an act, but the reading itself is in this account: saying that it was
+    # written adds nothing a reader of the account needs.
     return None
 
 
@@ -428,6 +430,29 @@ class Accounts:
     def _cats_words(self: Blackboard, view: View) -> dict[str, Any]:
         """cat's own sentences for this account: why the work matters, which
         of its acts are the points of interest, and what else is relevant.
-        Empty until cat writes them, which the account is built to do
-        without."""
+        The newest reading on the record is the one it carries; with none,
+        the account stands on the rendering alone."""
+        for _, reply in reversed(view.replies):
+            if reply.enacted and reply.commentary is not None:
+                one = reply.commentary
+                return {"why": one.why or "", "points": list(one.points or []),
+                        "relevance": list(one.relevance or [])}
         return {}
+
+    def _commentary(self: Blackboard, view: View, answers: str, who: model.Actor, ask: model.Ask) -> None:
+        """cat's reading of a record, placed in its account. The blackboard
+        does not read it for truth: the group is trusted, and cat is not a
+        runner. It checks only that there is a record to read and that the
+        reading says something."""
+        operation = "record_commentary"
+        said = ask.commentary
+        if who.actor_class == "runner":
+            self._refuse(view, answers, who, operation, "commentary.not-for-a-runner")
+        elif not self._has_an_account(view):
+            self._refuse(view, answers, who, operation, "commentary.no-account")
+        elif said is None or not (said.why or said.points or said.relevance):
+            self._refuse(view, answers, who, operation, "commentary.says-nothing")
+        else:
+            kept = said.model_copy(update={"kind": "Commentary", "contract_version": CONTRACT_VERSION,
+                                           "written_by": who, "source": answers, "at": self.now()})
+            self._say(view, "commentary-recorded", answers=answers, who=who, operation=operation, commentary=kept)

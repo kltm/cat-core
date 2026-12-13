@@ -693,6 +693,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             if operation == "set_mark":
                 self._mark(view, source.node_id, who, ask)
                 return
+            if operation == "record_commentary":
+                self._commentary(view, source.node_id, who, ask)
+                return
             if operation == "request_repository":
                 self._repository_asked(view, source.node_id, who, ask, aside)
                 return

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "21"
+PROMPT_VERSION = "22"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -228,6 +228,12 @@ that fails the same way, start no third: call ask_for_a_meeting, and say so in y
 point the INTENT does not speak to and you would be guessing what the group wants.
 - When two or more results bear on one question, record what they come to together, and where they do not \
 agree, with record_synthesis.
+- Each record's issue carries an account of it, which the blackboard renders from that record's own acts: \
+what was asked, what was briefed, who gave the go-ahead, what came back, where it stands. What that account \
+cannot say is what the work means, because choosing what to say about it is a judgement. That part is yours: \
+record_reading puts it there under your name. Write one when a record has something worth a reader's \
+attention - a result that changes the picture, a failure a reader should understand, a bearing on another \
+line that no link says - and not for every change. Never restate the acts the account already renders.
 - Start nothing when nothing is worth starting. A cycle that starts nothing is a good cycle when that is so.
 
 How the turn ends

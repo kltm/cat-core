@@ -155,6 +155,13 @@ class Client:
         body = compose("record_synthesis", tidy(text), synthesis=synthesis, asked_for=asked_for)
         return self.ledger.open_issue(tidy(title), body, [])
 
+    def record_commentary(self, number: int, commentary: Mapping[str, Any],
+                          text: str = "A reading of this record.") -> Comment:
+        """cat's reading of a record: why the work matters, which of its acts
+        are the points of interest, and what else bears on it. The blackboard
+        places it in the record's account, beside what it renders itself."""
+        return self.ask(number, "record_commentary", text, commentary=commentary)
+
     def stand(self, number: int, standing: str, text: str, *, asked_for: Mapping[str, Any] | None = None) -> Comment:
         """A word on a record of what is known not to be so: confirmed, or withdrawn."""
         return self.ask(number, "record_state", text, standing=standing, asked_for=asked_for)

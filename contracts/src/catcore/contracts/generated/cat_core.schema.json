@@ -323,6 +323,17 @@
                     ],
                     "description": "For `update_procedure`, what is to change."
                 },
+                "commentary": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Commentary"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `record_commentary`, cat's reading of this record."
+                },
                 "contract_version": {
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
@@ -974,6 +985,80 @@
             "title": "CloudProvider",
             "type": "string"
         },
+        "Commentary": {
+            "additionalProperties": false,
+            "description": "cat's reading of a record, which is its part of that record's account. Each of its three is a choice of what to say among true things, so it carries intent and is not the blackboard's: the blackboard renders what the records fix, places this beside it under cat's name, and does not check it. An account reads correctly with none of this, which is required, since the blackboard goes on without cat. The newest of these on a record is the one its account carries.",
+            "properties": {
+                "at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Commentary"
+                    ],
+                    "type": "string"
+                },
+                "points": {
+                    "description": "Which of the record's acts are the points of interest, and why. One sentence each.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "relevance": {
+                    "description": "What else bears on this record that no link on the ledger says. One sentence each.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "source": {
+                    "description": "The comment that carried it, by its id.",
+                    "pattern": "^[A-Za-z0-9_=-]{1,120}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "why": {
+                    "description": "Why the work matters, and what it amounts to.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "written_by": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Actor"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Who wrote it. The blackboard fills this in from the input, so a caller leaves it out."
+                }
+            },
+            "required": [
+                "at",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Commentary",
+            "type": "object"
+        },
         "ConformanceReading": {
             "additionalProperties": false,
             "description": "A model's reading of whether a Result addresses its Brief. It names the model, the prompt, fixed reasons, and the passages relied on.",
@@ -1525,6 +1610,7 @@
                 "procedure-updated",
                 "repository-made",
                 "synthesis-recorded",
+                "commentary-recorded",
                 "stretch-opened",
                 "decision-recorded",
                 "mark-set",
@@ -3109,6 +3195,7 @@
                 "update_procedure",
                 "request_repository",
                 "record_synthesis",
+                "record_commentary",
                 "record_decision",
                 "set_mark",
                 "record_state",
@@ -3973,6 +4060,17 @@
                             "type": "null"
                         }
                     ]
+                },
+                "commentary": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Commentary"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "cat's reading of this record, as the account now carries it."
                 },
                 "contained": {
                     "description": "The issue holds an item under containment.",

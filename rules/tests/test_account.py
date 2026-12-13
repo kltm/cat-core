@@ -4,11 +4,14 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from catcore.contracts import markers, model
+from catcore.blackboard.client import Client
+from catcore.contracts import CONTRACT_VERSION, markers, model
 from catcore.rules import account
 
-from .board import OWN
+from .board import OWN, As
 from .drive import say, to, view
+
+CAT = "example-cat[bot]"
 
 ADDRESS = "https://github.com/an-org/a-ledger/issues"
 
@@ -162,3 +165,49 @@ def test_a_structured_requests_ask_is_quoted_and_prose_is_not_repeated() -> None
     assert "> Which pathways does crotamine act on?" in structured
     # Its words are quoted and never paraphrased.
     assert account.account_text(one, {"ask": "Please find out."}, ADDRESS) == plain
+
+
+def test_cats_reading_is_recorded_and_placed_in_the_account() -> None:
+    ledger, board, number = to("done")
+    said = {"kind": "Commentary", "contract_version": CONTRACT_VERSION,
+            "why": "The group needs the pathways named before it can choose a target.",
+            "points": ["The result tells association from mechanism."],
+            "relevance": ["Bears on the venom work, though no record links the two."],
+            "at": "2026-12-12T12:00:00Z"}
+    client = Client(As(ledger, CAT), blackboard=OWN)
+    asked = client.record_commentary(number, said)
+    board.input(number, asked.node_id)
+    one = view(ledger, number)
+    assert one.replies[-1][1].enacted
+    body = ledger.issue(number).body
+    assert "**Why it matters** — cat's reading:" in body
+    assert "### Points of interest — cat's reading" in body
+    assert "### Also relevant — cat's reading" in body
+    assert said["why"] in body
+    # It is placed, not mixed in: the rendered sentences are untouched.
+    assert "**Where it stands.** Done: a result was accepted. One run in all." in body
+    # And the reply says where it went, without repeating it.
+    last = markers.without(ledger.issue(number).comments[-1].body)
+    assert "A reading of this record is in its account above." in last
+    assert said["why"] not in last
+
+
+def test_a_reading_that_says_nothing_is_refused() -> None:
+    ledger, board, number = to("done")
+    client = Client(As(ledger, CAT), blackboard=OWN)
+    asked = client.record_commentary(number, {"kind": "Commentary", "contract_version": CONTRACT_VERSION,
+                                              "at": "2026-12-12T12:00:00Z"})
+    board.input(number, asked.node_id)
+    last = view(ledger, number).replies[-1][1]
+    assert not last.enacted and [c.name for c in last.failed_checks or []] == ["commentary.says-nothing"]
+
+
+def test_the_newest_reading_is_the_one_the_account_carries() -> None:
+    ledger, board, number = to("done")
+    client = Client(As(ledger, CAT), blackboard=OWN)
+    for why in ("A first reading of it.", "A second, after more was known."):
+        asked = client.record_commentary(number, {"kind": "Commentary", "contract_version": CONTRACT_VERSION,
+                                                  "why": why, "at": "2026-12-12T12:00:00Z"})
+        board.input(number, asked.node_id)
+    body = ledger.issue(number).body
+    assert "A second, after more was known." in body and "A first reading of it." not in body

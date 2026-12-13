@@ -418,6 +418,11 @@ enums:
         description: >-
           A record that joins what several records found. cat's, by itself
           or for a person.
+      record_commentary:
+        description: >-
+          cat's reading of a record, which is its part of that record's
+          account: why the work matters, which of its acts are the points
+          of interest, and what else bears on it. cat's, or a person's.
       record_decision:
         description: >-
           What cat decided in one cycle of autonomous mode, and what it
@@ -510,6 +515,8 @@ enums:
         description: A repository was made for a record, as its caller asked.
       synthesis-recorded:
         description: A record that joins what several records found was recorded.
+      commentary-recorded:
+        description: cat's reading of a record was recorded, and placed in its account.
       stretch-opened:
         description: The record of a stretch of autonomous mode was opened.
       decision-recorded:
@@ -1733,6 +1740,9 @@ classes:
       sent_back: {range: boolean}
       incident: {range: IncidentNote}
       assessment: {range: Assessment}
+      commentary:
+        description: cat's reading of this record, as the account now carries it.
+        range: Commentary
       correction: {range: Correction}
       reading:
         description: The input was plain words; how the blackboard read it.
@@ -1903,6 +1913,39 @@ classes:
         description: The assessor took their assessment back.
         range: boolean
       assessed_by: {range: Actor, required: true}
+      source:
+        description: The comment that carried it, by its id.
+        pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
+      at: {range: datetime, required: true}
+
+  Commentary:
+    is_a: Record
+    description: >-
+      cat's reading of a record, which is its part of that record's
+      account. Each of its three is a choice of what to say among true
+      things, so it carries intent and is not the blackboard's: the
+      blackboard renders what the records fix, places this beside it under
+      cat's name, and does not check it. An account reads correctly with
+      none of this, which is required, since the blackboard goes on without
+      cat. The newest of these on a record is the one its account carries.
+    attributes:
+      why:
+        description: Why the work matters, and what it amounts to.
+      points:
+        description: >-
+          Which of the record's acts are the points of interest, and why.
+          One sentence each.
+        multivalued: true
+      relevance:
+        description: >-
+          What else bears on this record that no link on the ledger says.
+          One sentence each.
+        multivalued: true
+      written_by:
+        description: >-
+          Who wrote it. The blackboard fills this in from the input, so a
+          caller leaves it out.
+        range: Actor
       source:
         description: The comment that carried it, by its id.
         pattern: "^[A-Za-z0-9_=-]{1,120}(?!\\n)$"
@@ -2144,6 +2187,9 @@ classes:
       synthesis:
         description: For `record_synthesis`, the record.
         range: Synthesis
+      commentary:
+        description: For `record_commentary`, cat's reading of this record.
+        range: Commentary
       repository:
         description: For `request_repository`, what is asked for.
         range: RepositoryAsked

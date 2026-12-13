@@ -986,6 +986,26 @@ def record_synthesis(ctx: Context, joins: list[int], says: str, disagreements: s
     return {"number": number, "address": ctx.address(number), "record": _told(ctx.answered(number, node_id))}
 
 
+def record_reading(ctx: Context, number: int, why: str = "", points: list[str] | None = None,
+                   relevance: list[str] | None = None) -> dict[str, Any]:
+    """cat's reading of a record, which the blackboard places in that
+    record's account. Read the record first: this rests on it."""
+    said: dict[str, Any] = {"kind": "Commentary", "contract_version": CONTRACT_VERSION,
+                            "at": ctx.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    if why.strip():
+        said["why"] = plain(why, 1500)
+    kept = [plain(one, 400) for one in (points or []) if str(one).strip()][:6]
+    if kept:
+        said["points"] = kept
+    bears = [plain(one, 400) for one in (relevance or []) if str(one).strip()][:6]
+    if bears:
+        said["relevance"] = bears
+    if not (said.get("why") or said.get("points") or said.get("relevance")):
+        raise Refused("a-reading-says-something",
+                      note="Give at least one of why, points, or relevance.")
+    return _ask(ctx, number, "record_commentary", lambda: ctx.client.record_commentary(number, said))
+
+
 def ask_for_a_repository(ctx: Context, number: int, kind: str, purpose: str,
                          files: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """Ask the blackboard for a repository on a record: it makes it and
@@ -1481,6 +1501,14 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           "they do not agree. Read each first. It is your reading, and rests on the records it joins.",
           ["joins", "says"], joins={"type": "array", "items": {"type": "integer"}, "minItems": 2},
           says=_TEXT, disagreements=_TEXT),
+    _tool(record_reading, "Your reading of a record, which the blackboard places in that record's account, under "
+          "your name: why the work matters and what it amounts to, which of its acts are the points of interest, "
+          "and what else bears on it that no link on the ledger says. Read the record first. The rest of the "
+          "account is rendered from the record's own acts; this is the part that needs a judgement, so it is "
+          "yours. Write one when a record has something worth a reader's attention, not for every change.",
+          ["number"], number=_NUMBER, why=_TEXT,
+          points={"type": "array", "items": {"type": "string"}},
+          relevance={"type": "array", "items": {"type": "string"}}),
     _tool(ask_for_report, "The person asked where the work stands. A turn of its own answers them in this "
           "thread; nothing is written on the ledger for it. Only when they asked.", []),
     _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "

@@ -12,6 +12,7 @@ import json
 from catcore.contracts import causes, markers, model, states
 
 _OPERATIONS = {
+    "record_commentary": "the reading of this record",
     "submit_request": "the request",
     "file_brief": "the Brief",
     "approve_launch": "the go-ahead",
@@ -123,6 +124,12 @@ REFUSALS = {
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "
                                 "clearance: cat starts nothing by itself until a person clears it.",
+    "commentary.not-for-a-runner": "A reading of a record is a judgement of what the work means, which is not a "
+                                   "runner's to make. A runner returns its result and says no more.",
+    "commentary.no-account": "This record has no account to place a reading in: either the blackboard has not "
+                             "answered it yet, or it is a record the blackboard writes whole.",
+    "commentary.says-nothing": "A reading must say something: why the work matters, which of its acts are the "
+                               "points of interest, or what else bears on it.",
     "brief.no-pages-named": "This runner class reads only what it is given, and this Brief names no page in "
                             "`may_read` and its request gave no file. There would be nothing to read: name the "
                             "pages the run is to read, or give the work to a class that finds its own sources.",
@@ -688,6 +695,14 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append("**Recorded: what several records found, joined.** It is kept closed, and the ledger's search "
                      "finds it. It is cat's reading; what it rests on is in the records it joins.")
         parts += _came_from(reply, "It joins")
+    elif kind == "commentary-recorded":
+        said = reply.commentary
+        counted = [f"{len(said.points or [])} point(s) of interest" if said is not None and said.points else "",
+                   f"{len(said.relevance or [])} note(s) of what else bears on it"
+                   if said is not None and said.relevance else ""]
+        parts.append("**A reading of this record is in its account above.** It is cat's, and is marked as cat's "
+                     "there; the rest of the account is rendered from this record's own acts."
+                     + ("" if not any(counted) else " It carries " + ", ".join(one for one in counted if one) + "."))
     elif kind == "stretch-opened":
         parts.append("**The record of this stretch was opened.**")
     elif kind == "decision-recorded":
