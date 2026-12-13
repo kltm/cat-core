@@ -24,6 +24,9 @@ DEFAULT_DIRECTORY = "/etc/cat-blackboard"
 DEFAULT_JOURNAL = "/var/log/cat-blackboard/blackboard.jsonl"
 #: Where what a pass settled is kept, so that a restart does not read every issue again.
 DEFAULT_STATE = "/var/lib/cat-blackboard/settled.json"
+#: The directory, beside that file, holding the blackboard's own copy of the
+#: replies it has written, by record.
+TRAIL = "trail"
 #: Where the host's keeper of the spending writes its state. An installation
 #: whose environment names none does not watch its spending.
 SPENDING_ENV = "CAT_BLACKBOARD_SPENDING"
@@ -57,6 +60,14 @@ class Config:
     credentials: tuple[str, ...] = ()
     #: The checksum of the settings file as it stands on this host.
     settings_sha256: str = ""
+
+    @property
+    def trail(self) -> Path | None:
+        """Where the blackboard keeps its own copy of the replies it has
+        written: beside the stamps, in a directory of its own. It needs no
+        setting of its own, since both are the service's state and the host
+        already lets it write there. None: in the process only."""
+        return None if self.state is None else self.state.parent / TRAIL
 
     @property
     def ledger(self) -> str:

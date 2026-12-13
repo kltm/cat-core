@@ -58,7 +58,9 @@ from .repositories import ASKED, Repositories
 from .resources import Resourced
 from .results import Results
 from .settled import Settled
-from .view import View, by_cat_alone, incident_of, mode_of, read, stretch_of
+from .trail import Trail
+from .trail import differences as trail_differences
+from .view import View, by_cat_alone, incident_of, mode_of, of_replies, read, stretch_of
 
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
@@ -175,6 +177,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         directive: model.HazardDirective | None = None,
         directive_holds: Callable[[str, Mapping[str, str]], bool] | None = None,
         settled: Settled | None = None,
+        trail: Trail | None = None,
         spending_path: Path | str | None = None,
     ) -> None:
         #: Where the host's keeper of the spending writes its state. None:
@@ -203,6 +206,11 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         #: and an issue it does not name is simply read again.
         self.settled = settled or Settled()
         self._settled: dict[int, str] = self.settled.read()
+        #: The blackboard's own copy of every reply it has written, by
+        #: record. Nothing is decided from it yet: it is written beside the
+        #: comments and compared against them, so that when progress leaves
+        #: the comments there is already a copy to read the state from.
+        self.trail = trail or Trail()
         #: A repair waited its turn in this pass: the pass must come again.
         self._waiting = False
         self._pins_read: dict[int, datetime] = {}
@@ -416,6 +424,33 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
     def _view(self, number: int) -> View:
         return read(self._as_written(self.ledger.issue(number)), self.own)
 
+    def _trail_agrees(self, view: View) -> None:
+        """Compare the blackboard's own copy of a record's replies against
+        the comments it reads the record from, and write what differs to the
+        journal. Nothing is decided here: it is how the copy earns the right
+        to be read from, before progress leaves the comments.
+
+        A trail that does not yet hold every reply the comments hold is an
+        installation that was running before the copy existed, which is not
+        a difference. It fills in as the record is replied to."""
+        held = self.trail.replies(view.number)
+        if not held:
+            return
+        theirs = {reply.event.seq for _, reply in view.replies}
+        mine = {reply.event.seq for reply in held}
+        if theirs - mine:
+            self.note("trail-filling-in", request={"repository": self.ledger_name, "number": view.number},
+                      missing=len(theirs - mine), held=len(mine))
+            return
+        differs = trail_differences(view, of_replies(view.issue, held))
+        if differs:
+            self.note("trail-differs", request={"repository": self.ledger_name, "number": view.number},
+                      fields=differs)
+        if self.trail.error:
+            self.note("trail-not-read", request={"repository": self.ledger_name, "number": view.number},
+                      error_class=self.trail.error)
+            self.trail.error = ""
+
     def repository(self, number: int) -> str:
         return f"{self.settings.organization}/r-{number:04d}"
 
@@ -483,6 +518,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             text = replies.compose(reply, acceptance=acceptance)
             self.note("reply-quote-withheld", request={"repository": self.ledger_name, "number": view.number})
         self.ledger.reply(view.number, text)
+        # The blackboard's own copy, after the comment it copies: through
+        # step 4 the comment is the source, so the trail must not hold a
+        # reply the ledger does not.
+        self.trail.append(view.number, reply)
         if enacted and reply.state:
             self.ledger.set_status(view.number, f"status:{reply.state}")
         if enacted and (kind == "request-filed" or reply.state in states.FINAL):

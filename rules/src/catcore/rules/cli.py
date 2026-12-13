@@ -23,6 +23,7 @@ from .journal import Journal
 from .launch import WORKFLOW_FILE, calling_workflow, dispatch_when_known
 from .ledger import GitHubLedger
 from .settled import Settled
+from .trail import Trail
 
 
 def _ledger(cfg: config_module.Config) -> GitHubLedger:
@@ -57,12 +58,20 @@ def _serve(args: argparse.Namespace) -> int:
     if cfg.directive is not None and holds is None:
         raise config_module.ConfigError("the settings name a hazard directive and no model to read texts against it")
 
+    # One blackboard per installation: its own copy of the replies is a file,
+    # and a file is not re-read the way the ledger was. Serving goes on —
+    # through step 4 the comments are still the source, so a second service
+    # is no worse than it was before the copy existed — but it is said here,
+    # where whoever reads the journal will find it.
+    if not args.observe and (held := Trail(cfg.trail).claim()):
+        journal.write("trail-held-by-another", pid=held)
+
     def board(ledger: GitHubLedger) -> Blackboard:
         def reload() -> dict:
             return classes.load(ledger, organization)
 
         return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
-                          settled=Settled(cfg.state), spending_path=cfg.spending,
+                          settled=Settled(cfg.state), trail=Trail(cfg.trail), spending_path=cfg.spending,
                           conformance=conforms, forget=journal.forget, reads=plain,
                           directive=cfg.directive, directive_holds=holds)
 

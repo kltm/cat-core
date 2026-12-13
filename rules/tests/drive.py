@@ -53,9 +53,9 @@ def push_result(ledger: MemoryLedger, board: Blackboard, number: int, **changes:
     return commit
 
 
-def to(state: str) -> tuple[MemoryLedger, Blackboard, int]:
+def to(state: str, **options: object) -> tuple[MemoryLedger, Blackboard, int]:
     """A request brought to `state` by the inputs that lead there."""
-    ledger, board = make()
+    ledger, board = make(**options)
     number = ledger.opens("Which pathways does crotamine act on?", "Please find out.")
     board.input(number)
     if state == "filed":

@@ -21,6 +21,10 @@ from catcore.contracts import markers, model, validate
 
 from .ledger import Comment, Issue
 
+__all__ = ["MODE_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment", "assessor",
+           "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read", "reply_of",
+           "stretch_began", "stretch_of", "under_containment"]
+
 
 @dataclass
 class RunFacts:
@@ -268,11 +272,33 @@ def under_containment(note: model.IncidentNote) -> bool:
     return note.status in ("open", "removed") and not note.item.startswith("output:")
 
 
+def as_comment(reply: model.Reply) -> Comment:
+    """A reply from the blackboard's own store, as the comment it was
+    written as. The fold below reads a comment for when it was written, and
+    a reply's own time is that, to within how long the write took; the body
+    and the ids belong to the ledger and are empty here. A reply the store
+    holds and the ledger does not has no comment at all, which is the point
+    of the store, so this is what stands in its place."""
+    return Comment(node_id="", id=0, author="", body="",
+                   created_at=reply.event.time.isoformat())
+
+
+def of_replies(issue: Issue, replies: list[model.Reply]) -> View:
+    """The request's state from the blackboard's own copy of its replies,
+    without reading a comment. The same fold as `read`, so the two cannot
+    drift: what a reply means is said once."""
+    return _fold(issue, [(as_comment(reply), reply) for reply in replies])
+
+
 def read(issue: Issue, own_login: str) -> View:
     """The request's state, from the blackboard's replies in order."""
-    view = View(issue=issue)
     found = [(comment, reply) for comment in issue.comments if (reply := reply_of(comment, own_login))]
-    found.sort(key=lambda pair: pair[1].event.seq)  # stable: equal numbers keep their place
+    return _fold(issue, found)
+
+
+def _fold(issue: Issue, found: list[tuple[Comment, model.Reply]]) -> View:
+    view = View(issue=issue)
+    found = sorted(found, key=lambda pair: pair[1].event.seq)  # stable: equal numbers keep their place
     seqs = {reply.event.seq for _, reply in found}
     top = max(seqs, default=0)
     view.next_seq = top + 1

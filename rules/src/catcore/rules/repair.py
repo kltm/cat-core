@@ -206,6 +206,10 @@ class Repairs:
     def _cohere_within(self: Blackboard, number: int) -> None:
         self._rule_6(self.ledger.issue(number))
         view = self._view(number)
+        # Before the rules, and for every kind of record: whether the
+        # blackboard's own copy of the replies still reads the same as the
+        # comments. It decides nothing and only writes to the journal.
+        self._trail_agrees(view)
         incident = incident_of(view.issue, self.own)
         if incident is not None:
             self._cohere_incident(view, incident)

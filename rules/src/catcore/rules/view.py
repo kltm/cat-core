@@ -7,11 +7,13 @@ from catcore.blackboard.view import (
     RunFacts,
     View,
     after_of,
+    as_comment,
     assessor,
     by_a_person,
     by_cat_alone,
     incident_of,
     mode_of,
+    of_replies,
     part_of,
     read,
     reply_of,
@@ -20,4 +22,4 @@ from catcore.blackboard.view import (
     under_containment,
 )
 
-__all__ = ["MODE_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "assessor", "by_a_person", "by_cat_alone", "incident_of", "mode_of", "part_of", "read", "reply_of", "stretch_began", "stretch_of", "under_containment"]
+__all__ = ["MODE_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment", "assessor", "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read", "reply_of", "stretch_began", "stretch_of", "under_containment"]

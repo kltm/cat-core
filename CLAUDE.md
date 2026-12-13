@@ -34,6 +34,14 @@ section for a part before changing that part.
   their numbers** (`rules/.../view.py`). Anything new the blackboard writes
   on an issue is an output: it needs a line in `rules/.../repair.py` for
   what happens when someone changes it by hand.
+- **A `View` is folded once** (`view._fold`), from either source: the
+  comments (`view.read`) or the blackboard's own copy of its replies
+  (`view.of_replies`, kept by `rules/.../trail.py` under the service's state
+  directory). A field added to `View` is therefore built the same way from
+  both, and `trail.differences` compares every field by name, so a new one
+  is covered without being named there. Through step 4 of the encyclopedia
+  plan the comments are still the source and the copy is only compared
+  against them; `trail-differs` in the journal means they disagree.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in
