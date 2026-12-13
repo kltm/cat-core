@@ -62,6 +62,11 @@ class Slack(Protocol):
     def post(self, channel: str, thread: str | None, text: str) -> str:
         """Post, in a thread or at the channel's top level. The message's time."""
 
+    def seen(self, channel: str, ts: str) -> None:
+        """Mark a person's message as taken up, so that they know it was,
+        before the answer that may be minutes away. Does nothing where the
+        app has not been given the right to react."""
+
     def link(self, channel: str, ts: str) -> str:
         """The lasting address of one message."""
 
@@ -103,6 +108,8 @@ class Memory:
         self._threads: dict[str, str] = {}
         #: What cat posted: the channel, the thread or None, and the text.
         self.posts: list[tuple[str, str | None, str]] = []
+        #: The messages marked as taken up: (channel, the message's time).
+        self.reacted: list[tuple[str, str]] = []
         #: The files people attached: by message time, and each one's content by its id.
         self._attached: dict[str, list[Attached]] = {}
         self._contents: dict[str, bytes] = {}
@@ -134,6 +141,9 @@ class Memory:
 
     def own_id(self) -> str:
         return self._own
+
+    def seen(self, channel: str, ts: str) -> None:
+        self.reacted.append((channel, ts))
 
     def post(self, channel: str, thread: str | None, text: str) -> str:
         ts = self._ts()

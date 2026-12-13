@@ -53,3 +53,4 @@ def test_with_a_model_the_lines_pass_its_settings_and_name_its_secret() -> None:
     assert job["secrets"] == {"model_key": "${{ secrets.MODEL_API_KEY }}"}
     # The key itself is nowhere in the file: only the secret's name.
     assert "run-name" in doc
+

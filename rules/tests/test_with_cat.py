@@ -705,3 +705,55 @@ def test_cat_says_what_a_request_came_from_and_carries_a_persons_mark_and_what_i
     assert [one["number"] for one in line["records"]] == [first, second, known]
     assert line["marks_on_the_line"][0]["reason"].endswith("Two sources agree on the first pathway.")
     assert line["records"][2]["kind"] == "known-not-so"
+
+
+def test_a_persons_message_is_marked_as_seen_when_it_is_taken_up() -> None:
+    """kltm, 2026-12-12, after a ten-step turn took two minutes and said
+    nothing until it ended: "Three minute lag threw me... I'd use the 'cat'
+    reaction to show that it was seen." The answer is its own sign of being
+    done, so nothing is added or taken off at the end."""
+    world = World("Here.")
+    message = world.says(ANA, f"<@{world.slack.own_id()}> are you there?")
+    assert world.slack.reacted == [(CHANNEL, message.ts)]
+    # The same message again is not taken up twice, so it is not marked twice.
+    assert not world.cat.hears(message)
+    assert world.slack.reacted == [(CHANNEL, message.ts)]
+
+
+def test_a_turn_is_not_failed_when_the_app_may_not_react() -> None:
+    """An app without `reactions:write` does not react, and answers anyway."""
+    world = World("Here.")
+
+    def refuse(channel: str, ts: str) -> None:
+        raise RuntimeError("missing_scope")
+
+    world.slack.seen = refuse  # type: ignore[method-assign]
+    world.says(ANA, f"<@{world.slack.own_id()}> are you there?")
+    assert [text for _, _, text in world.slack.posts] == ["Here."]
+    assert any(one["body"] == "not marked as seen" for one in world.log.lines)
+
+
+def test_briefing_several_of_a_persons_requests_does_not_make_them_one_line() -> None:
+    """2026-12-12: asked to brief four of his questions, cat read all four
+    and then briefed each. What a Brief came from was taken from what the
+    thread had read, so every Brief claimed the other three as its descent
+    and four unrelated questions became one line of work."""
+    world = World(
+        calls("read_request", number=1),
+        calls("read_request", number=2),
+        calling("change_brief", {"number": 1, "task": "Find what is reported, with passages.",
+                                 "runner_class": "Researcher", "may_read": ["https://example.org/one"]}),
+        calling("change_brief", {"number": 2, "task": "Find what is reported, with passages.",
+                                 "runner_class": "Researcher", "may_read": ["https://example.org/two"]}),
+        "Briefed both.",
+    )
+    first = world.ledger.opens("One question", "Please look into it.")
+    second = world.ledger.opens("Another question", "Please look into this too.")
+    world.board.input(first)
+    world.board.input(second)
+    world.says(ANA, f"<@{world.slack.own_id()}> brief both of those")
+    # Each was briefed, and neither claims to have come from the other.
+    for number in (first, second):
+        seen = world.client.read(number)
+        assert seen.state == "briefed", number
+        assert seen.parents == [], (number, seen.parents)

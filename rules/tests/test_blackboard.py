@@ -7,7 +7,7 @@ from catcore.contracts import markers, validate
 from catcore.rules.view import reply_of
 
 from .board import OWN, ask, brief
-from .drive import SETTINGS, make, push_result, push_status, say, to, view
+from .drive import RESEARCHER, SETTINGS, make, push_result, push_status, say, to, view
 
 
 def test_every_reply_carries_a_valid_marker_and_reads_for_a_person() -> None:
@@ -431,3 +431,22 @@ def test_a_run_that_just_ended_is_not_counted_though_the_store_still_lists_it() 
         type(ledger).in_progress = truly  # type: ignore[method-assign]
     assert (view(ledger, busy).state, view(ledger, waiting).state, view(ledger, waiting).launches) == (
         "done", "launching", 1)
+def test_a_brief_for_a_class_that_reads_only_what_it_is_given_must_name_pages() -> None:
+    """2026-12-12, requests 57 to 59: cat briefed three Researcher runs with
+    no page named. A Researcher reads only what it is given, so each run
+    ended at once with `setup`, and three of the grant's runs were spent
+    finding that out. The Brief is refused instead."""
+    ledger, board = make()
+    # The class says it reads only what it is given, as Researcher does.
+    board.classes = {"Researcher": RESEARCHER.model_copy(update={"needs_pages": True})}
+    number = ledger.opens("A question", "Please look into it.")
+    board.input(number)
+    say(ledger, board, number, ask("file_brief", brief=brief(number, limits={"time_s": 600})))
+    reply = view(ledger, number).replies[-1][1]
+    assert not reply.enacted
+    assert [one.name for one in reply.failed_checks or []] == ["brief.no-pages-named"]
+    assert view(ledger, number).state == "filed"
+    # With a page named, the same Brief is accepted.
+    say(ledger, board, number, ask("file_brief", brief=brief(
+        number, limits={"time_s": 600, "may_read": ["https://example.org/a-paper"]})))
+    assert view(ledger, number).state == "briefed"

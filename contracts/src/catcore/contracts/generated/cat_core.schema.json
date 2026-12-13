@@ -4900,6 +4900,13 @@
                     "pattern": "^[A-Z][A-Za-z]+(?!\\n)$",
                     "type": "string"
                 },
+                "needs_pages": {
+                    "description": "A run of the class reads only what it is given: the pages a Brief names in `may_read`, and the files given with the request. It finds nothing by itself, so a Brief for it that names no page and whose request gave no file cannot be carried out, and the blackboard refuses such a Brief rather than spending a run to discover it.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
                 "proposes": {
                     "description": "A run of the class returns candidates and never findings: each an idea, with what would count for it and what against, so that it can be tested by another run. Its Result is checked for that form and for nothing else.",
                     "type": [

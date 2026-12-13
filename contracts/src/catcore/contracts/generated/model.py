@@ -4931,6 +4931,7 @@ class RunnerClassDefinition(Record):
     requires_receipts: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     can_answer_sent_back: bool = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     searches_the_web: Optional[bool] = Field(default=None, description="""Whether a run of the class may search the web with the installation's search, for a look-up: a few searches a run.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
+    needs_pages: Optional[bool] = Field(default=None, description="""A run of the class reads only what it is given: the pages a Brief names in `may_read`, and the files given with the request. It finds nothing by itself, so a Brief for it that names no page and whose request gave no file cannot be carried out, and the blackboard refuses such a Brief rather than spending a run to discover it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['RunnerClassDefinition']} })
     service: Optional[str] = Field(default=None, description="""The outside service the class wraps, by its name in the installation's settings. Such a class runs at that service and nowhere else, and cannot answer a Result that is sent back.""", json_schema_extra = { "linkml_meta": {'domain_of': ['LogEntry',
                        'LaunchEnvelope',
                        'OutsideJob',

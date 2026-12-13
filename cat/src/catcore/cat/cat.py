@@ -130,8 +130,19 @@ class Cat:
 
     def hears(self, message: Message) -> bool:
         """A person's message arrived. False when it was already taken."""
-        return self.store.put(f"slack:{message.channel}:{message.ts}", message.key, True,
+        took = self.store.put(f"slack:{message.channel}:{message.ts}", message.key, True,
                               {"message": asdict(message)})
+        if took:
+            # So that a person knows their message was taken up. A turn of
+            # ten steps takes two minutes and says nothing until it ends,
+            # which reads as silence (kltm, 2026-12-12: "Three minute lag
+            # threw me"). The answer is its own sign of being finished, so
+            # nothing is taken off or added when the turn ends.
+            try:
+                self.slack.seen(message.channel, message.ts)
+            except Exception as err:  # noqa: BLE001 -- the answer matters; the emoji does not
+                self.log.write("not marked as seen", error_class=type(err).__name__)
+        return took
 
     def learns(self, number: int, reply: contracts.Reply) -> bool:
         """The blackboard said something on a request. False when it is

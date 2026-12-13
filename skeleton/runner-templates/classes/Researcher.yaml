@@ -1,13 +1,16 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Researcher
-version: "2"
+version: "3"
 description: >-
   An answer from sources, as claims that each carry a receipt: the source,
-  the exact text quoted from it, and when it was read.
+  the exact text quoted from it, and when it was read. It reads only what it
+  is given, so name in may_read the pages it is to read, or give it a
+  document with the request; it finds nothing by itself.
 # It reads the pages the Brief allows and answers the Brief's task with a
 # model. A finding carries a quotation that is in its page exactly; a claim
 # with no such quotation is reported as an idea.
+needs_pages: true
 engine: reader
 runtimes: [actions-job]
 latitudes: [narrow]

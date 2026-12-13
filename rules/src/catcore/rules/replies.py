@@ -123,6 +123,9 @@ REFUSALS = {
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "
                                 "clearance: cat starts nothing by itself until a person clears it.",
+    "brief.no-pages-named": "This runner class reads only what it is given, and this Brief names no page in "
+                            "`may_read` and its request gave no file. There would be nothing to read: name the "
+                            "pages the run is to read, or give the work to a class that finds its own sources.",
     "resources.spending-stopped": "What this installation may spend is watched by a keeper of its host, and that "
                                   "keeper says to stop, or has stopped saying. cat starts nothing by itself until "
                                   "it says otherwise; what a person asks for goes on as always. This is not cat's "

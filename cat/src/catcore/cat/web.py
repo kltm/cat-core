@@ -14,6 +14,12 @@ from urllib.request import Request, urlopen
 
 from .slack import Attached, attached
 
+#: The reaction cat puts on a person's message when it takes it up. kltm,
+#: 2026-12-12, after a two-minute turn read as silence: "I'd use the 'cat'
+#: reaction to show that it was seen. I'm not sure the check is needed when
+#: answered, as we'll have an answer."
+SEEN = "cat"
+
 
 class WebSlack:
     def __init__(self, token: str, client: Any = None) -> None:
@@ -59,6 +65,16 @@ class WebSlack:
         sent = self._client.chat_postMessage(channel=channel, thread_ts=thread or None, text=text,
                                              unfurl_links=False, unfurl_media=False)
         return str(sent["ts"])
+
+    def seen(self, channel: str, ts: str) -> None:
+        """React to a person's message, so that they know it was taken up
+        before the answer, which may be two minutes away. A turn is never
+        failed for this: an app without `reactions:write` simply does not
+        react, and one that already reacted is not an error either."""
+        try:
+            self._client.reactions_add(channel=channel, timestamp=ts, name=SEEN)
+        except Exception:  # noqa: BLE001 -- the answer matters; the emoji does not
+            return
 
     def link(self, channel: str, ts: str) -> str:
         return str(self._client.chat_getPermalink(channel=channel, message_ts=ts)["permalink"])

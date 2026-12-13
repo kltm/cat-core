@@ -743,6 +743,17 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
         self._say(view, "request-filed", answers=issue.node_id, who=who, operation="submit_request", state="filed",
                   kept=kept)
 
+    def _without_pages(self, view: View, filed: model.Brief) -> bool:
+        """Whether this Brief gives a class that reads only what it is given
+        nothing to read. The files given with the request count, so a brief
+        carried out from a document needs no page named."""
+        definition = self.classes.get(filed.runner_class)
+        if definition is None or not getattr(definition, "needs_pages", False):
+            return False
+        named = list((filed.limits.may_read if filed.limits else None) or [])
+        given = list(view.kept.files) if view.kept is not None and view.kept.files else []
+        return not named and not given
+
     def _brief(
         self, view: View, answers: str, who: model.Actor, data: dict[str, Any] | None, aside: set[str]
     ) -> None:
@@ -765,6 +776,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
             return
         if self._runtime(filed)[0] is None:
             self._refuse(view, answers, who, "file_brief", self._runtime(filed)[1], "brief-refused")
+            return
+        if self._without_pages(view, filed):
+            # A class that reads only what it is given, briefed with nothing
+            # to read, cannot be carried out: the run would end at once with
+            # `setup`. Three such runs were spent finding that out
+            # (2026-12-12, requests 57 to 59).
+            self._refuse(view, answers, who, "file_brief", "brief.no-pages-named", "brief-refused")
             return
         cell = states.cell(view.state or "filed", "brief")
         if cell.effect == "refuse":

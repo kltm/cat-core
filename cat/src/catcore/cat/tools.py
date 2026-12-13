@@ -603,13 +603,22 @@ def _came_from(ctx: Context, number: int, builds_on: list[int] | None = None) ->
                 read.append(named)
     for one in ctx.reads:
         read += [named for key in ("request", "result", "whole") if isinstance(named := one.get(key), int)]
+    said = [int(one) for one in builds_on or []]
+    not_read = sorted(set(said) - set(read))
+    if not_read:
+        raise Refused("builds-on-what-was-not-read", not_read=not_read,
+                      note="Read a record before you say that work builds on it.")
     if builds_on is not None or ctx.alone:
-        named = [int(one) for one in builds_on or []]
-        not_read = sorted(set(named) - set(read))
-        if not_read:
-            raise Refused("builds-on-what-was-not-read", not_read=not_read,
-                          note="Read a record before you say that work builds on it.")
-        read = named
+        read = said
+    elif len(set(read)) > 1:
+        # In a thread, what was read stands for what the work came from, so
+        # that the model need not remember it and cannot invent it. That
+        # holds while one record was read: with several it is a guess, and a
+        # turn that read four of a person's questions and briefed each one
+        # gave every Brief the other three as its descent, putting four
+        # unrelated questions on one line of work (2026-12-12, requests 57
+        # to 60). With several read, the Brief says which, or says none.
+        read = []
     found: list[int] = []
     for one in dict.fromkeys(read):
         if one == number:
@@ -796,11 +805,13 @@ def give_documents(ctx: Context, number: int, documents: list[str]) -> dict[str,
 
 def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
                  may_read: list[str] | None = None, time_s: int = 0, kits: list[str] | None = None,
-                 leave_off: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                 leave_off: list[dict[str, Any]] | None = None,
+                 builds_on: list[int] | None = None) -> dict[str, Any]:
     ctx.person()
     view = ctx.client.read(number)
     count = 1 + sum(1 for _, reply in view.replies if _value(reply.operation) == "file_brief")
-    brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s, kits, leave_off)
+    brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s, kits, leave_off,
+                   builds_on)
     return _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
 
 
@@ -1350,9 +1361,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(give_documents, "Give a request the documents a person wants it to have, each read this turn: a "
           "changed brief takes the place of the copy the request keeps.", ["number", "documents"],
           number=_NUMBER, documents=_DOCUMENTS),
-    _tool(change_brief, "File a new Brief on an existing request, for the person who asked.",
-          ["number", "task", "runner_class"], number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
-          may_read=_PAGES, time_s=_TIME, kits=_KITS, leave_off=_LEAVE_OFF),
+    _tool(change_brief, "File a Brief on an existing request, for the person who asked: a request they left "
+          "without one, or a Brief of theirs to replace.", ["number", "task", "runner_class"],
+          number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
+          may_read=_PAGES, time_s=_TIME, kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON),
     _tool(go_ahead, "Carry the person's go-ahead for a request to the blackboard. Only when they gave it.",
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
