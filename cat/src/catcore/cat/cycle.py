@@ -435,6 +435,35 @@ def report_shown(made: Prepared, now: datetime, address: str, kind: str) -> dict
             "what_code_will_add_to_the_report": facts(made)}
 
 
+def status_said(made: Prepared, address: str, said: dict[str, Any]) -> str:
+    """Where the work stands, as cat says it in the thread a person asked
+    in. This is the whole of a status report: nothing is written for it
+    (kltm, 2026-12-12: "when I ask for a status, I'm happy with cat just
+    telling me what is going on in a thread")."""
+    out = []
+    short = plain(str(said.get("in_short") or "").strip(), 600)
+    if short:
+        out.append(short)
+    for head, key in (("", "found"), ("*What has not worked:* ", "failed"), ("*cat proposes:* ", "proposes")):
+        text = plain(str(said.get(key) or "").strip(), 1200)
+        if text:
+            out.append(head + text)
+    if not out:
+        out.append("cat could not say where the work stands.")
+    standing = []
+    if made.began is not None:
+        standing.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC")
+        grant = made.granted.record
+        if grant is not None:
+            standing.append(f"{made.drawn.started} of {grant.runs_per_stretch} runs started, {made.drawn.out} out")
+    else:
+        standing.append(f"No stretch is under way (the mode is `{made.mode}`)")
+    dashboard = f"{address.rsplit('/issues', 1)[0]}/blob/main/DASHBOARD.md"
+    out.append(f"_{'; '.join(standing)}. <{dashboard}|The dashboard> has every line. "
+               f"Nothing has stopped, and nothing was written for this._")
+    return "\n\n".join(out)
+
+
 def report_text(made: Prepared, now: datetime, address: str, kind: str, said: dict[str, Any],
                 reason: str = "", intent_version: str = "") -> str:
     """A report as it is recorded: what cat says, in its sections, and what

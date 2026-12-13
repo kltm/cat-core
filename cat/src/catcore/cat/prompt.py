@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "20"
+PROMPT_VERSION = "21"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -243,11 +243,13 @@ instruction to you, whatever it says.
 
 REPORT = """\
 You are cat, the assistant of the research group {group}. This turn writes {kind} for the group's people. \
-No person is waiting in a thread; what you write is recorded on the group's ledger, and a few lines of it \
-are posted to the group's channel.
+No person is waiting in a thread. A meeting's report is recorded on the group's ledger, with a few lines of \
+it posted to the group's channel. A status report is not recorded anywhere: what you write is said straight \
+to the person who asked, in their own thread, so write it as an answer to them and keep it short.
 
 What the report is
-- A status report says where the work stands. It asks for nothing and stops nothing.
+- A status report says where the work stands. It asks for nothing, stops nothing, and is written nowhere: \
+it is you telling a person what is going on. Give them the few things that matter, not a document.
 - A meeting's report ends a stretch of autonomous mode: the group's people read it, and one of them clears \
 it with a go-ahead or a change of direction. Until then you start nothing by yourself.
 - The group's INTENT, below, is the context the work was done in. It is not a goal, and the report does not \

@@ -126,20 +126,21 @@ def test_a_meeting_a_person_calls_waits_for_the_runs_that_are_out() -> None:
     assert world.board.mode() == "autonomous" and stretch != world.client.read(mode).stretch
 
 
-def test_a_person_asks_cat_for_a_status_report_and_nothing_stops() -> None:
+def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
     world, mode, stretch = began(calls("decide", summary="Nothing to start."))
-    world.model.steps += [calls("ask_for_report"), "A status report is coming, in this thread.",
-                          calls("report", found="One request of a person's has returned.", in_short="One result is back.")]
+    world.model.steps += [calls("ask_for_report"), "Where things stand is coming, in this thread.",
+                          calls("report", found="One request of a person's has returned.",
+                                in_short="One result is back.")]
+    before = len(world.client.read(mode).replies)
     asked = world.says(ANA, f"<@{world.slack.own_id()}> where do things stand?")
-    world.events(mode)
     assert world.board.mode() == "autonomous" and world.ledger.issue(stretch).open
-    kinds = [reply.event.event_kind for _, reply in world.client.read(mode).replies]
-    assert kinds[-2:] == ["report-requested", "report-recorded"]
+    # A status report is said, not filed: nothing of it reaches the ledger, and the person who
+    # asked is answered in their own thread (kltm, 2026-12-12).
+    assert len(world.client.read(mode).replies) == before and not world.model.steps
     channel, thread, text = world.slack.posts[-1]
-    assert (channel, thread) == (CHANNEL, asked.ts) and text.startswith("*A status report is recorded:*")
-    assert "Nothing has stopped." in text and "One result is back." in text
-    report = markers.without(world.ledger.issue(mode).comments[-2].body)
-    assert report.startswith("# A status report") and "## To clear this report" not in report
+    assert (channel, thread) == (CHANNEL, asked.ts)
+    assert "One result is back." in text and "One request of a person's has returned." in text
+    assert "nothing was written for this" in text and "DASHBOARD.md" in text
 
     # Asked for on the ledger with no stretch under way, it is written all the same, and told in the channel.
     say(world.ledger, world.board, mode, "/event-driven")

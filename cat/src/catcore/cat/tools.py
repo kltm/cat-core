@@ -113,6 +113,9 @@ class Context:
     #: A turn that writes a report, and what the model wrote for it.
     reporting: bool = False
     reported: dict[str, Any] | None = None
+    #: Told where a person asked for a status, so a turn of its own answers
+    #: them there. A status is said, not written: nothing of it is filed.
+    on_report: Callable[[str, str], None] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -1000,11 +1003,15 @@ def ask_for_a_repository(ctx: Context, number: int, kind: str, purpose: str,
 
 
 def ask_for_report(ctx: Context) -> dict[str, Any]:
-    person = ctx.person()
-    told = _of_the_mode(ctx, "request_report", lambda: ctx.client.request_report(
-        f"{person['person']} asked cat in Slack for a status report.", asked_for=person))
-    return {**told, "note": "The report is written in a turn of its own, and is posted in this thread when it is "
-                            "recorded. Say that it is coming; do not write one here."}
+    """A person asked where the work stands. A turn of its own answers them
+    in this thread, and nothing of it is filed: a status report is cat
+    saying what is going on, not a document on the ledger."""
+    if ctx.message is None or ctx.on_report is None:
+        raise Refused("no-person-asked")
+    ctx.on_report(ctx.message.channel, ctx.message.root)
+    return {"coming": True, "note": "Where the work stands is said in a turn of its own, in this thread, and "
+                                    "nothing is written on the ledger for it. Say that it is coming; do not "
+                                    "write one here."}
 
 
 def decide(ctx: Context, summary: str, leads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -1474,8 +1481,8 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           "they do not agree. Read each first. It is your reading, and rests on the records it joins.",
           ["joins", "says"], joins={"type": "array", "items": {"type": "integer"}, "minItems": 2},
           says=_TEXT, disagreements=_TEXT),
-    _tool(ask_for_report, "Carry the person's request for a status report: where the work stands, which stops "
-          "nothing. Only when they asked.", []),
+    _tool(ask_for_report, "The person asked where the work stands. A turn of its own answers them in this "
+          "thread; nothing is written on the ledger for it. Only when they asked.", []),
     _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "
           "left, with one line of why for each, and a few lines of what you did. Call it last, once.",
           ["summary"], summary=_TEXT,

@@ -158,11 +158,23 @@ class Cat:
         woke = (kind in cycle.TELLS | {"mode-set", "meeting-cleared", "meeting-called"}
                 and not by_cat_alone(reply.event.asked_by) and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
         if kind == "report-requested" and reply.enacted:
-            # A person asked for a status report: a turn of its own writes it, whatever the mode.
+            # A person asked on the ledger where the work stands, having no Slack: a turn of its
+            # own answers them there, whatever the mode. A person who asks cat in Slack is
+            # answered in their thread and nothing is filed (`_status_asked`).
             woke = self.store.put(f"report:{reply.event.id}", CYCLE, False, {
                 "report": "status", "why": "a person asked", "at": self.now().isoformat(),
                 "asked_in": reply.event.asked_by.message or ""}) or woke
         return bool(took or woke)
+
+    def _status_asked(self, channel: str, root: str) -> None:
+        """A person asked cat in Slack where the work stands. A turn of its
+        own answers them there, because the answer needs the state of the
+        work that a cycle prepares. Nothing is written on the ledger: a
+        status report is said, not filed."""
+        at = self.now()
+        self.store.put(f"report:{channel}:{root}:{at.isoformat()}", CYCLE, False, {
+            "report": "status", "why": "a person asked", "at": at.isoformat(),
+            "channel": channel, "root": root})
 
     def wakes(self, why: str, key: str | None = None) -> bool:
         """Put a cycle of autonomous mode in the queue. It is handled after
@@ -308,7 +320,8 @@ class Cat:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
-                            drive=self.drive, kit_repositories=self.kit_repositories)
+                            drive=self.drive, kit_repositories=self.kit_repositories,
+                            on_report=self._status_asked)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
@@ -343,7 +356,10 @@ class Cat:
                 made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
                                      whatever_the_mode=True, spending_path=self.spending_path)
                 made.drafts = self._drafts()
-                self._report("status", made, item, documents, where(str(item.payload.get("asked_in") or "")))
+                channel = str(item.payload.get("channel") or "")
+                place = ((channel, str(item.payload.get("root") or "")) if channel
+                         else where(str(item.payload.get("asked_in") or "")))
+                self._report("status", made, item, documents, place)
                 return
             last = self.store.fact("cycle-at")
             if last and asked_at and last >= asked_at:
@@ -493,7 +509,11 @@ class Cat:
         """A report: the model writes its sections from the records it
         reads, code adds what the records themselves say, and the whole is
         recorded on the issue that holds the mode."""
-        if made.mode_at is None:
+        # A status asked for in Slack is said in that thread and nothing is filed for it. One
+        # asked for on the ledger is recorded there, because that is where the person who asked
+        # it reads. A meeting's report is always its own record.
+        says = kind == "status" and place is not None
+        if made.mode_at is None and not says:
             self.log.write("report not written", reason="no issue holds the mode")
             return
         now = self.now()
@@ -514,6 +534,12 @@ class Cat:
         short = tools.plain(str(said.get("in_short") or ""), 600)
         thread.history.append(Entry(kind="cat", text=short or "A report was written.", at=self.now().isoformat()))
         self.store.save(thread)
+        if says:
+            self._tell(cycle.status_said(made, address, said), place)
+            self.log.write("report", report=kind, recorded=False, said=True, stopped=out.stopped, steps=out.steps,
+                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
+                           wrote_its_own=bool(ctx.reported))
+            return
         recorded = False
         try:
             written = self.client.record_report(text, report_kind=kind)
