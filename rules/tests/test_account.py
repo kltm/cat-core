@@ -1,0 +1,114 @@
+"""The account: a record's issue as a reader who arrives late finds it."""
+from __future__ import annotations
+
+from typing import Any
+
+from catcore.contracts import markers, model
+from catcore.rules import account
+
+from .drive import to, view
+
+ADDRESS = "https://github.com/an-org/a-ledger/issues"
+
+
+def asked_of(ledger: Any, number: int) -> dict[str, Any] | None:
+    found = markers.find(markers.ASK, ledger.issue(number).body) or {}
+    return found.get("request") if isinstance(found.get("request"), dict) else None
+
+
+def rendered(state: str, said: dict[str, Any] | None = None) -> str:
+    ledger, _board, number = to(state)
+    return account.account_text(view(ledger, number), asked_of(ledger, number), ADDRESS, said)
+
+
+def heads(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("## ")]
+
+
+def test_the_account_reads_in_the_four_sections_a_reader_expects() -> None:
+    text = rendered("done")
+    assert heads(text) == ["## Summary", "## The work, in order", "## References"]
+    # The summary: what was asked in the words it was asked in, how it is
+    # being done, and where it stands. Each is the only sentence the records
+    # allow, so the blackboard writes it.
+    assert "> Please find out." in text
+    assert "**How it is being done.** Briefed as a `Researcher`." in text
+    assert "**Where it stands.** Done: a result was accepted. One run in all." in text
+    # The acts, in order, each with who did it.
+    assert "`a-researcher` filed this request." in text
+    assert "`a-researcher` gave the go-ahead, and run `r-0001-01` was started." in text
+    assert "Run `r-0001-01` returned a result, which passed every check." in text
+    # The references are pins, and name the files the pin vouches for.
+    assert "`runs/r-0001-01/result.yaml`" in text and "at `5a9f08d`" in text
+    assert text.rstrip().endswith(account.KEPT_BY)
+
+
+def test_progress_is_not_an_act_and_says_nothing_in_the_account() -> None:
+    """A launch written down, and a run's own report that it has started,
+    are the machinery advancing. Only one go-ahead was given, so only one
+    line of the account says so."""
+    text = rendered("running")
+    assert text.count("gave the go-ahead") == 1
+    assert "handed" not in text and "has reported" not in text
+    assert "## The work, in order" in text
+
+
+def test_an_account_says_what_the_records_say_of_a_run_that_did_not_return() -> None:
+    timed = rendered("timed-out")
+    assert "Run `r-0001-01` ended without a result. It reached its time." in timed
+    # The blackboard starting a run again by itself is its own act, not a go-ahead.
+    assert "The blackboard started the work again by itself, as run `r-0001-02`." in timed
+    assert timed.count("gave the go-ahead") == 1
+    assert "**Where it stands.** The run reached its time. Two runs in all." in timed
+
+    failed = rendered("failed")
+    assert "was sent back to answer once" in failed
+    assert "which was rejected: `result.finding-without-receipt`" in failed
+
+    stopped = rendered("cancelled")
+    assert "`a-researcher` stopped run `r-0001-01`." in stopped
+
+
+def test_the_account_stands_on_its_own_with_nothing_of_cats() -> None:
+    """Required, not a nicety: the blackboard goes on handling a person's
+    request when cat is stopped, and the ledger must still read correctly."""
+    alone = rendered("done")
+    assert "cat's reading" not in alone.replace(account.KEPT_BY, "")
+    for head in ("## Summary", "## The work, in order", "## References"):
+        assert head in alone
+
+
+def test_cats_sentences_are_placed_and_attributed_never_mixed_in() -> None:
+    said = {"why": "The group needs the pathways named before it can choose a target.",
+            "points": ["The result tells association from mechanism, which the earlier line did not."],
+            "relevance": ["Bears on the venom work, though no record links the two."]}
+    text = rendered("done", said)
+    # Each of cat's three goes under its own heading, in its own section.
+    assert "**Why it matters** — cat's reading:" in text
+    assert "### Points of interest — cat's reading" in text
+    assert "### Also relevant — cat's reading" in text
+    # And none of it reaches a rendered sentence.
+    standing = next(line for line in text.splitlines() if line.startswith("**Where it stands."))
+    assert said["why"] not in standing
+    for line in text.splitlines():
+        if line.startswith("- **2026-"):
+            assert "cat's reading" not in line
+    assert heads(text) == ["## Summary", "## The work, in order", "## Cross-references", "## References"]
+
+
+def test_who_acted_is_the_person_and_not_the_account_that_wrote_it() -> None:
+    def named(**fields: Any) -> str:
+        return account.who(model.Actor(**fields))
+
+    assert named(actor_class="person", person="Ana", account="ana-gh") == "Ana"
+    assert named(actor_class="person", account="ana-gh") == "`ana-gh`"
+    assert named(actor_class="cat", person="Ana", account="cat[bot]") == "cat, for Ana"
+    assert named(actor_class="cat", account="cat[bot]") == "cat, by itself"
+    assert named(actor_class="runner", account="r") == "the run"
+    assert account.who(None) == "someone"
+
+
+def test_every_state_of_a_request_has_a_sentence() -> None:
+    """A state with no sentence would read as a bare word to a person, so
+    the eight of `RequestState` are covered and a ninth would fail here."""
+    assert set(account._STANDING) == {one.value for one in model.RequestState}
