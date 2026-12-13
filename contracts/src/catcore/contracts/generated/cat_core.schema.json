@@ -1663,6 +1663,7 @@
                 "outside-job-failed",
                 "tests-not-passed",
                 "tests-unsound",
+                "no-pages-read",
                 "unknown",
                 "did-not-start",
                 "killed",

@@ -20,6 +20,8 @@ SENTENCES: dict[str, str] = {
     "outside-job-failed": "The outside service's job ended without a result.",
     "tests-not-passed": "The product does not pass its tests; the run's failure report says which.",
     "tests-unsound": "A test of the product is itself wrong: no product that does what was asked could pass it.",
+    "no-pages-read": "None of the pages the Brief named could be read, and the run had nothing else to read. "
+                     "The result says of each reference why.",
     "unknown": "The run recorded an error that is not on the list of known causes.",
     "did-not-start": "The launch was recorded and the runner never reported.",
     "killed": "The runner was ended from outside before it finished.",
@@ -43,6 +45,7 @@ EXIT_CODES: dict[str, int] = {
     "tests-not-passed": 18,
     "unknown": 19,
     "tests-unsound": 20,
+    "no-pages-read": 21,
 }
 EXIT_MIN, EXIT_MAX = 10, 29
 

@@ -24,13 +24,17 @@ before it works, so that a run can be ended from outside.
 """
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from catcore.contracts import model
@@ -140,20 +144,133 @@ def text_of(html: str) -> str:
     return re.sub(r"[ \t\r\f\v]+", " ", re.sub(r"\s*\n\s*", "\n", " ".join(parser.parts))).strip()
 
 
-def fetch(reference: str) -> Page:
-    """Read a public page: its text, and when it was read."""
-    if not reference.startswith(("https://", "http://")):
-        raise EngineFailure("setup")
+#: The image's own Python, which has Playwright and a browser. The harness's
+#: environment does not, so a page is read by running that one.
+IMAGE_PYTHON = "/usr/local/bin/python"
+
+#: Read one page as a browser does, and print what it got as JSON. Run under
+#: `IMAGE_PYTHON`, which is where the browser is.
+_READ_PAGE = r"""
+import json, sys
+from playwright.sync_api import sync_playwright
+reference, most = sys.argv[1], int(sys.argv[2])
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    try:
+        page = browser.new_page()
+        reply = page.goto(reference, timeout=45000, wait_until="load")
+        try:
+            page.wait_for_load_state("networkidle", timeout=8000)
+        except Exception:
+            pass
+        status = reply.status if reply is not None else 0
+        text = ""
+        if status and status < 400:
+            try:
+                text = page.inner_text("body")
+            except Exception:
+                text = ""
+        print(json.dumps({"status": status, "text": text[:most]}))
+    finally:
+        browser.close()
+"""
+
+#: Why a page could not be read, as the result says it to a person. A site's
+#: own protection against automated clients is not worked around: the same
+#: work is often open elsewhere, and a run says so rather than pressing on.
+WHY_NOT_READ = {
+    "refused": "The site refused an automated client; this is its own protection against them, not a fault of "
+               "the run. Where the same work is open elsewhere (PMC, Europe PMC, a preprint server, the "
+               "author's copy), name that address instead.",
+    "not-found": "There is no such page at that address.",
+    "unreachable": "The site could not be reached.",
+    "not-a-page": "That is not an http or https address.",
+    "too-large": "The page holds more than this run reads.",
+}
+
+
+class PageNotRead(Exception):
+    """One page could not be read. Which, and why, in a word of
+    `WHY_NOT_READ`. It is not an engine failure: a run reads the pages it
+    can and says of the others why not."""
+
+    def __init__(self, reference: str, why: str) -> None:
+        super().__init__(f"{reference}: {why}")
+        self.reference = reference
+        self.why = why
+
+
+def _why_of(status: int) -> str:
+    if status in (401, 403, 406, 429, 451):
+        return "refused"
+    if status in (404, 410):
+        return "not-found"
+    return "refused" if 400 <= status < 500 else "unreachable"
+
+
+def _by_browser(reference: str) -> str | None:
+    """A page as a browser reads it, with its scripts run. None where this
+    environment has no browser, so that a plain request is tried instead."""
+    if not Path(IMAGE_PYTHON).exists():
+        return None
+    try:
+        done = subprocess.run([IMAGE_PYTHON, "-c", _READ_PAGE, reference, str(MAX_PAGE_BYTES)],
+                              capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    try:
+        got = json.loads(done.stdout.splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+    status = int(got.get("status") or 0)
+    if status >= 400:
+        raise PageNotRead(reference, _why_of(status))
+    text = str(got.get("text") or "")
+    # A page that rendered to nothing is no page: a plain request may do better.
+    return text if text.strip() else None
+
+
+def _plainly(reference: str) -> str:
+    """A page as a plain request reads it, without scripts."""
     request = Request(reference, headers={"User-Agent": "cat-core-runner"})
     try:
         with urlopen(request, timeout=30) as reply:
             raw = reply.read(MAX_PAGE_BYTES + 1)
-    except OSError as err:
-        raise EngineFailure("service-error") from err
+    except HTTPError as err:
+        raise PageNotRead(reference, _why_of(err.code)) from None
+    except OSError:
+        raise PageNotRead(reference, "unreachable") from None
     if len(raw) > MAX_PAGE_BYTES:
-        raise EngineFailure("unknown")
-    text = text_of(raw.decode("utf-8", errors="replace"))
+        raise PageNotRead(reference, "too-large")
+    return text_of(raw.decode("utf-8", errors="replace"))
+
+
+def fetch(reference: str) -> Page:
+    """Read a public page: its text, and when it was read. A browser reads
+    it where there is one, so that a page built by its scripts is read as a
+    person sees it; otherwise a plain request does."""
+    if not reference.startswith(("https://", "http://")):
+        raise PageNotRead(reference, "not-a-page")
+    text = _by_browser(reference)
+    if text is None:
+        text = _plainly(reference)
     return Page(reference=reference, text=text, read_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+
+def read_all(references: list[str], read_page: Fetch) -> tuple[list[Page], list[dict[str, str]]]:
+    """The pages that could be read, and of each that could not, why. One
+    page a site will not serve does not end work that has others."""
+    pages: list[Page] = []
+    could_not: list[dict[str, str]] = []
+    for reference in references:
+        try:
+            pages.append(read_page(reference))
+        except PageNotRead as err:
+            could_not.append({"what": f"Read {err.reference}.",
+                              "why": WHY_NOT_READ.get(err.why, WHY_NOT_READ["unreachable"])})
+    return pages, could_not
 
 
 # A sentence may run over line ends: the quote is taken as it stands in the
@@ -169,7 +286,11 @@ def first_sentence(brief: model.Brief, read_page: Fetch, run_dir: str, *, receip
     import hashlib
 
     work = Work(summary="")
-    pages = [*(given or []), *(read_page(reference) for reference in references)]
+    read, unreadable = read_all(references, read_page)
+    pages = [*(given or []), *read]
+    if references and not pages:
+        raise EngineFailure("no-pages-read")
+    work.could_not += unreadable
     for index, page in enumerate(pages, start=1):
         reference = page.reference
         match = _SENTENCE.search(page.text)
@@ -284,7 +405,14 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
         raise EngineFailure("setup")
     # What was given with the request comes first, and is not counted against the pages a Brief may name.
     # `found` is what the engine found by itself; with none found the answer can hold ideas only.
-    pages = [*(given or []), *(read_page(reference) for reference in references), *(found or [])]
+    read, unreadable = read_all(references, read_page)
+    pages = [*(given or []), *read, *(found or [])]
+    if references and not pages:
+        # The Brief named pages, every one was refused or missing, and there
+        # was nothing else to read. Running it again reads the same
+        # addresses, so the cause does not retry. A run whose own search
+        # found nothing is a different thing: it answers with ideas only.
+        raise EngineFailure("no-pages-read")
     counted = asked if isinstance(asked, _Counted) else _Counted(asked)
     request: dict[str, Any] = {
         "task": brief.task,
@@ -324,6 +452,9 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
 
     work = Work(summary=str(answer.get("summary") or "")[:2000], attempts=attempts,
                 model_calls=counted.calls, tokens_in=counted.tokens_in, tokens_out=counted.tokens_out)
+    # A reference the run could not read is said in the result, so that a
+    # reader and cat know what the work rests on and what it does not.
+    work.could_not += unreadable
     kept: dict[int, tuple[str, str]] = {}
     for number, page in enumerate(pages, start=1):
         content = page.text.encode()

@@ -242,6 +242,21 @@ def test_a_run_killed_from_outside_gets_its_outcome_from_the_blackboard() -> Non
     assert after.launches == 1
 
 
+def test_a_run_that_could_read_none_of_its_pages_is_not_started_again() -> None:
+    """Running it again reads the same addresses. Two stretches of
+    autonomous mode ended in a meeting because a page a publisher refused
+    was recorded as `service-error`, which does retry (found live,
+    2026-12-12)."""
+    ledger, board, number = to("running")
+    failure = {"statements": [], "read": [], "summary": None,
+               "failure": {"cause": "no-pages-read", "exit_code": 21}}
+    push_result(ledger, board, number, **failure)
+    after = view(ledger, number)
+    last = after.replies[-1][1]
+    assert (last.event.event_kind, last.cause) == ("run-ended-without-result", "no-pages-read")
+    assert after.state == "failed" and not after.automatic and after.launches == 1
+
+
 def test_a_runner_that_says_it_failed_is_recorded_with_its_cause_and_retried_once() -> None:
     ledger, board, number = to("running")
     failure = {"statements": [], "read": [], "summary": None,

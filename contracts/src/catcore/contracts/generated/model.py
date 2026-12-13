@@ -182,6 +182,10 @@ class FailureCause(str, Enum):
     """
     A test of the product could not pass for any product that does what the Brief asks: the test itself is wrong. The builder said so, and a reading that is not the builder's agreed. A run that is started again has tests written afresh.
     """
+    no_pages_read = "no-pages-read"
+    """
+    A class that reads only what it is given could read none of the pages its Brief named, and had nothing else to read. The Result says of each reference why it could not be read. Running it again reads the same addresses, so the blackboard does not: the Brief needs references the run can read.
+    """
     unknown = "unknown"
     """
     The run recorded an error that is not on this list.
