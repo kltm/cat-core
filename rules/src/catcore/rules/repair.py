@@ -230,6 +230,10 @@ class Repairs:
         for rule in (self._rule_2, self._rule_5, self._rule_1, self._rule_4, self._rule_7, self._rule_3):
             if rule(view):
                 view = self._view(number)
+        # The account is part of a record's coherency, not only of a reply:
+        # a record that was answered before this release gains one when the
+        # blackboard next looks at it.
+        self._write_account(number)
 
     def _rule_1(self: Blackboard, view: View) -> bool:
         if view.state is None:

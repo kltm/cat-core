@@ -211,3 +211,17 @@ def test_the_newest_reading_is_the_one_the_account_carries() -> None:
         board.input(number, asked.node_id)
     body = ledger.issue(number).body
     assert "A second, after more was known." in body and "A first reading of it." not in body
+
+
+def test_a_record_answered_before_this_release_gains_an_account() -> None:
+    """The account is part of a record's coherency: one that was answered
+    with no account written gains one when the blackboard next looks."""
+    ledger, board, number = to("briefed")
+    issue = ledger.issue(number)
+    head = issue.body.split(account.OPENS, 1)[0]
+    tail = issue.body.partition(account.CLOSES)[2]
+    ledger.issues[number] = replace(issue, body=(head + tail).strip())
+    assert account.OPENS not in ledger.issue(number).body
+    board._cohere(number)
+    assert account.OPENS in ledger.issue(number).body
+    assert "**Where it stands.** Briefed, waiting for a go-ahead." in ledger.issue(number).body
