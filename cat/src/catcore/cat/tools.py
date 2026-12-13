@@ -1529,7 +1529,7 @@ IN_A_CYCLE = frozenset({
     "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
     "file_request", "prepare_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known",
     "stand_on_known",
-    "record_synthesis", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
+    "record_synthesis", "record_reading", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
 })
 #: The tools of a turn that writes a report: it reads, and writes its sections.
 FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})

@@ -225,3 +225,22 @@ def test_a_record_answered_before_this_release_gains_an_account() -> None:
     board._cohere(number)
     assert account.OPENS in ledger.issue(number).body
     assert "**Where it stands.** Briefed, waiting for a go-ahead." in ledger.issue(number).body
+
+
+def test_every_tool_the_cycle_is_told_to_call_is_offered_in_a_cycle() -> None:
+    """record_reading was named in the cycle's instructions and left out of
+    IN_A_CYCLE, so the instruction was dead text and cat could not have
+    written a reading in a cycle. A name in the instructions must be a tool
+    the turn is offered.
+
+    Only names with an underscore are looked for: a tool named with one
+    ordinary word (report, decide, stop) cannot be told from the word.
+    """
+    from catcore.cat import prompt
+    from catcore.cat import tools as cat_tools
+
+    told = prompt.cycle("a group", {}, "", {}, "")
+    named = {name for name in cat_tools.TOOLS if "_" in name and name in told}
+    assert "record_reading" in named, "the instructions no longer name it; this test is then pointless"
+    missing = sorted(named - cat_tools.IN_A_CYCLE)
+    assert not missing, f"named in the cycle's instructions but not offered there: {missing}"
