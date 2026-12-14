@@ -11,7 +11,7 @@ from catcore.rules.repair import CHECK_PINS_EVERY_S, REPAIR_INTERVAL_S
 from catcore.rules.view import incident_of
 
 from .board import LEDGER, OWN, MemoryLedger, ask, brief, result_files
-from .drive import BAD, push_result, push_status, say, to, view
+from .drive import BAD, deleted, push_result, push_status, say, to, view
 
 LONG_AGO = timedelta(days=1)
 
@@ -124,7 +124,12 @@ def test_a_reply_edited_to_ask_for_a_launch_launches_nothing() -> None:
 # ----- rule 2: a reply that was deleted ----------------------------------------------
 
 
-def test_a_deleted_reply_leaves_a_place_that_is_filled_and_its_input_is_not_enacted_again() -> None:
+def test_a_deleted_reply_costs_the_ledger_a_line_and_nothing_else() -> None:
+    # Since step 5 the blackboard's own copy is what a record is read from,
+    # so a reply someone deletes is still there to be read: the record does
+    # not move, its number is not a place to be filled, and the input it
+    # answered stays answered, which is what rule 2 was for. What the ledger
+    # loses is the line a reader would have read, which is in the journal.
     ledger, board, number = to("launching")
     stop = ledger.says(number, "/stop")
     board.input(number, stop.node_id)
@@ -132,19 +137,36 @@ def test_a_deleted_reply_leaves_a_place_that_is_filled_and_its_input_is_not_enac
     say(ledger, board, number, "/retry")
     push_status(ledger, board, number)
     assert view(ledger, number).state == "running"
-    # The reply that answered the stop is deleted. The stop is an old input now.
     ledger.deletes_by_hand(stopped.node_id)
     board.sweep(ledger.now() - LONG_AGO)
     after = view(ledger, number)
     assert after.state == "running" and after.run_id == "r-0001-02" and after.gaps == []
-    first, second = repairs(ledger, number)
+    assert repairs(ledger, number) == [], "nothing was lost, so nothing is put back"
+    assert stop.node_id in after.answered, "the stop is not enacted a second time"
+    job = next(run for run in ledger.repos[board.repository(number)].runs if run.name == "r-0001-02")
+    assert job.status != "completed"
+
+
+def test_a_deleted_reply_on_a_record_whose_copy_is_gone_leaves_a_place_that_is_filled() -> None:
+    # The store lost with its host, and a comment deleted before it: the
+    # record is rebuilt from comments that no longer hold that reply, and
+    # rule 2 fills the place and keeps the input from being enacted again.
+    ledger, board, number = to("launching")
+    stop = ledger.says(number, "/stop")
+    board.input(number, stop.node_id)
+    stopped = own(ledger, number)[-1]
+    say(ledger, board, number, "/retry")
+    push_status(ledger, board, number)
+    deleted(ledger, board, number, stopped.node_id)
+    board.sweep(ledger.now() - LONG_AGO)
+    after = view(ledger, number)
+    assert after.run_id == "r-0001-02" and after.gaps == []
+    first = repairs(ledger, number)[0]
     assert (first.rule, first.output, first.not_enacted) == (2, "reply-deleted", stop.node_id)
     assert any("not enacted a second time" in c.body for c in own(ledger, number))
     # How the first run ended went with the reply: the repository has no verdict on it.
-    assert second.output == "run-outcome" and after.runs["r-0001-01"].outcome == "failed"
+    assert after.runs["r-0001-01"].outcome == "failed"
     assert "not-recorded" in said(ledger, number)
-    job = next(run for run in ledger.repos[board.repository(number)].runs if run.name == "r-0001-02")
-    assert job.status != "completed"
 
 
 def test_the_last_reply_deleted_is_written_again_by_handling_its_input_again() -> None:
@@ -171,14 +193,19 @@ def test_a_deleted_acceptance_is_written_again_from_the_repository() -> None:
 
 
 def test_a_deleted_launch_pin_is_written_again_from_the_repository() -> None:
+    # The launch's pin is carried by the handoff, which is in no comment at
+    # all since step 5. What loses it is the copy going, and the rebuild
+    # from the comments then has no pin: it is written again from the
+    # commit that put the Brief and the envelope in the repository.
     ledger, board, number = to("done")
     pin = view(ledger, number).launch_pin
-    reply = next(c for c, r in view(ledger, number).replies if r.pin is not None and r.pin.purpose == "launch")
-    ledger.deletes_by_hand(reply.node_id)
+    assert not next(c.node_id for c, r in view(ledger, number).replies
+                    if r.pin is not None and r.pin.purpose == "launch")
+    board.trail.write(number, [])
     board._cohere(number)
     after = view(ledger, number)
     assert after.state == "done" and after.runs["r-0001-01"].launch == pin
-    assert [made.output for made in repairs(ledger, number)] == ["reply-deleted", "launch-pin"]
+    assert [made.output for made in repairs(ledger, number)] == ["launch-pin"]
 
 
 def test_a_run_whose_outcome_was_deleted_gets_it_again() -> None:
@@ -223,7 +250,10 @@ def test_a_pin_whose_commit_is_gone_is_marked_as_lost_once() -> None:
     board._cohere(number)
     after = view(ledger, number)
     assert after.runs["r-0001-01"].acceptance.lost and after.state == "done"
-    assert "are lost" in next(c.body for c, r in after.replies if r.pin is not None and r.pin.lost)
+    # The copy keeps a comment's ids and never its words, so the words are
+    # the ledger's to give.
+    marked = next(said.node_id for said, r in after.replies if r.pin is not None and r.pin.lost)
+    assert "are lost" in next(c.body for c in own(ledger, number) if c.node_id == marked)
     count = len(own(ledger, number))
     ledger.later(CHECK_PINS_EVERY_S + 1)
     board._cohere(number)
@@ -301,8 +331,9 @@ def test_two_repairs_in_one_pass_take_two_numbers() -> None:
     ledger, board, number = to("failed")
     say(ledger, board, number, "/retry")
     for comment, reply in view(ledger, number).replies:
-        if reply.run_id == "r-0001-01" and (reply.pin is not None or reply.outcome):
+        if reply.run_id == "r-0001-01" and (reply.pin is not None or reply.outcome) and comment.node_id:
             ledger.deletes_by_hand(comment.node_id)
+    board.trail.write(number, [])
     board._cohere(number)
     seqs = [r.event.seq for _, r in view(ledger, number).replies]
     assert len(seqs) == len(set(seqs))
@@ -328,7 +359,7 @@ def test_a_stale_input_stays_unenacted_while_its_repair_waits() -> None:
     board.input(number, stop.node_id)
     stopped = own(ledger, number)[-1]
     say(ledger, board, number, "/retry")
-    ledger.deletes_by_hand(stopped.node_id)
+    deleted(ledger, board, number, stopped.node_id)
     board._last_repair[(number, "reply-deleted", str(view(ledger, number).gaps[0]))] = ledger.now()
     board.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, number).state == "launching" and view(ledger, number).gaps  # waits, and enacts nothing
@@ -338,7 +369,7 @@ def test_an_accepted_run_whose_reply_and_tag_were_both_deleted_is_done_again() -
     ledger, board, number = to("done")
     repository = board.repository(number)
     pin = view(ledger, number).runs["r-0001-01"].acceptance
-    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    deleted(ledger, board, number, own(ledger, number)[-1].node_id)
     ledger.repos[repository].tags.clear()
     ledger.job(repository, "r-0001-01", "completed", "success")
     board.sweep(ledger.now() - LONG_AGO)
@@ -352,12 +383,12 @@ def test_an_accepted_run_whose_reply_and_tag_were_both_deleted_is_done_again() -
 def test_a_deleted_sent_back_reply_is_written_again_and_a_second_failure_is_final() -> None:
     ledger, board, number = to("running")
     push_result(ledger, board, number, **BAD)
-    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    deleted(ledger, board, number, own(ledger, number)[-1].node_id)
     assert not view(ledger, number).sent_back
     board.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, number).sent_back and view(ledger, number).state == "running"
     # And without that reply at all, the verdict in the repository still says it was sent back.
-    ledger.deletes_by_hand(own(ledger, number)[-1].node_id)
+    deleted(ledger, board, number, own(ledger, number)[-1].node_id)
     push_result(ledger, board, number, **BAD)
     last = view(ledger, number).replies[-1][1]
     assert (view(ledger, number).state, last.cause) == ("failed", "result-rejected")
@@ -384,10 +415,10 @@ def test_a_repair_whose_statement_is_deleted_still_waits_its_turn() -> None:
     def launch_pins() -> list:
         return [c for c, r in view(ledger, number).replies if r.pin is not None and r.pin.purpose == "launch"]
 
-    ledger.deletes_by_hand(launch_pins()[0].node_id)
+    board.trail.write(number, [])
     board._cohere(number)
     assert len(launch_pins()) == 1  # written again
-    ledger.deletes_by_hand(launch_pins()[0].node_id)  # and the statement of the repair with it
+    deleted(ledger, board, number, launch_pins()[0].node_id)  # and the statement of the repair with it
     board._cohere(number)
     assert launch_pins() == []  # it waits, though nothing on the issue says a repair was made
     ledger.later(REPAIR_INTERVAL_S + 1)

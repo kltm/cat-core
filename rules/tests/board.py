@@ -19,6 +19,7 @@ from catcore.rules.ledger import (
     Revision,
     WorkflowRun,
 )
+from catcore.rules.trail import Trail
 
 OWN = "example-blackboard[bot]"
 ORG = "example-org"
@@ -61,6 +62,13 @@ class MemoryLedger:
     history: dict[str, list[Revision]] = field(default_factory=dict)
     label_log: dict[int, list[LabelChange]] = field(default_factory=dict)
     deleted: list[int] = field(default_factory=list)
+    #: The blackboard's own copy of its replies, kept beside the ledger and
+    #: not in it. On a host it is a directory that outlives the service, so
+    #: every board a test builds against one ledger is given this one: a
+    #: second board is a restart, and a restart does not lose the store.
+    #: Since step 5 the comments alone no longer give a record's progress,
+    #: so this is where a test reads the state of the work from.
+    trail: Trail = field(default_factory=Trail)
     _ids: int = 0
 
     # ----- helpers -------------------------------------------------------------

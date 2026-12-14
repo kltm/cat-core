@@ -175,7 +175,7 @@ def test_a_service_started_again_does_not_write_the_same_page_again() -> None:
 
     from .drive import RESEARCHER
 
-    Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None).tick()
+    Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None).tick()
     assert writes(ledger) == written
 
 

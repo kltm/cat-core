@@ -11,9 +11,13 @@ from .drive import RESEARCHER, SETTINGS, make, push_result, push_status, say, to
 
 
 def test_every_reply_carries_a_valid_marker_and_reads_for_a_person() -> None:
-    ledger, _, number = to("done")
+    ledger, board, number = to("done")
     own = [c for c in ledger.issue(number).comments if c.author == OWN]
-    assert len(own) == 6
+    # Four, where it was six before progress left the comments (step 5): the
+    # launch handed to its runtime and the run's report that it started are
+    # in the blackboard's own copy, which holds all six.
+    assert len(own) == 4
+    assert len(board.trail.replies(number)) == 6
     for comment in own:
         assert validate(markers.find(markers.REPLY, comment.body), kind="Reply").ok
         assert markers.without(comment.body).startswith("**")
@@ -199,6 +203,9 @@ def test_a_launch_recorded_and_not_started_is_completed_once() -> None:
 
     _, fresh = make()
     fresh.ledger = ledger
+    # The service started again, which keeps its own copy of its replies:
+    # since step 5 that copy is where a record's progress is.
+    fresh.trail = ledger.trail
     fresh.now = ledger.now
     ledger.later(60)
     fresh.tick()
@@ -216,6 +223,9 @@ def test_a_launch_recorded_and_then_stopped_is_not_started() -> None:
         pass
     _, fresh = make()
     fresh.ledger = ledger
+    # The service started again, which keeps its own copy of its replies:
+    # since step 5 that copy is where a record's progress is.
+    fresh.trail = ledger.trail
     fresh.now = ledger.now
     say(ledger, fresh, number, "/stop")
     ledger.later(60)
@@ -408,7 +418,7 @@ def test_a_run_that_reaches_its_time_is_started_again_once_and_the_second_time_i
     after = view(ledger, number)
     assert (after.runs["r-0001-01"].outcome, after.state, after.run_id, after.automatic) == (
         "timed-out", "launching", "r-0001-02", True)
-    assert "starting it again by itself, once" in ledger.issue(number).comments[-2].body
+    assert "starting it again by itself, once" in ledger.issue(number).comments[-1].body
     ledger.later(SETTINGS.limits.run_time_s + 60)
     board.tick()
     after = view(ledger, number)

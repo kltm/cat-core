@@ -44,7 +44,7 @@ def launched(engine: str, *, pages: list[str] | None = None, given: dict[str, An
              of_its_class: dict[str, Any] | None = None, **options: Any):
     ledger = MemoryLedger()
     definition = RESEARCHER.model_copy(update={"engine": engine, **(of_its_class or {})})
-    board = Blackboard(ledger, SETTINGS, {"Researcher": definition}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"Researcher": definition}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     if given:
         files = [place(ledger, name, content, **({"text_of": name.removesuffix(".txt")}
                                                  if name.removesuffix(".txt") in given and name.endswith(".txt") else {}))
@@ -412,7 +412,7 @@ def test_a_class_that_searches_the_web_is_passed_the_installations_search_by_its
 
     def lines(**changes: Any) -> str:
         ledger = MemoryLedger()
-        board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER.model_copy(update=changes)}, now=ledger.now,
+        board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER.model_copy(update=changes)}, trail=ledger.trail, now=ledger.now,
                            sleep=lambda _: None)
         number = ledger.opens("What is crotamine?")
         board.input(number)

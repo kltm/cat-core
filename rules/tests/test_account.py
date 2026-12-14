@@ -1,6 +1,7 @@
 """The account: a record's issue as a reader who arrives late finds it."""
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from typing import Any
 
@@ -41,8 +42,13 @@ def test_the_account_reads_in_the_four_sections_a_reader_expects() -> None:
     assert "`a-researcher` filed this request." in text
     assert "`a-researcher` gave the go-ahead, and run `r-0001-01` was started." in text
     assert "Run `r-0001-01` returned a result, which passed every check." in text
-    # The references are pins, and name the files the pin vouches for.
-    assert "`runs/r-0001-01/result.yaml`" in text and "at `5a9f08d`" in text
+    # The references are pins, and name the files the pin vouches for. The
+    # commit is read out of the text, not written in it: what a fake ledger
+    # names a commit moves whenever the number of writes does.
+    assert "`runs/r-0001-01/result.yaml`" in text
+    assert "`brief/r-0001-01/envelope.yaml`" in text, "the launch's pin, which is in no comment since step 5"
+    assert len(re.findall(r"^- Run `r-0001-01` \w+ from|^- Run `r-0001-01` \w+ `", text, re.MULTILINE)) == 2
+    assert len(re.findall(r" at `[0-9a-f]{7}`", text)) == 2
     assert text.rstrip().endswith(account.KEPT_BY)
 
 

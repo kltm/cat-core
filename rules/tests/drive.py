@@ -5,7 +5,7 @@ from pathlib import Path
 
 from catcore.contracts import parse
 from catcore.rules.blackboard import Blackboard
-from catcore.rules.view import View, read
+from catcore.rules.view import View, of_replies, read
 
 from .board import ORG, OWN, MemoryLedger, ask, brief, place, result_files, status_file
 
@@ -20,13 +20,37 @@ BAD = {"statements": [{"id": "s1", "label": "finding", "text": "A claim with not
 
 def make(**options: object) -> tuple[MemoryLedger, Blackboard]:
     ledger = MemoryLedger()
+    options.setdefault("trail", ledger.trail)
     board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now,
                        sleep=lambda _: None, **options)  # type: ignore[arg-type]
     return ledger, board
 
 
 def view(ledger: MemoryLedger, number: int) -> View:
-    return read(ledger.issue(number), OWN)
+    """The record as the blackboard reads it: its own copy of the replies,
+    and the comments where the copy holds nothing.
+
+    Since step 5 the comments do not hold a record's progress, so reading
+    them alone would say a launched run was never launched. The copy is
+    where a reply is read back from, and where a test therefore reads it;
+    `read(ledger.issue(n), OWN)` is still the comments alone, for the tests
+    that are about the two sources."""
+    held = ledger.trail.replies(number)
+    return of_replies(ledger.issue(number), held) if held else read(ledger.issue(number), OWN)
+
+
+def deleted(ledger: MemoryLedger, board: Blackboard, number: int, node_id: str) -> None:
+    """One reply of the blackboard's gone from both places it is kept: the
+    comment deleted by hand, and the copy that would otherwise still hold
+    it.
+
+    Since step 5 the copy alone keeps a deleted reply, so a deletion by
+    itself costs the ledger a line and nothing more. What leaves a place
+    empty, and so is what the repairs are for, is a reply gone from both —
+    a copy lost with its host, or a record the blackboard is rebuilding
+    from comments that no longer hold that reply."""
+    ledger.deletes_by_hand(node_id)
+    board.trail.write(number, [one for one in board.trail.replies(number) if one[0].node_id != node_id])
 
 
 def say(ledger: MemoryLedger, board: Blackboard, number: int, text: str, author: str = "a-researcher") -> None:

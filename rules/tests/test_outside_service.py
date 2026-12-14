@@ -101,7 +101,7 @@ class Service:
 def launched(at: Service | None = None, *, given: dict[str, str] | None = None, key: bool = True,
              step: int = 5, **options: Any):
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None, **options)
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None, **options)
     if given:
         files = [place(ledger, name, content) for name, content in given.items()]
         number = ledger.opens("What is crotamine?", ask("submit_request", request=request(files=files)))
@@ -349,7 +349,7 @@ def test_the_service_is_sent_the_runs_kits_as_text() -> None:
 def test_a_class_whose_service_the_settings_do_not_name_is_refused_at_the_brief() -> None:
     ledger = MemoryLedger()
     board = Blackboard(ledger, SETTINGS.model_copy(update={"services": None}), {"OpenScientist": OUTSIDE},
-                       now=ledger.now, sleep=lambda _: None)
+                       trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
@@ -360,7 +360,7 @@ def test_a_class_whose_service_the_settings_do_not_name_is_refused_at_the_brief(
 
 def test_a_service_taken_out_of_the_settings_after_the_brief_refuses_the_go_ahead() -> None:
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
@@ -374,7 +374,7 @@ def test_a_result_of_such_a_class_that_returns_no_document_is_rejected() -> None
     from .drive import push_result
 
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
@@ -389,7 +389,7 @@ def test_a_returned_file_that_the_manifest_does_not_list_fails_its_check() -> No
     from .drive import push_result
 
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))
@@ -574,7 +574,7 @@ def test_a_part_that_follows_an_outside_run_is_given_the_report_itself() -> None
     from .test_parts import later, part
 
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE, "Researcher": RESEARCHER}, now=ledger.now,
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE, "Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now,
                        sleep=lambda _: None)
     whole = ledger.opens("Carry out the brief", ask("submit_request", request=request()))
     board.input(whole)
@@ -634,7 +634,7 @@ def test_a_result_that_names_a_job_at_another_service_fails_its_check() -> None:
     from .drive import push_result
 
     ledger = MemoryLedger()
-    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"OpenScientist": OUTSIDE}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, runner_class="OpenScientist", latitude="open")))

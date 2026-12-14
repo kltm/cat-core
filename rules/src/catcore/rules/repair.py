@@ -278,15 +278,23 @@ class Repairs:
 
     def _rule_2(self: Blackboard, view: View) -> bool:
         wrote = False
-        if view.gaps:
-            stale = self._stale(view)
-            places: list[int | None] = [*view.gaps, *([None] * max(0, len(stale) - len(view.gaps)))]
-            for index, place in enumerate(places):
-                if self._paced(view, "reply-deleted", str(place) if place else None):
-                    continue
-                self._repaired(view, 2, "reply-deleted", seq=place,
-                               not_enacted=stale[index] if index < len(stale) else None)
-                wrote = True
+        # A place with no reply in it, and an input left unanswered by it.
+        # Since step 5 a number with nothing at it no longer means a reply
+        # was deleted: a record read back from a copy that has been lost is
+        # rebuilt from the comments, which hold no progress, so every
+        # launch handed over and every run that started leaves a number
+        # empty. Those answered nobody, and there is nothing to protect. So
+        # the place is filled where it left an input unanswered, and
+        # nowhere else; a gap with no such input is in the journal
+        # (`trail-comment-gone`) and not on the ledger, because saying a
+        # reply was deleted there would as often be wrong.
+        for index, unanswered in enumerate(self._stale(view)):
+            place = view.gaps[index] if index < len(view.gaps) else None
+            if self._paced(view, "reply-deleted", str(place) if place else None):
+                continue
+            self._repaired(view, 2, "reply-deleted", seq=place, not_enacted=unanswered)
+            wrote = True
+        if wrote:
             view = self._view(view.number)
 
         for run_id, facts in view.runs.items():

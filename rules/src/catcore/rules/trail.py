@@ -12,11 +12,24 @@ which is what lets progress leave the comments (step 5 of the plan
 `the-ledger-as-an-encyclopedia`).
 
 **It is what a record is read from** (part 2 of section 10 of that plan).
-The comments are what it is rebuilt from when it holds a record short, and
-what is read instead when the two disagree, because until progress leaves
-them they still hold every reply. So a copy that has gone bad, or that an
-older release wrote, or that a record is missing from, costs a rebuild and
-never a wrong answer: the ledger is still there to be read.
+The comments are what it is rebuilt from when it holds a record short,
+because they still hold every reply that answers somebody or that the
+account states. So a copy that has gone bad, or that an older release
+wrote, or that a record is missing from, costs a rebuild and never a wrong
+answer for any of those.
+
+**Progress is here and nowhere else** (part 3, step 5). A reply that is the
+machinery advancing — a launch handed to its runtime, a run's report that
+it started, a part of some other request ending — is written to this copy
+and gets no comment. `PROGRESS` names the kinds, and `unsaid` the test,
+which is why neither lives in `blackboard.py`: what the store alone holds
+is the store's to say. The ledger therefore no longer holds every reply,
+and the comments are no longer a whole record to fall back on. What is
+lost with the copy is re-derivable, which is what made progress the thing
+that could leave: a launch's pin from the commit that wrote the envelope,
+a run's outcome from the verdict in its repository, a run that started
+from the status branch (rules 2 and 3 of `repair.py` already do each of
+these), and the state from the label on the issue.
 
 **One writer.** Two blackboards against one ledger was nearly safe while the
 ledger was the truth, because each re-read what the other wrote. A store in
@@ -38,6 +51,61 @@ from catcore.contracts import model, validate
 #: a `View` holds them in, so that what the store gives and what the
 #: comments give are the same thing.
 Held = list[tuple[Comment, model.Reply]]
+
+
+class NotKept(RuntimeError):
+    """The copy of a record's replies can be neither read nor written.
+
+    Since step 5 the comments are not a whole record, so reading them
+    instead would say a launched run was never launched and enact its
+    go-ahead a second time. Nothing is enacted on such a record until the
+    copy can be kept; the handling ends here and the journal says why."""
+
+    def __init__(self, number: int, why: str) -> None:
+        super().__init__(f"the copy of record {number} cannot be kept ({why})")
+        self.number, self.why = number, why
+
+#: The replies that are the machinery advancing, and so are written to the
+#: store alone: step 5 of the plan `the-ledger-as-an-encyclopedia`. Each is
+#: a kind the account renders as nothing, because there is no act of
+#: anyone's in it; `test_the_account` holds that property, so a kind added
+#: here that the account does state fails the suite rather than going
+#: quietly out of the ledger.
+#:
+#: Measured, on C-BRAIN's ledger of 2026-12-13: 129 of the blackboard's 301
+#: comments were a launch's handoff or a run's report that it started,
+#: which is what the plan counted on #54 as "three that answer nobody".
+#:
+#: `part-ended` was in this set and was taken out. It is bookkeeping on the
+#: whole, and the whole's account does state where each part stands — but a
+#: caller reading the whole through the API reads the comments, and the
+#: state of a part is not a thing it can get from a label of its own: the
+#: label is on the part's issue, not the whole's. Four comments of 301 is
+#: not worth a caller losing that.
+PROGRESS = frozenset({"launch-recorded", "run-started"})
+
+
+def unsaid(reply: model.Reply, *, answered_someone: bool) -> bool:
+    """Whether this reply is written to the store alone, with no comment.
+
+    Three things must hold, and each is mechanical, which is what keeps the
+    judgement over form and out of content:
+
+    - **Its kind is the machinery advancing.** `PROGRESS`, above.
+    - **Nobody is waiting for it.** A reply that answers an input somebody
+      wrote is how they learn their input landed — cat waits for exactly
+      this, by its own input's id, and cannot read this store. So a
+      `launch-recorded` that answers a person's go-ahead keeps its comment;
+      the handoff that follows it answers `launch:<run>` and does not.
+    - **It is not a launch written down.** The blackboard starting work
+      again by itself answers nobody and still begins a run nobody asked
+      for; the account states it, so the ledger says it too. The handoff is
+      the one that carries the launch's pin.
+    """
+    kind = reply.event.event_kind
+    if kind not in PROGRESS or answered_someone:
+        return False
+    return kind != "launch-recorded" or reply.pin is not None
 
 
 def _name(number: int) -> str:
@@ -185,10 +253,26 @@ class Trail:
 NOT_OF_REPLIES = ("issue", "replies")
 
 
+def said_of(view: object) -> Held:
+    """The replies of a `View` that were written as a comment. Since step 5
+    these are the only ones the ledger can give back, so they are the only
+    ones the two sources can be compared over."""
+    return [(said, reply) for said, reply in getattr(view, "replies", []) if said.node_id]
+
+
 def differences(of_comments: object, of_trail: object) -> list[str]:
     """Where a `View` built from the trail differs from the same `View`
-    built from the comments. Empty means the trail is a faithful copy, which
-    is what must hold before progress may leave the comments.
+    built from the comments, over the replies the comments can hold.
+
+    **Before step 5 this was the gate**, and it was met: on C-BRAIN it never
+    fired, with 166 fills from the same function as its positive control,
+    across replies written after `v0.1.0-rc51` was installed. It is kept as
+    the instrument it was, which is what the whole-view comparison is for
+    and what `_of_the_copy` no longer uses: with progress in the store
+    alone, the two sources legitimately differ in `state`, `run_id` and
+    `next_seq`, so a difference there is no longer a defect. What is still
+    a defect, and still checked at every pass, is the said replies
+    disagreeing, which `_shape` is.
 
     Every field is compared, by name, so that a field added to `View` later
     is covered without anyone remembering to add it here. The replies
@@ -212,9 +296,27 @@ def differences(of_comments: object, of_trail: object) -> list[str]:
     return sorted(out)
 
 
+def replies_differ(of_comments: object, of_trail: object) -> list[int]:
+    """The numbers of the replies the two sources do not agree on, among
+    those the comments hold.
+
+    Each is compared whole — every field of the reply, and the ids of the
+    comment it was written as — because this is what is left of the
+    comparison since progress left the comments, and because the field it
+    would be caught by is the field nobody thought of. A reply the copy has
+    not got is not one of these: that is a fill-in, which happens first."""
+    theirs = {reply.event.seq: (one, reply) for one, reply in _as_said(of_comments)}
+    mine = {reply.event.seq: (one, reply) for one, reply in _as_said(of_trail)}
+    return sorted(seq for seq, one in theirs.items() if seq in mine and mine[seq] != one)
+
+
+def _as_said(view: object) -> list[tuple[tuple[int, int, str], model.Reply]]:
+    return [((said.id, reply.event.seq, said.node_id), reply) for said, reply in said_of(view)]
+
+
 def _shape(view: object) -> list[tuple[int, str, bool, str]]:
     return [(reply.event.seq, str(reply.event.event_kind), reply.enacted, said.node_id)
-            for said, reply in getattr(view, "replies", [])]
+            for said, reply in said_of(view)]
 
 
 def _alive(pid: str) -> bool:

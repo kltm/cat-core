@@ -43,11 +43,35 @@ def test_cat_takes_a_request_from_the_ask_to_an_accepted_result_through_the_api(
     push_result(ledger, board, number)
     request = client.read(number)
     assert request.state == "done" and request.runs["r-0001-01"].acceptance is not None
-    # What the blackboard said, in order, and from a point on.
+    # What the blackboard said, in order, and from a point on. Since step 5
+    # a caller reads the acts and not the machinery advancing: the launch
+    # handed to its runtime and the run's report that it started are in the
+    # blackboard's own copy, which a caller has no access to.
     kinds = [reply.event.event_kind for reply in client.events(number)]
-    assert kinds == ["request-filed", "brief-accepted", "launch-recorded", "launch-recorded", "run-started",
-                     "result-accepted"]
-    assert [reply.event.event_kind for reply in client.events(number, after=4)] == ["run-started", "result-accepted"]
+    assert kinds == ["request-filed", "brief-accepted", "launch-recorded", "result-accepted"]
+    assert [reply.event.event_kind for reply in client.events(number, after=3)] == ["result-accepted"]
+
+
+def test_a_caller_reads_where_a_record_stands_from_the_issues_own_label() -> None:
+    # The reply that says a run has started is in the blackboard's copy and
+    # in no comment, so the replies a caller can read say the run was
+    # launched. Where it stands is the issue's `status:` label, which the
+    # blackboard publishes for exactly this and keeps true (rule 1).
+    ledger, board, client = cat_and_board()
+    number = client.submit_request("Which pathways does crotamine act on?", "Asked by Ana.")
+    board.input(number)
+    asked = client.file_brief(number, brief(number, written_by={"actor_class": "cat", "account": CAT}))
+    board.input(number, asked.node_id)
+    go = client.approve_launch(number, "Go ahead.", asked_for=ANA)
+    board.input(number, go.node_id)
+    push_status(ledger, board, number)
+
+    assert [one for one in ledger.issue(number).labels if one.startswith("status:")] == ["status:running"]
+    assert client.read(number).state == "running"
+    # A label that names nothing the contract knows is not the blackboard's,
+    # and the replies are read instead.
+    ledger.labels_by_hand(number, ("status:whatever",))
+    assert client.read(number).state == "launching"
 
 
 def test_a_refusal_comes_back_as_its_failed_checks() -> None:

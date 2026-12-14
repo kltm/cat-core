@@ -46,13 +46,29 @@ section for a part before changing that part.
   **Every place the blackboard's own replies change writes to the copy**, not
   only `_say`: rule 3's pin-lost rewrite and containment's reposting do too,
   and a new one must. In the journal, `trail-filled-in` is the rebuild of a
-  record the copy holds short and is expected once per record;
-  `trail-differs` means the two disagree, which is a defect in how a reply is
-  written into the copy; `trail-ahead` means someone deleted a reply's
-  comment. On the last two the comments are read instead: through step 4 of
-  the encyclopedia plan they still hold every reply, so which replies exist
-  is theirs to say and rule 2 reads a deletion from the place it left. When
-  progress leaves them (step 5) that detection moves to the copy.
+  record the copy holds short; `trail-differs` means the two disagree about
+  a reply they both hold, which is a defect in the copy and is put back from
+  the comment; `trail-comment-gone` means someone deleted a reply's comment,
+  which costs the ledger a line and nothing else, because the copy keeps the
+  reply.
+- **Progress is in the copy and in no comment** (step 5 of the encyclopedia
+  plan, `trail.PROGRESS` and `trail.unsaid`): a launch handed to its runtime
+  and a run's report that it started. A kind goes in that set only when the
+  account says nothing of it, nobody is waiting for the reply, and it begins
+  no work nobody asked for; `test_what_leaves_the_comments_is_what_the_
+  account_says_nothing_of` holds the first of those. Two consequences to
+  keep in mind. **The comments are no longer a whole record**, so nothing
+  may fall back to them: a copy lost with its host is rebuilt from them and
+  then has the launch's pin written again from the repository and the run's
+  start from the status branch (rules 2 and 3), and a number with nothing at
+  it no longer means a reply was deleted, which is why rule 2 fills a place
+  only where an input was left unanswered. **A caller reads the state from
+  the issue's `status:` label** (`Client.read`), because the replies it can
+  read say a run was launched and not that it started. And a copy that can
+  be neither read nor written raises `trail.NotKept` rather than falling
+  back: that fallback is the one way step 5 could cause a second run, since
+  the comments would read a launched run as never launched and its go-ahead
+  would be enacted again.
 - **An account's rendered sentences and cat's are never mixed**
   (`rules/.../account.py`). The blackboard writes what the records fix; a
   choice among true things is cat's and stands under a heading that says so.

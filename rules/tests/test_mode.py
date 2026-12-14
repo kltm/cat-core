@@ -69,7 +69,7 @@ def test_the_blackboard_opens_no_issue_for_the_mode_and_keeps_none() -> None:
     assert "Mode:" not in page
     # A second round, and a service started again, open nothing either.
     board.tick()
-    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     again.tick()
     assert not ledger.labelled("kind:mode")
 

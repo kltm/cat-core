@@ -33,7 +33,7 @@ def make(*answers: str | Exception, directive: bool = False, held: list[bool] | 
     asked = Scripted(answers=list(answers))
     verdicts = list(held or [])
     board = Blackboard(
-        ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+        ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None,
         reads=functools.partial(reading.read, asked),
         directive=DIRECTIVE if directive else None,
         directive_holds=(lambda rule, texts: verdicts.pop(0)) if directive else None,
@@ -80,7 +80,7 @@ def test_a_plain_go_ahead_launches_and_the_reply_says_how_it_was_read() -> None:
     recorded = next(r for _, r in after.replies if r.reading is not None)
     assert [read.operation for read in recorded.reading.read_as] == ["approve_launch"]
     assert recorded.reading.model == "scripted" and recorded.event.asked_by.account == "a-researcher"
-    assert "Read from plain words, as the go-ahead." in ledger.issue(number).comments[-2].body
+    assert "Read from plain words, as the go-ahead." in ledger.issue(number).comments[-1].body
     # The model was shown the state, the comment's own words, and nothing as an instruction.
     shown = json.loads(asked.asked[0][1])
     assert shown["request"] == {"state": "briefed", "has_a_brief": True, "current_run": None, "runs": []}

@@ -81,7 +81,7 @@ def attacked(*answers: Any, found: tuple = (), first_engine: str = "first-senten
     """A request whose result was accepted, and an Antagonist's request that builds on it, launched."""
     ledger = MemoryLedger()
     board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER.model_copy(update={"engine": first_engine}),
-                                          "Antagonist": ANTAGONIST}, now=ledger.now, sleep=lambda _: None)
+                                          "Antagonist": ANTAGONIST}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
 
     def run_of(number: int) -> Run:
         repository = InItsRepository(ledger, board, board.repository(number))
@@ -145,7 +145,7 @@ def test_a_claim_with_no_verdict_or_no_passage_is_set_aside_or_an_idea_and_never
 
 def test_an_antagonist_is_started_only_with_a_result_to_try_and_answers_only_for_what_it_was_given() -> None:
     ledger, board = MemoryLedger(), None
-    board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER, "Antagonist": ANTAGONIST}, now=ledger.now,
+    board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER, "Antagonist": ANTAGONIST}, trail=ledger.trail, now=ledger.now,
                        sleep=lambda _: None)
     first = ledger.opens("What is crotamine?")
     board.input(first)

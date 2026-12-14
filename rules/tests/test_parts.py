@@ -156,7 +156,8 @@ def test_a_whole_not_told_because_the_service_stopped_is_told_by_the_next_sweep(
     run(ledger, board, one)
     assert told(ledger, whole) == [("part-filed", one, {one: "filed"})]
     # Another start of the service: nothing is kept from the first.
-    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now,
+                       sleep=lambda _: None)
     again.sweep(ledger.now() - LONG_AGO)
     assert told(ledger, whole)[-1] == ("part-ended", one, {one: "done"})
 
@@ -322,7 +323,8 @@ def test_a_part_whose_turn_has_come_waits_for_room_and_starts_when_a_run_ends() 
     assert (view(ledger, two).launches, view(ledger, two).replies[-1][1].waits_for_room) == (0, True)
     # A pass by a service started afresh finds no room, says so in its log, and changes nothing.
     notes: list[str] = []
-    again = Blackboard(ledger, one_at_once, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+    again = Blackboard(ledger, one_at_once, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now,
+                       sleep=lambda _: None,
                        note=lambda step, **_: notes.append(step))
     again.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, two).launches == 0 and "held-launch-waits" in notes
@@ -344,6 +346,7 @@ def test_a_held_part_is_started_when_the_part_before_it_ends_even_if_the_whole_c
     # The run that ended left room, and every kept go-ahead is looked at then.
     assert (view(ledger, two).state, view(ledger, two).launches) == ("launching", 1)
     # A pass by a service started afresh tells the whole, and starts nothing twice.
-    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now,
+                       sleep=lambda _: None)
     again.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, two).launches == 1

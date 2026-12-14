@@ -79,6 +79,24 @@ frequencies"). In order of cost:
    installation's own limits are never shortened for a trial: that would
    end real runs early.
 
+**What to look at after the release that carries step 5** (progress leaves
+the comments). The copy of the replies is now the only place a launch handed
+to its runtime and a run's report that it started are kept, so what is worth
+reading once, live, is that the two sources still agree where they can and
+that nothing was lost in the install:
+
+- `cat-install check` after the install, then one run through: the ledger's
+  comments for that request should be the acts and nothing else — filed,
+  Brief accepted, go-ahead, result — with no "the runner is being started"
+  of its own and no "has reported that it started".
+- The journal for `trail-differs`: still none. It now means the copy and a
+  comment disagree about a reply they both hold, which is put back from the
+  comment; it is no longer a fallback, so it should stay at nothing.
+- `trail-comment-gone` is new and means someone deleted a reply's comment.
+  The record is unharmed; the ledger has lost a line.
+- A record already answered before the install keeps every reply in its copy
+  and needs nothing. There is no migration.
+
 **A release that raises a runner class's version is not carried by
 `update`.** A class the installation already has is never written over, so
 the new definition — and any rule that reads what it says — reaches the

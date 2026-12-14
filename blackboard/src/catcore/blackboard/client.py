@@ -52,6 +52,18 @@ def _stamp(at: datetime) -> str:
     return at.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+#: The states a `status:` label may name. A label naming anything else is
+#: not one of the blackboard's and counts for nothing.
+_STATES = frozenset(one.value for one in model.RequestState)
+
+
+def _state_label(view: View) -> str | None:
+    """Where the issue's own labels say the record stands, when exactly one
+    of them says so and names a state."""
+    said = [one[len("status:"):] for one in view.issue.labels if one.startswith("status:")]
+    return said[0] if len(said) == 1 and said[0] in _STATES else None
+
+
 class Client:
     def __init__(self, ledger: Ledger, *, blackboard: str) -> None:
         #: The ledger, reached as the caller's own account.
@@ -212,8 +224,21 @@ class Client:
 
     def read(self, number: int) -> View:
         """A request as the blackboard's replies give it: its state, its
-        runs with their outcomes and pins, the assessments, the incidents."""
-        return read(self.ledger.issue(number), self.blackboard)
+        runs with their outcomes and pins, the assessments, the incidents.
+
+        The state comes from the issue's own `status:` label where it has
+        one. Since step 5 of the plan `the-ledger-as-an-encyclopedia` the
+        replies a caller can read hold every act and not the machinery
+        advancing, so they say a run was launched and not that it has
+        started; the label is the blackboard's published statement of where
+        the record stands, which it keeps true (coherency rule 1), and it
+        is on the issue this already reads. A label somebody sets by hand
+        is read until that rule puts it back, which is the same window a
+        person reading the issue sees."""
+        view = read(self.ledger.issue(number), self.blackboard)
+        if view.state is not None:
+            view.state = _state_label(view) or view.state
+        return view
 
     def result(self, number: int, run_id: str | None = None) -> dict[str, Any] | None:
         """A run's Result as the blackboard accepted it: the file its pin

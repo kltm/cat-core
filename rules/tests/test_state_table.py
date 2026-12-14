@@ -131,7 +131,7 @@ def test_a_class_that_cannot_answer_fails_at_the_first_failed_check() -> None:
 
     ledger = MemoryLedger()
     cannot = RESEARCHER.model_copy(update={"can_answer_sent_back": False})
-    board = Blackboard(ledger, SETTINGS, {"Researcher": cannot}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"Researcher": cannot}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("A question")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number)))

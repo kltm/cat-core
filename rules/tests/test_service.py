@@ -412,7 +412,7 @@ def test_the_blackboard_reads_again_only_what_a_kept_pass_did_not_settle(tmp_pat
     def board():  # type: ignore[no-untyped-def]
         from catcore.rules.blackboard import Blackboard
 
-        return Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None,
+        return Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None,
                           settled=Settled(path))
 
     long_ago = ledger.now().replace(year=2026, month=11)

@@ -95,7 +95,7 @@ def test_what_people_said_goes_to_the_next_run() -> None:
     """A person disputes a result, and the reason reaches the next run."""
     ledger = MemoryLedger()
     definition = RESEARCHER.model_copy(update={"engine": "reader"})
-    board = Blackboard(ledger, SETTINGS, {"Researcher": definition}, now=ledger.now, sleep=lambda _: None)
+    board = Blackboard(ledger, SETTINGS, {"Researcher": definition}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
     number = ledger.opens("What is crotamine?")
     board.input(number)
     say(ledger, board, number, ask("file_brief", brief=brief(number, limits={"time_s": 600, "may_read": [URL]})))

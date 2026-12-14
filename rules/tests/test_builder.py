@@ -79,7 +79,7 @@ class Trial:
                  replays: list[Any] | None = None, time_s: int | None = 3000, **options: Any) -> None:
         self.tmp = tmp_path
         self.ledger = MemoryLedger()
-        self.board = Blackboard(self.ledger, SETTINGS, {"Builder": BUILDER}, now=self.ledger.now,
+        self.board = Blackboard(self.ledger, SETTINGS, {"Builder": BUILDER}, trail=self.ledger.trail, now=self.ledger.now,
                                 sleep=lambda _: None, **options)
         self.number = self.ledger.opens("A program that counts lines")
         self.board.input(self.number)

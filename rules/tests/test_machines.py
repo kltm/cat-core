@@ -25,12 +25,12 @@ def installation(settings=WITH_CLOUD, **changes: object) -> tuple[MemoryLedger, 
     ledger = MemoryLedger()
     ledger.create_repository("cat-operations")
     definition = RESEARCHER.model_copy(update=changes)
-    return ledger, Blackboard(ledger, settings, {"Researcher": definition}, now=ledger.now, sleep=lambda _: None)
+    return ledger, Blackboard(ledger, settings, {"Researcher": definition}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
 
 
 def again(ledger: MemoryLedger, settings=WITH_CLOUD) -> Blackboard:
     """The service started again: it remembers nothing it did not write down."""
-    return Blackboard(ledger, settings, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
+    return Blackboard(ledger, settings, {"Researcher": RESEARCHER}, trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
 
 
 def launched(ledger: MemoryLedger, board: Blackboard) -> int:
