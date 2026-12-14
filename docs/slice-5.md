@@ -918,7 +918,11 @@ reply, no closing, and nothing said there asks it for anything. That is the
 form-versus-content line — labelling is form, which is the blackboard's; the
 words are cat's. kltm left "report repo (or issue, TBD?)" open; this is an
 issue, per the encyclopedia plan's section 9, and nothing in it depends on
-that choice except where `open_report` writes.
+that choice except where `open_report` writes. Nothing closes a report
+issue yet, so they accumulate: a report has no state, so it is never a line
+of work and never reaches a cycle or the dashboard, and the cost is a
+longer issue list. Closing the stretch's reports when a person tells cat to
+carry on is the tidy, when it is worth a release.
 
 **What a meeting cat calls does now.** Calling one used to write to the
 ledger, which produced an event that woke cat to write the report. With
