@@ -191,10 +191,19 @@ def update(
     reach = f"-i {key} " if key else ""
     where = ssh or "USER@HOST"
 
+    # The settings, and beside them the hazard directive where they name
+    # one: it is a file of the installation's cat-operations rather than one
+    # this writes, and both install scripts stop without it in the staging
+    # directory. C-BRAIN had no directive until 2026-12-14, so this was
+    # missing from the printed command until the first installation had one.
+    beside = [settings.resolve()]
+    if conf.hazard_directive:
+        beside.append((settings.parent / conf.hazard_directive).resolve())
+
     def commands(what: str, stage: str, names: tuple[str, ...], script: str) -> None:
-        files = " ".join(str(out / name) for name in names)
+        files = " ".join([*(str(out / name) for name in names), *(str(one) for one in beside)])
         typer.echo(f"on the host, as a person (this restarts {what} and nothing else):")
-        typer.echo(f"  scp {reach}-q {files} {settings.resolve()} {where}:{stage}/")
+        typer.echo(f"  scp {reach}-q {files} {where}:{stage}/")
         typer.echo(f"  ssh {reach}{where} 'sudo bash ~/{stage}/{script}'")
 
     # Which parts this release changes, where the host's release is a tag of this clone.
