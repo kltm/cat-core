@@ -36,6 +36,7 @@ from catcore.contracts import (
 )
 from catcore.model import Model, ModelError, ask_json
 
+from .engines import cut
 from .workshop import MAX_BYTES, MAX_FILE_BYTES, MAX_FILES, NOT_THE_PRODUCT, Workshop
 
 PROMPT_VERSION = "2"
@@ -289,7 +290,7 @@ def write(brief: model.Brief, asked: Model, *, run_id: str, brief_ref: dict[str,
         if len(tests) >= MAX_TESTS:
             break
         command = str(one.get("command") or "").strip()
-        checks = " ".join(str(one.get("checks") or "").split())[:600]
+        checks = cut(" ".join(str(one.get("checks") or "").split()), 600)
         if not command or not checks or "\n" in command or len(command) > 600:
             continue
         number = 1 + max((int(earlier["id"][1:]) for earlier in tests), default=0)

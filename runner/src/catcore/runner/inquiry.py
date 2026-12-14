@@ -35,6 +35,7 @@ from .engines import (
     Page,
     Work,
     _Counted,
+    cut,
 )
 
 #: How many candidates an Explorer returns, and how many claims an Antagonist takes up.
@@ -176,7 +177,7 @@ def _receipts(text: str, quotes: list[Any], pages: list[Page], kept: dict[int, t
 
 def _could_not(work: Work, answer: dict[str, Any]) -> None:
     for item in [c for c in answer.get("could_not") or [] if isinstance(c, dict)][:10]:
-        what, why = str(item.get("what") or "").strip()[:500], str(item.get("why") or "").strip()[:500]
+        what, why = cut(item.get("what"), 500), cut(item.get("why"), 500)
         if what and why:
             work.could_not.append({"what": what, "why": why})
 
@@ -201,15 +202,15 @@ def explorer(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model, f
         request["an_earlier_answer_failed_these_checks"] = failed_checks
     answer, attempts = _asked(counted, EXPLORER_SYSTEM, request, pages, "candidates")
 
-    work = Work(summary=str(answer.get("summary") or "")[:2000], attempts=attempts, model_calls=counted.calls,
+    work = Work(summary=cut(answer.get("summary"), 2000), attempts=attempts, model_calls=counted.calls,
                 tokens_in=counted.tokens_in, tokens_out=counted.tokens_out)
     kept = _keep(work, pages, run_dir)
     for one in [c for c in answer.get("candidates") or [] if isinstance(c, dict)][:CANDIDATES]:
-        claim = str(one.get("candidate") or "").strip()[:1500]
-        support, refute = str(one.get("would_support") or "").strip()[:800], str(one.get("would_refute") or "").strip()[:800]
+        claim = cut(one.get("candidate"), 1500)
+        support, refute = cut(one.get("would_support"), 800), cut(one.get("would_refute"), 800)
         if not (claim and support and refute):
             continue
-        why = str(one.get("why") or "").strip()[:500]
+        why = cut(one.get("why"), 500)
         text = claim + (f" Why it is worth a test: {why}" if why else "")
         statement: dict[str, Any] = {"id": f"s{len(work.statements) + 1}", "label": "idea", "text": text,
                                      "would_support": support, "would_refute": refute}
@@ -243,8 +244,8 @@ def claims_of(given: list[Page] | None) -> list[dict[str, Any]]:
             if not isinstance(statement, dict) or statement.get("label") != "finding":
                 continue
             out.append({"request": int(match.group(1)), "run_id": run_id, "statement": str(statement.get("id") or ""),
-                        "text": str(statement.get("text") or "")[:2000],
-                        "rests_on": [{"reference": str(r.get("reference") or ""), "quote": str(r.get("quote") or "")[:600]}
+                        "text": cut(statement.get("text"), 2000),
+                        "rests_on": [{"reference": str(r.get("reference") or ""), "quote": cut(r.get("quote"), 600)}
                                      for r in statement.get("receipts") or [] if isinstance(r, dict)][:5]})
     return [one for one in out if one["statement"] and one["text"]]
 
@@ -293,7 +294,7 @@ def antagonist(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
         request["an_earlier_answer_failed_these_checks"] = failed_checks
     answer, attempts = _asked(counted, ANTAGONIST_SYSTEM, request, pages, "verdicts")
 
-    work = Work(summary=str(answer.get("summary") or "")[:2000], attempts=attempts, model_calls=counted.calls,
+    work = Work(summary=cut(answer.get("summary"), 2000), attempts=attempts, model_calls=counted.calls,
                 tokens_in=counted.tokens_in, tokens_out=counted.tokens_out)
     kept = _keep(work, pages, run_dir)
     by_id = {f"c{i}": one for i, one in enumerate(claims, start=1)}
@@ -305,15 +306,15 @@ def antagonist(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
     for name, claim in by_id.items():
         one = said.get(name) or {"verdict": "set-aside", "why": "No verdict was returned for it.", "ran": ""}
         verdict = str(one["verdict"])
-        why = str(one.get("why") or "").strip()[:800]
-        text = (f"The claim “{claim['text'][:600]}” (statement {claim['statement']} of request "
+        why = cut(one.get("why"), 800)
+        text = (f"The claim “{cut(claim['text'], 600)}” (statement {claim['statement']} of request "
                 f"{claim['request']}) came out {verdict.replace('-', ' ')}." + (f" {why}" if why else ""))
         receipts = _receipts(text, one.get("quotes") or [], pages, kept)
         statement: dict[str, Any] = {
             "id": f"s{len(work.statements) + 1}", "label": "finding" if receipts and verdict != "set-aside" else "idea",
             "text": text, "about": {"request": claim["request"], "run_id": claim["run_id"], "statement": claim["statement"]},
             "verdict": verdict}
-        ran = str(one.get("ran") or "").strip()[:400]
+        ran = cut(one.get("ran"), 400)
         if ran:
             statement["ran"] = ran
         if statement["label"] == "finding":

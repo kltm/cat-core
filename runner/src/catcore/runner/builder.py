@@ -34,7 +34,7 @@ from catcore.contracts import (
 from catcore.model import Model, ModelError, ask_json
 
 from . import acceptance
-from .engines import EngineFailure, Guide, Page, Work
+from .engines import EngineFailure, Guide, Page, Work, cut
 from .workshop import Workshop
 
 #: How many times the builder is set to work again on tests that still fail.
@@ -469,8 +469,8 @@ def as_work(built: Built, written: acceptance.Written, brief: model.Brief, asked
                                    "command": by_id.get(one["id"], {}).get("command"),
                                    "printed": built.tried.printed.get(one["id"], "")[-1500:]}
                                   for one in ran if not one["passed"]][:6]}, ensure_ascii=False), max_tokens=1500)
-            attempted = str(said.get("attempted") or attempted)[:1200]
-            needed = str(said.get("needed_to_finish") or "")[:1200]
+            attempted = cut(said.get("attempted") or attempted, 1200)
+            needed = cut(said.get("needed_to_finish"), 1200)
         except ModelError:
             pass
     from catcore.contracts import causes

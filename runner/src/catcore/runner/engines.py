@@ -85,6 +85,28 @@ class Guide:
 MAX_KIT_CHARS = 20_000
 
 
+def cut(text: Any, limit: int) -> str:
+    """What a model wrote, bounded, ending where a reader can see it ends.
+
+    Every field of a result that a person reads is bounded, because a model
+    writes as much as it likes and the ledger is where it lands. Cutting at
+    the character leaves a sentence stopping mid-word, which reads as damage
+    rather than as a bound: an Explorer's `would_support` ended "...peri-infarct
+    NREM delta/SWA wi" on C-BRAIN's request 90. So the cut is made back to the
+    end of the last whole sentence inside the bound, or the last whole word,
+    and is marked.
+    """
+    said = str(text or "").strip()
+    if len(said) <= limit:
+        return said
+    room = said[:limit]
+    stop = max(room.rfind(". "), room.rfind("! "), room.rfind("? "))
+    if stop >= limit // 2:
+        return room[:stop + 1]
+    space = room.rfind(" ")
+    return (room[:space] if space >= limit // 2 else room).rstrip() + " [...]"
+
+
 @dataclass
 class Work:
     summary: str
@@ -450,7 +472,7 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
     except ModelError as err:
         raise EngineFailure(err.cause if err.cause != "no-output" else "no-output") from None
 
-    work = Work(summary=str(answer.get("summary") or "")[:2000], attempts=attempts,
+    work = Work(summary=cut(answer.get("summary"), 2000), attempts=attempts,
                 model_calls=counted.calls, tokens_in=counted.tokens_in, tokens_out=counted.tokens_out)
     # A reference the run could not read is said in the result, so that a
     # reader and cat know what the work rests on and what it does not.
@@ -465,7 +487,7 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
                           "read_at": page.read_at, "standing": page.standing})
     unquoted = 0
     for index, stated in enumerate([s for s in answer.get("statements") or [] if isinstance(s, dict)][:40], start=1):
-        text = str(stated.get("text") or "").strip()[:2000]
+        text = cut(stated.get("text"), 2000)
         if not text:
             continue
         quotes = [q for q in stated.get("quotes") or [] if isinstance(q, dict) and found(q)]
@@ -484,7 +506,7 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
             unquoted += 1
         work.statements.append(statement)
     for item in [c for c in answer.get("could_not") or [] if isinstance(c, dict)][:10]:
-        what, why = str(item.get("what") or "").strip()[:500], str(item.get("why") or "").strip()[:500]
+        what, why = cut(item.get("what"), 500), cut(item.get("why"), 500)
         if what and why:
             work.could_not.append({"what": what, "why": why})
     if unquoted:
