@@ -486,8 +486,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         if gone:
             # A comment of the blackboard's that someone deleted. The copy
             # keeps the reply, so the state stands and the input it
-            # answered is not enacted again, which was rule 2's purpose;
-            # what the ledger loses is the line a reader would have read.
+            # answered is not enacted again, which was rule 2's purpose.
+            # The line a reader would have read is written again from the
+            # copy by the coherency pass (`repair._said_again`), shorter
+            # and at the end of the issue, which it says of itself.
             self.note("trail-comment-gone", request=where, replies=gone)
         return of_copy
 

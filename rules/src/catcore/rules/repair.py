@@ -12,7 +12,8 @@ required it.
     1  An issue with a recorded state has exactly that state's status label.
     2  A launched run has its pin on the issue, and an ended run has its
        outcome. A reply that was deleted leaves a place that is filled, and
-       the input it answered is not enacted a second time.
+       the input it answered is not enacted a second time. A reply whose
+       comment was deleted is said again from the copy.
     3  A pin resolves, or is marked as lost. A deleted tag is made again.
     4  A correction and an assessment have an author and a reason. A label
        put on by hand that reads as one is not one, and is said not to be.
@@ -51,6 +52,16 @@ REPEATED_WITHIN_S = 3600
 CHECK_PINS_EVERY_S = 900
 
 _LABEL = re.compile(r"[a-z][a-z0-9:-]{0,60}")
+
+#: The line a reply carries when it is said again after its comment was
+#: deleted. It is the last thing in the comment, under the marker, so that
+#: a reader who scrolls to the reply sees why it is at the end of the issue.
+SAID_AGAIN = (
+    "_This reply was written again: its comment was deleted, and the blackboard keeps its own copy "
+    "of every reply. It therefore stands here rather than in its place above, and anything it had "
+    "quoted from elsewhere \u2014 the words of a result or of an acceptance \u2014 is not in it, because the "
+    "copy keeps a reply and not its words. What the record says is unchanged._"
+)
 
 
 def _sha(text: str | bytes) -> str:
@@ -230,7 +241,8 @@ class Repairs:
             return
         if not view.replies:
             return
-        for rule in (self._rule_2, self._rule_5, self._rule_1, self._rule_4, self._rule_7, self._rule_3):
+        for rule in (self._said_again, self._rule_2, self._rule_5, self._rule_1, self._rule_4,
+                     self._rule_7, self._rule_3):
             if rule(view):
                 view = self._view(number)
         # The account is part of a record's coherency, not only of a reply:
@@ -316,6 +328,41 @@ class Repairs:
                                reply={"run_id": run_id, "outcome": outcome, "cause": cause, "pin": pin})
                 wrote = True
         return wrote
+
+    def _said_again(self: Blackboard, view: View) -> bool:
+        """A reply of the blackboard's whose comment someone deleted, said
+        again on the issue from the copy.
+
+        Since step 5 the copy is where a reply is kept and a comment is
+        only how it was said, so a deleted comment costs the record
+        nothing: the state stands, the input stays answered, and rule 2
+        fills no place for it. What the ledger loses is the line a reader
+        would have read, and that is what comes back here.
+
+        It comes back shorter. The copy keeps a reply and never its words,
+        so anything the reply quoted from outside itself \u2014 a result's
+        summary, the words of an acceptance \u2014 is not in it to write again;
+        and it is written now, at the end of the issue, not where it was.
+        Both are said in the comment, so that nobody reads the shorter line
+        as the whole of what stood there. Nothing paces this: the copy
+        learns the new comment's id, after which the reply is said again
+        and the rule is quiet."""
+        held = self.trail.replies(view.number)
+        there = {comment.node_id for comment in view.issue.comments}
+        gone = [(said, reply) for said, reply in held if said.node_id and said.node_id not in there]
+        if not gone:
+            return False
+        where = {"repository": self.ledger_name, "number": view.number}
+        whole = {reply.event.seq: (said, reply) for said, reply in held}
+        for said, reply in gone:
+            text = replies.compose(reply) + "\n\n" + SAID_AGAIN
+            made = self.ledger.reply(view.number, text)
+            whole[reply.event.seq] = (made, reply)
+            self.note("trail-said-again", request=where, event=reply.event.event_kind,
+                      seq=reply.event.seq, run_id=reply.run_id)
+        self.trail.write(view.number, [whole[place] for place in sorted(whole)])
+        self._kept(view.number, where)
+        return True
 
     def _launch_pin_again(self: Blackboard, view: View, run_id: str) -> model.Pin | None:
         """A launch's pin, from the commit that put the envelope there."""

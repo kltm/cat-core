@@ -511,3 +511,37 @@ def test_one_handling_never_acts_on_an_issue_as_it_was_before_its_own_writes() -
     say(ledger, board, number, "/go")
     seqs = [r.event.seq for _, r in view(ledger, number).replies]
     assert seqs == list(range(1, len(seqs) + 1)) and view(ledger, number).launch_pin is not None
+
+
+def test_a_deleted_comment_of_the_blackboards_is_said_again_from_the_copy() -> None:
+    """What step 5 gave up, given back. The copy keeps the reply, so the
+    record never moved; the line a reader would have read is written again
+    from it, shorter and at the end, which the line itself says."""
+    ledger, board, number = to("running")
+    before = own(ledger, number)
+    gone = before[-1]
+    ledger.deletes_by_hand(gone.node_id)
+    assert len(own(ledger, number)) == len(before) - 1
+
+    board._cohere(number)
+    after = own(ledger, number)
+    assert len(after) == len(before), "the line is back"
+    assert markers.find(markers.REPLY, after[-1].body) is not None, "and reads as the reply it is"
+    assert "written again" in after[-1].body, "and says that it is not where it was"
+    assert view(ledger, number).state == "running", "the record never moved"
+
+    # The copy now holds the new comment's id, so the rule is quiet: a reply
+    # is said again once, not at every pass.
+    board._cohere(number)
+    assert len(own(ledger, number)) == len(after)
+
+
+def test_a_reply_that_never_had_a_comment_is_not_said_again() -> None:
+    """Progress has no comment by design (step 5). Nothing may read that as
+    a comment someone deleted, or every pass would write the whole of a
+    record's machinery onto the issue."""
+    ledger, board, number = to("done")
+    before = len(own(ledger, number))
+    assert any(not said.node_id for said, _ in board.trail.replies(number)), "progress is held with no comment"
+    board._cohere(number)
+    assert len(own(ledger, number)) == before
