@@ -454,3 +454,21 @@ own tests where one is available.
   `RUNBOOK.md` or in `lab-intent`, not in the settings. **Proposal:**
   `update` says, when the settings it writes differ from the file it was
   given by more than their formatting, which of the two the host now holds.
+
+- **A runner class the installation already has is never written over, so a
+  guard that a release adds to a class stays off until the class is
+  written.** `Researcher` gained `needs_pages: true` at version 3 on
+  2026-12-12, which is what makes the blackboard refuse a Brief that names
+  no page for a class that reads only what it is given; C-BRAIN still held
+  version 2, because `update` writes only a class that is missing and
+  `--refresh-classes` is deliberately not passed where a group has classes
+  of its own. The refusal was therefore inert on the one installation it
+  was written for, and the first autonomous stretch after it spent two runs
+  on Briefs that could never be carried out (2026-12-13, requests 84 and
+  85, each ended in five seconds with the cause `setup`). The class also
+  carries the sentence cat reads when it chooses a class, so cat was
+  choosing from a description that did not say the class finds nothing by
+  itself. Now: `check` reports a class whose version is behind the one this
+  release ships, and says that a rule reading the newer definition does
+  nothing until it is written. The version number is what is compared, not
+  the file, because the file is the group's to edit.

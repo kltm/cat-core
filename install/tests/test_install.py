@@ -411,6 +411,26 @@ def test_a_class_the_group_edited_is_not_written_over_and_a_broken_one_is_report
         "runner-templates/classes/Researcher.yaml is not a valid class definition"]
 
 
+def test_a_class_older_than_the_one_shipped_is_reported() -> None:
+    # C-BRAIN ran Researcher at version 2 for a day after version 3 added the
+    # field that refuses a Brief naming no page; nothing said so, and two runs
+    # were spent on Briefs that could never be carried out.
+    org = FakeOrganization()
+    setup.setup(SETTINGS, org)
+    shipped = org.files[("runner-templates", "classes/Researcher.yaml")]
+    assert check.organization(SETTINGS, org) == []
+    org.files[("runner-templates", "classes/Researcher.yaml")] = shipped.replace(
+        'version: "3"', 'version: "2"').replace("needs_pages: true\n", "")
+    noted = check.organization(SETTINGS, org)
+    assert len(noted) == 1
+    assert noted[0].startswith("runner-templates/classes/Researcher.yaml is version 2 and this release ships "
+                              "version 3")
+    assert "--refresh-classes" in noted[0]
+    # A version of the group's own is not a number, and is not read as behind.
+    org.files[("runner-templates", "classes/Researcher.yaml")] = shipped.replace('version: "3"', 'version: "ours"')
+    assert check.organization(SETTINGS, org) == []
+
+
 def test_the_classes_as_shipped_are_written_over_only_when_asked() -> None:
     org = FakeOrganization()
     setup.setup(SETTINGS, org)

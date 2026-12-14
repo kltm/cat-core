@@ -39,6 +39,34 @@ def fetch(url: str) -> tuple[int, Any]:
         return 0, None
 
 
+def _behind(kept: str, shipped: str) -> tuple[str, str] | None:
+    """The version of a class definition the installation holds and the one
+    this release ships, when the installation's is the older; None when it
+    is the same or newer.
+
+    A class is the group's to edit, so a difference in the file says
+    nothing by itself. What says the definition has moved on is the number
+    the release raises, and until the installation has it a rule that reads
+    a field the newer definition carries does nothing at all: C-BRAIN ran
+    `Researcher` at version 2 for a day after version 3 added the field
+    that refuses a Brief naming no page, and two runs were spent on Briefs
+    that could never be carried out (2026-12-13, requests 84 and 85).
+    """
+    try:
+        here, ships = yaml.safe_load(kept), yaml.safe_load(shipped)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(here, dict) or not isinstance(ships, dict):
+        return None
+    one, two = str(here.get("version", "")), str(ships.get("version", ""))
+    try:
+        return (one, two) if int(one) < int(two) else None
+    except ValueError:
+        # A version that is not a number is the group's own; only an
+        # unequal pair of numbers is read as behind.
+        return None
+
+
 def organization(settings: model.Settings, org: Organization) -> list[str]:
     out: list[str] = []
     for name in (setup.OPERATIONS, settings.ledger, setup.TEMPLATES):
@@ -94,7 +122,7 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
         elif kept != setup.operations_files(settings)["settings.yaml"]:
             out.append(f"{setup.OPERATIONS}/settings.yaml differs from the settings given")
     if org.repository(setup.TEMPLATES) is not None:
-        for path in setup.templates_files():
+        for path, shipped in setup.templates_files().items():
             if not path.startswith("classes/"):
                 continue
             kept = org.read_file(setup.TEMPLATES, path)
@@ -102,6 +130,11 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
                 out.append(f"{setup.TEMPLATES} has no {path}")
             elif not validate(kept, kind="RunnerClassDefinition").ok:
                 out.append(f"{setup.TEMPLATES}/{path} is not a valid class definition")
+            elif (behind := _behind(kept, shipped)) is not None:
+                here, ships = behind
+                out.append(f"{setup.TEMPLATES}/{path} is version {here} and this release ships version {ships}: "
+                           f"a rule that reads what the newer definition says does nothing here "
+                           f"(`update --refresh-classes` writes it, over any edit of the group's)")
     policy = org.actions_policy()
     allowed = policy.get("allowed_actions")
     pattern = setup.workflow_pattern(settings)

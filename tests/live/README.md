@@ -79,6 +79,18 @@ frequencies"). In order of cost:
    installation's own limits are never shortened for a trial: that would
    end real runs early.
 
+**A release that raises a runner class's version is not carried by
+`update`.** A class the installation already has is never written over, so
+the new definition — and any rule that reads what it says — reaches the
+installation only when that class is written: `update --refresh-classes`,
+which writes every class as this release ships them, or a push of the one
+file. `check` names each class whose version is behind this release's, and
+that is the thing to act on; a class whose file differs but whose version
+does not is the group's own edit and is left alone. C-BRAIN ran `Researcher`
+at version 2 for a day after version 3 added the field behind
+`brief.no-pages-named`, and the first autonomous stretch after it spent two
+runs discovering that the Brief could not be carried out.
+
 
 ## Turning the spending's stop over by hand
 
