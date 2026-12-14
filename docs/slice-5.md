@@ -267,6 +267,16 @@ Built 2026-12-10, not yet released or shown live.
 Built 2026-12-10 and 2026-12-11, not yet released or shown live. The cycle
 has run only with a scripted model.
 
+> **Undone 2026-12-13, after this slice.** There is no record of a stretch
+> and no decision record on the ledger. kltm: "there is no such thing as a
+> 'stretch record'. A 'stretch' is just a period of time before cat makes a
+> report … and stops work for humans to catch up. Nothing else." Turning the
+> mode on opens no issue; `record_decision` is no longer asked for; cat asks
+> with `record_choice` on the first record of each line a cycle chose, and
+> keeps the cycle's own facts in its log and its store. The two bullets below
+> are this slice's and are no longer how it works; an issue this slice opened
+> for a stretch is recognised and left exactly as it stands.
+
 - **A stretch has a record of its own.** When autonomous mode is turned on,
   or a meeting's report is cleared, the blackboard opens an issue for the
   stretch that begins (`kind:stretch`), and its reply on the mode's issue

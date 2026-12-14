@@ -166,9 +166,12 @@ class Client:
         """A word on a record of what is known not to be so: confirmed, or withdrawn."""
         return self.ask(number, "record_state", text, standing=standing, asked_for=asked_for)
 
-    def record_decision(self, stretch: int, decision: Mapping[str, Any], text: str) -> Comment:
-        """cat's decision record for one cycle, on the record of the stretch under way."""
-        return self.ask(stretch, "record_decision", text, decision=decision)
+    def record_choice(self, number: int, cycle: int, lead: Mapping[str, Any], text: str) -> Comment:
+        """Why a cycle gave a line of work its attention, on the first record
+        of that line. The blackboard places it in that record's account,
+        under cat's name. What else the cycle did stays with cat: a stretch
+        is cat's own concept and has no record on the ledger."""
+        return self.ask(number, "record_choice", text, cycle=cycle, lead=lead)
 
     # The mode. Each is written on the one issue that holds it.
 

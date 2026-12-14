@@ -438,8 +438,17 @@ enums:
           of interest, and what else bears on it. cat's, or a person's.
       record_decision:
         description: >-
-          What cat decided in one cycle of autonomous mode, and what it
-          rested on. cat's, on the record of the stretch that is under way.
+          No longer asked for. What cat decided in one cycle was filed on an
+          issue the blackboard opened per stretch; a stretch is cat's own
+          concept and has no record, so the cycle's facts stay with cat and
+          the reason it chose a line is asked for with `record_choice`.
+          Inputs written before carry it.
+      record_choice:
+        description: >-
+          Why a cycle of autonomous mode gave a line of work its attention,
+          in cat's own words, on the first record of that line. The
+          blackboard places it in that record's account under cat's name.
+          cat's alone.
       set_mark:
         description: >-
           Mark a record, or the line of work that descends from it - heat
@@ -2212,8 +2221,21 @@ classes:
         description: For a hazard report, the run whose result is reported.
         pattern: "^[a-z0-9][a-z0-9-]{2,62}(?!\\n)$"
       decision:
-        description: For `record_decision`, the record.
+        description: >-
+          For `record_decision`, the record. No longer asked for: a decision
+          record was filed on an issue the blackboard opened per stretch, and
+          there is no such issue and no such record. Inputs written before
+          carry it.
         range: Decision
+      lead:
+        description: >-
+          For `record_choice`, the lead as cat wrote it in that cycle: the
+          line it gave attention to, and in one line why.
+        range: Lead
+      cycle:
+        description: For `record_choice`, which cycle of cat's stretch it was.
+        range: integer
+        minimum_value: 1
       synthesis:
         description: For `record_synthesis`, the record.
         range: Synthesis

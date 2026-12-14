@@ -21,7 +21,7 @@ REPORT = calls("report", found="One follow-up ran (#4): it reports the potassium
                in_short="One follow-up ran and returned. Its finding rests on one source.")
 
 
-def began(*steps: object, report_every_s: int | None = None, **granted: object) -> tuple[World, int, int]:
+def began(*steps: object, report_every_s: int | None = None, **granted: object) -> tuple[World, int, str]:
     """Autonomous mode is on, cat has heard of it, and its first cycle has run."""
     world, _, mode, _ = autonomous(*steps)
     world.cat.channel = CHANNEL
@@ -32,7 +32,8 @@ def began(*steps: object, report_every_s: int | None = None, **granted: object) 
     if granted:
         grant(world.ledger, **granted)
     world.events(mode)
-    return world, mode, world.client.read(mode).stretch
+    kept = json.loads(world.cat.store.fact("stretch") or "{}")
+    return world, mode, str(kept.get("began") or "")
 
 
 def last_post(world: World) -> tuple[str, str]:
@@ -42,10 +43,10 @@ def last_post(world: World) -> tuple[str, str]:
 
 def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     world, mode, stretch = began(
-        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=4),
+        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=3),
         calls("decide", summary="Followed up line 1.", leads=[{"line": FIRST, "chosen": True, "why": "A result to build on."}]),
         runs_per_window=1, report_every_s=3600)
-    follow = 4
+    follow = 3
     assert world.client.read(follow).state == "launching" and world.board.mode() == "autonomous"
 
     # The run returns, and cat has worked as long as it goes before reporting:
@@ -55,7 +56,7 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     push_result(world.ledger, world.board, follow)
     world.ledger.later(3700)
     world.events(follow)
-    assert world.board.mode() == "awaiting-clearance" and not world.ledger.issue(stretch).open
+    assert world.board.mode() == "awaiting-clearance" and stretch
     called, reported = world.slack.posts[-2][2], world.slack.posts[-1][2]
     assert called.startswith("A meeting is called: I have worked as long as I go before reporting.") and "My report follows" in called
     assert reported.startswith("*The meeting's report is recorded:*") and "rests on one source" in reported
@@ -66,7 +67,8 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     # The report on the ledger: cat's own sections, and what code put together from the records.
     report = markers.without(world.client.read(mode).source(replies[-1].answers).body)
     assert report.startswith("# The meeting's report") and "as long as I go before reporting" in report
-    assert f"each cycle's decision record is at [#{stretch}]" in report and "cat started 1 of the 1 runs" in report
+    assert "Why each cycle chose a line of work is in the account of that work." in report
+    assert "cat started 1 of the 1 runs" in report
     assert "## What was done, and what was found\n\nOne follow-up ran (#4)" in report
     # cat's own short line leads the report, and the reckoning of every
     # line is the dashboard's, not the report's: the first report on C-BRAIN
@@ -101,7 +103,9 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
         calls("decide", summary="Nothing to start yet under the new direction."),
     ]
     world.says(BEN, "Good. Cleared: look at the second source first.", at)
-    assert world.board.mode() == "autonomous" and world.client.read(mode).stretch != stretch
+    # Another stretch begins. Nothing on the ledger says so: it shows in
+    # cat's own cycle count, below, because a stretch is cat's alone.
+    assert world.board.mode() == "autonomous"
     cleared = world.client.read(mode).replies[-1][1]
     assert (cleared.event.event_kind, cleared.event.asked_by.person) == ("meeting-cleared", "Ben Okafor")
     world.events(mode)
@@ -115,8 +119,8 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
 
 def test_a_meeting_a_person_calls_waits_for_the_runs_that_are_out() -> None:
     world, mode, stretch = began(
-        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=4), calls("decide", summary="Followed up line 1."))
-    follow = 4
+        calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=3), calls("decide", summary="Followed up line 1."))
+    follow = 3
     posts = len(world.slack.posts)
     say(world.ledger, world.board, mode, "/meeting")
     world.events(mode)
@@ -131,7 +135,7 @@ def test_a_meeting_a_person_calls_waits_for_the_runs_that_are_out() -> None:
     assert "The meeting was called because" not in report and "# The meeting's report" in report
     # Cleared on the ledger, in plain words.
     say(world.ledger, world.board, mode, "Thanks. Go on as you were.")
-    assert world.board.mode() == "autonomous" and stretch != world.client.read(mode).stretch
+    assert world.board.mode() == "autonomous" and stretch
 
 
 def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
@@ -141,7 +145,7 @@ def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
                                 in_short="One result is back.")]
     before = len(world.client.read(mode).replies)
     asked = world.says(ANA, f"<@{world.slack.own_id()}> where do things stand?")
-    assert world.board.mode() == "autonomous" and world.ledger.issue(stretch).open
+    assert world.board.mode() == "autonomous" and stretch
     # A status report is said, not filed: nothing of it reaches the ledger, and the person who
     # asked is answered in their own thread (kltm, 2026-12-12).
     assert len(world.client.read(mode).replies) == before and not world.model.steps
@@ -166,8 +170,12 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
     organization, now = "example-org", world.ledger.now
 
     def due(waiting: int = 0, report_every_s: int | None = None) -> str | None:
+        # The quiescence reasons need a cycle behind them: a stretch that has
+        # only begun is not quiet yet. What cat has already done in this one
+        # is its own to keep, so the test hands it the same record cat would.
+        kept = json.loads(world.cat.store.fact("stretch") or "{}")
         return cycle.meeting_reason(cycle.prepare(world.client, organization, now(),
-                                                  report_every_s=report_every_s), waiting)
+                                                  report_every_s=report_every_s, kept=kept), waiting)
 
     # A person's line is warm: no meeting. More in the queue than cat can take in: one.
     assert due() is None and due(waiting=cycle.OVERWHELMED + 1) == "overwhelmed"

@@ -8,7 +8,6 @@ import json
 from catcore.blackboard.view import by_cat_alone
 from catcore.cat import cat as cat_module
 from catcore.cat import cycle as cycle_of
-from catcore.contracts import markers
 
 from .board import ORG, ask
 from .drive import grant, push_result, push_status, say
@@ -32,11 +31,16 @@ def autonomous(*steps: object) -> tuple[World, int, int, str]:
     return world, first, mode, thread
 
 
-def decisions(world: World, mode: int) -> dict[int, dict]:
-    """The decision records of the stretch under way, by cycle, as they are on the ledger."""
-    stretch = world.client.read(world.client.read(mode).stretch)
-    return {cycle: markers.find(markers.ASK, stretch.source(node).body)["decision"]
-            for cycle, node in stretch.decisions.items()}
+def decisions(world: World, mode: int = 0) -> dict[int, dict]:
+    """The decision record of each cycle, as cat wrote it. A stretch has no
+    record on the ledger: what a cycle decided is cat's own, in its log and
+    its store, and only the reason it chose a line reaches the ledger."""
+    out: dict[int, dict] = {}
+    for line in world.log.lines:
+        record = (line.get("attributes") or {}).get("decision") if line.get("body") == "cycle" else None
+        if record:
+            out[int(record["cycle"])] = record
+    return out
 
 
 def shown(world: World) -> dict:
@@ -51,14 +55,13 @@ def test_cat_follows_up_a_persons_idea_by_itself_and_every_decision_is_on_the_le
         calls("file_request", title="Which of those pathways are in muscle?", ask="Which are in muscle cells?",
               task="Of the pathways found, say which are reported in muscle cells.", runner_class="Researcher",
               builds_on=[FIRST]),
-        calls("go_ahead", number=4),
+        calls("go_ahead", number=3),
         calls("decide", summary="Followed up the result on line 1 with one Researcher.",
               leads=[{"line": FIRST, "chosen": True, "why": "Its result names pathways nothing has looked at in muscle."},
                      {"line": 999, "chosen": False, "why": "Not a line."}]),
     )
     posts = len(world.slack.posts)
     world.events(mode)                       # cat hears that the mode is autonomous, and wakes
-    stretch = world.client.read(mode).stretch
     follow = max(world.ledger.issues)
     seen = world.client.read(follow)
     # cat filed it by itself, naming what it built on, and started it within its grant.
@@ -81,7 +84,9 @@ def test_cat_follows_up_a_persons_idea_by_itself_and_every_decision_is_on_the_le
     assert [one["line"] for one in record["leads"]] == [first]          # a line that is not one is left out
     assert record["leads"][0]["heat"] == line["heat"] and "a-result-to-read" in record["leads"][0]["rules"]
     assert record["resources_version"] == launched.resources_version
-    assert f"Line #{first}" in world.ledger.issue(stretch).comments[-2].body
+    # The reason it chose the line is on the record of that line, not on a record of the cycle.
+    assert "in cycle 1" in world.ledger.issue(first).comments[-1].body
+    assert record["leads"][0]["why"] in world.ledger.issue(first).body
     # cat's own writes do not wake it again.
     assert not world.cat.works()
 
@@ -127,7 +132,7 @@ def test_a_cycle_does_only_what_is_cats_to_do_by_itself_and_is_held_to_its_grant
     assert results[1] == {"refused": "builds-on-what-was-not-read", "not_read": [first],
                           "note": "Read a record before you say that work builds on it."}
     assert results[2]["enacted"] is False and results[2]["failed_checks"]
-    assert world.board.mode() == "autonomous" and max(world.ledger.issues) == world.client.read(mode).stretch
+    assert world.board.mode() == "autonomous"
     # A cycle that ends with no decision of the model's still leaves its record, in the model's words.
     record = decisions(world, mode)[1]
     assert record["summary"] == "I started nothing." and "leads" not in record
@@ -137,10 +142,10 @@ def test_a_cycle_does_only_what_is_cats_to_do_by_itself_and_is_held_to_its_grant
     grant(world.ledger, runs_per_window=1)
     world.model.steps += [
         calls("file_request", title="One", ask="One?", task="One.", runner_class="Researcher"),
-        calls("go_ahead", number=4),
+        calls("go_ahead", number=3),
         calls("file_request", title="Two", ask="Two?", task="Two.", runner_class="Researcher"),
-        calls("go_ahead", number=5),
-        calls("decide", summary="Started one of two: the grant gives one run in this stretch."),
+        calls("go_ahead", number=4),
+        calls("decide", summary="Started one of two: the grant gives one run in this window."),
     ]
     world.ledger.later(5)
     assert world.cat.wakes("an event", "cycle:again") and world.cat.works()
@@ -230,11 +235,11 @@ def test_a_cycle_prepares_a_persons_request_and_still_cannot_start_it() -> None:
     person's request, which is right; it may now write the Brief, which
     starts nothing and saves them the work."""
     world, _, mode, _ = autonomous(
-        calls("read_request", number=4),
+        calls("read_request", number=3),
         calling("prepare_request", {
-            "number": 4, "task": "Find what is reported, each claim with its passage.",
+            "number": 3, "task": "Find what is reported, each claim with its passage.",
             "runner_class": "Researcher"}),
-        calls("decide", summary="Prepared #5 for its person; starting it is theirs."),
+        calls("decide", summary="Prepared #3 for its person; starting it is theirs."),
     )
     asked = world.ledger.opens("A question of a person's", "Please look into this.")
     world.board.input(asked)

@@ -58,12 +58,17 @@ section for a part before changing that part.
   choice among true things is cat's and stands under a heading that says so.
   Two of cat's reach a record's account: its reading of the record, where
   the newest replaces the one before (`record_commentary`), and why a cycle
-  of autonomous mode chose that line of work, where every cycle is kept
-  beside the others. The second is written on the line's first record when
-  the decision record is read on the stretch's. **A reply the blackboard
-  writes on a record other than the one it is handling names a synthetic
-  `answers`** (`chose:<stretch>:<cycle>`, as `opened:<number>`), so reading
-  the input again writes nothing twice.
+  of autonomous mode chose that line of work (`record_choice`), where every
+  cycle is kept beside the others.
+- **A stretch is cat's own and has no record on the ledger** (kltm,
+  2026-12-13; the `operations` plan's section 24 quotes him). Nothing in the
+  blackboard knows what a stretch is: the grant's counts are over a window
+  that ends now, how long cat works before reporting is `cat.report_every_s`
+  in the settings, and what each cycle decided is kept by cat (its log, and
+  its own store under the fact `stretch`). What reaches the ledger is the one
+  sentence saying why a cycle chose a line, on the first record of that line.
+  An issue an earlier release opened for a stretch is recognised and left
+  exactly as it stands: no input is taken on it and no rule touches it.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in

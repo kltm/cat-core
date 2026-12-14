@@ -32,6 +32,10 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
     # Spending is stopped. The cycle asks the model nothing at all, and cat
     # says so in the group's channel, once.
     written(at, "stopped", now=world.ledger.now(), reason="The month's budget is spent.")
+    # The clock moves on. A cycle that chose no line writes nothing to the
+    # ledger, so nothing else moves this test's clock, and a wake at the very
+    # moment of the last cycle is taken as that cycle having seen it.
+    world.ledger.later(1)
     world.cat.wakes("stopped")
     while world.cat.works():
         pass

@@ -359,7 +359,7 @@ class Cat:
             if item.payload.get("report") == "status":
                 made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
                                      whatever_the_mode=True, spending_path=self.spending_path,
-                                     report_every_s=self.report_every_s)
+                                     report_every_s=self.report_every_s, kept=self._kept())
                 made.drafts = self._drafts()
                 channel = str(item.payload.get("channel") or "")
                 place = ((channel, str(item.payload.get("root") or "")) if channel
@@ -372,14 +372,15 @@ class Cat:
             now = self.now()
             made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
                                  since=datetime.fromisoformat(last) if last else None,
-                                 spending_path=self.spending_path, report_every_s=self.report_every_s)
+                                 spending_path=self.spending_path, report_every_s=self.report_every_s,
+                                 kept=self._kept())
             made.drafts = self._drafts()
             self._mode = made.mode
-            if made.mode == "meeting" and made.stretch is not None:
+            if made.mode == "meeting" and made.began is not None:
                 self.store.note("cycle-at", now.isoformat())
                 self._meeting(made, item, documents)
                 return
-            if made.mode != "autonomous" or made.stretch is None:
+            if made.mode != "autonomous" or made.began is None:
                 self.log.write("cycle left alone", reason=f"mode {made.mode}")
                 return
             grant = made.granted.record
@@ -431,17 +432,28 @@ class Cat:
                                     intent_version=getattr(intent, "version", "") or "")
             thread.history.append(Entry(kind="cat", text=summary, at=self.now().isoformat()))
             self.store.save(thread)
-            recorded = False
-            try:
-                written = self.client.record_decision(made.stretch, record, cycle.words(record))
-                self._asked({"request": made.stretch, "operation": "record_decision", "input_id": written.node_id})
-                answer = self.answered(made.stretch, written.node_id)
-                recorded = answer is not None and bool(answer[1].enacted)
-            except Exception as err:  # noqa: BLE001 -- the cycle's work stands; its record is said to be missing
-                self.log.write("decision not recorded", error_class=type(err).__name__)
+            # The cycle's own record is cat's to keep: a stretch has none on
+            # the ledger. What goes there is the reason it chose each line,
+            # on the first record of that line, where a reader of the work
+            # finds it.
+            self._keep(made, record)
+            recorded = 0
+            for lead in record.get("leads") or []:
+                if not lead.get("chosen") or not str(lead.get("why") or "").strip():
+                    continue
+                try:
+                    written = self.client.record_choice(int(lead["line"]), made.cycle, lead,
+                                                        cycle.choice_words(lead, made.cycle))
+                    self._asked({"request": int(lead["line"]), "operation": "record_choice",
+                                 "input_id": written.node_id})
+                    answer = self.answered(int(lead["line"]), written.node_id)
+                    recorded += int(answer is not None and bool(answer[1].enacted))
+                except Exception as err:  # noqa: BLE001 -- the cycle's work stands; the account goes without it
+                    self.log.write("choice not recorded", line=lead.get("line"),
+                                   error_class=type(err).__name__)
             self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads, wrote=ctx.writes,
-                           decided=bool(ctx.decided), recorded=recorded,
+                           decided=bool(ctx.decided), recorded=recorded, decision=record,
                            context={name: one.version for name, one in documents.items()},
                            resources=made.granted.version)
             asked = ctx.meeting or {}
@@ -449,6 +461,26 @@ class Cat:
                 made.drawn = after
                 self._call_meeting(made, asked["reason"], str(asked.get("why") or ""))
                 self.wakes("the mode")
+
+    def _kept(self) -> dict[str, Any]:
+        """cat's own record of the stretch under way: when it began, and what
+        each cycle of it decided. Nothing on the ledger holds this, because a
+        stretch is cat's own concept and has no record there."""
+        try:
+            held = json.loads(self.store.fact("stretch") or "{}")
+        except ValueError:
+            held = {}
+        return held if isinstance(held, dict) else {}
+
+    def _keep(self, made: cycle.Prepared, record: Mapping[str, Any]) -> None:
+        """Keep what this cycle decided, under the stretch it belongs to. A
+        stretch that has begun again starts the record again with it."""
+        if made.began is None:
+            return
+        held = self._kept()
+        cycles = dict(held.get("cycles") or {}) if held.get("began") == made.began.isoformat() else {}
+        cycles[str(made.cycle)] = str(record.get("summary") or "")
+        self.store.note("stretch", json.dumps({"began": made.began.isoformat(), "cycles": cycles}))
 
     def _drafts(self) -> list[dict[str, Any]]:
         """cat's own draft kits, which a report lists for a person to promote."""

@@ -646,9 +646,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 self._mode_input(view, source)
             return
         if stretch_of(issue, self.own) is not None:
-            # The record of a stretch: cat's decision records.
-            if not is_issue and isinstance(source, Comment):
-                self._stretch_input(view, source)
+            # An issue an earlier release opened for a stretch. A stretch is
+            # cat's own concept and has no record: nothing is asked for here
+            # any more, and such an issue is left as it stands.
             return
         word = markers.command(source.body) if data is None else None
         bare = word is not None and markers.without(source.body).strip().strip("`").strip() == word
@@ -766,6 +766,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Mo
                 return
             if operation == "record_commentary":
                 self._commentary(view, source.node_id, who, ask)
+                return
+            if operation == "record_choice":
+                self._choice(view, source.node_id, who, ask)
                 return
             if operation == "request_repository":
                 self._repository_asked(view, source.node_id, who, ask, aside)

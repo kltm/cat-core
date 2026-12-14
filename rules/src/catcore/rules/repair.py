@@ -214,7 +214,9 @@ class Repairs:
             self._cohere_mode(view)
             return
         if stretch_of(view.issue, self.own) is not None:
-            self._cohere_stretch(view)
+            # An issue an earlier release opened for a stretch. There is no
+            # record of a stretch any more; one already written is left
+            # exactly as it stands, closed or open as its last pass left it.
             return
         if view.known is not None:
             self._cohere_known(view)

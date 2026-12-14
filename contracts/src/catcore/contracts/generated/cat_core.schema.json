@@ -338,6 +338,14 @@
                     "description": "The version of these contracts the structure was written to.",
                     "type": "string"
                 },
+                "cycle": {
+                    "description": "For `record_choice`, which cycle of cat's stretch it was.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
                 "decision": {
                     "anyOf": [
                         {
@@ -347,7 +355,7 @@
                             "type": "null"
                         }
                     ],
-                    "description": "For `record_decision`, the record."
+                    "description": "For `record_decision`, the record. No longer asked for: a decision record was filed on an issue the blackboard opened per stretch, and there is no such issue and no such record. Inputs written before carry it."
                 },
                 "files": {
                     "description": "For `give_files`, what is given.",
@@ -393,6 +401,17 @@
                         }
                     ],
                     "description": "For `record_state` on a new record, what is known not to be so."
+                },
+                "lead": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Lead"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "For `record_choice`, the lead as cat wrote it in that cycle: the line it gave attention to, and in one line why."
                 },
                 "mark": {
                     "anyOf": [
@@ -3207,6 +3226,7 @@
                 "record_synthesis",
                 "record_commentary",
                 "record_decision",
+                "record_choice",
                 "set_mark",
                 "record_state",
                 "set_mode",

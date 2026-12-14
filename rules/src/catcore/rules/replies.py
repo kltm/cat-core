@@ -35,7 +35,8 @@ _OPERATIONS = {
     "request_repository": "the repository asked for",
     "start_procedure": "the record of this work",
     "update_procedure": "the change to this record",
-    "record_decision": "the decision record",
+    "record_decision": "the decision record",   # no longer asked for; kept for older inputs
+    "record_choice": "the reason a cycle chose this line",
     "record_synthesis": "the record that joins others",
     "record_state": "the record of what is known not to be so",
 }
@@ -260,21 +261,6 @@ _REASONS = {
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",
 }
-
-
-def stretch_title(record: model.Stretch) -> str:
-    return f"A stretch of autonomous mode, from {record.began_at.strftime('%Y-%m-%d %H:%M')} UTC"
-
-
-def stretch_body(record: model.Stretch) -> str:
-    """The body of the issue that is the record of one stretch."""
-    what = ("This issue is the record of one stretch of autonomous mode: the time from when the mode was turned on, "
-            "or a meeting's report was cleared, to the next meeting. In it cat leaves a decision record for each "
-            "cycle: the lines of work it considered, what it chose and what it left, and one line of why for each. "
-            "What it read, what it wrote, and what it had started against the grant are written by code. A decision "
-            "record shows what a decision rested on. It is not a record of how the model reasoned.")
-    how = "Nothing is asked here. The mode is changed, and a meeting called, on the issue that holds the mode."
-    return "\n\n".join([what, how, markers.encode(markers.STRETCH, record)])
 
 
 def mode_body(record: model.Mode) -> str:
@@ -702,10 +688,6 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
         parts.append("**A reading of this record is in its account above.** It is cat's, and is marked as cat's "
                      "there; the rest of the account is rendered from this record's own acts."
                      + ("" if not any(counted) else " It carries " + ", ".join(one for one in counted if one) + "."))
-    elif kind == "stretch-opened":
-        parts.append("**The record of this stretch was opened.**")
-    elif kind == "decision-recorded":
-        parts.append(f"**Decision recorded** for cycle {reply.cycle}.")
     elif kind == "line-chosen":
         parts.append(f"**cat gave this line of work its attention in cycle {reply.cycle}** of a stretch of "
                      "autonomous mode. Its reason is in this record's account above, marked as cat's.")

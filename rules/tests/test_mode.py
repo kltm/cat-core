@@ -3,7 +3,6 @@ states a meeting adds, and the one rule that follows from it."""
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 import pytest
 from catcore.contracts import markers, validate
@@ -212,102 +211,66 @@ def test_the_modes_issue_is_put_back_when_it_is_changed_by_hand() -> None:
     assert board.mode() == "autonomous"
 
 
-def decision(cycle: int = 1, **changes: object) -> str:
-    record = {"kind": "Decision", "contract_version": "0.1", "cycle": cycle, "woke_on": "the clock",
-              "leads": [{"line": 3, "chosen": False, "why": "Nothing new on it."}],
-              "summary": "Started nothing.", "decided_at": "2026-12-08T12:10:00Z", **changes}
-    return "What was decided.\n\n" + ask("record_decision", decision=record)
+def choice(line: int, cycle: int = 1, why: str = "A result to build on.", **changes: object) -> str:
+    lead = {"line": line, "chosen": True, "why": why, **changes}
+    return f"**Cycle {cycle}**: I gave this line my attention.\n\n" + ask("record_choice", cycle=cycle, lead=lead)
 
 
-def test_a_stretch_has_a_record_of_its_own_where_cat_leaves_each_cycles_decision() -> None:
+def test_a_stretch_has_no_record_on_the_ledger_and_a_decision_record_is_not_asked_for() -> None:
+    """A stretch is a period of time inside cat (kltm, 2026-12-13): "there is
+    no such thing as a 'stretch record'". Turning the mode on opens nothing,
+    and what a cycle decided is cat's own to keep."""
     ledger, board, mode = opened()
-    assert view(ledger, mode).stretch is None
+    before = set(ledger.issues)
     say(ledger, board, mode, "/autonomous")
-    first = view(ledger, mode).stretch
-    issue = ledger.issue(first)
-    assert issue.author == OWN and "kind:stretch" in issue.labels and issue.open
-    assert validate(markers.find(markers.STRETCH, issue.body), kind="Stretch").ok
-    assert f"recorded at #{first}" in ledger.issue(mode).comments[-1].body
-    # cat's decision record is recorded there, by its cycle; nobody else's is.
-    say(ledger, board, first, decision(1), author=CAT)
-    reply = last(ledger, first)
-    assert (reply.event.event_kind, reply.cycle, view(ledger, first).decisions) == (
-        "decision-recorded", 1, {1: reply.answers})
-    say(ledger, board, first, decision(2))
-    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.not-from-cat"]
-    say(ledger, board, first, decision(2, leads=[{"line": 3, "chosen": True, "why": "a"},
-                                                {"line": 3, "chosen": False, "why": "b"}]), author=CAT)
-    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.line-repeated"]
-    # A person's comment there asks for nothing, and is not answered.
-    before = len(ledger.issue(first).comments)
-    say(ledger, board, first, "Why was line 3 left?")
-    assert len(ledger.issue(first).comments) == before + 1
-    # The record stays open through a meeting, and takes no more once the report is recorded.
+    assert board.mode() == "autonomous"
+    assert set(ledger.issues) == before, "no issue is opened for a stretch"
+    assert view(ledger, mode).stretch is None and not ledger.labelled("kind:stretch")
+    # The decision record an earlier release filed is no longer asked for.
+    record = {"kind": "Decision", "contract_version": "0.1", "cycle": 1, "woke_on": "the clock",
+              "summary": "Started nothing.", "decided_at": "2026-12-08T12:10:00Z"}
+    say(ledger, board, mode, "What was decided.\n\n" + ask("record_decision", decision=record), author=CAT)
+    assert [c.name for c in last(ledger, mode).failed_checks] == ["input.not-asked-this-way"]
+    # The mode still runs its course on its own issue, with nothing beside it.
     say(ledger, board, mode, "/meeting")
-    say(ledger, board, first, decision(2), author=CAT)
-    assert last(ledger, first).cycle == 2 and ledger.issue(first).open
     say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    assert not ledger.issue(first).open
-    say(ledger, board, first, decision(3), author=CAT)
-    assert [c.name for c in last(ledger, first).failed_checks] == ["decision.stretch-ended"]
-    # A clearance begins another stretch, with a record of its own.
+    assert board.mode() == "awaiting-clearance"
     say(ledger, board, mode, "/clear")
-    second = view(ledger, mode).stretch
-    assert second != first and ledger.issue(second).open and not ledger.issue(first).open
-    # Reopened by hand, the old record is closed again; the new one, closed by hand, is opened.
-    ledger.reopen(first)
-    ledger.closes(second)
-    board.sweep(ledger.now() - LONG_AGO)
-    assert not ledger.issue(first).open and ledger.issue(second).open
-    say(ledger, board, mode, "/event-driven")
-    assert not ledger.issue(second).open
+    assert board.mode() == "autonomous" and set(ledger.issues) == before
 
 
 def test_cats_reason_for_choosing_a_line_stands_in_the_account_of_that_work() -> None:
-    """The decision record says why a cycle gave a line its attention. The
-    reason belongs where the work is, not where the machinery is."""
-    noted: list[tuple[str, dict[str, Any]]] = []
-    ledger, board = make(note=lambda kind, **fields: noted.append((kind, fields)))
-    grant(ledger)
-    board.tick()
-    mode = board.mode_number()
-    assert mode is not None
+    """A cycle says why it gave a line its attention, on the first record of
+    that line. The reason belongs where the work is."""
+    ledger, board, mode = opened()
     number = briefed(ledger, board)
     say(ledger, board, mode, "/autonomous")
-    stretch = view(ledger, mode).stretch
-    assert stretch is not None
     why = "Its result names pathways nothing has looked at in muscle."
-    say(ledger, board, stretch, decision(1, leads=[{"line": number, "chosen": True, "why": why}]), author=CAT)
+    say(ledger, board, number, choice(number, 1, why, heat=3, rules=["a-result-returned"]), author=CAT)
 
     reply = last(ledger, number)
     assert reply.lead is not None
-    assert (reply.event.event_kind, reply.cycle, reply.lead.why) == ("line-chosen", 1, why)
+    assert (reply.event.event_kind, reply.cycle, reply.lead.why, reply.lead.heat) == ("line-chosen", 1, why, 3)
     body = ledger.issue(number).body
     assert "### Why cat chose this work — cat's reading" in body
     assert "- **Cycle 1**" in body and why in body
     # Under cat's heading and nowhere else: a rendered section is the blackboard's.
     assert body.index(why) > body.index("### Why cat chose this work")
 
-    # The same decision read again writes nothing twice.
-    was = len(ledger.issue(number).comments)
-    say(ledger, board, stretch, decision(1, leads=[{"line": number, "chosen": True, "why": why}]), author=CAT)
-    assert len(ledger.issue(number).comments) == was
-
-    # A line considered and left says nothing on it; a later cycle that
-    # chooses it again is kept beside the first, not in place of it.
-    say(ledger, board, stretch, decision(2, leads=[{"line": number, "chosen": False, "why": "Its run has not ended."}]),
-        author=CAT)
-    assert kinds(ledger, number).count("line-chosen") == 1
-    say(ledger, board, stretch, decision(3, leads=[{"line": number, "chosen": True, "why": "The run ended."}]),
-        author=CAT)
+    # Every cycle that chose it is kept beside the others, unlike a reading
+    # of the record, where the newest replaces the one before.
+    say(ledger, board, number, choice(number, 3, "The run ended."), author=CAT)
     assert kinds(ledger, number).count("line-chosen") == 2
     body = ledger.issue(number).body
     assert "- **Cycle 1**" in body and "- **Cycle 3**" in body
 
-    # A line whose first record the blackboard writes whole, and one that is
-    # no record of this ledger: there is no account to put a reading in, and
-    # the decision record still holds the reason.
-    say(ledger, board, stretch, decision(4, leads=[{"line": stretch, "chosen": True, "why": "Itself."}]), author=CAT)
-    say(ledger, board, stretch, decision(5, leads=[{"line": 998, "chosen": True, "why": "Gone."}]), author=CAT)
-    assert [fields["request"]["number"] for kind, fields in noted if kind == "line-not-accounted"] == [stretch, 998]
-    assert kinds(ledger, number).count("line-chosen") == 2
+    # It is cat's alone, and it needs a record with an account to go in.
+    say(ledger, board, number, choice(number, 4, "Mine."))
+    assert [c.name for c in last(ledger, number).failed_checks] == ["choice.not-from-cat"]
+    # And a record the blackboard writes whole takes no reading at all: on
+    # the mode's own issue nothing but the mode is asked for.
+    say(ledger, board, mode, choice(mode, 4, "Itself."), author=CAT)
+    assert [c.name for c in last(ledger, mode).failed_checks] == ["input.not-asked-this-way"]
+    say(ledger, board, number, "Nothing.\n\n" + ask("record_choice", cycle=5, lead={
+        "line": number, "chosen": True, "why": "   "}), author=CAT)
+    assert [c.name for c in last(ledger, number).failed_checks] == ["choice.says-nothing"]

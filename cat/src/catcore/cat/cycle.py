@@ -25,7 +25,7 @@ from catcore.blackboard import spending as spending_of
 from catcore.blackboard.client import Client
 from catcore.blackboard.documents import Granted
 from catcore.blackboard.view import View, by_a_person, by_cat_alone, stretch_began
-from catcore.contracts import CONTRACT_VERSION, markers, states
+from catcore.contracts import CONTRACT_VERSION, states
 
 from .tools import plain
 
@@ -59,8 +59,9 @@ class Prepared:
     """The state of the work at the start of a cycle."""
 
     mode: str = "event-driven"
-    #: The record of the stretch under way, when it began, and which cycle of it this is.
-    stretch: int | None = None
+    #: When the stretch under way began, and which cycle of it this is. A
+    #: stretch is cat's own: it has no record on the ledger, and what each
+    #: cycle decided is kept in cat's own store.
     began: datetime | None = None
     cycle: int = 1
     #: How long cat works before it reports of its own accord, from the
@@ -106,11 +107,14 @@ class Prepared:
 
 def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
             since: datetime | None = None, whatever_the_mode: bool = False,
-            spending_path: str | None = None, report_every_s: int | None = None) -> Prepared:
+            spending_path: str | None = None, report_every_s: int | None = None,
+            kept: Mapping[str, Any] | None = None) -> Prepared:
     """Read the ledger, and reckon what a cycle is given. `since` is when
     the last cycle was prepared; with none, the stretch's start. Outside a
     stretch nothing more than the mode is read, unless a report asks for
-    the lines whatever the mode."""
+    the lines whatever the mode. `kept` is cat's own record of the stretch
+    under way, from its store: the cycles it has already run and what each
+    decided, which nothing on the ledger holds."""
     made = Prepared(_now=now, report_every_s=report_every_s)
     mode_view = client.mode_view()
     if mode_view is None:
@@ -121,7 +125,7 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     if made.mode == "meeting" and called is not None and called.meeting_reason is not None:
         made.reason = str(getattr(called.meeting_reason, "value", called.meeting_reason))
     began = stretch_began(mode_view)
-    under_way = made.mode in ("autonomous", "meeting") and mode_view.stretch is not None and began is not None
+    under_way = made.mode in ("autonomous", "meeting") and began is not None
     if not under_way and not whatever_the_mode:
         return made
     made.granted = client.resources(organization)
@@ -129,7 +133,7 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     if made.granted.record is not None:
         made.window_from = now - timedelta(seconds=made.granted.record.window_s)
     if under_way:
-        made.stretch, made.began = mode_view.stretch, began
+        made.began = began
         # What a person last said about what to do next: a clearance, or
         # turning the mode on, whichever came last, and only within this
         # stretch. Before this, direction came from a clearance alone and
@@ -144,11 +148,13 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
         latest = said_by_a_person[-1] if said_by_a_person else None
         said = mode_view.source(latest.answers) if latest is not None else None
         made.direction = plain(getattr(said, "body", "") or "", 1500)
-        stretch_view = client.read(made.stretch)
-        made.cycle = max(stretch_view.decisions, default=0) + 1
-        for number, node in sorted(stretch_view.decisions.items()):
-            carried = (markers.find(markers.ASK, getattr(stretch_view.source(node), "body", "") or "") or {})
-            made.decisions[number] = plain(str((carried.get("decision") or {}).get("summary") or ""), 1500)
+        # What cat decided in each cycle of this stretch, from its own store.
+        # A kept record of another stretch says nothing of this one.
+        held = dict(kept or {})
+        if str(held.get("began") or "") == began.isoformat():
+            made.decisions = {int(number): plain(str(summary), 1500)
+                              for number, summary in (held.get("cycles") or {}).items()}
+        made.cycle = max(made.decisions, default=0) + 1
         made.last = made.decisions[max(made.decisions)] if made.decisions else ""
 
     made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
@@ -202,7 +208,7 @@ def redrawn(client: Client, made: Prepared, wrote: list[dict[str, Any]]) -> line
             return fresh[number]
         return made.views.get(number)
 
-    written = {one["request"] for one in wrote if isinstance(one.get("request"), int)} - {made.stretch}
+    written = {one["request"] for one in wrote if isinstance(one.get("request"), int)}
     return lines_of.drawn(sorted(set(made.views) | written), view_of, made.window_from or made.began)
 
 
@@ -313,23 +319,13 @@ def decision(made: Prepared, now: datetime, *, woke_on: str, leads: list[dict[st
     return {name: value for name, value in record.items() if value not in ([], None)}
 
 
-def words(record: dict[str, Any]) -> str:
-    """A decision record, as a person reads it."""
-    out = [f"**Cycle {record['cycle']}**, started by {record['woke_on']}.", "", record["summary"]]
-    if record.get("leads"):
-        out.append("")
-    for lead in record.get("leads", []):
-        rules = ", ".join(lead.get("rules") or []) or "no rule applied"
-        out.append(f"- Line #{lead['line']} (heat {lead.get('heat')}: {rules}): "
-                   f"{'given attention' if lead['chosen'] else 'left'}. {lead['why']}")
-    wrote = record.get("wrote") or []
-    if wrote:
-        out += ["", "Written in this cycle: " + ", ".join(f"`{one['operation']}` on #{one['record']}" for one in wrote) + "."]
-    drawn = record.get("drawn") or {}
-    if drawn:
-        of = f" of {drawn['granted']}" if drawn.get("granted") is not None else ""
-        out += ["", f"Runs cat has started by itself in this stretch: {drawn.get('started')}{of}; out now: {drawn.get('out')}."]
-    return "\n".join(out)
+def choice_words(lead: Mapping[str, Any], cycle: int) -> str:
+    """Why a cycle chose a line, as the comment that carries it reads. The
+    sentence itself is cat's and the account is where it is placed; this
+    says no more than which cycle it was."""
+    rules = ", ".join(lead.get("rules") or []) or "no rule applied"
+    return (f"**Cycle {cycle}**: I gave this line my attention. "
+            f"(Heat {lead.get('heat')}: {rules}.)\n\n{lead['why']}")
 
 
 # ----------------------------------------------------------------------
@@ -512,8 +508,9 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     about = []
     if made.began is not None:
         about.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC, and this was written "
-                     f"{now.strftime('%Y-%m-%d %H:%M')} UTC, after {max(made.decisions, default=0)} cycles; "
-                     f"each cycle's decision record is at {link(made.stretch)}." if made.stretch else "")
+                     f"{now.strftime('%Y-%m-%d %H:%M')} UTC, after "
+                     f"{max(made.decisions, default=0)} {'cycle' if max(made.decisions, default=0) == 1 else 'cycles'}. "
+                     "Why each cycle chose a line of work is in the account of that work.")
     else:
         about.append(f"Written {now.strftime('%Y-%m-%d %H:%M')} UTC. No stretch of autonomous mode is under way "
                      f"(the mode is `{made.mode}`).")

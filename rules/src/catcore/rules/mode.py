@@ -23,7 +23,7 @@ from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, validate
 
 from . import replies
 from .ledger import Comment
-from .view import MODE_LABEL, STRETCH_LABEL, View, mode_of
+from .view import MODE_LABEL, View, mode_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -115,15 +115,9 @@ class Modes:
             return
 
         def say(event: str, mode: str, **more: object) -> None:
-            if mode == "autonomous" and now != "autonomous":
-                # A stretch begins: its record is opened first, and this reply names it.
-                more["stretch"] = self._open_stretch(str(more.get("resources_version") or ""))
             self._say(view, event, answers=answers, who=who, operation=operation, mode=mode, **more)
             if mode != now:
                 self.note("mode", was=now, now=mode, by=who.actor_class, operation=operation)
-            if view.stretch is not None and mode not in ("autonomous", "meeting") and now in ("autonomous", "meeting"):
-                # The stretch is over: its record takes no more.
-                self.ledger.close(view.stretch)
 
         if operation == "set_mode" and wanted == "autonomous" and now != "autonomous":
             # cat starts work by itself only within what RESOURCES grants: with none, there is nothing to turn on.
@@ -153,91 +147,33 @@ class Modes:
             say("report-recorded", after, report_kind=kind)
 
     # ------------------------------------------------------------------
-    # The record of a stretch, and cat's decisions on it
+    # What a cycle of autonomous mode chose, on the work it chose
     # ------------------------------------------------------------------
 
-    def _open_stretch(self: Blackboard, resources_version: str) -> int:
-        """Open the record of a stretch that begins now. Its number."""
-        record = model.Stretch(kind="Stretch", contract_version=CONTRACT_VERSION, ledger=self.ledger_name,
-                               began_at=self.now(), resources_version=resources_version or None)
-        number = self.ledger.open_issue(replies.stretch_title(record), replies.stretch_body(record), [STRETCH_LABEL])
-        self._say(self._view(number), "stretch-opened", answers=f"opened:{number}", who=self._who(self.own),
-                  stretch=number)
-        return number
+    def _choice(self: Blackboard, view: View, answers: str, who: model.Actor, ask: model.Ask) -> None:
+        """Why a cycle gave this line of work its attention, in cat's own
+        words, placed in the account of that work.
 
-    def _stretch_input(self: Blackboard, view: View, source: Comment) -> None:
-        """A comment on the record of a stretch. cat's decision record for
-        a cycle is recorded; anything else asks for nothing here."""
-        data = markers.find(markers.ASK, source.body)
-        if data is None:
-            return
-        answers, who, operation = source.node_id, self._who(source.author), "record_decision"
-        if source.edited_by_another:
-            self._refuse(view, answers, who, None, "input.edited-by-another")
-            return
-        failed = list(validate(data, kind="Ask").failed)
-        if not failed and data.get("operation") != operation:
-            failed = [Failed("input.not-asked-this-way", "operation")]
-        if not failed:
-            failed = list(validate(data.get("decision"), kind="Decision").failed)
-        if not failed and who.actor_class != "cat":
-            failed = [Failed("decision.not-from-cat")]
-        number = self.mode_number()
-        mode_view = self._view(number) if number is not None else None
-        if not failed and (mode_view is None or mode_view.stretch != view.number
-                           or mode_view.mode not in ("autonomous", "meeting")):
-            failed = [Failed("decision.stretch-ended")]
-        if failed:
-            self._refuse(view, answers, who, operation if data.get("operation") == operation else None, failed)
-            return
-        decision = model.Decision.model_validate(data["decision"])
-        self._say(view, "decision-recorded", answers=answers, who=who, operation=operation, cycle=decision.cycle)
-        self._chose(view.number, decision, who)
-
-    def _chose(self: Blackboard, stretch: int, decision: model.Decision, who: model.Actor) -> None:
-        """Put cat's reason for choosing a line of work in the account of
-        that work, which is where a reader of it looks.
-
-        The decision record says, of each line the cycle considered, whether
-        it was given attention and why. The why is cat's own sentence, and a
-        line's first record is where it belongs: a reader of the work finds
-        why a cycle chose it, instead of having to find the cycle. What the
-        cycle read, wrote, and spent stays on the decision record itself,
-        which is the stretch's to hold.
-
-        One reply per line per cycle: its `answers` names the stretch and the
-        cycle, so a decision the blackboard reads again writes nothing twice.
+        A stretch is cat's own concept and has no record on the ledger: what
+        a cycle read, wrote and spent stays with cat, and only the sentence
+        that explains a choice is written here, where a reader of the work
+        will look for it. Every cycle that chose this line is kept beside the
+        others, unlike cat's reading of a record, where the newest replaces
+        the one before: attention over time is what a meeting reviews.
         """
-        for lead in decision.leads or []:
-            if not lead.chosen or not lead.why.strip():
-                continue
-            view = self._view_or_none(lead.line)
-            if view is None or not self._has_an_account(view):
-                # A line that names no record of this ledger, or one whose
-                # text the blackboard writes whole: there is no account to
-                # put a reading in, and the decision record still holds it.
-                self.note("line-not-accounted", request={"repository": self.ledger_name, "number": lead.line},
-                          stretch=stretch, cycle=decision.cycle)
-                continue
-            answers = f"chose:{stretch}:{decision.cycle}"
-            if any(reply.answers == answers for _, reply in view.replies):
-                continue
-            self._say(view, "line-chosen", answers=answers, who=who, cycle=decision.cycle, lead=lead)
-
-    def _cohere_stretch(self: Blackboard, view: View) -> None:
-        """The record of a stretch: its label, and open only while it is
-        the stretch under way."""
-        if STRETCH_LABEL not in view.issue.labels:
-            self.ledger.set_label(view.number, STRETCH_LABEL, True)
-        number = self.mode_number()
-        mode_view = self._view(number) if number is not None else None
-        under_way = (mode_view is not None and mode_view.stretch == view.number
-                     and mode_view.mode in ("autonomous", "meeting"))
-        if under_way and not view.issue.open:
-            self.ledger.reopen(view.number)
-        elif not under_way and view.issue.open:
-            self.ledger.close(view.number)
-        self._rule_2(self._view(view.number))
+        operation = "record_choice"
+        lead = ask.lead
+        if who.actor_class != "cat":
+            self._refuse(view, answers, who, operation, "choice.not-from-cat")
+        elif lead is None or not lead.why.strip() or ask.cycle is None:
+            self._refuse(view, answers, who, operation, "choice.says-nothing")
+        elif not self._has_an_account(view):
+            # The mode, an incident, work under a procedure: a text the
+            # blackboard writes whole, with no account to put a reading in.
+            self._refuse(view, answers, who, operation, "choice.no-account")
+        else:
+            self._say(view, "line-chosen", answers=answers, who=who, operation=operation,
+                      cycle=ask.cycle, lead=lead)
 
     def _cohere_mode(self: Blackboard, view: View) -> None:
         """The mode's own issue: its label, and that it is open. A reply

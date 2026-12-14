@@ -635,7 +635,11 @@ class Operation(str, Enum):
     """
     record_decision = "record_decision"
     """
-    What cat decided in one cycle of autonomous mode, and what it rested on. cat's, on the record of the stretch that is under way.
+    No longer asked for. What cat decided in one cycle was filed on an issue the blackboard opened per stretch; a stretch is cat's own concept and has no record, so the cycle's facts stay with cat and the reason it chose a line is asked for with `record_choice`. Inputs written before carry it.
+    """
+    record_choice = "record_choice"
+    """
+    Why a cycle of autonomous mode gave a line of work its attention, in cat's own words, on the first record of that line. The blackboard places it in that record's account under cat's name. cat's alone.
     """
     set_mark = "set_mark"
     """
@@ -3072,7 +3076,7 @@ class Decision(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    cycle: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply']} })
+    cycle: int = Field(default=..., ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply', 'Ask']} })
     woke_on: str = Field(default=..., description="""What started the cycle - an event, the clock, or the mode.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Decision']} })
     read: Optional[list[int]] = Field(default=None, description="""The records cat read in the cycle, by number. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'Decision']} })
     wrote: Optional[list[Written]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Decision']} })
@@ -3427,8 +3431,8 @@ class Reply(Record):
     outside_job: Optional[OutsideJob] = Field(default=None, description="""The job at an outside service that the run's work was done as.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
     mode: Optional[ModeState] = Field(default=None, description="""On the issue that holds the installation's mode: the mode as of this reply. The newest such reply says what the mode is.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     stretch: Optional[int] = Field(default=None, description="""On the issue that holds the mode: the issue that is the record of the stretch this reply begins. On that record: itself.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
-    cycle: Optional[int] = Field(default=None, description="""For a decision record, which cycle of its stretch it is of. For a line a cycle chose, the same.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply']} })
-    lead: Optional[Lead] = Field(default=None, description="""For a line a cycle chose: the lead as cat wrote it in that cycle's decision record. Its `why` is cat's own sentence, and the account carries it under cat's name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
+    cycle: Optional[int] = Field(default=None, description="""For a decision record, which cycle of its stretch it is of. For a line a cycle chose, the same.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply', 'Ask']} })
+    lead: Optional[Lead] = Field(default=None, description="""For a line a cycle chose: the lead as cat wrote it in that cycle's decision record. Its `why` is cat's own sentence, and the account carries it under cat's name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     descends_from: Optional[list[int]] = Field(default=None, description="""The records this one came from, by number, as the blackboard checked them when it accepted a Brief or recorded what is known not to be so. The newest such reply says what the record descends from.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Reply']} })
     mark: Optional[MarkNote] = Field(default=None, description="""A mark as it now stands on this record, or its marks taken off.""", json_schema_extra = { "linkml_meta": {'domain_of': ['MarkNote', 'Reply', 'Ask']} })
     made: Optional[Made] = Field(default=None, description="""A repository the blackboard made for this record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply']} })
@@ -4370,7 +4374,9 @@ class Ask(Record):
                        'LaunchEnvelope',
                        'MachineNote',
                        'MachineReport']} })
-    decision: Optional[Decision] = Field(default=None, description="""For `record_decision`, the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
+    decision: Optional[Decision] = Field(default=None, description="""For `record_decision`, the record. No longer asked for: a decision record was filed on an issue the blackboard opened per stretch, and there is no such issue and no such record. Inputs written before carry it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
+    lead: Optional[Lead] = Field(default=None, description="""For `record_choice`, the lead as cat wrote it in that cycle: the line it gave attention to, and in one line why.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
+    cycle: Optional[int] = Field(default=None, description="""For `record_choice`, which cycle of cat's stretch it was.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Decision', 'Reply', 'Ask']} })
     synthesis: Optional[Synthesis] = Field(default=None, description="""For `record_synthesis`, the record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Ask']} })
     commentary: Optional[Commentary] = Field(default=None, description="""For `record_commentary`, cat's reading of this record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Reply', 'Ask']} })
     repository: Optional[RepositoryAsked] = Field(default=None, description="""For `request_repository`, what is asked for.""", json_schema_extra = { "linkml_meta": {'domain_of': ['IssueRef',

@@ -142,7 +142,12 @@ def main(argv: list[str]) -> int:
     shown_to = 0
     for turn in range(1, cycles + 1):
         history = world.cat.store.thread(cat_module.CYCLE).history
-        stretch = world.client.read(world.client.read(mode).stretch)
+        # A stretch has no record on the ledger: what each cycle decided is
+        # cat's own, in its log, and only the reason it chose a line is written.
+        records = {int((one.get("attributes") or {}).get("decision", {}).get("cycle", 0)):
+                   (one.get("attributes") or {}).get("decision")
+                   for one in world.log.lines if one.get("body") == "cycle"
+                   and (one.get("attributes") or {}).get("decision")}
         starts = [i for i, one in enumerate(history) if one.kind == "event"]
         for at, start in enumerate(starts[shown_to:], shown_to + 1):
             end = starts[at] if at < len(starts) else len(history)
@@ -153,8 +158,8 @@ def main(argv: list[str]) -> int:
                     call = calls.get(one.call_id, {})
                     show(f"called {call.get('name')}", {"arguments": call.get("arguments"),
                                                          "returned": json.loads(one.text)})
-            if at in stretch.decisions:
-                show(f"cycle {at}: the decision record", markers.without(stretch.source(stretch.decisions[at]).body), 4000)
+            if at in records:
+                show(f"cycle {at}: the decision record", records[at], 4000)
             else:
                 print(f"\n--- cycle {at}: NO DECISION RECORD ---")
         shown_to = len(starts)
