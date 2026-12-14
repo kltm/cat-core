@@ -783,7 +783,7 @@
                     ]
                 },
                 "cycle_every_s": {
-                    "description": "How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's, and with RESOURCES it is what decides how much cat can start in a stretch. Where it is left out the code's own figure holds.",
+                    "description": "How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's. Where it is left out the code's own figure holds.",
                     "maximum": 3600,
                     "minimum": 60,
                     "type": [
@@ -808,6 +808,14 @@
                         }
                     ],
                     "description": "The model cat asks, when it is not the installation's."
+                },
+                "report_every_s": {
+                    "description": "How long cat works before it writes a report of its own accord, in seconds. A stretch is cat's own concept and nothing outside cat keeps it: where this is left out a stretch has no length, and cat reports when the work has wrapped naturally or when a person asks.",
+                    "minimum": 600,
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
                 },
                 "zone": {
                     "description": "The time zone cat gives times in, by its IANA name.",
@@ -4641,7 +4649,7 @@
         },
         "Resources": {
             "additionalProperties": false,
-            "description": "What a group grants cat to do by itself in autonomous mode: the front matter of `RESOURCES.md` in the organization's `lab-intent` repository. cat reads it to plan, and the blackboard refuses what goes past it. It bounds only what cat starts by itself: what a person asks for is bounded by the installation's settings alone, which hold for cat's own work as well.",
+            "description": "What a group grants a consumer of the blackboard beyond the installation's own limits: the front matter of `RESOURCES.md` in the organization's `lab-intent` repository. cat is one consumer of the blackboard among people, runners and other agents, and these are the limits the blackboard holds its own work to. cat reads the same file to plan within them. The counts are over a window that ends now, so that they bound a span of time and not a state of cat's: nothing here knows what a stretch is, and a consumer granted nothing can start nothing, which is how a group turns cat's own work off.",
             "properties": {
                 "classes": {
                     "description": "The runner classes cat may start by itself.",
@@ -4664,7 +4672,7 @@
                     "type": "string"
                 },
                 "own_lines_share": {
-                    "description": "How much of a stretch's runs may go to lines of work cat started itself and no person has taken up, as a share of `runs_per_stretch` from 0 to 1. Where it is left out, cat's own lines may have whatever the lines people started leave.",
+                    "description": "How much of a window's runs may go to lines of work cat started itself and no person has taken up, as a share of `runs_per_window` from 0 to 1. It is what keeps cat's own curiosity from crowding out the work people asked for. Where it is left out, cat's own lines may have whatever the lines people started leave.",
                     "maximum": 1,
                     "minimum": 0,
                     "type": [
@@ -4693,21 +4701,21 @@
                     "minimum": 1,
                     "type": "integer"
                 },
-                "runs_per_stretch": {
-                    "description": "How many runs cat may start by itself in one stretch.",
+                "runs_per_window": {
+                    "description": "How many runs cat may start by itself within one window.",
                     "minimum": 1,
                     "type": "integer"
                 },
-                "stretch_s": {
-                    "description": "The longest cat may go on starting work by itself before a meeting, in seconds, counted from when autonomous mode was turned on or a meeting's report was last cleared.",
+                "window_s": {
+                    "description": "The window the counts below are reckoned over, in seconds, ending at the moment a run would start.",
                     "minimum": 600,
                     "type": "integer"
                 }
             },
             "required": [
-                "stretch_s",
+                "window_s",
                 "runs_at_once",
-                "runs_per_stretch",
+                "runs_per_window",
                 "classes",
                 "kind",
                 "contract_version"

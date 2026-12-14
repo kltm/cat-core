@@ -1194,8 +1194,8 @@ def _granted(ctx: Context) -> dict[str, Any]:
                         "until the group writes RESOURCES.md in its lab-intent repository."}
     grant = granted.record
     return {"granted": True, "read_at_commit": granted.version[:7],
-            "runs_at_once": grant.runs_at_once, "runs_in_a_stretch": grant.runs_per_stretch,
-            "longest_stretch_s": grant.stretch_s, "longest_run_s": grant.run_time_s, "classes": list(grant.classes),
+            "runs_at_once": grant.runs_at_once, "runs_in_a_window": grant.runs_per_window,
+            "window_s": grant.window_s, "longest_run_s": grant.run_time_s, "classes": list(grant.classes),
             "note": "This bounds only what you start by yourself. What a person asks for is not counted against it."}
 
 

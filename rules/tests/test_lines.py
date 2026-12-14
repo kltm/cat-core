@@ -229,9 +229,9 @@ def test_a_known_record_is_put_back_when_it_is_changed_by_hand_and_a_missed_word
     assert "known:attempted" not in issue.labels and not view(ledger, number).provisional
 
 
-def test_cats_own_lines_have_the_share_of_a_stretch_the_grant_gives_them() -> None:
+def test_cats_own_lines_have_the_share_of_a_window_the_grant_gives_them() -> None:
     ledger, board = make()
-    grant(ledger, runs_per_stretch=4, runs_at_once=4, own_lines_share=0.5)
+    grant(ledger, runs_per_window=4, runs_at_once=4, own_lines_share=0.5)
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 9})})
     board.tick()
     say(ledger, board, board.mode_number(), "/autonomous")
@@ -252,7 +252,7 @@ def test_cats_own_lines_have_the_share_of_a_stretch_the_grant_gives_them() -> No
     say(ledger, board, own[2], go, author=CAT)
     assert view(ledger, own[2]).state == "launching"
     say(ledger, board, follow[1], go, author=CAT)
-    assert refused(ledger, follow[1]) == ["resources.runs-per-stretch"]
+    assert refused(ledger, follow[1]) == ["resources.runs-per-window"]
     assert push_status and push_result
 
 

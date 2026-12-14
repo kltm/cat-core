@@ -115,7 +115,7 @@ def main(argv: list[str]) -> int:
     # The group's documents, and its grant.
     ledger.create_repository("lab-intent")
     ledger._commit(f"{ORG}/lab-intent", {"LAB.md": LAB, "INTENT.md": INTENT})
-    grant(ledger, runs_per_stretch=4, runs_at_once=2, own_lines_share=0.5)
+    grant(ledger, runs_per_window=4, runs_at_once=2, own_lines_share=0.5)
     world.cat.reads(documents.load(ledger, ORG))
 
     # A person's request that has returned; one that waits; a line marked to avoid; something refuted.

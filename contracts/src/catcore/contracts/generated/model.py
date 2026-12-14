@@ -351,6 +351,9 @@ class MeetingReason(str, Enum):
     More arrived than cat could take in.
     """
     resources_nearly_spent = "resources-nearly-spent"
+    """
+    No longer given. An earlier release counted what cat had started per stretch, and reported when that was spent; the counts are now over a window that moves with the clock, where being out of room is a pause and not work that has wrapped. Records written before carry it.
+    """
     a_failure_repeated = "a-failure-repeated"
     a_key_claim_refuted = "a-key-claim-refuted"
     intent_unclear = "intent-unclear"
@@ -3150,17 +3153,17 @@ class Known(Record):
 
 class Resources(Record):
     """
-    What a group grants cat to do by itself in autonomous mode: the front matter of `RESOURCES.md` in the organization's `lab-intent` repository. cat reads it to plan, and the blackboard refuses what goes past it. It bounds only what cat starts by itself: what a person asks for is bounded by the installation's settings alone, which hold for cat's own work as well.
+    What a group grants a consumer of the blackboard beyond the installation's own limits: the front matter of `RESOURCES.md` in the organization's `lab-intent` repository. cat is one consumer of the blackboard among people, runners and other agents, and these are the limits the blackboard holds its own work to. cat reads the same file to plan within them. The counts are over a window that ends now, so that they bound a span of time and not a state of cat's: nothing here knows what a stretch is, and a consumer granted nothing can start nothing, which is how a group turns cat's own work off.
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    stretch_s: int = Field(default=..., description="""The longest cat may go on starting work by itself before a meeting, in seconds, counted from when autonomous mode was turned on or a meeting's report was last cleared.""", ge=600, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    window_s: int = Field(default=..., description="""The window the counts below are reckoned over, in seconds, ending at the moment a run would start.""", ge=600, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
     runs_at_once: int = Field(default=..., description="""How many runs cat started by itself may be out at the same time.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
-    runs_per_stretch: int = Field(default=..., description="""How many runs cat may start by itself in one stretch.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    runs_per_window: int = Field(default=..., description="""How many runs cat may start by itself within one window.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
     run_time_s: Optional[int] = Field(default=None, description="""The longest one run cat starts by itself may be given, in seconds. Where it is left out, the installation's own limit holds.""", ge=60, json_schema_extra = { "linkml_meta": {'domain_of': ['PlainLimits', 'Resources']} })
     classes: list[str] = Field(default=..., description="""The runner classes cat may start by itself.""", min_length=1, json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Resources']} })
     repositories: Optional[int] = Field(default=None, description="""How many repositories may be asked for on one record, after its launch. Where it is left out, none may be.""", ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
-    own_lines_share: Optional[float] = Field(default=None, description="""How much of a stretch's runs may go to lines of work cat started itself and no person has taken up, as a share of `runs_per_stretch` from 0 to 1. Where it is left out, cat's own lines may have whatever the lines people started leave.""", ge=0, le=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    own_lines_share: Optional[float] = Field(default=None, description="""How much of a window's runs may go to lines of work cat started itself and no person has taken up, as a share of `runs_per_window` from 0 to 1. It is what keeps cat's own curiosity from crowding out the work people asked for. Where it is left out, cat's own lines may have whatever the lines people started leave.""", ge=0, le=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
     kind: Literal["Resources"] = Field(default="Resources", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True,
          'domain_of': ['Record', 'RepositoryAsked', 'Made', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })
@@ -5130,7 +5133,8 @@ class CatSettings(ConfiguredBaseModel):
                        'Settings']} })
     zone: Optional[str] = Field(default=None, description="""The time zone cat gives times in, by its IANA name.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
     channel: Optional[str] = Field(default=None, description="""The Slack channel cat reports to in autonomous mode, by its id: where it says that a meeting is called and where a report is. Without one, a report is on the ledger alone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
-    cycle_every_s: Optional[int] = Field(default=None, description="""How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's, and with RESOURCES it is what decides how much cat can start in a stretch. Where it is left out the code's own figure holds.""", ge=60, le=3600, json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
+    cycle_every_s: Optional[int] = Field(default=None, description="""How long cat leaves between two cycles of autonomous mode, in seconds. How often cat wakes is pacing, which is the group's. Where it is left out the code's own figure holds.""", ge=60, le=3600, json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
+    report_every_s: Optional[int] = Field(default=None, description="""How long cat works before it writes a report of its own accord, in seconds. A stretch is cat's own concept and nothing outside cat keeps it: where this is left out a stretch has no length, and cat reports when the work has wrapped naturally or when a person asks.""", ge=600, json_schema_extra = { "linkml_meta": {'domain_of': ['CatSettings']} })
 
     @field_validator('account')
     def pattern_account(cls, v):

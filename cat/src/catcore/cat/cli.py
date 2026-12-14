@@ -79,7 +79,8 @@ def _serve(args: argparse.Namespace) -> int:
                   kit_repositories=tuple(settings.kit_repositories or ()),
                   channel=settings.cat.channel or "",
                   spending_path=str(cfg.spending) if cfg.spending else None,
-                  cycle_every_s=settings.cat.cycle_every_s)
+                  cycle_every_s=settings.cat.cycle_every_s,
+                  report_every_s=settings.cat.report_every_s)
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))

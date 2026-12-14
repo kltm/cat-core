@@ -143,12 +143,11 @@ REFUSALS = {
                            "its top are missing or fail a check. cat is granted nothing until it is put right.",
     "resources.class-not-granted": "RESOURCES does not grant cat this runner class to start by itself.",
     "resources.run-time": "The run would be given more time than RESOURCES grants one that cat starts by itself.",
-    "resources.stretch-over": "The longest stretch RESOURCES grants has run: cat starts nothing more by itself "
-                              "until a meeting's report is cleared.",
-    "resources.runs-per-stretch": "cat has started as many runs by itself in this stretch as RESOURCES grants.",
+    "resources.runs-per-window": "cat has started as many runs by itself within the window RESOURCES reckons "
+                                 "over as it grants.",
     "resources.runs-at-once": "As many runs that cat started by itself are out, or kept to be started, as "
                               "RESOURCES grants at once.",
-    "resources.own-lines-share": "As much of this stretch has gone to lines of work cat started itself as RESOURCES "
+    "resources.own-lines-share": "As much of this window has gone to lines of work cat started itself as RESOURCES "
                                  "grants them. A line a person takes up, by marking it, is no longer counted so.",
     "descent.not-a-record-here": "What this names as where it came from is not a record of this ledger.",
     "descent.names-itself": "It names itself as where it came from.",
@@ -251,11 +250,11 @@ _MODE_HELP = ("What can be said here, each on a line by itself: `/autonomous` or
               "direction. The same can be said to cat in a channel thread.")
 REFUSALS["mode.nothing-asked"] = "Nothing was asked for that this issue takes. " + _MODE_HELP
 _REASONS = {
-    "a-period": "the longest stretch that RESOURCES allows has run",
+    "a-period": "cat has worked as long as it goes before reporting",
     "all-lines-cold": "no line of work is warm",
     "only-cats-own-lines-warm": "every line a person started or marked is cold, and only cat's own are warm",
     "overwhelmed": "more arrived than cat could take in",
-    "resources-nearly-spent": "what RESOURCES grants is nearly spent",
+    "resources-nearly-spent": "what RESOURCES grants was spent",   # no longer given; kept for older records
     "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
     "a-failure-repeated": "the same failure happened again",
     "a-key-claim-refuted": "a claim the work rested on was refuted",

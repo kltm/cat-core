@@ -134,7 +134,7 @@ def test_a_cycle_does_only_what_is_cats_to_do_by_itself_and_is_held_to_its_grant
     assert [one["operation"] for one in record["wrote"]] == ["approve_launch"]
 
     # Past the grant, the blackboard refuses by name, and the model is told.
-    grant(world.ledger, runs_per_stretch=1)
+    grant(world.ledger, runs_per_window=1)
     world.model.steps += [
         calls("file_request", title="One", ask="One?", task="One.", runner_class="Researcher"),
         calls("go_ahead", number=4),
@@ -145,7 +145,7 @@ def test_a_cycle_does_only_what_is_cats_to_do_by_itself_and_is_held_to_its_grant
     world.ledger.later(5)
     assert world.cat.wakes("an event", "cycle:again") and world.cat.works()
     results = [json.loads(one.text) for one in world.cat.store.thread(cat_module.CYCLE).history if one.kind == "result"]
-    assert results[-2]["failed_checks"] == ["resources.runs-per-stretch"]
+    assert results[-2]["failed_checks"] == ["resources.runs-per-window"]
     assert decisions(world, mode)[2]["drawn"] == {"started": 1, "out": 1, "granted": 1}
 
 

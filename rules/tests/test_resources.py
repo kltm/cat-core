@@ -70,15 +70,15 @@ def test_resources_is_read_from_the_front_matter_of_one_file_at_one_commit() -> 
     commit = grant(ledger, run_time_s=1800)
     read = documents.resources(ledger, ORG)
     assert (read.version, read.check) == (commit, "") and "What this group grants" in read.text
-    assert (read.record.stretch_s, read.record.runs_at_once, read.record.runs_per_stretch, read.record.run_time_s,
+    assert (read.record.window_s, read.record.runs_at_once, read.record.runs_per_window, read.record.run_time_s,
             read.record.classes) == (86400, 2, 3, 1800, ["Researcher"])
     # A file with no front matter, with one that is not a grant, or with a value out of range: no grant, and why.
     for text, failed in (("# RESOURCES\n\ncat may do as it sees fit.\n", ("front-matter",)),
                          ("---\n- one\n- two\n---\n", ("front-matter",)),
-                         ("---\nstretch_s: 86400\nruns_at_once: 0\nruns_per_stretch: 3\nclasses: [Researcher]\n---\n",
+                         ("---\nwindow_s: 86400\nruns_at_once: 0\nruns_per_window: 3\nclasses: [Researcher]\n---\n",
                           ("form.range:runs_at_once",)),
-                         ("---\nstretch_s: 86400\nruns_at_once: 1\nclasses: [Researcher]\n---\n",
-                          ("form.required:runs_per_stretch",))):
+                         ("---\nwindow_s: 86400\nruns_at_once: 1\nclasses: [Researcher]\n---\n",
+                          ("form.required:runs_per_window",))):
         grant(ledger, text)
         read = documents.resources(ledger, ORG)
         assert (read.record, read.check, read.failed) == (None, "resources.not-valid", failed)
@@ -91,10 +91,10 @@ def test_autonomous_mode_is_turned_on_only_under_a_grant() -> None:
     say(ledger, board, mode, "/autonomous")
     assert refused(ledger, mode) == ["resources.not-written"] and board.mode() == "event-driven"
     assert "RESOURCES.md" in ledger.issue(mode).comments[-1].body
-    grant(ledger, "---\nstretch_s: 5\n---\n")
+    grant(ledger, "---\nwindow_s: 5\n---\n")
     say(ledger, board, mode, "/autonomous")
     reply = last(ledger, mode)
-    assert refused(ledger, mode) == ["resources.not-valid"] and "stretch_s" in reply.failed_checks[0].where
+    assert refused(ledger, mode) == ["resources.not-valid"] and "window_s" in reply.failed_checks[0].where
     commit = grant(ledger)
     say(ledger, board, mode, "/autonomous")
     reply = last(ledger, mode)
@@ -134,8 +134,8 @@ def test_cat_is_refused_a_class_and_a_length_of_run_the_grant_does_not_give() ->
     assert view(ledger, number).state == "launching" and view(ledger, long).state == "launching"
 
 
-def test_cat_is_held_to_its_runs_at_once_and_in_a_stretch_and_a_persons_runs_are_not_counted() -> None:
-    ledger, board, mode = autonomous(runs_at_once=1, runs_per_stretch=2)
+def test_cat_is_held_to_its_runs_at_once_and_in_a_window_and_a_persons_runs_are_not_counted() -> None:
+    ledger, board, mode = autonomous(runs_at_once=1, runs_per_window=2)
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 9})})
     first, second, third = (own(ledger, board) for _ in range(3))
     theirs = briefed(ledger, board)
@@ -152,41 +152,43 @@ def test_cat_is_held_to_its_runs_at_once_and_in_a_stretch_and_a_persons_runs_are
     assert view(ledger, second).state == "launching"
     push_status(ledger, board, second)
     push_result(ledger, board, second)
-    # Two started in this stretch: no third, and not the first again.
+    # Two started within the window: no third, and not the first again.
     say(ledger, board, third, GO, author=CAT)
-    assert refused(ledger, third) == ["resources.runs-per-stretch"]
+    assert refused(ledger, third) == ["resources.runs-per-window"]
     say(ledger, board, first, AGAIN, author=CAT)
-    assert refused(ledger, first) == ["resources.runs-per-stretch"] and view(ledger, first).launches == 1
-    # A meeting, cleared, begins another stretch, and the count with it.
+    assert refused(ledger, first) == ["resources.runs-per-window"] and view(ledger, first).launches == 1
+    # A meeting, cleared, gives cat nothing more: the count is over a window
+    # of the clock's and not over anything cat or a person can reset.
     say(ledger, board, mode, "/meeting")
     say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
     say(ledger, board, mode, "Go on.")
     assert board.mode() == "autonomous"
     say(ledger, board, third, GO, author=CAT)
-    assert view(ledger, third).state == "launching"
+    assert refused(ledger, third) == ["resources.runs-per-window"]
 
 
-def test_the_stretch_ends_at_its_longest_and_a_clearance_begins_another() -> None:
-    ledger, board, mode = autonomous(stretch_s=3600)
+def test_the_count_is_over_a_window_that_moves_with_the_clock_and_no_one_resets_it() -> None:
+    """What the blackboard holds cat to is a span of time, not a stretch: a
+    stretch is cat's own and the blackboard knows nothing of it."""
+    ledger, board, _mode = autonomous(window_s=3600, runs_per_window=1)
     early, late = own(ledger, board), own(ledger, board)
     say(ledger, board, early, GO, author=CAT)
     assert view(ledger, early).state == "launching"
-    ledger.later(3700)
     say(ledger, board, late, GO, author=CAT)
-    assert refused(ledger, late) == ["resources.stretch-over"]
-    assert "until a meeting's report is cleared" in ledger.issue(late).comments[-1].body
-    # A person's go-ahead is enacted whatever the stretch.
+    assert refused(ledger, late) == ["resources.runs-per-window"]
+    # A person's go-ahead is enacted whatever cat has drawn.
     theirs = briefed(ledger, board)
     say(ledger, board, theirs, "/go")
     assert view(ledger, theirs).state == "launching"
-    say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    say(ledger, board, mode, "/clear")
+    # The window moves: the early run falls out of it and cat may start again,
+    # with nobody having cleared anything.
+    ledger.later(3700)
     say(ledger, board, late, GO, author=CAT)
     assert view(ledger, late).state == "launching"
 
 
 @pytest.mark.parametrize(("text", "check"), [(None, "resources.not-written"),
-                                             ("---\nstretch_s: 5\n---\n", "resources.not-valid")])
+                                             ("---\nwindow_s: 5\n---\n", "resources.not-valid")])
 def test_a_grant_taken_away_is_refused_by_name_at_cats_next_run(text: str | None, check: str) -> None:
     ledger, board, _ = autonomous()
     number = own(ledger, board)
@@ -254,3 +256,16 @@ def test_a_request_a_person_filed_is_a_persons_to_start() -> None:
     say(ledger, board, for_ana, ask("file_brief", brief=brief(for_ana)), author=CAT)
     say(ledger, board, for_ana, GO, author=CAT)
     assert refused(ledger, for_ana) == ["launch.a-persons-to-start"]
+
+
+def test_a_run_still_out_is_counted_though_the_window_has_moved_past_its_launch() -> None:
+    """The window bounds what cat has started, not what is still out. A
+    window shorter than a run must not lose the run from what is out at
+    once, or cat would start a second while the first was still going."""
+    ledger, board, _mode = autonomous(window_s=900, runs_at_once=1, runs_per_window=5)
+    first, second = own(ledger, board), own(ledger, board)
+    say(ledger, board, first, GO, author=CAT)
+    assert view(ledger, first).state == "launching"
+    ledger.later(1000)
+    say(ledger, board, second, GO, author=CAT)
+    assert refused(ledger, second) == ["resources.runs-at-once"]

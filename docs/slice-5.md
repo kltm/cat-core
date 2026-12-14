@@ -158,6 +158,20 @@ Built 2026-12-10, not yet released or shown live.
 
 Built 2026-12-10, not yet released or shown live.
 
+> **Changed 2026-12-13, after this slice.** The grant's counts are no longer
+> per stretch: `stretch_s` and `runs_per_stretch` became `window_s` and
+> `runs_per_window`, reckoned over a window that ends at the moment a run
+> would start. A stretch is cat's own concept, and a limit the blackboard
+> enforces must not rest on a state only cat holds (kltm: "the control of the
+> ledger and runner resources is the blackboard api, of which cat is another
+> consumer"). The field names below are this slice's, not the current ones;
+> an installation's `RESOURCES.md` must be rewritten for the release that
+> carries the change, or the grant reads as not valid and cat is granted
+> nothing. `resources-nearly-spent` is no longer given as a reason to report,
+> and how long cat works before reporting of its own accord moved to the
+> installation's settings as `cat.report_every_s`, where leaving it out means
+> a stretch has no length.
+
 - **The file.** `RESOURCES.md` at the top of `lab-intent`, beside `LAB.md`
   and `INTENT.md`. The lines between two `---` at its top are a `Resources`
   record: `stretch_s`, `runs_at_once`, `runs_per_stretch`, `classes`, and

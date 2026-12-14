@@ -123,7 +123,7 @@ def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> Non
 
 def grant(ledger: MemoryLedger, text: str | None = None, **changed: object) -> str:
     """The group writes RESOURCES: what cat may start by itself. The commit."""
-    granted = {"stretch_s": 86400, "runs_at_once": 2, "runs_per_stretch": 3, "classes": ["Researcher"], **changed}
+    granted = {"window_s": 86400, "runs_at_once": 2, "runs_per_window": 3, "classes": ["Researcher"], **changed}
     if text is None:
         lines = "\n".join(f"{name}: {value!r}" if not isinstance(value, list) else f"{name}: [{', '.join(value)}]"
                           for name, value in granted.items() if value is not None)

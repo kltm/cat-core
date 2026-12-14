@@ -643,7 +643,7 @@ def test_cat_carries_a_persons_word_on_the_mode_and_never_from_a_direct_message(
     history = world.cat.store.thread(f"slack:{CHANNEL}:{first.ts}").history
     read, told = (json.loads(entry.text) for entry in history if entry.kind == "result")
     assert read["mode"] == "event-driven" and read["kept_at"].endswith(f"/issues/{mode}")
-    assert (read["resources"]["granted"], read["resources"]["runs_in_a_stretch"]) == (True, 3)
+    assert (read["resources"]["granted"], read["resources"]["runs_in_a_window"]) == (True, 3)
     assert (told["enacted"], told["mode"]) == (True, "autonomous") and world.board.mode() == "autonomous"
     # The ledger names the person and links their message; cat wrote neither.
     reply = world.client.read(mode).replies[-1][1]

@@ -63,6 +63,14 @@ class Prepared:
     stretch: int | None = None
     began: datetime | None = None
     cycle: int = 1
+    #: How long cat works before it reports of its own accord, from the
+    #: installation's settings. None: a stretch has no length, and cat
+    #: reports when the work wraps or a person asks.
+    report_every_s: int | None = None
+    #: The start of the window the grant's counts are reckoned over. The
+    #: blackboard reckons the same window, so what cat plans within and what
+    #: the blackboard will refuse are the one reckoning.
+    window_from: datetime | None = None
     granted: Granted = field(default_factory=Granted)
     #: Whether the host's keeper of the spending allows what cat starts by
     #: itself. Not watched where the installation names no keeper.
@@ -87,21 +95,23 @@ class Prepared:
 
     @property
     def over(self) -> bool:
-        """The longest stretch the grant gives has run."""
-        grant = self.granted.record
-        return grant is not None and self.began is not None and self._now - self.began > timedelta(seconds=grant.stretch_s)
+        """cat has worked as long as it goes before reporting of its own
+        accord. False where the installation sets no such length: a stretch
+        is then as long as the work is, and ends when it has wrapped."""
+        return (self.report_every_s is not None and self.began is not None
+                and self._now - self.began > timedelta(seconds=self.report_every_s))
 
     _now: datetime = field(default_factory=datetime.now)
 
 
 def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
             since: datetime | None = None, whatever_the_mode: bool = False,
-            spending_path: str | None = None) -> Prepared:
+            spending_path: str | None = None, report_every_s: int | None = None) -> Prepared:
     """Read the ledger, and reckon what a cycle is given. `since` is when
     the last cycle was prepared; with none, the stretch's start. Outside a
     stretch nothing more than the mode is read, unless a report asks for
     the lines whatever the mode."""
-    made = Prepared(_now=now)
+    made = Prepared(_now=now, report_every_s=report_every_s)
     mode_view = client.mode_view()
     if mode_view is None:
         return made
@@ -116,6 +126,8 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
         return made
     made.granted = client.resources(organization)
     made.spending = spending_of.read(spending_path, now)
+    if made.granted.record is not None:
+        made.window_from = now - timedelta(seconds=made.granted.record.window_s)
     if under_way:
         made.stretch, made.began = mode_view.stretch, began
         # What a person last said about what to do next: a clearance, or
@@ -156,7 +168,7 @@ def prepare(client: Client, organization: str, now: datetime, *, intent: str | N
     made.heats = {line.root: heat_of.of(line, made.views, now, given) for line in made.lines}
     if made.began is None:
         return made
-    made.drawn = lines_of.drawn(list(made.views), view_of, made.began)
+    made.drawn = lines_of.drawn(list(made.views), view_of, made.window_from or made.began)
 
     after = since or made.began
     for number, view in sorted(made.views.items()):
@@ -191,16 +203,17 @@ def redrawn(client: Client, made: Prepared, wrote: list[dict[str, Any]]) -> line
         return made.views.get(number)
 
     written = {one["request"] for one in wrote if isinstance(one.get("request"), int)} - {made.stretch}
-    return lines_of.drawn(sorted(set(made.views) | written), view_of, made.began)
+    return lines_of.drawn(sorted(set(made.views) | written), view_of, made.window_from or made.began)
 
 
 def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
     """What the turn is given, as data."""
     grant = made.granted.record
-    own_cap = int(grant.own_lines_share * grant.runs_per_stretch) if grant and grant.own_lines_share is not None else None
+    own_cap = int(grant.own_lines_share * grant.runs_per_window) if grant and grant.own_lines_share is not None else None
     granted: dict[str, Any] = {"granted": False, "why": made.granted.check} if grant is None else {
-        "runs_in_this_stretch": grant.runs_per_stretch, "started_so_far": made.drawn.started,
-        "left": max(0, grant.runs_per_stretch - made.drawn.started),
+        "runs_in_this_window": grant.runs_per_window, "window_s": grant.window_s,
+        "started_so_far": made.drawn.started,
+        "left": max(0, grant.runs_per_window - made.drawn.started),
         "at_once": grant.runs_at_once, "out_now": made.drawn.out,
         "classes_you_may_start": list(grant.classes),
         **({"longest_run_s": grant.run_time_s} if grant.run_time_s is not None else {}),
@@ -244,7 +257,8 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
 
     ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
                                                   -made.heats[one.root].total, one.root))
-    ends = made.began + timedelta(seconds=grant.stretch_s) if grant is not None and made.began is not None else None
+    ends = (made.began + timedelta(seconds=made.report_every_s)
+            if made.report_every_s is not None and made.began is not None else None)
     # Only the warmest lines are shown. A cycle's cost is what it is shown,
     # read again at every step of the turn, and a ledger grows without
     # bound; the ones left out are the coldest, and the count says how many.
@@ -289,7 +303,7 @@ def decision(made: Prepared, now: datetime, *, woke_on: str, leads: list[dict[st
                   if isinstance(one.get("request"), int) and one.get("operation") != "record_decision"],
         "leads": said, "summary": plain(summary, 1500) or "Nothing was said of this cycle.",
         "drawn": {"started": after.started, "out": after.out,
-                  **({"granted": grant.runs_per_stretch} if grant is not None else {})},
+                  **({"granted": grant.runs_per_window} if grant is not None else {})},
         "decided_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     if intent_version:
@@ -327,12 +341,15 @@ OVERWHELMED = 25
 #: The reasons cat itself gives for a meeting, in a cycle. The others are code's to see.
 CATS_REASONS = ("a-failure-repeated", "a-key-claim-refuted", "intent-unclear")
 REASONS = {
-    "a-period": "the longest stretch that RESOURCES allows has run",
+    "a-period": "I have worked as long as I go before reporting",
     "all-lines-cold": "no line of work is warm",
     "only-cats-own-lines-warm": "every line a person started or marked is cold, and only my own are warm",
     "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
     "overwhelmed": "more arrived than I could take in",
-    "resources-nearly-spent": "what RESOURCES grants for a stretch is spent",
+    # No longer given. It belonged to a count that began again at each
+    # clearance; the counts are now over a window of the clock's, and being
+    # out of room in one is a pause, not work that has wrapped.
+    "resources-nearly-spent": "what RESOURCES grants was spent",
     "a-failure-repeated": "the same failure happened again",
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",
@@ -355,7 +372,15 @@ def cats_to_act_on(line: lines_of.Line, views: Mapping[int, View]) -> bool:
 def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
     """Why a meeting is due, as code sees it from the state of the work, or
     None. Quiescence comes from heat: what directs attention also ends a
-    stretch. The longest stretch is the backstop, for when heat never falls."""
+    stretch. The length cat works for is the backstop, for when heat never
+    falls; it is cat's own, from the installation's settings, and where none
+    is set a stretch has no length.
+
+    Being out of room in the grant's window is not here. It was, while the
+    grant counted per stretch and the count began again at each clearance;
+    over a window of the clock's it would have cat report again the moment a
+    person cleared the last report, and again, until the window rolled. Out
+    of room is a pause, not work that has wrapped."""
     grant = made.granted.record
     if made.mode != "autonomous" or grant is None:
         return None
@@ -363,8 +388,6 @@ def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
         return "a-period"
     if waiting > OVERWHELMED:
         return "overwhelmed"
-    if made.drawn.started >= grant.runs_per_stretch and made.drawn.out == 0:
-        return "resources-nearly-spent"
     if made.cycle <= 1 or not made.lines or made.drawn.out or any(line.running for line in made.lines):
         return None   # a stretch that has only begun, or with work out, is not quiet yet
     warm = [line for line in made.lines if not made.heats[line.root].cold]
@@ -455,7 +478,7 @@ def status_said(made: Prepared, address: str, said: dict[str, Any]) -> str:
         standing.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC")
         grant = made.granted.record
         if grant is not None:
-            standing.append(f"{made.drawn.started} of {grant.runs_per_stretch} runs started, {made.drawn.out} out")
+            standing.append(f"{made.drawn.started} of {grant.runs_per_window} runs started, {made.drawn.out} out")
     else:
         standing.append(f"No stretch is under way (the mode is `{made.mode}`)")
     dashboard = f"{address.rsplit('/issues', 1)[0]}/blob/main/DASHBOARD.md"
@@ -497,8 +520,8 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     if reason:
         about.append(f"The meeting was called because {REASONS.get(reason, reason)}.")
     if grant is not None and made.began is not None:
-        about.append(f"cat started {made.drawn.started} of the {grant.runs_per_stretch} runs RESOURCES grants a "
-                     f"stretch (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")
+        about.append(f"cat started {made.drawn.started} of the {grant.runs_per_window} runs RESOURCES grants in "
+                     f"a window (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")
     if intent_version:
         about.append(f"It worked under INTENT as of `{intent_version[:7]}`.")
     short = str(said.get("in_short") or "").strip()

@@ -74,10 +74,14 @@ class Cat:
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
                  channel: str = "", spending_path: str | None = None,
-                 cycle_every_s: int | None = None) -> None:
+                 cycle_every_s: int | None = None, report_every_s: int | None = None) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
+        #: How long cat works before it writes a report of its own accord.
+        #: A stretch is cat's own concept and nothing outside cat keeps it;
+        #: with none, a stretch has no length and ends when the work wraps.
+        self.report_every_s = report_every_s
         #: With nothing new on the ledger, how long cat leaves between two
         #: looks: four cycles' worth, so that a group which quickens the
         #: cycle quickens this with it.
@@ -354,7 +358,8 @@ class Cat:
             intent = documents.get("INTENT")
             if item.payload.get("report") == "status":
                 made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
-                                     whatever_the_mode=True, spending_path=self.spending_path)
+                                     whatever_the_mode=True, spending_path=self.spending_path,
+                                     report_every_s=self.report_every_s)
                 made.drafts = self._drafts()
                 channel = str(item.payload.get("channel") or "")
                 place = ((channel, str(item.payload.get("root") or "")) if channel
@@ -367,7 +372,7 @@ class Cat:
             now = self.now()
             made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
                                  since=datetime.fromisoformat(last) if last else None,
-                                 spending_path=self.spending_path)
+                                 spending_path=self.spending_path, report_every_s=self.report_every_s)
             made.drafts = self._drafts()
             self._mode = made.mode
             if made.mode == "meeting" and made.stretch is not None:

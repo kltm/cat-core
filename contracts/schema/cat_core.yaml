@@ -205,6 +205,12 @@ enums:
       overwhelmed:
         description: More arrived than cat could take in.
       resources-nearly-spent:
+        description: >-
+          No longer given. An earlier release counted what cat had started
+          per stretch, and reported when that was spent; the counts are now
+          over a window that moves with the clock, where being out of room
+          is a pause and not work that has wrapped. Records written before
+          carry it.
       a-failure-repeated:
       a-key-claim-refuted:
       intent-unclear:
@@ -1583,18 +1589,20 @@ classes:
   Resources:
     is_a: Record
     description: >-
-      What a group grants cat to do by itself in autonomous mode: the front
-      matter of `RESOURCES.md` in the organization's `lab-intent`
-      repository. cat reads it to plan, and the blackboard refuses what goes
-      past it. It bounds only what cat starts by itself: what a person asks
-      for is bounded by the installation's settings alone, which hold for
-      cat's own work as well.
+      What a group grants a consumer of the blackboard beyond the
+      installation's own limits: the front matter of `RESOURCES.md` in the
+      organization's `lab-intent` repository. cat is one consumer of the
+      blackboard among people, runners and other agents, and these are the
+      limits the blackboard holds its own work to. cat reads the same file
+      to plan within them. The counts are over a window that ends now, so
+      that they bound a span of time and not a state of cat's: nothing here
+      knows what a stretch is, and a consumer granted nothing can start
+      nothing, which is how a group turns cat's own work off.
     attributes:
-      stretch_s:
+      window_s:
         description: >-
-          The longest cat may go on starting work by itself before a meeting,
-          in seconds, counted from when autonomous mode was turned on or a
-          meeting's report was last cleared.
+          The window the counts below are reckoned over, in seconds, ending
+          at the moment a run would start.
         range: integer
         required: true
         minimum_value: 600
@@ -1603,8 +1611,8 @@ classes:
         range: integer
         required: true
         minimum_value: 1
-      runs_per_stretch:
-        description: How many runs cat may start by itself in one stretch.
+      runs_per_window:
+        description: How many runs cat may start by itself within one window.
         range: integer
         required: true
         minimum_value: 1
@@ -1628,10 +1636,12 @@ classes:
         minimum_value: 0
       own_lines_share:
         description: >-
-          How much of a stretch's runs may go to lines of work cat started
+          How much of a window's runs may go to lines of work cat started
           itself and no person has taken up, as a share of
-          `runs_per_stretch` from 0 to 1. Where it is left out, cat's own
-          lines may have whatever the lines people started leave.
+          `runs_per_window` from 0 to 1. It is what keeps cat's own
+          curiosity from crowding out the work people asked for. Where it is
+          left out, cat's own lines may have whatever the lines people
+          started leave.
         range: float
         minimum_value: 0
         maximum_value: 1
@@ -2524,12 +2534,19 @@ classes:
       cycle_every_s:
         description: >-
           How long cat leaves between two cycles of autonomous mode, in
-          seconds. How often cat wakes is pacing, which is the group's, and
-          with RESOURCES it is what decides how much cat can start in a
-          stretch. Where it is left out the code's own figure holds.
+          seconds. How often cat wakes is pacing, which is the group's.
+          Where it is left out the code's own figure holds.
         range: integer
         minimum_value: 60
         maximum_value: 3600
+      report_every_s:
+        description: >-
+          How long cat works before it writes a report of its own accord, in
+          seconds. A stretch is cat's own concept and nothing outside cat
+          keeps it: where this is left out a stretch has no length, and cat
+          reports when the work has wrapped naturally or when a person asks.
+        range: integer
+        minimum_value: 600
 
   Settings:
     is_a: Record

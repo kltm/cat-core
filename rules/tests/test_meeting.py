@@ -21,10 +21,14 @@ REPORT = calls("report", found="One follow-up ran (#4): it reports the potassium
                in_short="One follow-up ran and returned. Its finding rests on one source.")
 
 
-def began(*steps: object, **granted: object) -> tuple[World, int, int]:
+def began(*steps: object, report_every_s: int | None = None, **granted: object) -> tuple[World, int, int]:
     """Autonomous mode is on, cat has heard of it, and its first cycle has run."""
     world, _, mode, _ = autonomous(*steps)
     world.cat.channel = CHANNEL
+    if report_every_s is not None:
+        # How long cat works before reporting of its own accord is cat's own,
+        # from the installation's settings, and nothing the group grants.
+        world.cat.report_every_s = report_every_s
     if granted:
         grant(world.ledger, **granted)
     world.events(mode)
@@ -40,26 +44,28 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     world, mode, stretch = began(
         calls("read_result", number=FIRST), FOLLOW, calls("go_ahead", number=4),
         calls("decide", summary="Followed up line 1.", leads=[{"line": FIRST, "chosen": True, "why": "A result to build on."}]),
-        runs_per_stretch=1)
+        runs_per_window=1, report_every_s=3600)
     follow = 4
     assert world.client.read(follow).state == "launching" and world.board.mode() == "autonomous"
 
-    # The run returns. Everything the grant gives a stretch is spent: code calls the meeting, and cat reports.
+    # The run returns, and cat has worked as long as it goes before reporting:
+    # code calls the meeting, and cat reports.
     world.model.steps += [calls("read_result", number=follow), REPORT]
     push_status(world.ledger, world.board, follow)
     push_result(world.ledger, world.board, follow)
+    world.ledger.later(3700)
     world.events(follow)
     assert world.board.mode() == "awaiting-clearance" and not world.ledger.issue(stretch).open
     called, reported = world.slack.posts[-2][2], world.slack.posts[-1][2]
-    assert called.startswith("A meeting is called: what RESOURCES grants for a stretch is spent.") and "My report follows" in called
+    assert called.startswith("A meeting is called: I have worked as long as I go before reporting.") and "My report follows" in called
     assert reported.startswith("*The meeting's report is recorded:*") and "rests on one source" in reported
     replies = [reply for _, reply in world.client.read(mode).replies]
     assert [(one.event.event_kind, one.meeting_reason, one.report_kind) for one in replies[-2:]] == [
-        ("meeting-called", "resources-nearly-spent", "meeting-call"), ("report-recorded", None, "meeting")]
+        ("meeting-called", "a-period", "meeting-call"), ("report-recorded", None, "meeting")]
 
     # The report on the ledger: cat's own sections, and what code put together from the records.
     report = markers.without(world.client.read(mode).source(replies[-1].answers).body)
-    assert report.startswith("# The meeting's report") and "because what RESOURCES grants for a stretch is spent" in report
+    assert report.startswith("# The meeting's report") and "as long as I go before reporting" in report
     assert f"each cycle's decision record is at [#{stretch}]" in report and "cat started 1 of the 1 runs" in report
     assert "## What was done, and what was found\n\nOne follow-up ran (#4)" in report
     # cat's own short line leads the report, and the reckoning of every
@@ -101,7 +107,9 @@ def test_a_stretch_ends_in_a_meeting_whose_report_a_person_clears() -> None:
     world.events(mode)
     given = shown(world)
     assert "second source first" in given["said_at_the_last_clearance"] and given["stretch"]["cycle"] == 1
-    assert given["what_you_are_granted"]["started_so_far"] == 0      # the count begins again with the stretch
+    # The count does not begin again with the stretch: it is over the window
+    # the grant names, which no clearance resets.
+    assert given["what_you_are_granted"]["started_so_far"] == 1
     assert sorted(decisions(world, mode)) == [1]
 
 
@@ -157,14 +165,15 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
     world, mode, stretch = began(calls("decide", summary="Nothing to start."))
     organization, now = "example-org", world.ledger.now
 
-    def due(waiting: int = 0) -> str | None:
-        return cycle.meeting_reason(cycle.prepare(world.client, organization, now()), waiting)
+    def due(waiting: int = 0, report_every_s: int | None = None) -> str | None:
+        return cycle.meeting_reason(cycle.prepare(world.client, organization, now(),
+                                                  report_every_s=report_every_s), waiting)
 
     # A person's line is warm: no meeting. More in the queue than cat can take in: one.
     assert due() is None and due(waiting=cycle.OVERWHELMED + 1) == "overwhelmed"
     # Four days on, nothing has happened on any line: all are cold.
     world.ledger.later(96 * 3600)
-    grant(world.ledger, stretch_s=30 * 86400)
+    grant(world.ledger, window_s=30 * 86400)
     assert due() == "all-lines-cold"
     # A line of cat's own that cat itself marked hot does not keep a stretch going.
     own = world.ledger.opens("An idea of cat's", "An idea.\n\n" + ask("submit_request", request={
@@ -176,12 +185,11 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
     # A person takes it up, and the stretch goes on.
     say(world.ledger, world.board, own, "/keep")
     assert due() is None
-    # The longest stretch is the backstop.
-    grant(world.ledger, stretch_s=3600)
-    assert due() == "a-period"
+    # The length cat is set to work for is the backstop, and it is cat's own:
+    # the grant says nothing about it, and with none a stretch has no length.
+    assert due(report_every_s=3600) == "a-period"
 
     # And the model asks for one itself, with a reason from its own short list: the cycle ends, and code calls it.
-    grant(world.ledger, stretch_s=30 * 86400)
     world.model.steps += [calls("ask_for_a_meeting", reason="intent-unclear", why="The INTENT does not say whether plant toxins count."),
                           calls("decide", summary="Asked for a meeting."), REPORT]
     assert world.cat.wakes("an event", "cycle:asks") and world.cat.works()
