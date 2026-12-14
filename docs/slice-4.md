@@ -34,7 +34,7 @@ installation lacks most, and by what the rest stands on:
 | 1 | Each class passes its contract's examples on each runtime it supports | Shown on C-BRAIN's ledger for `OpenScientist` at the outside service (request 31) and for `Lightweight` on the Actions job (requests 32 and 33). A test class on a machine (request 44). Shown for `Builder` on a machine at its third run (request 48), after two accepted products that were wrong (requests 46 and 47); see "Stage D, continued" |
 | 2 | A VM run is created, looked into, and deleted with no cloud right on the host | Shown on C-BRAIN. Request 43: two machines made, each looked into when its run said nothing, each deleted with nothing left, by the blackboard alone. Request 44: a run on a machine started, did its work, was accepted, and its machine was deleted nine seconds later. A job of `cat-operations` that does not run the machines workflow is refused by the cloud |
 | 3 | The installation is updated from the slice 3 release with cat's stores intact | Shown on C-BRAIN's host for one update, `v0.1.0-rc27` to `rc28`: the store's rows the same before and after, its form brought from 0 to 1, and a copy of it taken first. Every update since slice 3 left the store in place; this is the first with a copy and a numbered form |
-| 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). Not shown for the directive's kit: that installation has no hazard directive |
+| 4 | A run carries the kits it was launched with, the hazard directive's among them, and its record names them | Shown on C-BRAIN's ledger for a kit a Brief names (request 30). The directive's kit was unshown while that installation had no directive; it has had one since `v0.1.0-rc52` (2026-12-14, `participant-data`, the rule the group's earlier cat ran with), so the next run there carries it and is what to read |
 
 Line 4 is added here: the plan's row names kits among what is built and its
 "must show" column does not.
@@ -145,9 +145,11 @@ repository's newest commit, and listed it in the launch pin; the runner's
 summary begins with the words the example kit asks for; the Result names
 the kit and that commit; the Result was accepted. The listing of a kit's
 directory at a commit, the adapter's new call, ran for real in that launch.
-Not shown live: the hazard directive's kit (C-BRAIN's settings name no
-directive), a refusal, a class's own kit, and cat choosing a kit in a
-conversation.
+Not shown live when this was written: the hazard directive's kit, because
+C-BRAIN's settings named no directive. They name one since `v0.1.0-rc52`
+(2026-12-14), so the next run there carries that kit and it is what to
+read. Still not shown live: a refusal, a class's own kit, and cat
+choosing a kit in a conversation.
 
 Not built in this stage: a draft kit of cat's own, and the question cat
 asks before using one; code in another repository that a kit points to;
