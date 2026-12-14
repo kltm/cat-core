@@ -443,3 +443,14 @@ own tests where one is available.
   worked unattended and cost two small machines for a quarter of an hour
   each.
 
+- **`update` writes the settings into `cat-operations` itself, and writes
+  them afresh.** A comment put in `settings.yaml` by hand does not survive
+  the next release: the file in the repository is re-serialized from the
+  record, so the comment is dropped while the host still holds the copy that
+  had it, and the two then differ by their checksum alone. Found on
+  `v0.1.0-rc50`, where a note explaining `cat.report_every_s` was written
+  into the file that was installed, and cost two more restarts to put right.
+  Anything a group should read about a setting belongs in that repository's
+  `RUNBOOK.md` or in `lab-intent`, not in the settings. **Proposal:**
+  `update` says, when the settings it writes differ from the file it was
+  given by more than their formatting, which of the two the host now holds.
