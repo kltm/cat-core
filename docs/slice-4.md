@@ -367,8 +367,9 @@ cannot be made (the script stopping with nothing switched), a store from a
 later release, and going back to a copy.
 
 Not built of stage E: the corpus tooling run from `cat-operations`, which
-stands on cat's corpus reader (slice 3's part D3, not built); the
-dashboard reading the records.
+stands on cat's corpus reader (slice 3's part D3, not built). The dashboard
+was in this list until the section below it was written the same day; it is
+built.
 
 ## Stage E, the dashboard: the state of the work as one page (2026-12-10)
 
