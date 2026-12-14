@@ -167,7 +167,16 @@ recollection, not a fact.
 says what it is, and the dashboard does not publish it (kltm, 2026-12-13:
 "why does anything else need to know about what cat is doing, except cat and
 people communicating with it?"). To learn it, ask cat in the group's channel,
-or read the cat service's journal for a line whose body is `mode`.
+or read cat's own log for a line whose body is `mode`. That log is the file
+at `CAT_LOG` (`/var/log/cat-cat/cat.jsonl` as the install writes it), not the
+journal: the unit sends its output to the journal, but cat writes its own
+lines to the file, so `journalctl -u cat-cat` holds only systemd's. The state
+itself is the fact `mode` in cat's store:
+
+```
+sudo sqlite3 -readonly /var/lib/cat-cat/cat.db \
+    'select value from facts where name = "mode";'
+```
 
 **`reset_a_stretch.sh SETTINGS [--apply]`** clears the ledger of the system's
 own test requests: every still open one closed, not merely marked, so it

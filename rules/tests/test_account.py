@@ -250,3 +250,10 @@ def test_every_tool_the_cycle_is_told_to_call_is_offered_in_a_cycle() -> None:
     assert "record_reading" in named, "the instructions no longer name it; this test is then pointless"
     missing = sorted(named - cat_tools.IN_A_CYCLE)
     assert not missing, f"named in the cycle's instructions but not offered there: {missing}"
+
+
+def test_a_class_whose_name_begins_with_a_vowel_is_an_not_a() -> None:
+    """C-BRAIN's request 90 read "Briefed as a `Explorer`"; two of the classes
+    shipped begin with a vowel."""
+    assert [account._a(one) for one in ("Explorer", "Antagonist", "Lightweight", "Researcher", "Builder")] == [
+        "an", "an", "a", "a", "a"]

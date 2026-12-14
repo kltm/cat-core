@@ -125,6 +125,12 @@ def _quoted(text: str, most: int = 1200) -> list[str]:
     return ["> " + body, ""]
 
 
+def _a(name: str) -> str:
+    """"a" or "an" before a runner class's name, which the installation
+    chooses: `Explorer` and `Antagonist` are both in the ones shipped."""
+    return "an" if name[:1].upper() in "AEIOU" else "a"
+
+
 def _act(view: View, reply: model.Reply, address: str) -> str | None:
     """One line of the work in order, or None where the reply records the
     machinery advancing rather than an act of someone's."""
@@ -133,8 +139,8 @@ def _act(view: View, reply: model.Reply, address: str) -> str | None:
     if kind == "request-filed":
         return f"{name} filed this request."
     if kind == "brief-accepted":
-        return f"{name} filed a Brief" + (f" for a `{_brief_class(view, reply)}`." if _brief_class(view, reply)
-                                          else ".")
+        said = _brief_class(view, reply)
+        return f"{name} filed a Brief" + (f" for {_a(said)} `{said}`." if said else ".")
     if kind == "brief-refused":
         return f"{name} filed a Brief, which was refused: {_checks(reply)}."
     if kind == "request-refused":
@@ -288,7 +294,7 @@ def summary(view: View, request: Mapping[str, Any] | None, said: Mapping[str, An
         out += ["**What was asked.**", "", *_quoted(asked)]
     said_class = _standing_class(view)
     if said_class:
-        out += [f"**How it is being done.** Briefed as a `{said_class}`.", ""]
+        out += [f"**How it is being done.** Briefed as {_a(said_class)} `{said_class}`.", ""]
     standing = _STANDING.get(view.state or "", "Not yet answered by the blackboard")
     count = _COUNTS.get(view.launches, str(view.launches))
     runs = f" {count} run{'s' if view.launches != 1 else ''} in all." if view.launches else ""
