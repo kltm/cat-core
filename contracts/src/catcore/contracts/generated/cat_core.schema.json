@@ -3119,7 +3119,7 @@
         },
         "Mode": {
             "additionalProperties": false,
-            "description": "The issue on which an installation's mode is kept, as a marker in that issue's body. The blackboard opens it. Each change of mode, each call of a meeting, each report, and each clearance is said there and answered there; the newest answer says what the mode is.",
+            "description": "No longer opened. An installation's mode was once kept on an issue the blackboard opened, where each change was said and answered. The mode is cat's own state, which nothing but cat and the people talking to it needs to know, so no issue holds it and none is opened. One an earlier release opened carries this record and is left as it stands.",
             "properties": {
                 "contract_version": {
                     "description": "The version of these contracts the structure was written to.",
@@ -4469,8 +4469,71 @@
             "title": "Reply",
             "type": "object"
         },
+        "Report": {
+            "additionalProperties": false,
+            "description": "A report of cat's, as a marker in the body of an issue cat opens for it. A report is an artifact cat creates: it says where the work stands at the end of a stretch, or when a person asks for one on the ledger. The body is cat's own words and the blackboard does not write in it; the blackboard labels the issue and leaves it otherwise as cat wrote it. A person reads it, and says what is next to cat.",
+            "properties": {
+                "began_at": {
+                    "description": "When the stretch this reports on began, where it reports on one.",
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "cycles": {
+                    "description": "How many cycles of autonomous mode the stretch ran.",
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Report"
+                    ],
+                    "type": "string"
+                },
+                "ledger": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                },
+                "meeting_reason": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/MeetingReason"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Why cat called the meeting this report ends, where cat called it."
+                },
+                "opened_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "report_kind": {
+                    "$ref": "#/$defs/ReportKind"
+                }
+            },
+            "required": [
+                "ledger",
+                "opened_at",
+                "report_kind",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Report",
+            "type": "object"
+        },
         "ReportKind": {
-            "description": "The kinds of report cat records on the mode's issue.",
+            "description": "The kinds of report cat writes.",
             "enum": [
                 "status",
                 "meeting-call",

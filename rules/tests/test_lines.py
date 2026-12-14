@@ -234,7 +234,6 @@ def test_cats_own_lines_have_the_share_of_a_window_the_grant_gives_them() -> Non
     grant(ledger, runs_per_window=4, runs_at_once=4, own_lines_share=0.5)
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 9})})
     board.tick()
-    say(ledger, board, board.mode_number(), "/autonomous")
     theirs = filed(ledger, board)
     own = [filed(ledger, board, author=CAT) for _ in range(3)]
     follow = [filed(ledger, board, theirs, author=CAT) for _ in range(2)]

@@ -98,10 +98,13 @@ def _table(heads: list[str], lines: list[list[str]]) -> list[str]:
             *("| " + " | ".join(cells) + " |" for cells in lines), ""]
 
 
-def render(rows: list[Row], *, ledger: str, incidents: list[int], now: datetime,
-           mode: tuple[str, int] | None = None) -> str:
+def render(rows: list[Row], *, ledger: str, incidents: list[int], now: datetime) -> str:
     """The page. It is the same for the same records on the same day, so
-    that it is written only when the state of the work has changed."""
+    that it is written only when the state of the work has changed.
+
+    It says what the records say and no more. Whether cat is working by
+    itself is cat's own state, which the blackboard does not keep and does
+    not publish: a person asks cat."""
     def link(number: int) -> str:
         return f"[#{number}](https://github.com/{ledger}/issues/{number})"
 
@@ -127,7 +130,6 @@ def render(rows: list[Row], *, ledger: str, incidents: list[int], now: datetime,
         "",
         "Written by the blackboard from the ledger's records; it changes when a request does. Times are UTC.",
         "",
-        *([f"Mode: `{mode[0]}`, kept and changed at {link(mode[1])}.", ""] if mode is not None else []),
         f"## In progress ({len(going)})",
         "",
         *_table(["Request", "State", "Run", "Since", ""],

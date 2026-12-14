@@ -16,7 +16,7 @@ def steps(world: World) -> int:
 
 def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_once(tmp_path: Path) -> None:
     at = tmp_path / "spending.yaml"
-    world, _, mode, _ = autonomous(
+    world, _, _ = autonomous(
         calls("decide", summary="Nothing to start: one result is back and read."),
     )
     world.cat.channel = CHANNEL
@@ -24,7 +24,7 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
     written(at, now=world.ledger.now())
 
     # The first cycle runs: the keeper allows spending, and the first reading is not news.
-    world.events(mode)
+    world.cycles()
     ran = steps(world)
     assert ran > 0
     posts = len(world.slack.posts)
@@ -63,13 +63,13 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
 
 
 def test_an_installation_with_no_keeper_is_not_watched_and_says_nothing(tmp_path: Path) -> None:
-    world, _, mode, _ = autonomous(
+    world, _, _ = autonomous(
         calls("decide", summary="Nothing to start."),
     )
     world.cat.channel = CHANNEL
     assert world.cat.spending_path is None
     posts = len(world.slack.posts)
-    world.events(mode)
+    world.cycles()
     # The cycle ran, and nothing of the spending was said.
     assert steps(world) > 0
     assert not [one for one in world.slack.posts[posts:] if "spending" in one[2]]

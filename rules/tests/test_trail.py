@@ -16,7 +16,7 @@ from catcore.rules import trail as trail_module
 from catcore.rules.trail import Held, Trail
 from catcore.rules.view import of_replies, read
 
-from .board import OWN
+from .board import OWN, ask
 from .drive import give, grant, make, say, to, view
 
 STATES = ("filed", "briefed", "launching", "running", "done", "failed", "cancelled", "timed-out")
@@ -78,16 +78,23 @@ def test_every_later_input_keeps_the_two_reading_alike(tmp_path: Path) -> None:
 
 
 def test_a_record_the_blackboard_writes_whole_is_copied_too(tmp_path: Path) -> None:
-    # The mode's issue is opened by the blackboard and answered on, like any
-    # other record; its state is the installation's mode.
+    # A record of what is known not to be so has a body the blackboard
+    # writes whole and gets no account, and it is answered on like any other.
     ledger, board = make(trail=Trail(tmp_path))
     grant(ledger)
     board.tick()
-    number = board.mode_number()
-    assert number is not None
-    say(ledger, board, number, "/autonomous")
-    assert view(ledger, number).mode == "autonomous"
-    assert of_replies(ledger.issue(number), held(board, number)).mode == "autonomous"
+    record = {"kind": "Known", "contract_version": "0.1", "known": "refuted",
+              "claim": "Crotamine enters cells only through clathrin-coated pits.",
+              "evidence": [{"reference": "https://example.org/papers/uptake",
+                            "quote": "Uptake was unchanged when clathrin-mediated endocytosis was blocked."}],
+              "recorded_at": "2026-12-13T12:00:00Z"}
+    number = ledger.opens("Refuted: crotamine enters only through clathrin-coated pits",
+                          "What was found.\n\n" + ask("record_state", known=record))
+    board.input(number)
+    assert view(ledger, number).known is not None
+    assert held(board, number), "nothing was copied"
+    assert differs(ledger, board, number) == []
+    say(ledger, board, number, "/confirm")
     assert differs(ledger, board, number) == []
 
 

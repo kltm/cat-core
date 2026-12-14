@@ -25,6 +25,7 @@ from catcore.contracts.log import Log
 from catcore.model import Model
 
 from . import cycle, gate, tools, turn
+from . import mode as mode_of
 from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
@@ -49,10 +50,10 @@ CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context
 
 MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by myself; what you ask of me goes on "
                   "as always.{waits}")
-MEETING_REPORTED = ("*The meeting's report is recorded:* <{address}|read it on the ledger>.\n{short}\n"
-                    "I start nothing by myself until one of you clears it: reply in this thread with a go-ahead, "
-                    "or with what to do differently.")
-STATUS_REPORTED = "*A status report is recorded:* <{address}|read it on the ledger>.\n{short}\nNothing has stopped."
+MEETING_REPORTED = ("*My report is written:* <{address}|read it on the ledger>.\n{short}\n"
+                    "I start nothing by myself until one of you tells me to carry on: reply in this thread with a "
+                    "go-ahead, or with what to do differently.")
+STATUS_REPORTED = "*A status report is written:* <{address}|read it on the ledger>.\n{short}\nNothing has stopped."
 SPENDING_STOPPED = ("What this installation may spend has been stopped by the keeper of its budget on my host, so I "
                     "am starting nothing by myself until it says otherwise. What you ask of me goes on as always."
                     "{said}")
@@ -110,8 +111,9 @@ class Cat:
         self.answered = answered or tools.waiting(client)
         self.zone, self.now = zone, now
         self._names: dict[str, str] = {}
-        #: The installation's mode as cat last read it or was told it. None until then.
-        self._mode: str | None = None
+        #: Whether cat works by itself, from its own store. cat's own state,
+        #: so it survives a restart and is read without asking anything.
+        self._mode: str | None = mode_of.read(self.store).mode
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
 
@@ -152,22 +154,13 @@ class Cat:
         """The blackboard said something on a request. False when it is
         nothing cat acts on, or was already taken."""
         kind = _value(reply.event.event_kind)
-        if reply.enacted and reply.mode is not None:
-            self._mode = _value(reply.mode)
         took = kind in MEETING | TOLD and self.store.put(
             f"event:{reply.event.id}", f"request:{number}", False,
             {"number": number, "seq": reply.event.seq, "kind": kind})
         # In autonomous mode cat also wakes at what happens on the ledger, after the thread it
         # belongs to has heard of it, and never at what cat did itself.
-        woke = (kind in cycle.TELLS | {"mode-set", "meeting-cleared", "meeting-called"}
-                and not by_cat_alone(reply.event.asked_by) and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
-        if kind == "report-requested" and reply.enacted:
-            # A person asked on the ledger where the work stands, having no Slack: a turn of its
-            # own answers them there, whatever the mode. A person who asks cat in Slack is
-            # answered in their thread and nothing is filed (`_status_asked`).
-            woke = self.store.put(f"report:{reply.event.id}", CYCLE, False, {
-                "report": "status", "why": "a person asked", "at": self.now().isoformat(),
-                "asked_in": reply.event.asked_by.message or ""}) or woke
+        woke = (kind in cycle.TELLS and not by_cat_alone(reply.event.asked_by)
+                and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
         return bool(took or woke)
 
     def _status_asked(self, channel: str, root: str) -> None:
@@ -189,16 +182,16 @@ class Cat:
         return self.store.put(key or f"{CYCLE}:{why}:{at.isoformat()}", CYCLE, False, {"why": why, "at": at.isoformat()})
 
     def ticks(self) -> bool:
-        """On the clock: read the mode again, and in autonomous mode wake
-        for a cycle when none has run for a while."""
+        """On the clock: in autonomous mode, wake for a cycle when none has
+        run for a while. The mode is cat's own and is read from its store,
+        not asked of anything."""
         now = self.now()
         looked = self.store.fact("cycle-looked")
-        # Until the mode has been read once, it is asked for again after a minute, and no sooner.
         every = self.cycle_every_s if self._mode is not None else 60
         if looked and (now - datetime.fromisoformat(looked)).total_seconds() < every:
             return False
         self.store.note("cycle-looked", now.isoformat())
-        self._mode = self.client.mode()
+        self._mode = self._state().mode
         last = self.store.fact("cycle-at")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cycle_every_s:
             return False
@@ -325,7 +318,7 @@ class Cat:
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
                             drive=self.drive, kit_repositories=self.kit_repositories,
-                            on_report=self._status_asked)
+                            on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
@@ -357,9 +350,10 @@ class Cat:
             documents = dict(self.documents)
             intent = documents.get("INTENT")
             if item.payload.get("report") == "status":
-                made = cycle.prepare(self.client, organization, self.now(), intent=getattr(intent, "text", None),
+                made = cycle.prepare(self.client, organization, self.now(), self._state(),
+                                     intent=getattr(intent, "text", None),
                                      whatever_the_mode=True, spending_path=self.spending_path,
-                                     report_every_s=self.report_every_s, kept=self._kept())
+                                     report_every_s=self.report_every_s)
                 made.drafts = self._drafts()
                 channel = str(item.payload.get("channel") or "")
                 place = ((channel, str(item.payload.get("root") or "")) if channel
@@ -370,10 +364,10 @@ class Cat:
             if last and asked_at and last >= asked_at:
                 return  # a cycle that began after this one was asked for has seen what it would see
             now = self.now()
-            made = cycle.prepare(self.client, organization, now, intent=getattr(intent, "text", None),
+            made = cycle.prepare(self.client, organization, now, self._state(),
+                                 intent=getattr(intent, "text", None),
                                  since=datetime.fromisoformat(last) if last else None,
-                                 spending_path=self.spending_path, report_every_s=self.report_every_s,
-                                 kept=self._kept())
+                                 spending_path=self.spending_path, report_every_s=self.report_every_s)
             made.drafts = self._drafts()
             self._mode = made.mode
             if made.mode == "meeting" and made.began is not None:
@@ -415,7 +409,7 @@ class Cat:
             ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                                 ledger=self.ledger, classes=tuple(name for name in self.classes if name in grant.classes),
                                 answered=self.answered, now=self.now, on_write=self._asked, search=self.search,
-                                kit_repositories=self.kit_repositories, alone=True)
+                                kit_repositories=self.kit_repositories, alone=True, mode=self._state)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text)
@@ -458,29 +452,43 @@ class Cat:
                            resources=made.granted.version)
             asked = ctx.meeting or {}
             if asked.get("reason") in cycle.CATS_REASONS:
+                # The model asked for a meeting at the end of its cycle. It is
+                # called and reported here, not left to a later wake: calling
+                # one writes nothing to the ledger now, so there is no event
+                # to bring cat back, and a wake asked for inside the cycle
+                # that is already running would be taken as one it has seen.
                 made.drawn = after
-                self._call_meeting(made, asked["reason"], str(asked.get("why") or ""))
-                self.wakes("the mode")
+                if self._call_meeting(made, asked["reason"], str(asked.get("why") or "")):
+                    self._meeting(made, item, documents, reason=asked["reason"])
 
-    def _kept(self) -> dict[str, Any]:
-        """cat's own record of the stretch under way: when it began, and what
-        each cycle of it decided. Nothing on the ledger holds this, because a
-        stretch is cat's own concept and has no record there."""
-        try:
-            held = json.loads(self.store.fact("stretch") or "{}")
-        except ValueError:
-            held = {}
-        return held if isinstance(held, dict) else {}
+    def _state(self) -> mode_of.State:
+        """cat's own state: whether it works by itself, and what the stretch
+        under way holds. Nothing on the ledger says any of it."""
+        return mode_of.read(self.store)
+
+    def told_mode(self, state: mode_of.State) -> None:
+        """A person changed cat's own state in a thread: it is kept, said in
+        the log, and, where a stretch begins, a cycle is put in the queue so
+        cat does not wait for the clock to start working."""
+        was = self._mode
+        self._keep_state(state)
+        self.log.write("mode", was=was, now=state.mode, by="a person")
+        if state.mode == "autonomous":
+            self.wakes("a person")
+
+    def _keep_state(self, state: mode_of.State) -> mode_of.State:
+        """Write cat's own state, and hold the mode it says."""
+        mode_of.keep(self.store, state)
+        self._mode = state.mode
+        return state
 
     def _keep(self, made: cycle.Prepared, record: Mapping[str, Any]) -> None:
         """Keep what this cycle decided, under the stretch it belongs to. A
         stretch that has begun again starts the record again with it."""
-        if made.began is None:
+        state = self._state()
+        if made.began is None or state.began != made.began:
             return
-        held = self._kept()
-        cycles = dict(held.get("cycles") or {}) if held.get("began") == made.began.isoformat() else {}
-        cycles[str(made.cycle)] = str(record.get("summary") or "")
-        self.store.note("stretch", json.dumps({"began": made.began.isoformat(), "cycles": cycles}))
+        self._keep_state(mode_of.cycle_ran(state, made.cycle, str(record.get("summary") or "")))
 
     def _drafts(self) -> list[dict[str, Any]]:
         """cat's own draft kits, which a report lists for a person to promote."""
@@ -511,25 +519,22 @@ class Cat:
         self._tell(SPENDING_STOPPED.format(said=said) if not allowed.ok else SPENDING_RESUMED)
 
     def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> bool:
-        """cat's own call of a meeting, with its reason from the fixed
-        list: recorded on the ledger, and said in the group's channel. False
-        when the blackboard did not enact it."""
-        text = f"cat calls a meeting: {cycle.REASONS[reason]}." + (f"\n\n{tools.plain(why, 600)}" if why else "")
-        try:
-            written = self.client.record_report(text, report_kind="meeting-call", meeting_reason=reason)
-            self._asked({"request": made.mode_at, "operation": "record_report", "input_id": written.node_id})
-            answer = self.answered(made.mode_at, written.node_id) if made.mode_at is not None else None
-        except Exception as err:  # noqa: BLE001 -- it is tried again at the next cycle
-            self.log.write("meeting not called", error_class=type(err).__name__)
+        """cat's own call of a meeting, with its reason from the fixed list.
+        Calling one is a change of cat's own state, which nothing else needs
+        to know: it is kept by cat and said in the group's channel, where
+        the people who do need to know are. False when no stretch was under
+        way to call a meeting of."""
+        state = mode_of.call_meeting(self._state(), at=self.now(), reason=reason)
+        if state.mode != "meeting":
+            self.log.write("meeting not called", reason=f"mode {state.mode}")
             return False
-        if answer is None or not answer[1].enacted or _value(answer[1].mode) != "meeting":
-            self.log.write("meeting not called", reason="not enacted")
-            return False
-        self._mode = made.mode = "meeting"
+        self._keep_state(state)
+        made.mode, made.reason = "meeting", reason
         out = made.drawn.out
         waits = (f" {out} of my runs {'is' if out == 1 else 'are'} still out; my report follows when "
                  f"{'it is' if out == 1 else 'they are'} back." if out else " My report follows.")
-        self._tell(MEETING_CALLED.format(why=cycle.REASONS[reason], waits=waits))
+        said = f"\n\n{tools.plain(why, 600)}" if why else ""
+        self._tell(MEETING_CALLED.format(why=cycle.REASONS[reason], waits=waits) + said)
         self.log.write("meeting called", reason=reason, runs_out=out)
         return True
 
@@ -544,15 +549,15 @@ class Cat:
     def _report(self, kind: str, made: cycle.Prepared, item: Item, documents: Mapping[str, Any],
                 place: tuple[str, str] | None, reason: str = "") -> None:
         """A report: the model writes its sections from the records it
-        reads, code adds what the records themselves say, and the whole is
-        recorded on the issue that holds the mode."""
-        # A status asked for in Slack is said in that thread and nothing is filed for it. One
-        # asked for on the ledger is recorded there, because that is where the person who asked
-        # it reads. A meeting's report is always its own record.
+        reads, code adds what the records themselves say, and the whole
+        becomes an issue cat opens for it.
+
+        A report is an artifact cat creates (kltm, 2026-12-13). cat writes
+        the body; the blackboard labels the issue and writes nothing in it.
+        A status asked for in Slack is said in that thread and nothing is
+        opened for it; one asked for on the ledger is opened as a report,
+        because that is where the person who asked it reads."""
         says = kind == "status" and place is not None
-        if made.mode_at is None and not says:
-            self.log.write("report not written", reason="no issue holds the mode")
-            return
         now = self.now()
         address = f"https://github.com/{self.ledger}/issues"
         thread = self.store.thread(CYCLE, "", "")
@@ -561,7 +566,7 @@ class Cat:
                 cycle.report_shown(made, now, address, kind), default=str)))
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
-                            on_write=self._asked, alone=True, reporting=True)
+                            on_write=self._asked, alone=True, reporting=True, mode=self._state)
         out = turn.run(thread, report_system(self._group, kind, self._directive, documents), self.model, ctx,
                        CYCLE_LIMITS, names=self._name, zone=self.zone, keep=lambda: self.store.save(thread))
         said = ctx.reported or {"found": out.text or
@@ -577,22 +582,24 @@ class Cat:
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
                            wrote_its_own=bool(ctx.reported))
             return
-        recorded = False
+        number = None
         try:
-            written = self.client.record_report(text, report_kind=kind)
-            self._asked({"request": made.mode_at, "operation": "record_report", "input_id": written.node_id})
-            answer = self.answered(made.mode_at, written.node_id)
-            recorded = answer is not None and bool(answer[1].enacted)
-            if recorded and answer is not None and answer[1].mode is not None:
-                self._mode = _value(answer[1].mode)
+            number = self.client.open_report(
+                cycle.report_title(made, now, kind), text, ledger=self.ledger, at=now, report_kind=kind,
+                began_at=made.began, cycles=max(made.decisions, default=0) or None,
+                meeting_reason=reason or None)
         except Exception as err:  # noqa: BLE001 -- said in the log; a meeting's report is tried again at the next cycle
-            self.log.write("report not recorded", error_class=type(err).__name__)
-        if recorded:
+            self.log.write("report not written", error_class=type(err).__name__)
+        if kind == "meeting":
+            # The stretch ends whether or not the issue was opened: cat has
+            # stopped either way, and a person tells it to carry on.
+            self._keep_state(mode_of.reported(self._state(), at=now, number=number))
+        if number is not None:
             words = MEETING_REPORTED if kind == "meeting" else STATUS_REPORTED
-            self._tell(words.format(address=f"{address}/{made.mode_at}", short=short).replace("\n\n", "\n"),
+            self._tell(words.format(address=f"{address}/{number}", short=short).replace("\n\n", "\n"),
                        place, listen=kind == "meeting")
-        self.log.write("report", report=kind, recorded=recorded, stopped=out.stopped, steps=out.steps,
-                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
+        self.log.write("report", report=kind, recorded=number is not None, at=number, stopped=out.stopped,
+                       steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
 
     def _tell(self, text: str, place: tuple[str, str] | None = None, listen: bool = False) -> None:

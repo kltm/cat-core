@@ -81,10 +81,10 @@ class Parts:
         held, who = view.held, view.held_by
         granted_at = None
         if by_cat_alone(who):
-            # A go-ahead cat gave by itself is enacted as one is given: only in autonomous mode
-            # with no meeting uncleared, and within RESOURCES as it stands now. Until then it waits.
-            past, granted_at = (Failed("launch.not-autonomous"), "") if self.mode() != "autonomous" else \
-                self._not_granted(view, brief)
+            # A go-ahead cat gave by itself is enacted as one is given: within RESOURCES as it
+            # stands now. Until then it waits. Whether cat is working by itself is cat's own
+            # state, which the blackboard does not read: cat asks for nothing while it is not.
+            past, granted_at = self._not_granted(view, brief)
             if past is not None:
                 self.note("held-launch-waits", request={"repository": self.ledger_name, "number": number},
                           check=past.check)

@@ -43,44 +43,23 @@ say "RESOURCES, as the organization has it (not as any clone has it)"
 gh api "repos/$ORG/lab-intent/contents/RESOURCES.md" --jq .content 2>/dev/null | base64 -d \
   | sed -n '/^---$/,/^---$/p' | grep -v '^#' | grep -v '^---$' || echo "(none: autonomous mode cannot be turned on)"
 
-say "the mode, and the standing direction"
-python3 - "$ORG/$LEDGER" <<'PY'
-import json, re, subprocess, sys
+say "cat's reports, newest first"
+python3 - "$ORG/$LEDGER" <<'REPORTS'
+import json, subprocess, sys
 ledger = sys.argv[1]
-out = subprocess.run(["gh", "issue", "list", "-R", ledger, "--label", "kind:mode", "--state", "all",
-                      "--json", "number"], capture_output=True, text=True).stdout
+out = subprocess.run(["gh", "issue", "list", "-R", ledger, "--label", "kind:report", "--state", "all",
+                      "--json", "number,title,createdAt,state", "--limit", "5"],
+                     capture_output=True, text=True).stdout
 found = json.loads(out or "[]")
 if not found:
-    print("no issue holds the mode yet"); raise SystemExit
-number = found[0]["number"]
-body = subprocess.run(["gh", "issue", "view", str(number), "-R", ledger, "--json", "comments"],
-                      capture_output=True, text=True).stdout
-comments = json.loads(body)["comments"]
-mode, when = "(unknown)", ""
-for c in comments:
-    for m in re.finditer(r"cat:reply (\{.*?\}) -->", c["body"], re.S):
-        try:
-            d = json.loads(m.group(1))
-        except ValueError:
-            continue
-        if d.get("enacted") and d.get("mode"):
-            mode, when = d["mode"], c["createdAt"]
-print(f"mode: {mode}  (set {when}, on #{number})")
-# The direction is the newest thing a person said. A comment the system
-# wrote carries one of its own markers; a person's carries none. The App's
-# login does not end in "[bot]", so the author is not what to test.
-for c in reversed(comments):
-    if "cat:reply" in c["body"] or "cat:ask" in c["body"] or "cat:mode" in c["body"]:
-        continue
-    text = re.sub(r"<!--.*?-->", "", c["body"], flags=re.S).strip()
-    if not text:
-        continue
-    print(f"newest word from a person ({c['author']['login']}, {c['createdAt']}):")
-    print("  " + "\n  ".join(text.splitlines()[:8]))
-    break
-else:
-    print("no person has said anything on that issue")
-PY
+    print("cat has written no report on this ledger")
+for one in found:
+    print(f"#{one['number']} {one['createdAt']} [{one['state'].lower()}] {one['title']}")
+print()
+print("Whether cat is working by itself is cat's own state and is on no issue:")
+print("ask cat in the group's channel, or read the cat service's journal for")
+print("a line whose body is \"mode\".")
+REPORTS
 
 say "what waits on a person"
 gh api "repos/$ORG/$LEDGER/contents/DASHBOARD.md" --jq .content 2>/dev/null | base64 -d \

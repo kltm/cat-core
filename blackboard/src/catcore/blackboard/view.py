@@ -21,9 +21,9 @@ from catcore.contracts import markers, model, validate
 
 from .ledger import Comment, Issue
 
-__all__ = ["MODE_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment", "assessor",
-           "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read", "reply_of",
-           "stretch_began", "stretch_of", "under_containment"]
+__all__ = ["MODE_LABEL", "REPORT_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment",
+           "assessor", "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read",
+           "reply_of", "report_of", "stretch_of", "under_containment"]
 
 
 @dataclass
@@ -159,29 +159,25 @@ def reply_of(comment: Comment, own_login: str) -> model.Reply | None:
     return model.Reply.model_validate(data)
 
 
-#: The label on the issue that holds the installation's mode.
+#: The label on a report of cat's.
+REPORT_LABEL = "kind:report"
+#: No longer put on anything: the issue that held the installation's mode,
+#: and the record of a stretch of autonomous mode. Issues already opened
+#: carry them, and are found by them.
 MODE_LABEL = "kind:mode"
-#: The label on the record of a stretch of autonomous mode.
 STRETCH_LABEL = "kind:stretch"
 
 
-def stretch_began(view: View) -> datetime | None:
-    """On the issue that holds the mode: when the stretch under way began,
-    which is the newest time autonomous mode was turned on or a meeting's
-    report was cleared. A meeting that is called belongs to the stretch it
-    ends. None when no stretch is under way."""
-    if view.mode not in ("autonomous", "meeting"):
+def report_of(issue: Issue, cat_login: str | None) -> model.Report | None:
+    """The report an issue is, when cat opened it as one. cat writes the
+    body and the blackboard does not: a report is an artifact cat creates,
+    so the author that counts here is cat's and not the blackboard's."""
+    if not cat_login or issue.author != cat_login:
         return None
-    began = None
-    was = "event-driven"
-    for _, reply in view.replies:
-        now = _value(reply.mode)
-        if not reply.enacted or now is None:
-            continue
-        if now == "autonomous" and was not in ("autonomous", "meeting"):
-            began = reply.event.time
-        was = now
-    return began
+    data = markers.find(markers.REPORT, issue.body)
+    if data is None or not validate(data, kind="Report").ok:
+        return None
+    return model.Report.model_validate(data)
 
 
 def stretch_of(issue: Issue, own_login: str) -> model.Stretch | None:

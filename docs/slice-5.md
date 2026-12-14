@@ -867,3 +867,67 @@ line is of that kind.
 Both were found by watching a real stretch; no scripted test had asked about
 either, and the second is invisible unless a cycle runs repeatedly with
 nothing to do.
+
+## The mode moves into cat, and a report becomes cat's own artifact (2026-12-13)
+
+kltm's correction, quoted in the `operations` plan's section 24, settled what
+the mode is: "This is purely a state of CAT; why does anything else need to
+know about what cat is doing, except cat and people communicating with it?"
+and "The control of the ledger and runner resources is the blackboard api, of
+which cat is another consumer." The first consequences — window counts,
+`cat.report_every_s`, no issue per stretch — were built on 2026-12-13. This
+is the rest of it.
+
+**The mode is cat's own state.** `cat/.../mode.py` holds it: a `State` with
+the mode, when the stretch began, what a person last said to do next, what
+each cycle decided, why cat called a meeting, and the reports written. It
+lives in cat's store under the fact `mode`, so it survives a restart and is
+read without asking anything. Anything unreadable there, or written by a
+release that kept something else, reads as event-driven, which is the state
+that does the least.
+
+Gone from the blackboard with it: `mode_number`, `mode`, `_mode_input`,
+`_cohere_mode`, the issue it opened on its first pass, the `Mode` label and
+record it wrote, the five operations a person asked with (`set_mode`,
+`interrupt`, `request_report`, `clear_report`, `record_report`), the
+`/autonomous`, `/event-driven`, `/meeting`, `/report` and `/clear` commands,
+the mode row of `DASHBOARD.md`, and the two launch refusals that read the
+mode (`launch.not-autonomous`, `launch.meeting-uncleared`) — in `_go` and in
+`_launch_held`, which had its own copy. The enum values and the reply
+renderings stay, because replies already on a ledger must still read back the
+same way and the blackboard's own copy of each must match the comment it was
+written as. An issue an earlier release opened for the mode is recognised and
+left exactly as it stands, like the stretch issues before it.
+
+**A person controls cat by telling cat.** `set_mode`, `call_meeting` and
+`clear_meeting` now write cat's state instead of asking the blackboard.
+Telling cat to carry on *before* the report is written waves the report
+off, which is the other half of kltm's sentence — a stretch causes a report
+unless a person calls it first "(or tell it it doesn't need to)".
+`set_mode` to autonomous is refused when RESOURCES grants nothing, which is
+where that check belongs: a grant of nothing is how a group stops what cat
+starts by itself. Asking for the report when one is already being written is
+not an error — the person is told where things stand, and cat notes that a
+person asked, so it does not also call a meeting of its own accord for the
+rest of the stretch.
+
+**A report is an artifact cat creates.** cat opens an issue for it
+(`client.open_report`), writes its body, and carries a `Report` record in it.
+The blackboard labels it `kind:report` and does nothing else: no account, no
+reply, no closing, and nothing said there asks it for anything. That is the
+form-versus-content line — labelling is form, which is the blackboard's; the
+words are cat's. kltm left "report repo (or issue, TBD?)" open; this is an
+issue, per the encyclopedia plan's section 9, and nothing in it depends on
+that choice except where `open_report` writes.
+
+**What a meeting cat calls does now.** Calling one used to write to the
+ledger, which produced an event that woke cat to write the report. With
+nothing written there is no such event, and a wake asked for inside the
+running cycle is taken as one that cycle has already seen. So the cycle now
+calls the meeting and writes the report in the same pass.
+
+**What this gives up.** A person without Slack can no longer reach cat: the
+mode issue was the one place on the ledger where a person could ask cat for a
+report or tell it to carry on, and there is no longer any such place. That
+follows from the correction — the control of cat is for cat and the people
+talking to it — and it is worth stating rather than discovering.

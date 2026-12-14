@@ -59,9 +59,6 @@ def test_cat_starts_nothing_by_itself_while_spending_is_stopped(tmp_path: Path, 
     written(at, state, good_for_s, now=ledger.now())
     grant(ledger)
     board.tick()
-    mode = board.mode_number()
-    say(ledger, board, mode, "/autonomous")
-    assert board.mode() == "autonomous"
     assert board.spending().check == check
     # cat's own request, with its own go-ahead: refused, by name.
     number = own(ledger, board)
@@ -76,7 +73,6 @@ def test_a_persons_request_goes_on_while_spending_is_stopped(tmp_path: Path) -> 
     written(at, "stopped", now=ledger.now())
     grant(ledger)
     board.tick()
-    say(ledger, board, board.mode_number(), "/autonomous")
     number = briefed(ledger, board)
     say(ledger, board, number, GO)
     # A stop of the spending holds back only what cat starts by itself.
@@ -85,7 +81,7 @@ def test_a_persons_request_goes_on_while_spending_is_stopped(tmp_path: Path) -> 
 
 def test_a_file_that_goes_missing_stops_cat_and_coming_back_lets_it_go_on(tmp_path: Path) -> None:
     at = tmp_path / "spending.yaml"
-    ledger, board, mode = autonomous()
+    ledger, board = autonomous()
     board.spending_path = at
     written(at, now=ledger.now())
     first = own(ledger, board)
@@ -101,12 +97,11 @@ def test_a_file_that_goes_missing_stops_cat_and_coming_back_lets_it_go_on(tmp_pa
     third = own(ledger, board)
     say(ledger, board, third, GO, author=CAT)
     assert view(ledger, third).state in ("launching", "running")
-    assert mode == board.mode_number()
 
 
 def test_the_spending_is_read_before_the_grant_so_a_stop_is_what_a_person_is_told(tmp_path: Path) -> None:
     at = tmp_path / "spending.yaml"
-    ledger, board, _ = autonomous(run_time_s=60)
+    ledger, board = autonomous(run_time_s=60)
     board.spending_path = at
     # A run that RESOURCES would refuse anyway, with the spending stopped:
     # the stop is what is said, because it is what a person must act on and

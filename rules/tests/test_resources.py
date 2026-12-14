@@ -15,15 +15,14 @@ ANA = {"actor_class": "person", "person": "Ana Lopez", "message": "https://examp
 GO, AGAIN = ask("approve_launch"), ask("retry")
 
 
-def autonomous(**granted: object) -> tuple[MemoryLedger, Blackboard, int]:
-    """An installation in autonomous mode, under a grant."""
+def autonomous(**granted: object) -> tuple[MemoryLedger, Blackboard]:
+    """An installation under a grant. Whether cat is working by itself is
+    cat's own state and the blackboard knows nothing of it: what bounds a
+    launch of cat's own is this grant."""
     ledger, board = make()
     grant(ledger, **granted)
     board.tick()
-    mode = board.mode_number()
-    say(ledger, board, mode, "/autonomous")
-    assert board.mode() == "autonomous"
-    return ledger, board, mode
+    return ledger, board
 
 
 def briefed(ledger: MemoryLedger, board: Blackboard, **changes: object) -> int:
@@ -84,30 +83,8 @@ def test_resources_is_read_from_the_front_matter_of_one_file_at_one_commit() -> 
         assert (read.record, read.check, read.failed) == (None, "resources.not-valid", failed)
 
 
-def test_autonomous_mode_is_turned_on_only_under_a_grant() -> None:
-    ledger, board = make()
-    board.tick()
-    mode = board.mode_number()
-    say(ledger, board, mode, "/autonomous")
-    assert refused(ledger, mode) == ["resources.not-written"] and board.mode() == "event-driven"
-    assert "RESOURCES.md" in ledger.issue(mode).comments[-1].body
-    grant(ledger, "---\nwindow_s: 5\n---\n")
-    say(ledger, board, mode, "/autonomous")
-    reply = last(ledger, mode)
-    assert refused(ledger, mode) == ["resources.not-valid"] and "window_s" in reply.failed_checks[0].where
-    commit = grant(ledger)
-    say(ledger, board, mode, "/autonomous")
-    reply = last(ledger, mode)
-    assert (reply.enacted, board.mode(), reply.resources_version) == (True, "autonomous", commit)
-    assert commit[:7] in ledger.issue(mode).comments[-1].body
-    # Turning it off needs no grant.
-    grant(ledger, "no grant any more")
-    say(ledger, board, mode, "/event-driven")
-    assert board.mode() == "event-driven"
-
-
 def test_a_run_cat_starts_by_itself_names_the_grant_it_was_started_under() -> None:
-    ledger, board, _ = autonomous()
+    ledger, board = autonomous()
     commit = documents.resources(ledger, ORG).version
     mine, theirs = own(ledger, board), briefed(ledger, board)
     say(ledger, board, mine, GO, author=CAT)
@@ -119,7 +96,7 @@ def test_a_run_cat_starts_by_itself_names_the_grant_it_was_started_under() -> No
 
 
 def test_cat_is_refused_a_class_and_a_length_of_run_the_grant_does_not_give() -> None:
-    ledger, board, _ = autonomous(classes=["Explorer"])
+    ledger, board = autonomous(classes=["Explorer"])
     number = own(ledger, board)
     say(ledger, board, number, GO, author=CAT)
     assert refused(ledger, number) == ["resources.class-not-granted"]
@@ -135,7 +112,7 @@ def test_cat_is_refused_a_class_and_a_length_of_run_the_grant_does_not_give() ->
 
 
 def test_cat_is_held_to_its_runs_at_once_and_in_a_window_and_a_persons_runs_are_not_counted() -> None:
-    ledger, board, mode = autonomous(runs_at_once=1, runs_per_window=2)
+    ledger, board = autonomous(runs_at_once=1, runs_per_window=2)
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 9})})
     first, second, third = (own(ledger, board) for _ in range(3))
     theirs = briefed(ledger, board)
@@ -157,20 +134,12 @@ def test_cat_is_held_to_its_runs_at_once_and_in_a_window_and_a_persons_runs_are_
     assert refused(ledger, third) == ["resources.runs-per-window"]
     say(ledger, board, first, AGAIN, author=CAT)
     assert refused(ledger, first) == ["resources.runs-per-window"] and view(ledger, first).launches == 1
-    # A meeting, cleared, gives cat nothing more: the count is over a window
-    # of the clock's and not over anything cat or a person can reset.
-    say(ledger, board, mode, "/meeting")
-    say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    say(ledger, board, mode, "Go on.")
-    assert board.mode() == "autonomous"
-    say(ledger, board, third, GO, author=CAT)
-    assert refused(ledger, third) == ["resources.runs-per-window"]
 
 
 def test_the_count_is_over_a_window_that_moves_with_the_clock_and_no_one_resets_it() -> None:
     """What the blackboard holds cat to is a span of time, not a stretch: a
     stretch is cat's own and the blackboard knows nothing of it."""
-    ledger, board, _mode = autonomous(window_s=3600, runs_per_window=1)
+    ledger, board = autonomous(window_s=3600, runs_per_window=1)
     early, late = own(ledger, board), own(ledger, board)
     say(ledger, board, early, GO, author=CAT)
     assert view(ledger, early).state == "launching"
@@ -190,7 +159,7 @@ def test_the_count_is_over_a_window_that_moves_with_the_clock_and_no_one_resets_
 @pytest.mark.parametrize(("text", "check"), [(None, "resources.not-written"),
                                              ("---\nwindow_s: 5\n---\n", "resources.not-valid")])
 def test_a_grant_taken_away_is_refused_by_name_at_cats_next_run(text: str | None, check: str) -> None:
-    ledger, board, _ = autonomous()
+    ledger, board = autonomous()
     number = own(ledger, board)
     if text is None:
         del ledger.repos[f"{ORG}/lab-intent"]
@@ -200,44 +169,34 @@ def test_a_grant_taken_away_is_refused_by_name_at_cats_next_run(text: str | None
     assert refused(ledger, number) == [check] and view(ledger, number).state == "briefed"
 
 
-def test_running_it_again_is_cats_only_as_a_go_ahead_is() -> None:
-    ledger, board = make()
-    grant(ledger)
-    board.tick()
-    mode = board.mode_number()
+def test_running_it_again_is_counted_against_the_grant_as_a_launch_is() -> None:
+    ledger, board = autonomous(runs_per_window=1)
     number = own(ledger, board)
-    say(ledger, board, number, "/go")
+    say(ledger, board, number, GO, author=CAT)
     push_status(ledger, board, number)
     push_result(ledger, board, number)
     say(ledger, board, number, AGAIN, author=CAT)
-    assert refused(ledger, number) == ["launch.not-autonomous"]
-    say(ledger, board, mode, "/autonomous")
-    say(ledger, board, number, AGAIN, author=CAT)
-    assert view(ledger, number).launches == 2 and granted_at(ledger, number)
+    assert refused(ledger, number) == ["resources.runs-per-window"] and view(ledger, number).launches == 1
 
 
-def test_a_go_ahead_of_cats_that_is_kept_waits_out_a_meeting() -> None:
-    ledger, board, mode = autonomous()
+def test_a_go_ahead_of_cats_that_is_kept_waits_for_room() -> None:
+    ledger, board = autonomous()
     board.settings = SETTINGS.model_copy(update={"limits": SETTINGS.limits.model_copy(update={"runs_at_once": 1})})
     theirs, mine = briefed(ledger, board), own(ledger, board)
     say(ledger, board, theirs, "/go")
     say(ledger, board, mine, GO, author=CAT)
     kept = last(ledger, mine)
     assert (kept.event.event_kind, kept.waits_for_room) == ("launch-held", True)
-    # A meeting is called before there is room. The person's run ends; cat's own stays kept.
-    say(ledger, board, mode, "/meeting")
+    # Nothing is lost while there is no room: the go-ahead is kept on the
+    # ledger and enacted when the person's run has ended.
     push_status(ledger, board, theirs)
     push_result(ledger, board, theirs)
-    board.tick()
-    assert view(ledger, mine).state == "briefed" and view(ledger, mine).held is not None
-    say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    say(ledger, board, mode, "/clear")
     board.tick()
     assert view(ledger, mine).state == "launching"
 
 
 def test_a_request_a_person_filed_is_a_persons_to_start() -> None:
-    ledger, board, _ = autonomous()
+    ledger, board = autonomous()
     theirs = briefed(ledger, board)
     say(ledger, board, theirs, GO, author=CAT)
     assert refused(ledger, theirs) == ["launch.a-persons-to-start"]
@@ -262,7 +221,7 @@ def test_a_run_still_out_is_counted_though_the_window_has_moved_past_its_launch(
     """The window bounds what cat has started, not what is still out. A
     window shorter than a run must not lose the run from what is out at
     once, or cat would start a second while the first was still going."""
-    ledger, board, _mode = autonomous(window_s=900, runs_at_once=1, runs_per_window=5)
+    ledger, board = autonomous(window_s=900, runs_at_once=1, runs_per_window=5)
     first, second = own(ledger, board), own(ledger, board)
     say(ledger, board, first, GO, author=CAT)
     assert view(ledger, first).state == "launching"

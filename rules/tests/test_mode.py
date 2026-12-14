@@ -1,11 +1,20 @@
-"""The installation's mode: where it is kept, who may change it, the two
-states a meeting adds, and the one rule that follows from it."""
+"""Whether cat works by itself, which is cat's own state.
+
+The blackboard holds the ledger and the runner resources, and cat is one
+consumer of that API (kltm, 2026-12-13). So no issue holds the mode, nothing
+on the ledger says what it is, and what the blackboard needs of cat is that a
+launch is cat's own and how much cat started inside the grant's window. What
+an earlier release opened for the mode, or for a stretch, is left exactly as
+it stands.
+"""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-import pytest
-from catcore.contracts import markers, validate
+from catcore.blackboard.view import REPORT_LABEL, report_of
+from catcore.cat import mode as mode_of
+from catcore.cat.store import Store
+from catcore.contracts import CONTRACT_VERSION, markers
 from catcore.rules.blackboard import Blackboard
 
 from .board import OWN, MemoryLedger, ask, brief
@@ -14,16 +23,15 @@ from .drive import RESEARCHER, SETTINGS, grant, make, say, view
 CAT = SETTINGS.cat.account
 ANA = {"actor_class": "person", "person": "Ana Lopez", "message": "https://example.slack.com/archives/C1/p1"}
 LONG_AGO = timedelta(days=30)
+AT = datetime.fromisoformat("2026-12-13T12:00:00+00:00")
 
 
-def opened() -> tuple[MemoryLedger, Blackboard, int]:
-    """An installation after its first round: the mode's issue is there."""
+def opened() -> tuple[MemoryLedger, Blackboard]:
+    """An installation after its first round."""
     ledger, board = make()
     grant(ledger)
     board.tick()
-    number = board.mode_number()
-    assert number is not None
-    return ledger, board, number
+    return ledger, board
 
 
 def briefed(ledger: MemoryLedger, board: Blackboard, own: bool = False) -> int:
@@ -47,168 +55,153 @@ def kinds(ledger: MemoryLedger, number: int) -> list[str]:
     return [reply.event.event_kind for _, reply in view(ledger, number).replies]
 
 
-def test_the_mode_is_kept_on_one_issue_the_blackboard_opens_and_is_event_driven_to_start() -> None:
-    ledger, board = make()
-    assert board.mode() == "event-driven" and board.mode_number() is None   # nothing says otherwise yet
-    board.tick()
-    number = board.mode_number()
-    issue = ledger.issue(number)
-    assert issue.author == OWN and "kind:mode" in issue.labels and issue.open
-    assert validate(markers.find(markers.MODE, issue.body), kind="Mode").ok
-    # It says what can be asked there, in words a person can use with no tool.
-    assert "/autonomous" in issue.body and "/clear" in issue.body
-    assert kinds(ledger, number) == ["mode-opened"] and board.mode() == "event-driven"
-    # One issue, for good: a later round opens no second, and neither does a service started again.
+# ----------------------------------------------------------------------
+# The blackboard knows nothing of it
+# ----------------------------------------------------------------------
+
+
+def test_the_blackboard_opens_no_issue_for_the_mode_and_keeps_none() -> None:
+    ledger, board = opened()
+    assert not ledger.labelled("kind:mode"), "no issue holds the mode"
+    assert not hasattr(board, "mode"), "the blackboard does not keep the mode"
+    # Nor does the page of the state of the work publish it.
+    page = ledger.read(board.ledger_name, "DASHBOARD.md").decode()
+    assert "Mode:" not in page
+    # A second round, and a service started again, open nothing either.
     board.tick()
     again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
     again.tick()
-    assert ledger.labelled("kind:mode") == [number] and again.mode_number() == number
-    # The page of the state of the work says what the mode is and where it is changed.
-    page = ledger.read(board.ledger_name, "DASHBOARD.md").decode()
-    assert f"Mode: `event-driven`, kept and changed at [#{number}]" in page
+    assert not ledger.labelled("kind:mode")
 
 
-def test_a_person_turns_autonomous_mode_on_and_off_with_a_comment() -> None:
-    ledger, board, number = opened()
-    say(ledger, board, number, "/autonomous")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("mode-set", "autonomous")
-    assert "cat also starts work by itself" in ledger.issue(number).comments[-1].body
-    say(ledger, board, number, "Turning it on again.\n\n/autonomous")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("mode-unchanged", "autonomous")
-    say(ledger, board, number, "/event-driven")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("mode-set", "event-driven")
-    # Nothing is kept anywhere else: a service started again reads the same mode from the issue.
-    say(ledger, board, number, "/autonomous")
-    again = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER}, now=ledger.now, sleep=lambda _: None)
-    assert again.mode() == "autonomous"
-
-
-def test_cat_carries_a_persons_word_and_may_not_set_the_mode_by_itself() -> None:
-    ledger, board, number = opened()
-    say(ledger, board, number, ask("set_mode", mode="autonomous", asked_for=ANA), author=CAT)
-    reply = last(ledger, number)
-    assert board.mode() == "autonomous" and reply.event.asked_by.person == "Ana Lopez"
-    # By itself cat may only report. Neither may a runner, or another agent, ask anything of the mode.
-    for author in (CAT, "github-actions[bot]", "another-agent[bot]"):
-        for asked in (ask("set_mode", mode="event-driven"), ask("interrupt"), ask("request_report"),
-                      ask("clear_report")):
-            say(ledger, board, number, asked, author=author)
-            reply = last(ledger, number)
-            assert not reply.enacted and [c.name for c in reply.failed_checks] == ["mode.a-persons-to-ask"]
-    assert board.mode() == "autonomous"
-    # And a report is cat's to record.
-    say(ledger, board, number, ask("record_report", report_kind="status"))
-    assert [c.name for c in last(ledger, number).failed_checks] == ["report.not-from-cat"]
-
-
-def test_a_go_ahead_cat_gives_by_itself_is_enacted_only_in_autonomous_mode() -> None:
-    ledger, board, mode = opened()
+def test_a_go_ahead_cat_gives_by_itself_rests_on_the_grant_and_not_on_any_mode() -> None:
+    """What bounds a launch of cat's own is the grant, the spending, and
+    whose request it is. Whether cat is working by itself at all is cat's
+    own state, which the blackboard neither reads nor refuses on."""
+    ledger, board = opened()
     number = briefed(ledger, board, own=True)
     say(ledger, board, number, ask("approve_launch"), author=CAT)
-    reply = last(ledger, number)
-    assert not reply.enacted and [c.name for c in reply.failed_checks] == ["launch.not-autonomous"]
-    assert view(ledger, number).state == "briefed"
-    say(ledger, board, mode, "/autonomous")
-    say(ledger, board, number, ask("approve_launch"), author=CAT)
     assert view(ledger, number).state == "launching"
+    # A request a person filed stays that person's to start.
+    theirs = briefed(ledger, board)
+    say(ledger, board, theirs, ask("approve_launch"), author=CAT)
+    assert [c.name for c in last(ledger, theirs).failed_checks] == ["launch.a-persons-to-start"]
 
 
-@pytest.mark.parametrize("state", ["meeting", "awaiting-clearance"])
-def test_a_meeting_suspends_only_what_cat_starts_by_itself(state: str) -> None:
-    ledger, board, mode = opened()
-    say(ledger, board, mode, "/autonomous")
-    say(ledger, board, mode, "/meeting")
-    if state == "awaiting-clearance":
-        say(ledger, board, mode, "What was done, and found.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    assert board.mode() == state
-    by_itself, relayed, direct = briefed(ledger, board, own=True), briefed(ledger, board), briefed(ledger, board)
-    say(ledger, board, by_itself, ask("approve_launch"), author=CAT)
-    assert [c.name for c in last(ledger, by_itself).failed_checks] == ["launch.meeting-uncleared"]
-    # A person's go-ahead is enacted as always, carried by cat or given directly; and a stop is never refused.
-    say(ledger, board, relayed, ask("approve_launch", asked_for=ANA), author=CAT)
-    say(ledger, board, direct, "/go")
-    assert view(ledger, relayed).state == "launching" and view(ledger, direct).state == "launching"
-    say(ledger, board, relayed, ask("cancel_run"), author=CAT)
-    assert view(ledger, relayed).state == "cancelled"
-
-
-def test_a_meeting_is_called_reported_and_cleared_by_any_person() -> None:
-    ledger, board, number = opened()
-    # Outside autonomous mode there is nothing to call a meeting of.
-    say(ledger, board, number, "/meeting")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("mode-unchanged", "event-driven")
+def test_an_issue_an_earlier_release_opened_for_the_mode_is_left_as_it_stands() -> None:
+    ledger, board = opened()
+    record = {"kind": "Mode", "contract_version": CONTRACT_VERSION, "ledger": board.ledger_name,
+              "opened_at": "2026-12-11T00:00:00Z"}
+    number = ledger.opens("The mode of this installation",
+                          "This issue held the mode.\n\n" + markers.encode(markers.MODE, record), author=OWN)
+    ledger.labels_by_hand(number, ("kind:mode",))
+    body, comments = ledger.issue(number).body, len(ledger.issue(number).comments)
+    # Nothing said on it is answered, and nothing about it is put back.
     say(ledger, board, number, "/autonomous")
-    # cat calls one by itself, and says why from a fixed list.
-    say(ledger, board, number, "Calling a meeting.\n\n" + ask("record_report", report_kind="meeting-call",
-                                                              meeting_reason="all-lines-cold"), author=CAT)
-    reply = last(ledger, number)
-    assert (reply.event.event_kind, board.mode(), reply.meeting_reason) == ("meeting-called", "meeting", "all-lines-cold")
-    assert "no line of work is warm" in ledger.issue(number).comments[-1].body
-    # A status report changes nothing, in any state.
-    say(ledger, board, number, "Where things stand.\n\n" + ask("record_report", report_kind="status"), author=CAT)
-    assert (kinds(ledger, number)[-1], board.mode()) == ("report-recorded", "meeting")
-    # A clearance before the report is recorded clears nothing.
-    say(ledger, board, number, "/clear")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("mode-unchanged", "meeting")
-    say(ledger, board, number, "The meeting's report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    assert (kinds(ledger, number)[-1], board.mode()) == ("report-recorded", "awaiting-clearance")
-    # Any person clears it, in their own words: a go-ahead, or a change of direction. The words stay theirs.
-    said = ledger.says(number, "Good. Next, look at the second pathway before anything else.", "another-person")
-    board.input(number, said.node_id)
-    reply = last(ledger, number)
-    assert (reply.event.event_kind, board.mode(), reply.answers) == ("meeting-cleared", "autonomous", said.node_id)
-    assert "second pathway" not in ledger.issue(number).comments[-1].body
-    # A report with no call before it is the call as well; and a person may turn the mode off at any point.
-    say(ledger, board, number, "A report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    assert board.mode() == "awaiting-clearance"
-    say(ledger, board, number, "/event-driven")
-    assert board.mode() == "event-driven"
-
-
-def test_a_person_asks_for_a_report_and_nothing_stops() -> None:
-    ledger, board, number = opened()
-    say(ledger, board, number, "/autonomous")
-    say(ledger, board, number, "/report")
-    assert (kinds(ledger, number)[-1], board.mode()) == ("report-requested", "autonomous")
-
-
-def test_words_that_ask_for_nothing_are_answered_once_with_what_can_be_asked() -> None:
-    ledger, board, number = opened()
-    say(ledger, board, number, "What is this issue for?")
-    reply = last(ledger, number)
-    assert not reply.enacted and reply.event.event_kind == "mode-unchanged" and board.mode() == "event-driven"
-    assert [c.name for c in reply.failed_checks] == ["mode.nothing-asked"]
-    assert "/autonomous" in ledger.issue(number).comments[-1].body
-    before = len(ledger.issue(number).comments)
-    board.sweep(ledger.now() - LONG_AGO)
-    assert len(ledger.issue(number).comments) == before
-    # An input for a request means nothing here, and files nothing.
-    say(ledger, board, number, "/go")
-    assert view(ledger, number).state is None and not last(ledger, number).enacted
-
-
-def test_what_was_said_while_the_service_was_not_looking_is_taken_up_by_the_timers_pass() -> None:
-    ledger, board, number = opened()
-    ledger.says(number, "/autonomous")
-    assert board.mode() == "event-driven"
-    board.sweep(ledger.now() - LONG_AGO)
-    assert board.mode() == "autonomous"
-
-
-def test_the_modes_issue_is_put_back_when_it_is_changed_by_hand() -> None:
-    ledger, board, number = opened()
-    say(ledger, board, number, "/autonomous")
-    # Its label taken off, and the issue closed: closing it asks for nothing.
-    ledger.labels_by_hand(number, ())
+    say(ledger, board, number, ask("set_mode", mode="autonomous", asked_for=ANA), author=CAT)
     ledger.closes(number)
     board.sweep(ledger.now() - LONG_AGO)
     issue = ledger.issue(number)
-    assert "kind:mode" in issue.labels and issue.open and board.mode() == "autonomous"
-    # A reply edited by hand to say another mode is put back as the blackboard wrote it.
-    reply = next(c for c in issue.comments if c.author == OWN and "mode-set" in c.body)
-    ledger.edits_by_hand(reply.node_id, reply.body.replace("autonomous", "event-driven"))
+    assert len(issue.comments) == comments + 2 and not view(ledger, number).replies
+    assert issue.body == body and not issue.open
+
+
+# ----------------------------------------------------------------------
+# A report is an artifact cat creates
+# ----------------------------------------------------------------------
+
+
+def test_cat_opens_an_issue_for_its_report_and_the_blackboard_leaves_the_words_alone() -> None:
+    ledger, board = opened()
+    record = {"kind": "Report", "contract_version": CONTRACT_VERSION, "ledger": board.ledger_name,
+              "opened_at": "2026-12-13T12:00:00Z", "report_kind": "meeting", "cycles": 3}
+    text = "# cat's report\n\nWhat was done, and what was found."
+    number = ledger.opens("cat's report, 2026-12-13 12:00 UTC",
+                          text + "\n\n" + markers.encode(markers.REPORT, record), author=CAT)
+    board.input(number)
     board.sweep(ledger.now() - LONG_AGO)
-    assert board.mode() == "autonomous"
+    issue = ledger.issue(number)
+    assert report_of(issue, CAT) is not None
+    # Labelled, which is form; and the words are untouched, which is content.
+    assert REPORT_LABEL in issue.labels
+    assert issue.body.startswith(text) and not view(ledger, number).replies
+    # A person saying something there asks the blackboard for nothing: they tell cat.
+    say(ledger, board, number, "Carry on, but look at the second pathway first.")
+    assert not view(ledger, number).replies
+    # And a report is not a record of work: it gets no account.
+    assert "## What this is" not in issue.body
+
+
+def test_a_report_is_cats_alone_and_is_not_read_from_another_account() -> None:
+    ledger, board = opened()
+    record = {"kind": "Report", "contract_version": CONTRACT_VERSION, "ledger": board.ledger_name,
+              "opened_at": "2026-12-13T12:00:00Z", "report_kind": "meeting"}
+    number = ledger.opens("A report", "Not cat's.\n\n" + markers.encode(markers.REPORT, record),
+                          author="a-researcher")
+    assert report_of(ledger.issue(number), CAT) is None
+
+
+# ----------------------------------------------------------------------
+# cat's own state
+# ----------------------------------------------------------------------
+
+
+def test_cats_own_state_begins_event_driven_and_survives_being_written_and_read() -> None:
+    store = Store()
+    assert mode_of.read(store).mode == "event-driven"
+    state = mode_of.set_mode(mode_of.read(store), "autonomous", at=AT, by="Ana Lopez", said="Go ahead.")
+    mode_of.keep(store, state)
+    held = mode_of.read(store)
+    assert (held.mode, held.began, held.by, held.direction) == ("autonomous", AT, "Ana Lopez", "Go ahead.")
+    assert held.under_way and held.cycle == 1
+    # Anything unreadable, or from a release that kept something else, leaves
+    # cat starting nothing by itself, which is the state that does the least.
+    store.note(mode_of.FACT, "not json")
+    assert mode_of.read(store).mode == "event-driven"
+    store.note(mode_of.FACT, '{"mode": "whatever-this-is"}')
+    assert mode_of.read(store).mode == "event-driven"
+
+
+def test_a_stretch_runs_its_course_inside_cat_and_a_report_ends_it() -> None:
+    state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+    state = mode_of.cycle_ran(state, 1, "Started one Researcher.")
+    state = mode_of.cycle_ran(state, 2, "Nothing to start.")
+    assert (state.cycle, state.last) == (3, "Nothing to start.")
+    # cat calls a meeting of its own accord, with its reason from the fixed list.
+    state = mode_of.call_meeting(state, at=AT, reason="all-lines-cold")
+    assert (state.mode, state.reason) == ("meeting", "all-lines-cold")
+    # The report is written, and cat starts nothing until a person says to carry on.
+    state = mode_of.reported(state, at=AT, number=42)
+    assert (state.mode, state.reports) == ("awaiting-clearance", [42])
+    # A person's word begins a new stretch; the last one's cycles and
+    # direction do not carry into it.
+    state = mode_of.carry_on(state, at=AT, by="Ben Okafor", said="Look at the second pathway first.")
+    assert (state.mode, state.cycles, state.direction) == ("autonomous", {}, "Look at the second pathway first.")
+    assert state.began == AT and state.reports == []
+
+
+def test_a_meeting_a_person_asks_for_carries_no_reason_of_cats() -> None:
+    state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+    state = mode_of.call_meeting(state, at=AT, by="Ana Lopez")
+    assert (state.mode, state.reason, state.by) == ("meeting", "", "Ana Lopez")
+    # Outside a stretch there is nothing to call a meeting of, and nothing to carry on from.
+    assert mode_of.call_meeting(mode_of.State(), at=AT, by="Ana Lopez").mode == "event-driven"
+    assert mode_of.carry_on(mode_of.State(), at=AT, by="Ana Lopez").mode == "event-driven"
+
+
+def test_turning_it_off_ends_the_stretch_and_everything_the_stretch_held() -> None:
+    state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez", said="Go.")
+    state = mode_of.cycle_ran(state, 1, "Started one Researcher.")
+    state = mode_of.set_mode(state, "event-driven", at=AT, by="Ana Lopez")
+    assert (state.mode, state.began, state.cycles, state.direction) == ("event-driven", None, {}, "")
+    assert not state.under_way
+    # Asking for what already holds changes nothing.
+    assert mode_of.set_mode(state, "event-driven", at=AT).by == "Ana Lopez"
+
+
+# ----------------------------------------------------------------------
+# What a cycle chose, on the work it chose
+# ----------------------------------------------------------------------
 
 
 def choice(line: int, cycle: int = 1, why: str = "A result to build on.", **changes: object) -> str:
@@ -218,33 +211,23 @@ def choice(line: int, cycle: int = 1, why: str = "A result to build on.", **chan
 
 def test_a_stretch_has_no_record_on_the_ledger_and_a_decision_record_is_not_asked_for() -> None:
     """A stretch is a period of time inside cat (kltm, 2026-12-13): "there is
-    no such thing as a 'stretch record'". Turning the mode on opens nothing,
-    and what a cycle decided is cat's own to keep."""
-    ledger, board, mode = opened()
-    before = set(ledger.issues)
-    say(ledger, board, mode, "/autonomous")
-    assert board.mode() == "autonomous"
-    assert set(ledger.issues) == before, "no issue is opened for a stretch"
-    assert view(ledger, mode).stretch is None and not ledger.labelled("kind:stretch")
+    no such thing as a 'stretch record'". Nothing is opened for one, and what
+    a cycle decided is cat's own to keep."""
+    ledger, board = opened()
+    number = briefed(ledger, board)
+    assert not ledger.labelled("kind:stretch")
     # The decision record an earlier release filed is no longer asked for.
     record = {"kind": "Decision", "contract_version": "0.1", "cycle": 1, "woke_on": "the clock",
               "summary": "Started nothing.", "decided_at": "2026-12-08T12:10:00Z"}
-    say(ledger, board, mode, "What was decided.\n\n" + ask("record_decision", decision=record), author=CAT)
-    assert [c.name for c in last(ledger, mode).failed_checks] == ["input.not-asked-this-way"]
-    # The mode still runs its course on its own issue, with nothing beside it.
-    say(ledger, board, mode, "/meeting")
-    say(ledger, board, mode, "The report.\n\n" + ask("record_report", report_kind="meeting"), author=CAT)
-    assert board.mode() == "awaiting-clearance"
-    say(ledger, board, mode, "/clear")
-    assert board.mode() == "autonomous" and set(ledger.issues) == before
+    say(ledger, board, number, "What was decided.\n\n" + ask("record_decision", decision=record), author=CAT)
+    assert [c.name for c in last(ledger, number).failed_checks] == ["input.not-asked-this-way"]
 
 
 def test_cats_reason_for_choosing_a_line_stands_in_the_account_of_that_work() -> None:
     """A cycle says why it gave a line its attention, on the first record of
     that line. The reason belongs where the work is."""
-    ledger, board, mode = opened()
+    ledger, board = opened()
     number = briefed(ledger, board)
-    say(ledger, board, mode, "/autonomous")
     why = "Its result names pathways nothing has looked at in muscle."
     say(ledger, board, number, choice(number, 1, why, heat=3, rules=["a-result-returned"]), author=CAT)
 
@@ -267,10 +250,6 @@ def test_cats_reason_for_choosing_a_line_stands_in_the_account_of_that_work() ->
     # It is cat's alone, and it needs a record with an account to go in.
     say(ledger, board, number, choice(number, 4, "Mine."))
     assert [c.name for c in last(ledger, number).failed_checks] == ["choice.not-from-cat"]
-    # And a record the blackboard writes whole takes no reading at all: on
-    # the mode's own issue nothing but the mode is asked for.
-    say(ledger, board, mode, choice(mode, 4, "Itself."), author=CAT)
-    assert [c.name for c in last(ledger, mode).failed_checks] == ["input.not-asked-this-way"]
     say(ledger, board, number, "Nothing.\n\n" + ask("record_choice", cycle=5, lead={
         "line": number, "chosen": True, "why": "   "}), author=CAT)
     assert [c.name for c in last(ledger, number).failed_checks] == ["choice.says-nothing"]

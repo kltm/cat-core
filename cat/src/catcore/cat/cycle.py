@@ -24,9 +24,10 @@ from catcore.blackboard import lines as lines_of
 from catcore.blackboard import spending as spending_of
 from catcore.blackboard.client import Client
 from catcore.blackboard.documents import Granted
-from catcore.blackboard.view import View, by_a_person, by_cat_alone, stretch_began
+from catcore.blackboard.view import View, by_a_person, by_cat_alone
 from catcore.contracts import CONTRACT_VERSION, states
 
+from . import mode as mode_of
 from .tools import plain
 
 #: How far back the lines of work are reckoned from: every open record, and what changed in this many days.
@@ -86,8 +87,6 @@ class Prepared:
     #: The summary of the last cycle's decision, and of each cycle of the stretch.
     last: str = ""
     decisions: dict[int, str] = field(default_factory=dict)
-    #: The issue that holds the mode.
-    mode_at: int | None = None
     #: In a meeting: why cat called it, when cat did. Empty when a person called it.
     reason: str = ""
     #: cat's own draft kits, each as its notebook's index gives it.
@@ -105,57 +104,33 @@ class Prepared:
     _now: datetime = field(default_factory=datetime.now)
 
 
-def prepare(client: Client, organization: str, now: datetime, *, intent: str | None = None,
-            since: datetime | None = None, whatever_the_mode: bool = False,
-            spending_path: str | None = None, report_every_s: int | None = None,
-            kept: Mapping[str, Any] | None = None) -> Prepared:
-    """Read the ledger, and reckon what a cycle is given. `since` is when
-    the last cycle was prepared; with none, the stretch's start. Outside a
-    stretch nothing more than the mode is read, unless a report asks for
-    the lines whatever the mode. `kept` is cat's own record of the stretch
-    under way, from its store: the cycles it has already run and what each
-    decided, which nothing on the ledger holds."""
+def prepare(client: Client, organization: str, now: datetime, state: mode_of.State, *,
+            intent: str | None = None, since: datetime | None = None, whatever_the_mode: bool = False,
+            spending_path: str | None = None, report_every_s: int | None = None) -> Prepared:
+    """Read the ledger, and reckon what a cycle is given. `state` is cat's
+    own state, which says whether cat is working by itself and what the
+    stretch under way holds; nothing on the ledger says any of it. `since`
+    is when the last cycle was prepared; with none, the stretch's start.
+    Outside a stretch nothing is read, unless a report asks for the lines
+    whatever the mode."""
     made = Prepared(_now=now, report_every_s=report_every_s)
-    mode_view = client.mode_view()
-    if mode_view is None:
-        return made
-    made.mode, made.mode_at = mode_view.mode or "event-driven", mode_view.number
-    called = next((reply for _, reply in reversed(mode_view.replies)
-                   if reply.enacted and reply.event.event_kind == "meeting-called"), None)
-    if made.mode == "meeting" and called is not None and called.meeting_reason is not None:
-        made.reason = str(getattr(called.meeting_reason, "value", called.meeting_reason))
-    began = stretch_began(mode_view)
-    under_way = made.mode in ("autonomous", "meeting") and began is not None
-    if not under_way and not whatever_the_mode:
+    made.mode, made.reason = state.mode, state.reason
+    if not state.under_way and not whatever_the_mode:
         return made
     made.granted = client.resources(organization)
     made.spending = spending_of.read(spending_path, now)
     if made.granted.record is not None:
         made.window_from = now - timedelta(seconds=made.granted.record.window_s)
-    if under_way:
-        made.began = began
-        # What a person last said about what to do next: a clearance, or
-        # turning the mode on, whichever came last, and only within this
-        # stretch. Before this, direction came from a clearance alone and
-        # outlived the stretch it was given for: a one-word "hold" given at
-        # one meeting was still being obeyed two stretches later, while the
-        # words of the comment that turned the mode on were never shown at
-        # all (2026-12-12).
-        said_by_a_person = [reply for _, reply in mode_view.replies
-                            if reply.enacted and reply.event.time >= began
-                            and str(getattr(reply.event.event_kind, "value", reply.event.event_kind))
-                            in ("meeting-cleared", "mode-set")]
-        latest = said_by_a_person[-1] if said_by_a_person else None
-        said = mode_view.source(latest.answers) if latest is not None else None
-        made.direction = plain(getattr(said, "body", "") or "", 1500)
-        # What cat decided in each cycle of this stretch, from its own store.
-        # A kept record of another stretch says nothing of this one.
-        held = dict(kept or {})
-        if str(held.get("began") or "") == began.isoformat():
-            made.decisions = {int(number): plain(str(summary), 1500)
-                              for number, summary in (held.get("cycles") or {}).items()}
-        made.cycle = max(made.decisions, default=0) + 1
-        made.last = made.decisions[max(made.decisions)] if made.decisions else ""
+    if state.under_way:
+        # What a person last said about what to do next is theirs, and only
+        # for the stretch they said it in: a one-word "hold" given at one
+        # meeting was once still being obeyed two stretches later
+        # (2026-12-12), which is why it is kept with the stretch and goes
+        # when the stretch does.
+        made.began = state.began
+        made.direction = plain(state.direction, 1500)
+        made.decisions = {number: plain(summary, 1500) for number, summary in state.cycles.items()}
+        made.cycle, made.last = state.cycle, plain(state.last, 1500)
 
     made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
                   if lines_of.is_record(view)}
@@ -573,8 +548,19 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
                                for one in given["incidents"]])
     out += listed("Still running", [f"- {link(one['number'])} {one['title']}" for one in given["still_running"]])
     if kind == "meeting":
-        out += ["## To clear this report", "",
-                ("cat starts nothing by itself until a person clears it. Any person does, by a comment on this "
-                "issue in their own words (a go-ahead, or a change of direction), or by telling cat in a channel "
-                "thread. Turning autonomous mode off is `/event-driven`, here."), ""]
+        out += ["## What happens next", "",
+                ("cat starts nothing by itself until a person tells it to carry on. Tell cat so in a channel "
+                 "thread, in your own words: a go-ahead, or what to do differently, which cat takes as its "
+                 "direction for the stretch that follows. Telling cat to stop working by itself ends it instead. "
+                 "Nothing need be said here: this report is a record, and cat does not read it back."), ""]
     return "\n".join(out).rstrip() + "\n"
+
+
+def report_title(made: Prepared, now: datetime, kind: str) -> str:
+    """The title of the issue a report is opened as."""
+    when = now.strftime("%Y-%m-%d %H:%M")
+    if kind != "meeting":
+        return f"A status report, {when} UTC"
+    cycles = max(made.decisions, default=0)
+    ran = f", {cycles} {'cycle' if cycles == 1 else 'cycles'}" if cycles else ""
+    return f"cat's report, {when} UTC{ran}"

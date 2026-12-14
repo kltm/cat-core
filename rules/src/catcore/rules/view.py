@@ -2,6 +2,7 @@
 cat reads it the same way (`catcore.blackboard.view`)."""
 from catcore.blackboard.view import (
     MODE_LABEL,
+    REPORT_LABEL,
     STRETCH_LABEL,
     MarkFact,
     RunFacts,
@@ -17,9 +18,9 @@ from catcore.blackboard.view import (
     part_of,
     read,
     reply_of,
-    stretch_began,
+    report_of,
     stretch_of,
     under_containment,
 )
 
-__all__ = ["MODE_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment", "assessor", "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read", "reply_of", "stretch_began", "stretch_of", "under_containment"]
+__all__ = ["MODE_LABEL", "REPORT_LABEL", "STRETCH_LABEL", "MarkFact", "RunFacts", "View", "after_of", "as_comment", "assessor", "by_a_person", "by_cat_alone", "incident_of", "mode_of", "of_replies", "part_of", "read", "reply_of", "report_of", "stretch_of", "under_containment"]

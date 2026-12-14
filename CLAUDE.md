@@ -60,15 +60,30 @@ section for a part before changing that part.
   the newest replaces the one before (`record_commentary`), and why a cycle
   of autonomous mode chose that line of work (`record_choice`), where every
   cycle is kept beside the others.
-- **A stretch is cat's own and has no record on the ledger** (kltm,
-  2026-12-13; the `operations` plan's section 24 quotes him). Nothing in the
-  blackboard knows what a stretch is: the grant's counts are over a window
-  that ends now, how long cat works before reporting is `cat.report_every_s`
-  in the settings, and what each cycle decided is kept by cat (its log, and
-  its own store under the fact `stretch`). What reaches the ledger is the one
-  sentence saying why a cycle chose a line, on the first record of that line.
-  An issue an earlier release opened for a stretch is recognised and left
-  exactly as it stands: no input is taken on it and no rule touches it.
+- **Whether cat works by itself is cat's own state, and so is a stretch**
+  (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
+  in the blackboard knows the mode or what a stretch is. It lives in
+  `cat/.../mode.py`, in cat's own store under the fact `mode`: the mode, when
+  the stretch began, what each cycle decided, and what a person last said to
+  do next, which goes when the stretch does. A person changes it by telling
+  cat so in a channel thread (`set_mode`, `call_meeting`, `clear_meeting` in
+  `cat/.../tools.py`); nothing on the ledger carries it and `DASHBOARD.md`
+  does not publish it. What the blackboard needs of cat is only that a launch
+  is cat's own, which the actor on the input says, and how much cat started
+  inside the grant's window, which it reads from the ledger: the grant's
+  counts are over a window that ends now, and how long cat works before
+  reporting is `cat.report_every_s` in the settings. What reaches the ledger
+  from a cycle is the one sentence saying why it chose a line, on the first
+  record of that line. An issue an earlier release opened for the mode or for
+  a stretch is recognised and left exactly as it stands: no input is taken on
+  it and no rule touches it.
+- **A report is an artifact cat creates.** cat opens an issue for it
+  (`client.open_report`), writes its body, and carries a `Report` record in
+  it; the blackboard labels it `kind:report` (`repair.py` `_cohere_report`)
+  and does nothing else — no account, no reply, no closing. A person reads it
+  and tells cat what is next; nothing said on a report issue asks the
+  blackboard for anything. A status report a person asks for in a thread is
+  said there and written nowhere.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in

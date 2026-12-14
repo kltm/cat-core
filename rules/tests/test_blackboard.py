@@ -398,7 +398,6 @@ def test_what_the_timer_could_not_do_is_written_down() -> None:
     board.tick()
     assert noted == [("watch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
                      ("held-launch-failed", {"issue": number, "error": "IndexError", "detail": "boom"}),
-                     ("mode-not-opened", {"error": "IndexError", "detail": "boom"}),
                      ("dashboard-failed", {"error": "IndexError", "detail": "boom"})]
 
 

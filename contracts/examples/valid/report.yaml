@@ -1,0 +1,9 @@
+# The marker in the body of the issue cat opens for a report of its own.
+kind: Report
+contract_version: "0.1"
+ledger: example-org/ledger
+opened_at: "2026-12-13T21:00:00Z"
+report_kind: meeting
+began_at: "2026-12-13T19:00:00Z"
+cycles: 4
+meeting_reason: all-lines-cold

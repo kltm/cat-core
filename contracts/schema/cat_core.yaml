@@ -179,14 +179,18 @@ enums:
           until a person clears it.
 
   ReportKind:
-    description: The kinds of report cat records on the mode's issue.
+    description: The kinds of report cat writes.
     permissible_values:
       status:
         description: Where the work stands. It stops nothing and asks for nothing.
       meeting-call:
-        description: cat calls a meeting, and says why from a fixed list.
+        description: >-
+          No longer written as a report. cat calling a meeting is cat's own
+          state and is said in the group's channel, not filed.
       meeting:
-        description: The meeting's own report, which a person then clears.
+        description: >-
+          The report that ends a stretch, after which cat starts nothing by
+          itself until a person tells it to carry on.
 
   MeetingReason:
     description: Why cat called a meeting by itself.
@@ -460,17 +464,29 @@ enums:
           avoided, or looked for and not found - with its evidence; or, on
           such a record, confirm or withdraw it.
       set_mode:
-        description: Turn autonomous mode on or off, for the installation. A person's.
+        description: >-
+          No longer asked for. Whether cat starts work by itself is cat's
+          own state: a person turns it on and off by telling cat so, and
+          the group bounds it by what RESOURCES grants. Inputs written
+          before carry it.
       interrupt:
-        description: Call a meeting. A person's.
+        description: >-
+          No longer asked for. A person asks cat for a meeting by telling
+          cat so. Inputs written before carry it.
       request_report:
-        description: Ask cat for a status report, which stops nothing. A person's.
+        description: >-
+          No longer asked for. A person asks cat for a report by telling
+          cat so. Inputs written before carry it.
       record_report:
-        description: cat's report - a status report, the call of a meeting, or the meeting's own.
+        description: >-
+          No longer asked for. A report is an artifact cat creates: cat
+          opens an issue for it, with a `Report` record in its body.
+          Inputs written before carry it.
       clear_report:
         description: >-
-          Clear a meeting's report, with a go-ahead or a change of
-          direction in the person's own words. Any person's.
+          No longer asked for. A person tells cat to carry on, with a
+          go-ahead or a change of direction in their own words. Inputs
+          written before carry it.
 
   EventKind:
     description: What the blackboard tells cat happened.
@@ -557,19 +573,21 @@ enums:
       state-withdrawn:
         description: A record of what is known not to be so was withdrawn.
       mode-opened:
-        description: The issue that holds the installation's mode was opened.
+        description: >-
+          No longer written. The issue that held the installation's mode
+          was opened. Replies written before carry it.
       mode-set:
-        description: Autonomous mode was turned on or off.
+        description: No longer written. Autonomous mode was turned on or off.
       meeting-called:
-        description: A meeting was called; cat starts nothing more by itself.
+        description: No longer written. A meeting was called.
       report-requested:
-        description: A person asked for a status report.
+        description: No longer written. A person asked for a status report.
       report-recorded:
-        description: cat recorded a report.
+        description: No longer written. cat recorded a report.
       meeting-cleared:
-        description: A person cleared the meeting's report.
+        description: No longer written. A person cleared the meeting's report.
       mode-unchanged:
-        description: What was asked of the mode changes nothing as it stands.
+        description: No longer written. What was asked of the mode changed nothing.
 
   CredentialKind:
     description: Where a credential is kept.
@@ -1325,13 +1343,37 @@ classes:
   Mode:
     is_a: Record
     description: >-
-      The issue on which an installation's mode is kept, as a marker in
-      that issue's body. The blackboard opens it. Each change of mode, each
-      call of a meeting, each report, and each clearance is said there and
-      answered there; the newest answer says what the mode is.
+      No longer opened. An installation's mode was once kept on an issue
+      the blackboard opened, where each change was said and answered. The
+      mode is cat's own state, which nothing but cat and the people talking
+      to it needs to know, so no issue holds it and none is opened. One an
+      earlier release opened carries this record and is left as it stands.
     attributes:
       ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
       opened_at: {range: datetime, required: true}
+
+  Report:
+    is_a: Record
+    description: >-
+      A report of cat's, as a marker in the body of an issue cat opens for
+      it. A report is an artifact cat creates: it says where the work
+      stands at the end of a stretch, or when a person asks for one on the
+      ledger. The body is cat's own words and the blackboard does not write
+      in it; the blackboard labels the issue and leaves it otherwise as cat
+      wrote it. A person reads it, and says what is next to cat.
+    attributes:
+      ledger: {required: true, pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$"}
+      opened_at: {range: datetime, required: true}
+      report_kind: {range: ReportKind, required: true}
+      began_at:
+        description: When the stretch this reports on began, where it reports on one.
+        range: datetime
+      cycles:
+        description: How many cycles of autonomous mode the stretch ran.
+        range: integer
+      meeting_reason:
+        description: Why cat called the meeting this report ends, where cat called it.
+        range: MeetingReason
 
   ProcedureStep:
     description: "One step of a procedure: what to do, how, and what it rests on."

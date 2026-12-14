@@ -37,7 +37,7 @@ from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, states, 
 
 from . import hazard, replies
 from .ledger import Comment, Issue
-from .view import View, incident_of, mode_of, stretch_of
+from .view import REPORT_LABEL, View, incident_of, mode_of, report_of, stretch_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -210,13 +210,14 @@ class Repairs:
         if incident is not None:
             self._cohere_incident(view, incident)
             return
-        if mode_of(view.issue, self.own) is not None:
-            self._cohere_mode(view)
+        if report_of(view.issue, self._cat_login) is not None:
+            self._cohere_report(view)
             return
-        if stretch_of(view.issue, self.own) is not None:
-            # An issue an earlier release opened for a stretch. There is no
-            # record of a stretch any more; one already written is left
-            # exactly as it stands, closed or open as its last pass left it.
+        if mode_of(view.issue, self.own) is not None or stretch_of(view.issue, self.own) is not None:
+            # An issue an earlier release opened for the mode or for a
+            # stretch. The mode is cat's own state and a stretch has no
+            # record; one already written is left exactly as it stands,
+            # closed or open as its last pass left it.
             return
         if view.known is not None:
             self._cohere_known(view)
@@ -460,6 +461,15 @@ class Repairs:
                 self._repaired(self._view(view.number), 7, "comment-collapsed", comment=comment.node_id)
                 wrote = True
         return wrote
+
+    def _cohere_report(self: Blackboard, view: View) -> None:
+        """A report cat wrote: its label, and no more. The words are cat's,
+        written with an intent behind them, so the blackboard does not
+        repair them, does not write an account into the body, and does not
+        close or reopen the issue. Labelling it is form, which is the
+        blackboard's; what it says is content, which is cat's."""
+        if REPORT_LABEL not in view.issue.labels:
+            self.ledger.set_label(view.number, REPORT_LABEL, True)
 
     def _cohere_incident(self: Blackboard, view: View, incident: model.Incident) -> None:
         """An incident's own issue: its label, whether it is open, and

@@ -7,8 +7,9 @@ Nothing outside this process is touched but the model: the ledger, the
 blackboard, and Slack are the tests' own, in memory. The ledger is seeded
 with a small group's work: a request of a person's that has returned, one
 that waits for a go-ahead, a line a person marked to avoid, a record of
-something refuted, an INTENT, and a grant. Then autonomous mode is turned on
-and cat is woken. After each cycle the run cat started, if any, is given the
+something refuted, an INTENT, and a grant. Then a person tells cat to work
+by itself — which is cat's own state and reaches no ledger — and cat is
+woken. After each cycle the run cat started, if any, is given the
 tests' stock result, which is about the first request's question whatever
 the Brief asked: a second cycle shows how cat reads a result that does not
 answer its Brief.
@@ -36,7 +37,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "rules"))
 
 from catcore.blackboard import documents
+from catcore.blackboard.view import report_of
 from catcore.cat import cat as cat_module
+from catcore.cat import mode as mode_of
 from catcore.contracts import CONTRACT_VERSION, dump, markers, model, parse
 from catcore.model import make
 from tests.board import ORG, ask, brief
@@ -134,10 +137,11 @@ def main(argv: list[str]) -> int:
     known(ledger, board, author="a-researcher", about=[done])
 
     board.tick()
-    mode = board.mode_number()
-    say(ledger, board, mode, "/autonomous")
+    # A person tells cat to work by itself. Whether cat does is cat's own
+    # state: nothing is written on the ledger for it.
     before = set(ledger.issues)
-    world.events(mode)          # cat hears of the mode, and the first cycle runs
+    world.works_by_itself()
+    world.cycles()              # the first cycle runs
 
     shown_to = 0
     for turn in range(1, cycles + 1):
@@ -188,10 +192,10 @@ def main(argv: list[str]) -> int:
             world.events(number)
     # What the cycles themselves cost, before any person asks for anything.
     in_cycles = counted.calls
-    # A person calls a meeting; the runs that are out return; cat reports.
+    # A person asks cat for its report; the runs that are out return; cat reports.
     world.cat.channel = "C0000000001"
-    say(ledger, board, mode, "/meeting")
-    world.events(mode)
+    world.cat.told_mode(mode_of.call_meeting(mode_of.read(world.cat.store), at=ledger.now(), by="Ana Lopez"))
+    world.cycles()
     for number in sorted(ledger.issues):
         if world.client.read(number).state in ("launching", "running"):
             push_status(ledger, board, number)
@@ -204,10 +208,11 @@ def main(argv: list[str]) -> int:
         if one.kind == "result":
             call = calls.get(one.call_id, {})
             show(f"(report) called {call.get('name')}", {"arguments": call.get("arguments")}, 1500)
-    print(f"\nthe mode is now: {board.mode()}")
-    reported = next((comment for comment in reversed(ledger.issue(mode).comments)
-                     if comment.author != world.board.own and "report" in comment.body[:40].lower()), None)
-    show("the report, as recorded", markers.without(reported.body) if reported else "NO REPORT", 9000)
+    print(f"\ncat's own state is now: {mode_of.read(world.cat.store).mode}")
+    written_at = [number for number in sorted(ledger.issues)
+                  if report_of(ledger.issue(number), world.cat.account) is not None]
+    show("the report, as cat wrote it",
+         markers.without(ledger.issue(written_at[-1]).body) if written_at else "NO REPORT", 9000)
     for channel, thread, text in world.slack.posts:
         show(f"posted to Slack ({channel}, thread {thread})", text)
     print(f"\nthe spending's keeper said: {says}")

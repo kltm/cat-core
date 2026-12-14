@@ -32,6 +32,7 @@ from catcore.contracts.validator import identity_failures as find_identity_failu
 from catcore.model import Tool
 
 from . import drive as google
+from . import mode as mode_of
 from . import notebook as notebook_module
 from . import procedure
 from .notebook import NotebookFailed
@@ -116,6 +117,10 @@ class Context:
     #: Told where a person asked for a status, so a turn of its own answers
     #: them there. A status is said, not written: nothing of it is filed.
     on_report: Callable[[str, str], None] | None = None
+    #: cat's own state - whether it works by itself - as read and as kept.
+    #: Nothing on the ledger holds it, so these reach cat's own store.
+    mode: Callable[[], Any] | None = None
+    on_mode: Callable[[Any], Any] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -138,6 +143,18 @@ class Context:
             raise Refused("not-from-a-direct-message")
         return {"actor_class": "person", "person": self.slack.name(self.message.user),
                 "message": self.slack.link(self.message.channel, self.message.ts)}
+
+    def said(self) -> str:
+        """The person's own words in the message this turn answers. What a
+        person says to do next is theirs, so it is kept as they wrote it."""
+        return plain(getattr(self.message, "text", "") or "", 1200)
+
+    def keep_mode(self, state: Any) -> Any:
+        """Write cat's own state, after a person changed it."""
+        if self.on_mode is None:
+            raise Refused("no-mode", note="This cat does not keep a mode.")
+        self.on_mode(state)
+        return state
 
     def asker(self) -> dict[str, Any] | None:
         """The person an input is written for, or None in a cycle of
@@ -1161,30 +1178,6 @@ def draft_procedure(ctx: Context, name: str, what_it_is_for: str, steps: list[di
 # The mode
 # ----------------------------------------------------------------------
 
-_MODES = {
-    "event-driven": "You act when a person asks, and start nothing by yourself.",
-    "autonomous": "You may also start work by yourself. People's requests go on as always.",
-    "meeting": "A meeting is called: you start nothing by yourself. People's requests go on as always.",
-    "awaiting-clearance": "The meeting's report is recorded, and you start nothing by yourself until a person "
-                          "clears it. People's requests go on as always.",
-}
-
-
-def _mode_issue(ctx: Context) -> int:
-    number = ctx.client.mode_at()
-    if number is None:
-        raise Refused("mode-not-opened", note="The blackboard has not yet opened the issue that holds the mode.")
-    return number
-
-
-def _of_the_mode(ctx: Context, what: str, write: Callable[[], Comment]) -> dict[str, Any]:
-    number = _mode_issue(ctx)
-    told = _ask(ctx, number, what, write)
-    told.pop("state", None)
-    told.pop("run", None)
-    return {**told, "mode": ctx.client.mode(), "kept_at": ctx.address(number)}
-
-
 def _granted(ctx: Context) -> dict[str, Any]:
     """What RESOURCES grants you to start by yourself, as the blackboard reads it."""
     granted = ctx.client.resources(ctx.ledger.partition("/")[0])
@@ -1199,31 +1192,77 @@ def _granted(ctx: Context) -> dict[str, Any]:
             "note": "This bounds only what you start by yourself. What a person asks for is not counted against it."}
 
 
+def _state(ctx: Context) -> mode_of.State:
+    if ctx.mode is None:
+        raise Refused("no-mode", note="This cat does not keep a mode.")
+    return ctx.mode()
+
+
+def _of_the_mode(ctx: Context, state: mode_of.State, was: str) -> dict[str, Any]:
+    """What a change of cat's own state answers. Nothing is written to the
+    ledger: whether cat works by itself is cat's own state, which nothing
+    but cat and the people talking to it needs to know."""
+    told: dict[str, Any] = {"mode": state.mode, "means": state.means()}
+    if state.mode == was:
+        told["unchanged"] = f"It was already `{was}`."
+    if state.mode == "autonomous":
+        told["resources"] = _granted(ctx)
+    return told
+
+
 def read_mode(ctx: Context) -> dict[str, Any]:
-    number = _mode_issue(ctx)
-    now = ctx.client.mode()
-    ctx.reads.append({"mode": now})
-    return {"mode": now, "means": _MODES.get(now, ""), "kept_at": ctx.address(number), "resources": _granted(ctx)}
+    state = _state(ctx)
+    ctx.reads.append({"mode": state.mode})
+    told: dict[str, Any] = {"mode": state.mode, "means": state.means(), "resources": _granted(ctx)}
+    if state.under_way and state.began is not None:
+        told["stretch"] = {"began": state.began.isoformat(), "cycles_so_far": len(state.cycles),
+                           "reports": state.reports or "none"}
+    if state.direction:
+        told["what_a_person_last_said_to_do"] = plain(state.direction, 1200)
+    return told
 
 
 def set_mode(ctx: Context, mode: str) -> dict[str, Any]:
-    person = ctx.person()
-    return _of_the_mode(ctx, "set_mode", lambda: ctx.client.set_mode(
-        mode, f"{person['person']} asked cat in Slack to set the mode to {mode}.", asked_for=person))
+    ctx.person()
+    if mode not in mode_of.SETTABLE:
+        raise Refused("mode-not-settable",
+                      note=f"A person sets `autonomous` or `event-driven`. For `{mode}`, ask for a meeting.")
+    state = _state(ctx)
+    was = state.mode
+    if mode == "autonomous" and _granted(ctx).get("granted") is not True:
+        # With nothing granted there is nothing to turn on, and a grant of
+        # nothing is how a group stops what cat starts by itself.
+        raise Refused("nothing-granted", note=str(_granted(ctx).get("note") or ""))
+    return _of_the_mode(ctx, ctx.keep_mode(mode_of.set_mode(
+        state, mode, at=ctx.now(), by=ctx.person()["person"], said=ctx.said())), was)
 
 
 def call_meeting(ctx: Context) -> dict[str, Any]:
+    """A person asks cat to stop starting work and report. cat finishes the
+    runs that are out, writes its report, and starts nothing more until a
+    person tells it to carry on."""
     person = ctx.person()
-    return _of_the_mode(ctx, "interrupt", lambda: ctx.client.interrupt(
-        f"{person['person']} called a meeting, through cat in Slack.", asked_for=person))
+    state = _state(ctx)
+    was = state.mode
+    if was in mode_of.SUSPENDED:
+        # Already stopping, or stopped with the report written: the person is
+        # told where things stand, and asking again is not an error.
+        return _of_the_mode(ctx, state, was)
+    return _of_the_mode(ctx, ctx.keep_mode(mode_of.call_meeting(
+        state, at=ctx.now(), by=person["person"])), was)
 
 
 def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:
+    """A person read the report and tells cat to carry on, with a go-ahead
+    or a change of direction in their own words."""
     person = ctx.person()
-    text = f"A clearance from {person['person']}, given to cat in Slack."
-    if direction.strip():
-        text += f"\n\nWhat they said is next, as cat took it: {plain(direction, 1200)}"
-    return _of_the_mode(ctx, "clear_report", lambda: ctx.client.clear_report(text, asked_for=person))
+    state = _state(ctx)
+    was = state.mode
+    if was not in mode_of.SUSPENDED:
+        return _of_the_mode(ctx, state, was)
+    said = plain(direction, 1200) or ctx.said()
+    return _of_the_mode(ctx, ctx.keep_mode(mode_of.carry_on(
+        state, at=ctx.now(), by=person["person"], said=said)), was)
 
 
 def assess(ctx: Context, number: int, value: str, reason: str, mine: bool = False, run: str = "") -> dict[str, Any]:
@@ -1443,13 +1482,15 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
               "required": ["key", "task"], "additionalProperties": False}},
           cannot={"type": "array", "items": {"type": "string"},
                   "description": "What you cannot do in this procedure, and so must say plainly."}),
-    _tool(read_mode, "Read the installation's mode: event-driven or autonomous, and whether a meeting is called "
-          "or its report awaits clearance; and what the group's RESOURCES grants you to start by yourself.", []),
-    _tool(set_mode, "Carry the person's word to turn autonomous mode on or off. Only when they said so.",
+    _tool(read_mode, "Read whether you are working by yourself: event-driven or autonomous, and whether a meeting "
+          "is called or your report awaits a person's word; and what the group's RESOURCES grants you to start by "
+          "yourself.", []),
+    _tool(set_mode, "The person tells you to start working by yourself, or to stop. Only when they said so.",
           ["mode"], mode={"type": "string", "enum": ["autonomous", "event-driven"]}),
-    _tool(call_meeting, "Carry the person's call of a meeting: what you start by yourself stops until a meeting's "
-          "report is cleared. Only when they said so.", []),
-    _tool(clear_meeting, "Carry the person's clearance of a meeting's report. Only when they said so.", [],
+    _tool(call_meeting, "The person asks you to stop starting work and report: you finish the runs that are out, "
+          "write your report, and start nothing more until a person tells you to carry on. Only when they said so.",
+          []),
+    _tool(clear_meeting, "The person tells you to carry on after your report. Only when they said so.", [],
           direction={"type": "string", "description": "What the person said is next, in a line or two of their "
                      "own meaning. Leave it out when they gave a plain go-ahead."}),
     _tool(assess, "Record an assessment of a result: the person's, or with mine=true your own, which stands "

@@ -126,28 +126,29 @@ to be under way that had not started.
 **`where_are_we.sh SETTINGS [USER@HOST] [SSH_KEY]`** prints what the
 installation is actually running, and reads only: this checkout's commit, tag,
 uncommitted and unpushed work; the settings' tag, digest, cycle and limits;
-RESOURCES **as the organization has it**, not as a clone has it; the mode, and
-the newest word a person said on the mode's issue; what waits on a person; and
-each service's release, health and spending state, with cat's newest cycles.
-Run it before a change and after one. A claim about live state that this has
-not printed is a recollection, not a fact.
+RESOURCES **as the organization has it**, not as a clone has it; the reports
+cat has written; what waits on a person; and each service's release, health
+and spending state, with cat's newest cycles. Run it before a change and
+after one. A claim about live state that this has not printed is a
+recollection, not a fact.
 
-Note how it finds a person's comment: by the absence of the system's own
-markers, not by the author's login, since an App's login does not end in
-`[bot]`. The first version got that wrong and reported the blackboard's own
-words as the person's.
+**Whether cat is working by itself is not among them, and cannot be.** Since
+`v0.1.0-rc51` it is cat's own state: no issue holds it, nothing on the ledger
+says what it is, and the dashboard does not publish it (kltm, 2026-12-13:
+"why does anything else need to know about what cat is doing, except cat and
+people communicating with it?"). To learn it, ask cat in the group's channel,
+or read the cat service's journal for a line whose body is `mode`.
 
-**`reset_a_stretch.sh SETTINGS DIRECTION_FILE [--apply]`** puts an
-installation back to a clean stretch: the mode to event-driven, every still
-open test request of the system's own closed (not merely marked, so it leaves
-the dashboard and cat's view), then the mode to autonomous with the direction
-file's words as the comment. Without `--apply` it says what it would do and
-changes nothing. It never touches a person's real requests, cat's store, or
-the records of earlier stretches.
+**`reset_a_stretch.sh SETTINGS [--apply]`** clears the ledger of the system's
+own test requests: every still open one closed, not merely marked, so it
+leaves the dashboard and cat's view. Without `--apply` it says what it would
+do and changes nothing. It never touches a person's real requests, cat's
+store, or the records of earlier stretches.
 
-Why the direction goes in that comment: since `v0.1.0-rc41` the direction cat
-is shown is the newest thing a person said **in this stretch**, by a clearance
-or by the comment that turned the mode on. Before that it came from a
+Beginning the stretch is a message to cat, not a script: tell cat in the
+group's channel to stop working by itself and then to start again. The words
+of that second message are the new stretch's direction. Since `v0.1.0-rc41`
+the direction cat is shown is the newest thing a person said **in this
+stretch** and goes when the stretch does; before that it came from a
 clearance alone and outlived its stretch — a one-word "hold" was still being
-obeyed two stretches later, while the words of the comment that turned the
-mode back on were never shown at all.
+obeyed two stretches later.

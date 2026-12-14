@@ -6,6 +6,7 @@ import json
 
 from catcore.blackboard.client import Client
 from catcore.cat import Cat
+from catcore.cat import mode as mode_of
 from catcore.cat.slack import Memory
 from catcore.cat.store import Entry, Store
 from catcore.cat.turn import Limits
@@ -94,6 +95,26 @@ class World:
         while self.cat.works():
             pass
         return message
+
+    def works_by_itself(self, direction: str = "") -> None:
+        """A person tells cat to start working by itself. Whether cat does
+        is cat's own state: nothing is written on the ledger for it, and
+        nothing but cat is told. A cycle is put in cat's queue, which
+        `cycles` runs."""
+        at = self.ledger.now()
+        self.cat.told_mode(mode_of.State(mode="autonomous", since=at, by="Ana Lopez", began=at,
+                                         direction=direction))
+
+    def stops_by_itself(self) -> None:
+        """A person tells cat to stop working by itself."""
+        self.cat.told_mode(mode_of.set_mode(mode_of.read(self.cat.store), "event-driven",
+                                            at=self.ledger.now(), by="Ana Lopez"))
+
+    def cycles(self) -> None:
+        """cat wakes with no person asking, and runs what is in its queue."""
+        self.cat.wakes("an event")
+        while self.cat.works():
+            pass
 
     def events(self, number: int) -> None:
         """What the blackboard said since last time reaches cat, as its
@@ -621,43 +642,63 @@ def test_the_service_takes_in_on_start_what_the_blackboard_said_while_it_was_sto
 
 
 
-def test_cat_carries_a_persons_word_on_the_mode_and_never_from_a_direct_message() -> None:
+def test_cat_carries_a_persons_word_on_whether_it_works_by_itself_never_from_a_direct_message() -> None:
+    """Whether cat works by itself is cat's own state, and a person changes
+    it by telling cat in a channel thread. Nothing of it reaches the
+    ledger, and nothing said in a direct message changes it."""
     world = World(
+        calls("set_mode", mode="autonomous"),
+        "I am granted nothing to start by myself.",
         calls("read_mode"),
         calls("set_mode", mode="autonomous"),
-        "Autonomous mode is on.",
+        "I am working by myself now.",
+        # A person's word puts a cycle in cat's queue at once, which the same
+        # call drains: cat does not wait for the clock to start working.
+        calls("decide", summary="Nothing to start yet."),
         calls("call_meeting"),
-        "A meeting is called.",
+        "I will finish what is out and report.",
         calls("clear_meeting", direction="Look at the second pathway first."),
-        "Nothing to clear: no report is recorded yet.",
+        "Carrying on; no report, then.",
+        calls("decide", summary="Nothing to start yet."),
         calls("set_mode", mode="event-driven"),
-        "I cannot change the mode from a direct message.",
+        "I cannot change that from a direct message.",
     )
-    # Before the blackboard's first round there is no issue for the mode, and the tools say so.
-    assert json.loads(tools_call(world, "read_mode")) == {
-        "refused": "mode-not-opened", "note": "The blackboard has not yet opened the issue that holds the mode."}
+    # With nothing granted there is nothing to turn on, and the tool says so.
+    asked = world.says(ANA, f"<@{world.slack.own_id()}> please start working by yourself")
+    refused = json.loads(next(one for one in world.cat.store.thread(
+        f"slack:{CHANNEL}:{asked.ts}").history if one.kind == "result").text)
+    assert refused["refused"] == "nothing-granted" and "RESOURCES.md" in refused["note"]
+    assert mode_of.read(world.cat.store).mode == "event-driven"
     grant(world.ledger)
     world.board.tick()
-    mode = world.board.mode_number()
-    first = world.says(ANA, f"<@{world.slack.own_id()}> please turn autonomous mode on")
+    issues = set(world.ledger.issues)
+
+    first = world.says(ANA, f"<@{world.slack.own_id()}> please start working by yourself")
     history = world.cat.store.thread(f"slack:{CHANNEL}:{first.ts}").history
     read, told = (json.loads(entry.text) for entry in history if entry.kind == "result")
-    assert read["mode"] == "event-driven" and read["kept_at"].endswith(f"/issues/{mode}")
+    assert read["mode"] == "event-driven"
     assert (read["resources"]["granted"], read["resources"]["runs_in_a_window"]) == (True, 3)
-    assert (told["enacted"], told["mode"]) == (True, "autonomous") and world.board.mode() == "autonomous"
-    # The ledger names the person and links their message; cat wrote neither.
-    reply = world.client.read(mode).replies[-1][1]
-    assert (reply.event.asked_by.actor_class, reply.event.asked_by.person) == ("cat", "Ana Lopez")
-    assert reply.event.asked_by.message.startswith("https://")
-    world.says(BEN, "let's have a meeting", first.ts)
-    assert world.board.mode() == "meeting"
-    # A clearance before the report is carried, answered, and changes nothing; the person's direction is on the ledger.
-    world.says(BEN, "cleared: look at the second pathway first", first.ts)
-    assert world.board.mode() == "meeting"
-    assert "second pathway" in world.ledger.issue(mode).comments[-2].body
-    world.says(ANA, "turn it off", direct=True)
+    assert told["mode"] == "autonomous" and mode_of.read(world.cat.store).mode == "autonomous"
+    # The person who said it is kept, with their own words as the direction.
+    held = mode_of.read(world.cat.store)
+    assert held.by == "Ana Lopez" and "start working by yourself" in held.direction
+    # And nothing of it is on the ledger: no issue opened, none commented on.
+    assert set(world.ledger.issues) == issues
+    assert all(not world.ledger.issue(n).comments for n in issues)
+
+    world.says(BEN, "stop starting things and give us a report", first.ts)
+    assert mode_of.read(world.cat.store).mode == "meeting"
+    # Telling it to carry on before the report is written waves the report
+    # off: a stretch causes one unless a person says it is not needed.
+    world.says(BEN, "carry on: look at the second pathway first", first.ts)
+    held = mode_of.read(world.cat.store)
+    assert (held.mode, held.by) == ("autonomous", "Ben Okafor")
+    assert "second pathway" in held.direction
+    world.says(ANA, "stop working by yourself", direct=True)
     refused = json.loads(world.cat.store.thread("slack:D0000000001:").history[-2].text)
-    assert refused == {"refused": "not-from-a-direct-message"} and world.board.mode() == "meeting"
+    assert refused == {"refused": "not-from-a-direct-message"}
+    assert mode_of.read(world.cat.store).mode == "autonomous"
+    assert set(world.ledger.issues) == issues
 
 
 def tools_call(world: World, name: str, **arguments: object) -> str:

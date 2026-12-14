@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from catcore.blackboard.view import View, incident_of, mode_of, stretch_of
+from catcore.blackboard.view import View, incident_of, mode_of, report_of, stretch_of
 from catcore.contracts import CONTRACT_VERSION, causes, markers, model
 
 if TYPE_CHECKING:
@@ -428,7 +428,8 @@ class Accounts:
                 and not view.synthesis and view.procedure is None
                 and incident_of(view.issue, self.own) is None
                 and mode_of(view.issue, self.own) is None
-                and stretch_of(view.issue, self.own) is None)
+                and stretch_of(view.issue, self.own) is None
+                and report_of(view.issue, self._cat_login) is None)
 
     def _write_account(self: Blackboard, number: int) -> None:
         """Write the account of a record from its acts, where it differs
@@ -477,3 +478,28 @@ class Accounts:
             kept = said.model_copy(update={"kind": "Commentary", "contract_version": CONTRACT_VERSION,
                                            "written_by": who, "source": answers, "at": self.now()})
             self._say(view, "commentary-recorded", answers=answers, who=who, operation=operation, commentary=kept)
+
+    def _choice(self: Blackboard, view: View, answers: str, who: model.Actor, ask: model.Ask) -> None:
+        """Why a cycle of autonomous mode gave this line of work its
+        attention, in cat's own words, placed in the account of that work.
+
+        A stretch is cat's own concept and has no record on the ledger: what
+        a cycle read, wrote and spent stays with cat, and only the sentence
+        that explains a choice is written here, where a reader of the work
+        will look for it. Every cycle that chose this line is kept beside the
+        others, unlike cat's reading of a record, where the newest replaces
+        the one before: attention over time is what a meeting reviews.
+        """
+        operation = "record_choice"
+        lead = ask.lead
+        if who.actor_class != "cat":
+            self._refuse(view, answers, who, operation, "choice.not-from-cat")
+        elif lead is None or not lead.why.strip() or ask.cycle is None:
+            self._refuse(view, answers, who, operation, "choice.says-nothing")
+        elif not self._has_an_account(view):
+            # An incident, work under a procedure: a text the blackboard
+            # writes whole, with no account to put a reading in.
+            self._refuse(view, answers, who, operation, "choice.no-account")
+        else:
+            self._say(view, "line-chosen", answers=answers, who=who, operation=operation,
+                      cycle=ask.cycle, lead=lead)

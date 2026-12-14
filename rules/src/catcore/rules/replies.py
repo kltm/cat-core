@@ -26,6 +26,9 @@ _OPERATIONS = {
     "correct_outcome": "the correction",
     "record_answer": "the answer record",
     "give_files": "the files given",
+    # The five below are no longer asked for: whether cat works by itself is
+    # cat's own state, and a report is an issue cat opens. Kept for inputs
+    # already on a ledger, whose replies must still read back the same way.
     "set_mode": "the change of mode",
     "interrupt": "the call of a meeting",
     "request_report": "the request for a report",
@@ -235,7 +238,10 @@ LEFT = {
     "given-files-elsewhere": "Each file where the one who gave it had put it, and any copy given on to another request, such as a part of this one: report that request too.",
 }
 
-MODE_TITLE = "The mode of this installation"
+#: What each mode was said to be. No longer written: whether cat works by
+#: itself is cat's own state. Kept here word for word, because the
+#: blackboard's own copy of a reply must match the comment it was written
+#: as, and these replies are on the ledger already.
 _MODES = {
     "event-driven": "cat acts when a person asks, and starts nothing by itself.",
     "autonomous": "cat also starts work by itself, within RESOURCES. People's requests go on as always.",
@@ -244,12 +250,6 @@ _MODES = {
     "awaiting-clearance": "The meeting's report is recorded. cat starts nothing by itself until a person clears "
                           "it. People's requests go on as always.",
 }
-_MODE_HELP = ("What can be said here, each on a line by itself: `/autonomous` or `/event-driven` turns "
-              "autonomous mode on or off; `/meeting` calls a meeting; `/report` asks cat for a status report, "
-              "which stops nothing; `/clear` clears a meeting's report. While a report awaits clearance, any "
-              "comment a person writes here clears it, and their words are the go-ahead or the change of "
-              "direction. The same can be said to cat in a channel thread.")
-REFUSALS["mode.nothing-asked"] = "Nothing was asked for that this issue takes. " + _MODE_HELP
 _REASONS = {
     "a-period": "cat has worked as long as it goes before reporting",
     "all-lines-cold": "no line of work is warm",
@@ -261,15 +261,6 @@ _REASONS = {
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",
 }
-
-
-def mode_body(record: model.Mode) -> str:
-    """The body of the issue that holds the installation's mode."""
-    what = ("This issue holds the mode of this installation of the CAT System. There is one mode for the whole "
-            "of it. The blackboard's newest reply below says what it is.")
-    states = "\n".join(f"- **{name.replace('-', ' ') if name == 'awaiting-clearance' else name}**: {says}"
-                       for name, says in _MODES.items())
-    return "\n\n".join([what, states, _MODE_HELP, markers.encode(markers.MODE, record)])
 
 
 _KNOWN = {"refuted": "refuted: a claim that was tested and found false",
@@ -740,6 +731,11 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
             parts.append(f"The result is contained: it is not to be relayed, published, or quoted. "
                          f"Incident #{reply.incident.issue}: a person answers there, with `/remove` or `/dismiss`.")
     elif reply.mode is not None and reply.enacted:
+        # No longer written. The blackboard once kept the installation's
+        # mode on an issue of its own; whether cat works by itself is cat's
+        # own state, which a person changes by telling cat so. These replies
+        # are rendered because they are on the ledger already, and the
+        # blackboard's own copy must match the comment it was written as.
         now = str(getattr(reply.mode, "value", reply.mode))
         why = str(getattr(reply.meeting_reason, "value", reply.meeting_reason) or "")
         head = {
