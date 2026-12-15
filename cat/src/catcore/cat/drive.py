@@ -107,3 +107,33 @@ class GoogleDrive:
         if int(meta.get("size") or 0) > most:
             raise DriveFailed("too-large")
         return Shared(**named, content=self._content(f"{API}/{file_id}", most, alt="media", supportsAllDrives="true"))
+
+    def search(self, words: str, most: int = 10) -> list[dict[str, Any]]:
+        """Files the reader account can see whose name or text holds the
+        words. What it cannot see is not here and is not said to be absent:
+        a document nobody shared with cat is simply not cat's to know of."""
+        safe = words.replace("\\", "\\\\").replace("'", "\\'").strip()
+        if not safe:
+            return []
+        reply = self._get(API, q=f"fullText contains '{safe}' and trashed = false",
+                          fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+                          pageSize=str(max(1, min(most, 50))), supportsAllDrives="true",
+                          includeItemsFromAllDrives="true", corpora="allDrives")
+        return [_named(one) for one in (reply.get("files") or [])][:most]
+
+    def folder(self, folder_id: str, most: int = 50) -> list[dict[str, Any]]:
+        """What a folder holds, as the reader account sees it."""
+        reply = self._get(API, q=f"'{folder_id}' in parents and trashed = false",
+                          fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+                          pageSize=str(max(1, min(most, 100))), supportsAllDrives="true",
+                          includeItemsFromAllDrives="true", corpora="allDrives")
+        return [_named(one) for one in (reply.get("files") or [])][:most]
+
+
+def _named(one: dict[str, Any]) -> dict[str, Any]:
+    """One file, as cat is told of it: never its content, which is read by
+    asking for it."""
+    return {"id": str(one.get("id") or ""), "name": str(one.get("name") or ""),
+            "kind": str(one.get("mimeType") or "").rpartition(".")[2] or str(one.get("mimeType") or ""),
+            "changed": str(one.get("modifiedTime") or "")[:10],
+            "address": str(one.get("webViewLink") or "")}

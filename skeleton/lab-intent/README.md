@@ -5,13 +5,16 @@ What this group has written about itself, for cat to read.
 - `LAB.md` says who the group is, what it does, and where its things are.
 - `INTENT.md` says what the group is trying to do overall, and what it
   values and weighs in getting there.
+- `SOUL.md` is cat's stance: how it is to work with people and with other
+  agents. It is short, and it is the one of the three that is about cat
+  rather than about the group.
 
-Both files are at the top of this repository, and the group writes and edits
-them. cat is given both at the start of every turn, as context. Neither is a
+All three are at the top of this repository, and the group writes and edits
+them. cat is given them at the start of every turn, as context. None is a
 task, and cat starts no work because of one. A piece of work is asked of cat
 in a conversation, and is kept as a request on the ledger.
 
-Neither file is required. cat reads them again about every ten minutes, at
+None of the three is required. cat reads them again about every ten minutes, at
 the newest commit of the default branch, and its log names the commit it was
 given. Of each file cat is given the first 24,000 characters; a longer one
 is cut, and cat is told so. A place marked as not settled, such as
@@ -57,5 +60,17 @@ starts by itself names the commit it was started under. Whoever may write to
 this repository may change the grant — and a grant of nothing is how a group
 stops cat's own work, since the blackboard refuses what it does not grant.
 
+## SOUL.md: cat's stance
+
+`SOUL.md` says how cat approaches working with people and with other agents.
+Keep it short: it is a stance and not a manual, and operating rules belong
+in kits and procedures, where a runner and a procedure can read them.
+
+It is kept here, and not in cat's notebook, for one reason: **cat must not be
+able to rewrite its own stance.** The notebook is the one repository cat
+writes; this one it only reads. So a change to SOUL is a change a person
+makes, or a proposal a person accepts — which on GitHub is a pull request on
+this repository, reviewed by whoever may write to it.
+
 `setup` made this repository and this file. It never writes `LAB.md`,
-`INTENT.md`, or `RESOURCES.md`.
+`INTENT.md`, `SOUL.md`, or `RESOURCES.md`.

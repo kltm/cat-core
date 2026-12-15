@@ -313,7 +313,9 @@ and give the address.
 
 DOCUMENTS = """What this group has written about itself
 - Below {are} the group's {names}, as the group wrote {them}. LAB says who the group is, what it does, and \
-where its things are. INTENT says what the group is trying to do overall, and what it values and weighs.
+where its things are. INTENT says what the group is trying to do overall, and what it values and weighs. \
+SOUL is how you are to work with people and with other agents: it is your stance, written by the group, and \
+where it bears on how you answer it is what you follow.
 - Use them as context: to write a Brief that fits the group, to say how a result bears on what the group is \
 doing, and to judge how much attention a thing deserves. A runner reads neither: put what it needs from them \
 into the Brief, in your own words.
@@ -333,7 +335,7 @@ LAST_STEP = ("[cat-core] This turn has reached its limit and no tool can be call
 def _documents(documents: Mapping[str, Any]) -> str:
     """The group's documents as a part of the prompt, each between its own
     marks and named with the version it was read at."""
-    held = [documents[name] for name in ("LAB", "INTENT") if name in documents]
+    held = [documents[name] for name in ("LAB", "INTENT", "SOUL") if name in documents]
     if not held:
         return ""
     texts = "\n".join(

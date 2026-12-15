@@ -101,6 +101,9 @@ class Context:
     #: Searching cat's index of the records: what is near a question, as
     #: rows. None where the installation names no deployment for vectors.
     search_index: Callable[[str, int], list[dict[str, Any]]] | None = None
+    #: Reading a page: `corpus` for one the group has mirrored, `live` for
+    #: the open web. None where this installation reads no pages.
+    read_page: Callable[[str, str], dict[str, Any] | None] | None = None
     #: Things to come back to, asked one of three ways: `make`, `list`,
     #: `cancel`. None where the installation keeps none. A task's message is
     #: never said from here: only the ticker delivers.
@@ -467,6 +470,40 @@ def _into_the_notebook(ctx: Context, kept: str, content: bytes, text: str | None
                     "behave. To give it with a request, name it in documents. To read on in a long one, call "
                     "read_document with this repository and path_of_the_text.",
             "text": text[:DOCUMENT]}
+
+
+def search_drive(ctx: Context, words: str, most: int = 10) -> dict[str, Any]:
+    """Files in Drive that the reader account can see, by their words.
+
+    What nobody shared with cat is not here, and is not reported as absent:
+    cat cannot tell a document that does not exist from one it was not shown.
+    Say which of the two you mean when you report nothing found.
+    """
+    if ctx.drive is None:
+        raise Refused("drive-not-set-up")
+    try:
+        found = ctx.drive.search(plain(words, 200), max(1, min(int(most), 50)))
+    except google.DriveFailed as failed:
+        raise Refused(f"drive-{failed.reason}") from None
+    ctx.reads.append({"searched_drive": plain(words, 200), "found": len(found)})
+    return {"words": plain(words, 200), "found": found, "read_as": ctx.drive.account,
+            "note": "These are what that account has been shared. A document nobody shared with it is not here, "
+                    "which is not the same as its not existing."}
+
+
+def list_drive_folder(ctx: Context, folder: str, most: int = 50) -> dict[str, Any]:
+    """What a Drive folder holds, as the reader account sees it."""
+    if ctx.drive is None:
+        raise Refused("drive-not-set-up")
+    which = google.file_id(folder) or folder.strip()
+    if not which:
+        raise Refused("not-an-address-of-a-google-file")
+    try:
+        found = ctx.drive.folder(which, max(1, min(int(most), 100)))
+    except google.DriveFailed as failed:
+        raise Refused(f"drive-{failed.reason}") from None
+    ctx.reads.append({"listed_drive": which, "found": len(found)})
+    return {"folder": which, "found": found, "read_as": ctx.drive.account}
 
 
 def take_google_doc(ctx: Context, address: str) -> dict[str, Any]:
@@ -919,6 +956,42 @@ def _mark_of(ctx: Context, view: View, mark: Any) -> dict[str, Any]:
             "reason": plain(markers.worded(source.body, markers.MARK_COMMANDS)[1]
                             if source is not None and markers.worded(source.body, markers.MARK_COMMANDS)
                             else getattr(source, "body", ""), 400) or None}
+
+
+def fetch_url(ctx: Context, address: str) -> dict[str, Any]:
+    """A page the group has mirrored into its corpus, as the corpus holds it.
+
+    Never the network: a page behind a sign-in or a site read at the group's
+    pace is in the corpus because it cannot or should not be fetched, and a
+    tool that quietly went live would make the mirror pointless.
+    """
+    if ctx.read_page is None:
+        raise Refused("no-corpus", note="This group has written no corpus, so it has mirrored no page.")
+    found = ctx.read_page("corpus", plain(address, 500))
+    if found is None:
+        raise Refused("not-in-the-corpus",
+                      note="The corpus does not hold that page. Read it with browse_page if it is open to anyone, "
+                           "and say that you read it live.")
+    ctx.reads.append({"page": plain(address, 200), "from": found["from"]})
+    return found
+
+
+def browse_page(ctx: Context, address: str) -> dict[str, Any]:
+    """A page of the open web, as it stands now.
+
+    Nothing read here is kept: what the group's corpus holds is the group's
+    to decide. Where the corpus already holds the page, it is served from
+    there instead, and says so.
+    """
+    if ctx.read_page is None:
+        raise Refused("cannot-read-pages", note="This installation does not let cat read pages.")
+    try:
+        found = ctx.read_page("live", plain(address, 500))
+    except Exception as err:  # noqa: BLE001 -- the reason is a word, and is cat's to pass on
+        why = getattr(err, "why", "") or "unreachable"
+        raise Refused(f"page-{why}", note=str(getattr(err, "note", "")) or None) from None
+    ctx.reads.append({"page": plain(address, 200), "from": found["from"]})
+    return found
 
 
 def come_back_to(ctx: Context, says: str, at: str = "", when_files: str = "") -> dict[str, Any]:
@@ -1524,6 +1597,13 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(take_attachment, "Take a file a person attached to the message you are answering: a brief to carry "
           "out. It gives the text, and the name to give it by in file_request, file_whole, or give_documents.",
           [], file_name={"type": "string", "description": "The file's name, when the message has more than one."}),
+    _tool(search_drive, "Find files in Drive the group has shared with you, by their words. What nobody shared "
+          "with you is not found, which is not the same as its not existing — say which you mean.", ["words"],
+          words={"type": "string", "description": "What to look for."},
+          most={"type": "integer", "minimum": 1, "maximum": 50}),
+    _tool(list_drive_folder, "What a Drive folder holds, as you see it.", ["folder"],
+          folder={"type": "string", "description": "The folder's address, or its id."},
+          most={"type": "integer", "minimum": 1, "maximum": 100}),
     _tool(take_google_doc, "Take a Google Doc, or a file in Google Drive, that a person gave you the address "
           "of and has shared with you: a brief to carry out. It gives the text, and the name to give it by in "
           "file_request, file_whole, or give_documents.", ["address"],
@@ -1573,6 +1653,12 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(fetch_url, "Read a page the group has mirrored into its corpus, as the corpus holds it. For a page "
+          "behind a sign-in, or a site that is read at the group's pace and not at yours.", ["address"],
+          address={"type": "string", "description": "The page's address."}),
+    _tool(browse_page, "Read a page of the open web as it stands now. Nothing you read here is kept; where the "
+          "corpus already holds the page you are given that instead, and told so.", ["address"],
+          address={"type": "string", "description": "The page's address."}),
     _tool(come_back_to, "Keep something for the person to be come back to: at a time they name, or when the next "
           "new record of the ledger names a person. Say nothing of it now beyond that you have kept it — the "
           "message comes when it is due. Only when they asked.", ["says"],
@@ -1749,6 +1835,7 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     has_index = ctx is not None and ctx.search_index is not None
     has_corpus = ctx is not None and ctx.corpus is not None
     has_tasks = ctx is not None and ctx.tasks is not None
+    has_pages = ctx is not None and ctx.read_page is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
     has_kits = ctx is not None and (bool(ctx.kit_repositories) or ctx.notebook is not None)
@@ -1757,8 +1844,11 @@ def offered(ctx: Context | None = None) -> list[Tool]:
             if (tool.name != "web_search" or has_search) and (tool.name != "search_records" or has_index)
             and (tool.name not in ("search_corpus", "grep_corpus", "describe_corpus") or has_corpus)
             and (tool.name not in ("come_back_to", "things_to_come_back_to", "let_it_go") or has_tasks)
+            and (tool.name != "browse_page" or has_pages) and (tool.name != "fetch_url" or (has_pages and has_corpus))
             and (tool.name != "take_attachment" or has_notebook)
-            and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
+            and (tool.name != "take_google_doc" or has_drive)
+            and (tool.name not in ("search_drive", "list_drive_folder")
+                 or (ctx is not None and ctx.drive is not None)) and (tool.name != "find_kits" or has_kits)
             and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
 

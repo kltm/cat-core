@@ -10,6 +10,14 @@ files, runs without what is missing.
 Each is read at one commit of the repository, so that what cat was given on
 a turn can be named exactly.
 
+`SOUL.md`, beside them, is cat's stance: how it approaches working with
+people and with other agents. It is short, and it is the group's to change
+by a proposal a person accepts — which is a pull request on this repository,
+so the accepting is GitHub's review and nothing is built for it. It is kept
+here rather than in cat's notebook for one reason: **cat must not be able to
+rewrite its own stance**, and the notebook is the one repository cat writes
+(design decision 2, settled by kltm 2026-12-15).
+
 `RESOURCES.md`, beside them, says what the group grants cat to do by itself
 in autonomous mode. Its front matter (the lines between two lines of `---`
 at its top) is what code reads, as a `Resources` record; the rest is for
@@ -27,7 +35,7 @@ from .ledger import Ledger
 
 REPOSITORY = "lab-intent"
 #: The documents, by the name they are known by, and the file each is.
-FILES = {"LAB": "LAB.md", "INTENT": "INTENT.md"}
+FILES = {"LAB": "LAB.md", "INTENT": "INTENT.md", "SOUL": "SOUL.md"}
 #: What the group grants cat to do by itself.
 RESOURCES = "RESOURCES.md"
 #: How much of one document is given to cat, in characters.

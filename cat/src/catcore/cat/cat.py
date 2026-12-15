@@ -28,6 +28,7 @@ from . import corpus as corpus_of
 from . import cycle, gate, tools, turn
 from . import index as index_of
 from . import mode as mode_of
+from . import pages as pages_of
 from . import tasks as tasks_of
 from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import cycle as cycle_system
@@ -237,6 +238,22 @@ class Cat:
         return [{"number": one.number, "address": f"https://github.com/{self.ledger}/issues/{one.number}",
                  "title": one.title, "state": one.state or None, "nearness": one.nearness}
                 for one in index_of.search(self.index, vector[0], most=most, kind="record")]
+
+    def _reads_a_page(self, how: str, address: str) -> dict[str, Any] | None:
+        """A page, from the corpus or from the open web.
+
+        A page the corpus holds is served from the corpus whichever tool
+        asked: the mirror exists because the page cannot be fetched or
+        should not be, and a live read would make it pointless.
+        """
+        held = pages_of.of_the_corpus(address, self.corpus.files)
+        if held is not None:
+            return {"address": held.address, "from": held.from_where, "text": held.text}
+        if how == "corpus":
+            return None
+        read = pages_of.live(address)
+        return {"address": read.address, "from": read.from_where, "text": read.text,
+                "note": "Read live and kept nowhere. What the group's corpus holds is the group's to decide."}
 
     def _of_the_tasks(self, how: str, given: dict[str, Any]) -> dict[str, Any]:
         """Things to come back to, made, listed or called off. Never said
@@ -533,6 +550,7 @@ class Cat:
                             search_index=self._near if self.index is not None else None,
                             corpus=self._of_the_corpus if self.corpus.sources else None,
                             tasks=self._of_the_tasks if self.tasks else None,
+                            read_page=self._reads_a_page,
                             on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
@@ -626,7 +644,8 @@ class Cat:
                                 answered=self.answered, now=self.now, on_write=self._asked, search=self.search,
                                 kit_repositories=self.kit_repositories, alone=True, mode=self._state,
                                 search_index=self._near if self.index is not None else None,
-                                corpus=self._of_the_corpus if self.corpus.sources else None)
+                                corpus=self._of_the_corpus if self.corpus.sources else None,
+                                read_page=self._reads_a_page)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text)
