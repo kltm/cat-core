@@ -739,6 +739,9 @@ def test_cat_says_what_a_request_came_from_and_carries_a_persons_mark_and_what_i
     known = max(world.ledger.issues)
     seen = world.client.read(known)
     assert (seen.known, seen.provisional, seen.parents, seen.filed_by.person) == ("refuted", False, [first], "Ben Okafor")
+    # What it is about is in the body a person reads, not only in the marker:
+    # the connection is what someone follows the knowledge process by.
+    assert f"About #{first}." in seen.issue.body
     history = world.cat.store.thread(f"slack:{CHANNEL}:{thread}").history
     read = next(json.loads(entry.text) for entry in reversed(history) if entry.kind == "result" and "lines" in entry.text)
     line = read["lines"][0]

@@ -964,6 +964,13 @@ def record_known(ctx: Context, known: str, claim: str, evidence: list[dict[str, 
                   for one in record["evidence"])]
     if record.get("condition"):
         lines_of += ["", f"It depends on: {record['condition']}"]
+    # What it is about, where a person reads it and not only in the marker.
+    # A synthesis has said what it joins since it was built; this said it
+    # only in the hidden record, so the connection a reader needs to follow
+    # the knowledge process was there for an agent and not for them
+    # (requests 103, 108 and 113, 2026-12-15).
+    if record.get("about"):
+        lines_of += ["", "About " + ", ".join(f"#{number}" for number in record["about"]) + "."]
     lines_of += ["", f"Recorded for {person['person']}, through cat in Slack." if person else
                  "Recorded by cat, by itself: provisional until a person confirms it."]
     title = f"{head}: {record['claim']}"
