@@ -678,6 +678,16 @@
             "additionalProperties": false,
             "description": "What one runner is asked to do. It is complete in itself: a runner reads nothing else.",
             "properties": {
+                "claims": {
+                    "description": "For a class that takes up the claims of the results it is given (an Antagonist): which of them, when the Brief is for some and not all. Absent, the run takes the first of them its class allows, which is what a Brief asking for later ones silently got until 2026-12-14.",
+                    "items": {
+                        "$ref": "#/$defs/ClaimRef"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
                 "context": {
                     "type": [
                         "string",
@@ -3097,6 +3107,7 @@
                 "only-cats-own-lines-warm",
                 "waiting-on-people",
                 "overwhelmed",
+                "nothing-to-take-up",
                 "resources-nearly-spent",
                 "a-failure-repeated",
                 "a-key-claim-refuted",

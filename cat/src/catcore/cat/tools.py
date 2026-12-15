@@ -568,7 +568,8 @@ def find_kits(ctx: Context, query: str = "") -> dict[str, Any]:
 
 def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, context: str,
            may_read: list[str], time_s: int, kits: list[str] | None = None,
-           leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None) -> dict[str, Any]:
+           leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None,
+           claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
     known = _known_kits(ctx) if kits else {}
@@ -601,6 +602,18 @@ def _brief(ctx: Context, number: int, count: int, task: str, runner_class: str, 
     came_from = _came_from(ctx, number, builds_on)
     if came_from:
         brief["descends_from"] = [{"repository": ctx.ledger, "number": one} for one in came_from]
+    # Which claims of the given results the run takes up, where the Brief is
+    # for some of a long result and not all of it. The blackboard refuses one
+    # naming a record the run is not given, so this is checked here too, with
+    # the names the model used.
+    wanted = [{"request": int(one["request"]), "statement": str(one["statement"]),
+               **({"run_id": str(one["run_id"])} if one.get("run_id") else {})}
+              for one in claims or [] if str(one.get("statement") or "").strip()]
+    if wanted:
+        astray = sorted({one["request"] for one in wanted} - set(came_from))
+        if astray:
+            raise Refused("claims-of-a-record-not-built-on", records=astray, builds_on=came_from)
+        brief["claims"] = wanted
     return brief
 
 
@@ -676,10 +689,12 @@ def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, wh
 def _with_a_brief(ctx: Context, number: int, filed: tuple[Comment, contracts.Reply] | None, task: str,
                   runner_class: str, context: str, may_read: list[str] | None, time_s: int,
                   kits: list[str] | None = None, leave_off: list[dict[str, Any]] | None = None,
-                  builds_on: list[int] | None = None, go_ahead: bool = False) -> dict[str, Any]:
+                  builds_on: list[int] | None = None, go_ahead: bool = False,
+                  claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     if filed is None or not filed[1].enacted:
         return {"number": number, "address": ctx.address(number), "request": _told(filed)}
-    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off, builds_on)
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, leave_off, builds_on,
+                   claims)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
     if ctx.alone:
         return {"number": number, "address": ctx.address(number), "brief": told,
@@ -720,7 +735,8 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
                  may_read: list[str] | None = None, time_s: int = 0,
                  documents: list[str] | None = None, kits: list[str] | None = None,
                  leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None,
-                 go_ahead: bool = False) -> dict[str, Any]:
+                 go_ahead: bool = False,
+                 claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.asker()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
@@ -732,7 +748,7 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
         raise Refused("go-ahead-is-your-own")
     number, filed = _file(ctx, title, ask, _documents(ctx, documents))
     return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off,
-                         builds_on, go_ahead=go_ahead)
+                         builds_on, go_ahead=go_ahead, claims=claims)
 
 
 def file_whole(ctx: Context, title: str, ask: str, documents: list[str] | None = None) -> dict[str, Any]:
@@ -826,12 +842,13 @@ def give_documents(ctx: Context, number: int, documents: list[str]) -> dict[str,
 def change_brief(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
                  may_read: list[str] | None = None, time_s: int = 0, kits: list[str] | None = None,
                  leave_off: list[dict[str, Any]] | None = None,
-                 builds_on: list[int] | None = None) -> dict[str, Any]:
+                 builds_on: list[int] | None = None,
+                 claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     ctx.person()
     view = ctx.client.read(number)
     count = 1 + sum(1 for _, reply in view.replies if _value(reply.operation) == "file_brief")
     brief = _brief(ctx, number, count, task, runner_class, context, may_read or [], time_s, kits, leave_off,
-                   builds_on)
+                   builds_on, claims)
     return _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
 
 
@@ -841,7 +858,8 @@ _ALONE = "cat's own, by itself, in autonomous mode."
 
 def prepare_request(ctx: Context, number: int, task: str, runner_class: str, context: str = "",
                     may_read: list[str] | None = None, time_s: int = 0, kits: list[str] | None = None,
-                    builds_on: list[int] | None = None) -> dict[str, Any]:
+                    builds_on: list[int] | None = None,
+                    claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """In a cycle: write the Brief for a request a person filed and left
     without one. It starts nothing — the person's own go-ahead does — so this
     takes no authority from them; it only saves them writing the Brief."""
@@ -854,7 +872,8 @@ def prepare_request(ctx: Context, number: int, task: str, runner_class: str, con
         raise Refused("already-briefed" if view.state else "not-a-request",
                       state=view.state, note="Only a request a person left without a Brief can be prepared.")
     _came_from(ctx, number, builds_on)
-    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, None, builds_on)
+    brief = _brief(ctx, number, 1, task, runner_class, context, may_read or [], time_s, kits, None, builds_on,
+                   claims)
     told = _ask(ctx, number, "file_brief", lambda: ctx.client.file_brief(number, brief))
     return {**told, "note": "The Brief is on their request and nothing is running: it waits for that person's "
                             "go-ahead, which is not yours to give. Say what you prepared in your decision."}
@@ -1353,6 +1372,15 @@ _LEAVE_OFF = {"type": "array", "description": "Kits the class brings that this r
                         "required": ["name", "reason"], "additionalProperties": False}}
 _BUILDS_ON = {"type": "array", "items": {"type": "integer"},
               "description": "The records this work builds on, by number: each one you read before this."}
+_CLAIMS = {"type": "array",
+           "description": "For an Antagonist checking part of a result: which claims to take up, each as the "
+                          "record's number and the statement's id there (`s9`). Name them when an earlier run "
+                          "checked the rest, or the run takes the first few and checks those instead. Every "
+                          "record named must be one this work builds on.",
+           "items": {"type": "object", "required": ["request", "statement"],
+                     "properties": {"request": {"type": "integer"},
+                                    "statement": {"type": "string"},
+                                    "run_id": {"type": "string"}}}}
 _DOCUMENTS = {"type": "array", "items": {"type": "string"},
               "description": "The documents to give with the request, by the names read_document gave this turn."}
 _GO_AHEAD_WITH_IT = {
@@ -1396,12 +1424,13 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
-          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT),
+          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT, claims=_CLAIMS),
     _tool(prepare_request, "In a cycle: write the Brief for a request a person filed and left without one, so "
           "that starting it is one word from them. It starts nothing, and their go-ahead is still theirs to "
           "give.", ["number", "task", "runner_class"],
           number=_NUMBER, task={"type": "string", "description": "What the runner is to do. Complete in itself."},
-          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, kits=_KITS, builds_on=_BUILDS_ON),
+          runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, kits=_KITS, builds_on=_BUILDS_ON,
+          claims=_CLAIMS),
     _tool(find_kits, "Look for kits: the group's own ways of doing a kind of work, which a runner follows when a "
           "Brief names them. With no query, every kit.", [], query=_TEXT),
     _tool(file_whole, "File a request that will be carried out in parts, for the person who asked, with the "
@@ -1430,7 +1459,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(change_brief, "File a Brief on an existing request, for the person who asked: a request they left "
           "without one, or a Brief of theirs to replace.", ["number", "task", "runner_class"],
           number=_NUMBER, task=_TEXT, runner_class=_TEXT, context=_TEXT,
-          may_read=_PAGES, time_s=_TIME, kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON),
+          may_read=_PAGES, time_s=_TIME, kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, claims=_CLAIMS),
     _tool(go_ahead, "Carry the person's go-ahead for a request to the blackboard. Only when they gave it.",
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),

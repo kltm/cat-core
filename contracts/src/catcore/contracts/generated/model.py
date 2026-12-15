@@ -350,6 +350,10 @@ class MeetingReason(str, Enum):
     """
     More arrived than cat could take in.
     """
+    nothing_to_take_up = "nothing-to-take-up"
+    """
+    Cycle after cycle decided there was nothing for cat to start or write. The lines may be warm and may be people's, so no other reason fires; what cat judged of them is that it has no move, and this is how that reaches a person instead of being said only in a cycle's own summary.
+    """
     resources_nearly_spent = "resources-nearly-spent"
     """
     No longer given. An earlier release counted what cat had started per stretch, and reported when that was spent; the counts are now over a window that moves with the clock, where being out of room is a pause and not work that has wrapped. Records written before carry it.
@@ -2157,6 +2161,7 @@ class Brief(Record):
     latitude: Latitude = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     kits: Optional[list[KitRef]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Result', 'KitIndex', 'LaunchEnvelope']} })
     kits_left_off: Optional[list[KitLeftOff]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
+    claims: Optional[list[ClaimRef]] = Field(default=None, description="""For a class that takes up the claims of the results it is given (an Antagonist): which of them, when the Brief is for some and not all. Absent, the run takes the first of them its class allows, which is what a Brief asking for later ones silently got until 2026-12-14.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })
     descends_from: Optional[list[IssueRef]] = Field(default=None, description="""The records it descends from. Filled in by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Reply']} })
     limits: Optional[Limits] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'LaunchEnvelope', 'Settings']} })
     required_returns: Optional[list[RequiredReturn]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['Brief']} })

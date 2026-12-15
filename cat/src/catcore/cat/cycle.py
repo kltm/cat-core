@@ -89,6 +89,8 @@ class Prepared:
     decisions: dict[int, str] = field(default_factory=dict)
     #: In a meeting: why cat called it, when cat did. Empty when a person called it.
     reason: str = ""
+    #: Cycles of this stretch, before this one, that started and wrote nothing.
+    idle: int = 0
     #: cat's own draft kits, each as its notebook's index gives it.
     drafts: list[dict[str, Any]] = field(default_factory=list)
     unknown_rules: tuple[str, ...] = ()
@@ -130,7 +132,7 @@ def prepare(client: Client, organization: str, now: datetime, state: mode_of.Sta
         made.began = state.began
         made.direction = plain(state.direction, 1500)
         made.decisions = {number: plain(summary, 1500) for number, summary in state.cycles.items()}
-        made.cycle, made.last = state.cycle, plain(state.last, 1500)
+        made.cycle, made.last, made.idle = state.cycle, plain(state.last, 1500), state.idle
 
     made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
                   if lines_of.is_record(view)}
@@ -316,6 +318,8 @@ REASONS = {
     "all-lines-cold": "no line of work is warm",
     "only-cats-own-lines-warm": "every line a person started or marked is cold, and only my own are warm",
     "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
+    "nothing-to-take-up": "cycle after cycle I found nothing to start or write: the work may have wrapped, or it "
+                          "may be waiting on a decision of yours that I cannot make",
     "overwhelmed": "more arrived than I could take in",
     # No longer given. It belonged to a count that began again at each
     # clearance; the counts are now over a window of the clock's, and being
@@ -338,6 +342,12 @@ def cats_to_act_on(line: lines_of.Line, views: Mapping[int, View]) -> bool:
         return True   # nothing open: what has returned is cat's to build on
     return not all(view.state == "briefed" and view.held is None and not by_cat_alone(view.filed_by)
                    for view in open_now)
+
+
+#: Cycles in a row that start and write nothing before the stretch is one
+#: with nothing to take up. Two: one idle cycle is a lull between results,
+#: and the cycle that reports is itself a cycle a person is owed.
+IDLE_CYCLES = 2
 
 
 def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
@@ -372,6 +382,15 @@ def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
     # report that (2026-12-11, the stretch of 23:35 UTC).
     if not any(cats_to_act_on(one, made.views) for one in warm):
         return "waiting-on-people"
+    # Cat judged there was nothing to take up, cycle after cycle, where none
+    # of the reasons above fires: the lines are warm, a person started them,
+    # and there are records cat could in principle act on. Its reason for not
+    # acting is its own and stays in its summary; that it did nothing is a
+    # fact, and this is how enough of them reach a person. Without it cat
+    # waits for `a-period`, which on 2026-12-14 meant an hour and a half of
+    # waking every twenty minutes to decide again that it had no move.
+    if made.idle >= IDLE_CYCLES:
+        return "nothing-to-take-up"
     return None
 
 

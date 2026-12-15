@@ -430,7 +430,7 @@ class Cat:
             # the ledger. What goes there is the reason it chose each line,
             # on the first record of that line, where a reader of the work
             # finds it.
-            self._keep(made, record)
+            self._keep(made, record, wrote=bool(ctx.writes))
             recorded = 0
             for lead in record.get("leads") or []:
                 if not lead.get("chosen") or not str(lead.get("why") or "").strip():
@@ -482,13 +482,17 @@ class Cat:
         self._mode = state.mode
         return state
 
-    def _keep(self, made: cycle.Prepared, record: Mapping[str, Any]) -> None:
+    def _keep(self, made: cycle.Prepared, record: Mapping[str, Any], *, wrote: bool = True) -> None:
         """Keep what this cycle decided, under the stretch it belongs to. A
-        stretch that has begun again starts the record again with it."""
+        stretch that has begun again starts the record again with it.
+
+        `wrote` is whether the cycle started or wrote anything. A cycle's
+        own reckoning of why it did nothing is the model's and stays in the
+        summary; that it did nothing is what the next cycles reckon with."""
         state = self._state()
         if made.began is None or state.began != made.began:
             return
-        self._keep_state(mode_of.cycle_ran(state, made.cycle, str(record.get("summary") or "")))
+        self._keep_state(mode_of.cycle_ran(state, made.cycle, str(record.get("summary") or ""), wrote=wrote))
 
     def _drafts(self) -> list[dict[str, Any]]:
         """cat's own draft kits, which a report lists for a person to promote."""

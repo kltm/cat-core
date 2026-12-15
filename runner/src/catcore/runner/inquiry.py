@@ -38,8 +38,13 @@ from .engines import (
     cut,
 )
 
-#: How many candidates an Explorer returns, and how many claims an Antagonist takes up.
+#: How many candidates an Explorer returns, and how many claims an Antagonist
+#: takes up when its Brief names none.
 CANDIDATES, CLAIMS = 8, 8
+#: How many it takes up when its Brief names which: a Brief names them in
+#: order to check part of a long result, so the bound is what one run can
+#: still do well rather than what fits without being asked.
+NAMED_CLAIMS = 20
 ATTEMPTS = 3
 _RUN = re.compile(r"r-(\d{4,9})-\d{2}")
 
@@ -250,13 +255,43 @@ def claims_of(given: list[Page] | None) -> list[dict[str, Any]]:
     return [one for one in out if one["statement"] and one["text"]]
 
 
+def named_claims(claims: list[dict[str, Any]], named: Any) -> list[dict[str, Any]]:
+    """The claims a Brief names, in the order it names them; all of them
+    when it names none.
+
+    A Brief that asks for part of a long result used to get the first few
+    whatever it said. C-BRAIN's requests 94 and 95 each asked for statements
+    s9 to s20 of request 92 and each returned verdicts on s1 and s8, because
+    the class took the first eight findings and the Brief's words about which
+    to take reached a model that had only those eight in front of it. Both
+    were rejected as off the subject of their own Brief, correctly, which is
+    two runs spent on a thing that could not come out right."""
+    if not named:
+        return claims
+    want = [(one.request, str(one.run_id or ""), str(one.statement)) for one in named]
+    by_id = {(one["request"], one["run_id"], one["statement"]): one for one in claims}
+    out = []
+    for request, run_id, statement in want:
+        found = by_id.get((request, run_id, statement))
+        if found is None and not run_id:
+            found = next((one for one in claims
+                          if one["request"] == request and one["statement"] == statement), None)
+        if found is not None and found not in out:
+            out.append(found)
+    return out
+
+
 def antagonist(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model, find: Find,
                given: list[Page] | None = None, kits: list[Guide] | None = None,
                failed_checks: list[str] | None = None) -> Work:
     """A verdict on each finding of the results the run was given: each
     one's source is read again, what speaks against it is searched for, and
     a model says how it came out, quoting what shows it."""
-    claims = claims_of(given)[:CLAIMS]
+    # What the Brief names, else the first its class allows. A Brief that
+    # names them may name more, up to `NAMED_CLAIMS`: taking part of a long
+    # result is the reason to name them at all.
+    wanted = list(getattr(brief, "claims", None) or [])
+    claims = named_claims(claims_of(given), wanted)[:NAMED_CLAIMS if wanted else CLAIMS]
     if not claims:
         raise EngineFailure("setup")
     counted = _Counted(asked)

@@ -259,3 +259,50 @@ def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> 
     warm = [one for one in made.lines if not made.heats[one.root].cold]
     assert [one.root for one in warm] == [theirs]
     assert meeting_reason(made) == "waiting-on-people"
+
+
+def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
+    """2026-12-14, 22:38 to 00:07 UTC: two Antagonist runs failed the same
+    check, cat judged a third would be wrong, and then woke every twenty
+    minutes to decide again that it had no move. Every reason a meeting had
+    was about heat or the clock, and the line was warm, a person's, and held
+    records cat could in principle act on — so nothing reported it and the
+    stretch ran on until its length expired. A cycle that starts and writes
+    nothing is now counted, and enough of them in a row is itself a reason."""
+    from catcore.cat.cycle import IDLE_CYCLES, meeting_reason, prepare
+
+    world, _, _ = autonomous()
+    made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
+    made.cycle = 2
+    assert meeting_reason(made) is None, "with work to take up, nothing reports"
+
+    # A cycle that wrote something leaves the count at nothing.
+    state = mode_of.cycle_ran(mode_of.read(world.cat.store), 1, "I filed a request.", wrote=True)
+    assert state.idle == 0
+    for number in range(2, 2 + IDLE_CYCLES):
+        state = mode_of.cycle_ran(state, number, "I started nothing and recorded nothing new.", wrote=False)
+    assert state.idle == IDLE_CYCLES
+    mode_of.keep(world.cat.store, state)
+
+    made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
+    assert made.idle == IDLE_CYCLES, "the count reaches the cycle from cat's own store"
+    assert meeting_reason(made) == "nothing-to-take-up"
+
+    # One idle cycle is a lull, not a stretch that has finished.
+    one = mode_of.cycle_ran(mode_of.read(world.cat.store), 9, "Nothing new.", wrote=False)
+    assert one.idle == IDLE_CYCLES + 1
+    fresh = mode_of.cycle_ran(mode_of.read(world.cat.store), 9, "I filed a request.", wrote=True)
+    mode_of.keep(world.cat.store, fresh)
+    made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
+    made.cycle = 2
+    assert made.idle == 0 and meeting_reason(made) is None
+
+
+def test_the_reason_a_stretch_gives_has_words_for_a_person_everywhere_it_is_said() -> None:
+    from catcore.cat.cycle import REASONS
+    from catcore.contracts import model as contracts_model
+    from catcore.rules.replies import _REASONS
+
+    for one in contracts_model.MeetingReason:
+        assert one.value in _REASONS, one.value
+        assert one.value in REASONS or one.value in ("resources-nearly-spent",), one.value

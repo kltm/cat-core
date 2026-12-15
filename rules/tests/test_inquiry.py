@@ -167,3 +167,85 @@ def test_an_antagonist_is_started_only_with_a_result_to_try_and_answers_only_for
     failed = board._of_its_class(view(ledger, second), ANTAGONIST, parse(json.loads(wrong.model_dump_json(exclude_none=True)), "Result"))
     assert [(one.check, one.where) for one in failed] == [
         ("result.verdict-missing", "statements[0]"), ("result.verdict-on-another-record", "statements[1]")]
+
+
+def test_an_antagonist_takes_up_the_claims_its_brief_names_and_not_the_first_few() -> None:
+    """C-BRAIN's requests 94 and 95 each asked for statements s9 to s20 of
+    request 92 and each returned verdicts on s1 and s8: the class took the
+    first eight findings whatever the Brief said, so both results were
+    rejected as off the subject of their own Brief."""
+    from catcore.runner.inquiry import CLAIMS, claims_of, named_claims
+
+    result = {"kind": "Result", "run_id": "r-0092-01", "statements": [
+        {"id": f"s{n}", "label": "finding", "text": f"The {n}th thing found.",
+         "receipts": [{"reference": "https://example.org/a", "quote": "a passage"}]}
+        for n in range(1, 21)]}
+    given = [engines.Page(reference="given:result-of-92.yaml", text=yaml.safe_dump(result),
+                          read_at="2026-12-14T00:00:00Z", standing="given")]
+    every = claims_of(given)
+    assert len(every) == 20
+
+    # With nothing named, the first its class allows — which is the old behaviour.
+    assert [one["statement"] for one in named_claims(every, None)[:CLAIMS]] == [f"s{n}" for n in range(1, 9)]
+
+    # Named, exactly those, in the order the Brief names them.
+    named = [model.ClaimRef(request=92, run_id="r-0092-01", statement=f"s{n}") for n in (12, 9, 20)]
+    assert [one["statement"] for one in named_claims(every, named)] == ["s12", "s9", "s20"]
+
+    # A Brief may name them without the run, and one that is not there is passed over.
+    loose = [model.ClaimRef(request=92, statement="s9"), model.ClaimRef(request=92, statement="s44")]
+    assert [one["statement"] for one in named_claims(every, loose)] == ["s9"]
+
+
+def test_a_brief_naming_claims_of_a_record_the_run_is_not_given_is_refused() -> None:
+    """The refusal that would have saved both of those runs: the run reads
+    the results of the records it descends from, so a claim of any other is
+    nowhere it can read, and that is known when the Brief is filed."""
+    ledger = MemoryLedger()
+    board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER, "Antagonist": ANTAGONIST},
+                       trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
+    first = ledger.opens("What is crotamine?")
+    board.input(first)
+    say(ledger, board, first, ask("file_brief", brief=brief(first)))
+    second = ledger.opens("Does that hold?")
+    board.input(second)
+    say(ledger, board, second, ask("file_brief", brief=brief(
+        second, runner_class="Antagonist", descends_from=[{"repository": LEDGER, "number": first}],
+        claims=[{"request": first, "statement": "s9"}, {"request": 4242, "statement": "s1"}])))
+    reply = view(ledger, second).replies[-1][1]
+    assert [check.name for check in reply.failed_checks] == ["brief.claims-not-given"]
+
+    # Naming only claims of a record it is given is accepted.
+    say(ledger, board, second, ask("file_brief", brief=brief(
+        second, runner_class="Antagonist", descends_from=[{"repository": LEDGER, "number": first}],
+        claims=[{"request": first, "statement": "s9"}])))
+    assert view(ledger, second).state == "briefed"
+
+
+def test_a_verdict_on_a_claim_the_brief_did_not_name_is_said_as_that() -> None:
+    """What the rejection told cat was `off-the-subject`, which reads as a
+    Brief that was not explicit enough. It writes a sharper one, and that
+    cannot help when the run never had the named claims in front of it. Now
+    the check says which it is."""
+    ledger = MemoryLedger()
+    board = Blackboard(ledger, SETTINGS, {"Researcher": RESEARCHER, "Antagonist": ANTAGONIST},
+                       trail=ledger.trail, now=ledger.now, sleep=lambda _: None)
+    first = ledger.opens("What is crotamine?")
+    board.input(first)
+    say(ledger, board, first, ask("file_brief", brief=brief(first)))
+    second = ledger.opens("Does that hold?")
+    board.input(second)
+    say(ledger, board, second, ask("file_brief", brief=brief(
+        second, runner_class="Antagonist", descends_from=[{"repository": LEDGER, "number": first}],
+        claims=[{"request": first, "statement": "s9"}])))
+
+    made = parse((Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid" / "result.yaml").read_text(), "Result")
+    one = made.statements[0]
+    asked = one.model_copy(update={"id": "a", "verdict": "supported",
+                                   "about": model.ClaimRef(request=first, statement="s9")})
+    other = one.model_copy(update={"id": "b", "verdict": "supported",
+                                   "about": model.ClaimRef(request=first, statement="s1")})
+    result = made.model_copy(update={"statements": [asked, other]})
+    failed = board._of_its_class(view(ledger, second), ANTAGONIST,
+                                 parse(json.loads(result.model_dump_json(exclude_none=True)), "Result"))
+    assert [(one.check, one.where) for one in failed] == [("result.verdict-not-asked-for", "statements[1]")]

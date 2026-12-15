@@ -68,6 +68,11 @@ class State:
     reason: str = ""
     #: The reports written in this stretch, by the number of each one's issue.
     reports: list[int] = field(default_factory=list)
+    #: Cycles in a row that started and wrote nothing. What a cycle judged of
+    #: the work is the model's and stays in its summary; that it did nothing
+    #: is a fact, and enough of them in a row is a stretch with nothing to
+    #: take up, which is a reason to report (`cycle.meeting_reason`).
+    idle: int = 0
 
     @property
     def under_way(self) -> bool:
@@ -123,6 +128,7 @@ def read(store: Store) -> State:
         began=_time(data.get("began")), direction=str(data.get("direction") or ""), cycles=cycles,
         reason=str(data.get("reason") or ""),
         reports=[number for number in (data.get("reports") or []) if isinstance(number, int)],
+        idle=int(data.get("idle") or 0),
     )
 
 
@@ -137,6 +143,7 @@ def keep(store: Store, state: State) -> None:
         "cycles": {str(number): summary for number, summary in state.cycles.items()},
         "reason": state.reason,
         "reports": state.reports,
+        "idle": state.idle,
     }))
 
 
@@ -190,8 +197,16 @@ def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> Sta
     return State(mode="autonomous", since=at, by=by, began=at, direction=said)
 
 
-def cycle_ran(state: State, cycle: int, summary: str) -> State:
+def cycle_ran(state: State, cycle: int, summary: str, *, wrote: bool = True) -> State:
     """What one cycle of this stretch decided, kept for the report and for
-    the cycle after it."""
+    the cycle after it, and whether it did anything.
+
+    A cycle that starts and writes nothing is counted. Cat may judge a line
+    blocked and say so only in its own summary, which no person reads: on
+    2026-12-14 it decided twice that a third attempt would be wrong, wrote
+    nothing, and sat for an hour and a half because every reason a meeting
+    had was about heat or the clock. Enough idle cycles in a row is itself a
+    reason."""
     state.cycles = {**state.cycles, cycle: summary}
+    state.idle = 0 if wrote else state.idle + 1
     return state

@@ -134,6 +134,13 @@ REFUSALS = {
                              "answered it yet, or it is a record the blackboard writes whole.",
     "commentary.says-nothing": "A reading must say something: why the work matters, which of its acts are the "
                                "points of interest, or what else bears on it.",
+    "result.verdict-not-asked-for": "This result gives a verdict on a claim the Brief did not name. The Brief "
+                                    "named which claims the run was to take up, and a verdict on another is not "
+                                    "what was asked for: the run may not have had the named claims in front of "
+                                    "it at all.",
+    "brief.claims-not-given": "This Brief names a claim of a record the run is not given. A run reads the result "
+                              "of each record its Brief descends from, so name those records, or name claims of the "
+                              "results it already has.",
     "brief.no-pages-named": "This runner class reads only what it is given, and this Brief names no page in "
                             "`may_read` and its request gave no file. There would be nothing to read: name the "
                             "pages the run is to read, or give the work to a class that finds its own sources.",
@@ -257,6 +264,7 @@ _REASONS = {
     "overwhelmed": "more arrived than cat could take in",
     "resources-nearly-spent": "what RESOURCES grants was spent",   # no longer given; kept for older records
     "waiting-on-people": "every warm line a person started waits on that person's own go-ahead",
+    "nothing-to-take-up": "cycle after cycle found nothing for cat to start or write",
     "a-failure-repeated": "the same failure happened again",
     "a-key-claim-refuted": "a claim the work rested on was refuted",
     "intent-unclear": "the work reached a point the INTENT does not speak to",

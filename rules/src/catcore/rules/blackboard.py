@@ -514,6 +514,18 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         self.note("trail-not-kept", request=where, error_class=why)
         raise NotKept(number, why)
 
+    def _claims_named(self, view: View) -> list[model.ClaimRef]:
+        """The claims the record's Brief named, where it named any."""
+        brief = self._brief_of(view)
+        return list(brief.claims or []) if brief is not None else []
+
+    def _claims_not_given(self, filed: model.Brief) -> bool:
+        """Whether the Brief names a claim of a record it does not descend
+        from. What the run is given is the result of each record it descends
+        from, so a claim of another is nowhere it can read."""
+        given = {one.number for one in filed.descends_from or []}
+        return any(one.request not in given for one in filed.claims or [])
+
     def repository(self, number: int) -> str:
         return f"{self.settings.organization}/r-{number:04d}"
 
@@ -927,6 +939,14 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         if past:
             self._refuse(view, answers, who, "file_brief", [Failed(past, "descends_from")], "brief-refused")
             return
+        if self._claims_not_given(filed):
+            # A Brief naming claims of a record the run is not given cannot
+            # be carried out: the run reads the results of the records it
+            # descends from, and a claim of any other is not in front of it.
+            # Refused here rather than discovered by a run whose result is
+            # then off the subject of its own Brief.
+            self._refuse(view, answers, who, "file_brief", "brief.claims-not-given", "brief-refused")
+            return
         self._say(
             view,
             "brief-accepted",
@@ -1018,11 +1038,19 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
                     failed.append(Failed("result.candidate-not-testable", f"statements[{at}]"))
         if definition.attacks:
             given = set(self._attacked(view))
+            # The claims the newest Brief named, where it named any. A verdict
+            # on another is said as that, and not as a result off the subject:
+            # told only the latter, cat read it as a Brief not explicit enough
+            # and wrote a sharper one, which could not help, because the run
+            # never had those claims in front of it (requests 94 and 95).
+            asked = {(one.request, str(one.statement)) for one in self._claims_named(view)}
             for at, one in enumerate(statements):
                 if one.verdict is None or one.about is None:
                     failed.append(Failed("result.verdict-missing", f"statements[{at}]"))
                 elif one.about.request not in given:
                     failed.append(Failed("result.verdict-on-another-record", f"statements[{at}]"))
+                elif asked and (one.about.request, str(one.about.statement)) not in asked:
+                    failed.append(Failed("result.verdict-not-asked-for", f"statements[{at}]"))
         return failed
 
     def _service(self, definition: model.RunnerClassDefinition) -> model.OutsideService | None:

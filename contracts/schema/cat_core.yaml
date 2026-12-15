@@ -208,6 +208,13 @@ enums:
           on, and says so rather than waking to find the same thing.
       overwhelmed:
         description: More arrived than cat could take in.
+      nothing-to-take-up:
+        description: >-
+          Cycle after cycle decided there was nothing for cat to start or
+          write. The lines may be warm and may be people's, so no other
+          reason fires; what cat judged of them is that it has no move, and
+          this is how that reaches a person instead of being said only in a
+          cycle's own summary.
       resources-nearly-spent:
         description: >-
           No longer given. An earlier release counted what cat had started
@@ -1087,6 +1094,16 @@ classes:
       latitude: {range: Latitude, required: true}
       kits: {range: KitRef, multivalued: true, inlined_as_list: true}
       kits_left_off: {range: KitLeftOff, multivalued: true, inlined_as_list: true}
+      claims:
+        description: >-
+          For a class that takes up the claims of the results it is given
+          (an Antagonist): which of them, when the Brief is for some and not
+          all. Absent, the run takes the first of them its class allows,
+          which is what a Brief asking for later ones silently got until
+          2026-12-14.
+        range: ClaimRef
+        multivalued: true
+        inlined_as_list: true
       descends_from:
         description: The records it descends from. Filled in by code.
         range: IssueRef
