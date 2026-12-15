@@ -73,6 +73,12 @@ from .view import (
     task_of,
 )
 
+#: The name a run's tests commit is held under in the blackboard's store.
+#: It carries the run, because a record whose first run's tests were wrong
+#: is started again and the second run pushes tests of its own.
+def _tests_commit_at(run_id: str) -> str:
+    return f"tests_commit/{run_id}"
+
 #: A launch recorded this long ago and not yet started is completed.
 COMPLETE_LAUNCH_AFTER_S = 30
 #: The label on a request whose go-ahead is kept until it can be enacted.
@@ -1296,8 +1302,21 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         record = model.StatusRecord.model_validate(yaml.safe_load(raw))
         if record.run_id != view.run_id:
             return None
+        self._kept_tests_commit(view, record)
         at = record.updated_at
         return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
+
+    def _kept_tests_commit(self, view: View, record: model.StatusRecord) -> None:
+        """Hold the commit a run says it pushed its tests in, the first time
+        it says so.
+
+        The harness reports it before it builds anything, which is before
+        the agent that builds exists, and the store keeps the first value
+        it is given. So a later status saying something else changes
+        nothing, and neither does rewriting the repository's history."""
+        said = getattr(record, "tests_commit", None)
+        if said:
+            self.trail.remember(view.number, _tests_commit_at(record.run_id), str(said))
 
     def _launch(
         self, view: View, brief: model.Brief, answers: str, who: model.Actor, operation: str, *, automatic: bool,
@@ -1531,12 +1550,18 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             self._result(self._view(number), repository, commit, run_id)
 
     def _status(self, view: View, repository: str) -> None:
-        if view.state is None or states.cell(view.state, "status").effect != "move":
-            return
         raw = self.ledger.read(repository, f"status/{view.run_id}.json", "run-status")
         if raw is None or not validate(raw, kind="StatusRecord").ok:
             return
-        if yaml.safe_load(raw)["run_id"] != view.run_id:
+        said = yaml.safe_load(raw)
+        if said["run_id"] != view.run_id:
+            return
+        # Every status push is read for the tests' commit, and not only the
+        # first. The run says it when it has pushed the tests and before it
+        # builds, which is after the state has moved to `running` and the
+        # early return below has started firing.
+        self._kept_tests_commit(view, model.StatusRecord.model_validate(said))
+        if view.state is None or states.cell(view.state, "status").effect != "move":
             return
         self._say(
             view,
@@ -1639,7 +1664,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             # the run's word: the tests are held to be the ones pushed before the building, and are run again.
             answering = view.sent_back or bool((earlier_verdict := self._verdict(repository, run_id, commit))
                                                and earlier_verdict.verdict == "sent-back")
-            tests, changed = self._tests_as_pushed(repository, commit, run_id, may_add=answering)
+            tests, changed = self._tests_as_pushed(repository, commit, run_id, may_add=answering,
+                                                   first=self.trail.facts(view.number).get(_tests_commit_at(run_id)))
             failed += changed
             if tests is not None and not failed:
                 replay = self._replayed(repository, commit, run_id, result.tests)
@@ -1829,26 +1855,41 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
     # ------------------------------------------------------------------
 
     def _tests_as_pushed(self, repository: str, commit: str, run_id: str, *,
-                         may_add: bool = False) -> tuple[model.Tests | None, list[Failed]]:
+                         may_add: bool = False,
+                         first: str | None = None) -> tuple[model.Tests | None, list[Failed]]:
         """The tests a Result names, as they are at its commit, held to be
         the ones the run pushed before it built anything: first pushed in
         a commit that held no Result yet, and every test of that first push
         still there, unchanged, first, and in its order. Tests may have
         been added after them with an answer to a Result that was sent
         back (`may_add`), and at no other time; none may have been changed
-        or left out."""
+        or left out.
+
+        `first` is the commit the harness reported the tests in, as the
+        blackboard kept it when it was told, before the building began.
+        Where it is held that is the first push, full stop. Asking the
+        repository instead — `ledger.first_commit` — asks the one party
+        that can rewrite the answer: the run's token reaches that
+        repository, and the agent that builds is given its machine. The
+        repository is still asked where nothing was kept, which is every
+        run started by a release that did not report it."""
         path = f"{run_directory(run_id)}/{TESTS_FILE}"
         raw = self.ledger.read(repository, path, commit)
         if raw is None or not validate(raw, kind="Tests").ok:
             return None, [Failed("tests.missing", "tests")]
         now = model.Tests.model_validate(yaml.safe_load(raw))
-        first = self.ledger.first_commit(repository, path)
+        kept = first
+        first = first or self.ledger.first_commit(repository, path)
         if (first is None or first == commit
                 or self.ledger.read(repository, f"{run_directory(run_id)}/result.yaml", first) is not None):
             return now, [Failed("builder.tests-not-pushed-before", "tests")]
         raw_first = self.ledger.read(repository, path, first)
         if raw_first is None or not validate(raw_first, kind="Tests").ok:
-            return now, [Failed("builder.tests-changed", "tests")]
+            # Where the commit is the one the run reported, a commit that does
+            # not hold the tests is a push that did not happen rather than
+            # tests that changed. Where it came from the repository it is the
+            # repository's own answer, and the older reading stands.
+            return now, [Failed("builder.tests-not-pushed-before" if kept else "builder.tests-changed", "tests")]
         before = model.Tests.model_validate(yaml.safe_load(raw_first))
         files = {(one.path, one.sha256) for one in now.files or []}
         if (list(now.tests[:len(before.tests)]) != list(before.tests)

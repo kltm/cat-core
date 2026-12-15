@@ -195,16 +195,24 @@ class Run:
         except acceptance.NoTests as failure:
             return self._failed(envelope, run_dir, failure.cause)
 
-        def push_tests() -> bool:
+        def push_tests() -> str | None:
             # Before the building: what is built is checked against this copy and no other.
             commit = self.repository.commit({f"{run_dir}/{name}": content for name, content in written.to_push().items()},
                                             f"Tests of {self.run_id}")
             self._note("tests-pushed", commit=commit, tests=len(written.tests), files=len(written.files))
-            return commit is not None
+            return commit
 
-        if not push_tests():
+        pushed = push_tests()
+        if pushed is None:
             self._status(state="failed")
             return causes.EXIT_CODES["unknown"]
+        # The commit is said in the status before anything is built, which is
+        # before the agent's first command runs. The blackboard keeps what it
+        # is told here and holds the Result's tests to this commit, so an
+        # agent that reaches the run's token and rewrites the repository's
+        # history cannot make some later push look like the first one. The
+        # order is what closes it: the report goes out before the agent exists.
+        self.record["tests_commit"] = pushed
         self._status(phase="building")
         try:
             built = builder.build(brief, chat=chat, workshop=workshop, written=written, beat=self._status,

@@ -1908,6 +1908,15 @@ classes:
           The job this run's work is being done as at an outside service,
           once the service has taken it.
         range: OutsideJob
+      tests_commit:
+        description: >-
+          For a run that builds something: the commit its acceptance tests
+          were pushed in, reported before the building begins. The
+          blackboard keeps it and holds the Result's tests to that commit,
+          rather than asking the repository which commit was first: an agent
+          that can reach the run's token could rewrite that history, and the
+          agent is given the machine.
+        pattern: "^[0-9a-f]{7,40}(?!\\n)$"
       error:
         description: One of the sentences the harness itself writes, or absent.
 

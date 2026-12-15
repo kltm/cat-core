@@ -138,6 +138,39 @@ class Trial:
         return [reply.event.event_kind for _, reply in self.view.replies]
 
 
+def test_the_tests_first_push_is_held_by_the_blackboard_and_not_asked_of_the_repository(tmp_path: Path) -> None:
+    """The run's token reaches its repository, and the agent that builds is
+    given the machine, so "which commit pushed the tests first" is an answer
+    the agent can rewrite. The harness reports the commit before it builds
+    anything -- before the agent exists -- and the blackboard keeps the
+    first value it is told. The repository is asked only where nothing was
+    kept, which is any run of a release that did not report it."""
+    from catcore.rules.blackboard import _tests_commit_at
+
+    trial = Trial(tmp_path, [{"count.py": COUNT}])
+    assert trial.run.go() == 0 and trial.view.state == "done"
+
+    path = f"runs/{RUN}/tests/tests.yaml"
+    kept = trial.ledger.trail.facts(trial.number).get(_tests_commit_at(RUN))
+    assert kept and kept == trial.ledger.first_commit(trial.name, path), "held, and the same as the truth"
+
+    # What the store holds cannot be moved by being told again.
+    trial.ledger.trail.remember(trial.number, _tests_commit_at(RUN), "0000000")
+    assert trial.ledger.trail.facts(trial.number)[_tests_commit_at(RUN)] == kept
+
+    # Now the repository answers as a rewritten history would: the Result's
+    # own commit is where the tests "first" appear, which is the shape that
+    # makes `builder.tests-not-pushed-before` fire.
+    result_at = trial.ledger.last_commit(trial.name, f"runs/{RUN}/result.yaml")
+    trial.ledger.first_commit = lambda repository, p: result_at  # type: ignore[method-assign]
+
+    _, failed = trial.board._tests_as_pushed(trial.name, result_at, RUN, first=kept)
+    assert failed == [], "the commit the blackboard kept is the first push, whatever the repository now says"
+    _, without = trial.board._tests_as_pushed(trial.name, result_at, RUN)
+    assert [one.check for one in without] == ["builder.tests-not-pushed-before"], \
+        "and asking the repository is what the rewrite defeats"
+
+
 def test_a_launch_of_a_class_that_builds_places_the_lines_that_run_its_tests_again(tmp_path: Path) -> None:
     trial = Trial(tmp_path, [], time_s=None)
     lines = trial.ledger.read(trial.name, ".github/workflows/replay.yml").decode()

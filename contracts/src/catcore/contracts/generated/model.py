@@ -3519,6 +3519,7 @@ class StatusRecord(Record):
     seq: int = Field(default=..., ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord', 'Event', 'Repair']} })
     progress: Optional[Progress] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     outside_job: Optional[OutsideJob] = Field(default=None, description="""The job this run's work is being done as at an outside service, once the service has taken it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Result', 'StatusRecord', 'Reply', 'EarlierRun']} })
+    tests_commit: Optional[str] = Field(default=None, description="""For a run that builds something: the commit its acceptance tests were pushed in, reported before the building begins. The blackboard keeps it and holds the Result's tests to that commit, rather than asking the repository which commit was first: an agent that can reach the run's token could rewrite that history, and the agent is given the machine.""", json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     error: Optional[str] = Field(default=None, description="""One of the sentences the harness itself writes, or absent.""", json_schema_extra = { "linkml_meta": {'domain_of': ['StatusRecord']} })
     kind: Literal["StatusRecord"] = Field(default="StatusRecord", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True,
          'domain_of': ['Record', 'RepositoryAsked', 'Made', 'Credential']} })
@@ -3547,6 +3548,19 @@ class StatusRecord(Record):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid phase format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('tests_commit')
+    def pattern_tests_commit(cls, v):
+        pattern=re.compile(r"^[0-9a-f]{7,40}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid tests_commit format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid tests_commit format: {v}"
             raise ValueError(err_msg)
         return v
 

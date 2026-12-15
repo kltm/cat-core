@@ -43,6 +43,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from typing import Any
+
 from catcore.blackboard.ledger import Comment
 from catcore.blackboard.view import as_comment
 from catcore.contracts import model, validate
@@ -113,6 +115,11 @@ def _name(number: int) -> str:
     return f"{number:06d}.json"
 
 
+def _facts_name(number: int) -> str:
+    """The file holding one record's small facts, beside its replies."""
+    return f"{number:06d}.facts.json"
+
+
 class Trail:
     """The replies, by record, kept in a directory. Without a path it is
     kept in memory only, which is what a test and a one-off command want."""
@@ -123,6 +130,8 @@ class Trail:
         self.error = ""
         #: The copy held when there is no directory to keep one in.
         self._memory: dict[int, Held] = {}
+        #: The facts held when there is no directory, likewise.
+        self._facts: dict[int, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------
     # Reading
@@ -220,6 +229,63 @@ class Trail:
         except OSError as err:
             # The record is read from the ledger until a later write lands.
             self.error = type(err).__name__
+
+    # ------------------------------------------------------------------
+    # Small facts, beside the replies
+    # ------------------------------------------------------------------
+    #
+    # A fact here is something the blackboard was told once and must hold to
+    # afterwards, where the place it was told of can be rewritten by whoever
+    # was telling. The first is a run's tests commit: the harness reports it
+    # before the building begins, and the agent that builds is given the
+    # machine and can reach the run's token, so the repository's own answer
+    # to "which commit was first" is the agent's to change and this is not.
+    #
+    # It is kept beside the replies and not among them because it is not a
+    # reply: nothing renders it, nobody is answered by it, and a record read
+    # from the comments alone is not missing it.
+
+    def facts(self, number: int) -> dict[str, Any]:
+        """The facts held for one record. Empty when none are, which is not
+        distinguished from a record that has none."""
+        if self.path is None:
+            return dict(self._facts.get(number, {}))
+        file = self.path / _facts_name(number)
+        if not file.is_file():
+            return {}
+        try:
+            data = json.loads(file.read_text())
+        except (OSError, ValueError) as err:
+            self.error = type(err).__name__
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def remember(self, number: int, name: str, value: Any) -> Any:
+        """Hold a fact under a record, and give back what is held.
+
+        **The first writing wins.** A fact already held is returned
+        unchanged and the new value is dropped, because the point of holding
+        it is that a later telling cannot move it. A caller that wants to
+        know whether its value was taken compares what comes back."""
+        held = self.facts(number)
+        if name in held:
+            return held[name]
+        held[name] = value
+        if self.path is None:
+            self._facts[number] = held
+            return value
+        try:
+            self.path.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", dir=self.path, delete=False) as handle:
+                json.dump(held, handle)
+                beside = Path(handle.name)
+            os.replace(beside, self.path / _facts_name(number))
+        except OSError as err:
+            # Nothing is held, so the caller is told the value it offered:
+            # a fact that cannot be kept must not stop the handling, and the
+            # check that rests on it falls back to what it checked before.
+            self.error = type(err).__name__
+        return value
 
     # ------------------------------------------------------------------
     # One writer
