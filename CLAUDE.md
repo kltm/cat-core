@@ -76,6 +76,15 @@ section for a part before changing that part.
   the newest replaces the one before (`record_commentary`), and why a cycle
   of autonomous mode chose that line of work (`record_choice`), where every
   cycle is kept beside the others.
+- **A stretch reports when cat has nothing to take up, not only on heat and
+  the clock** (`cycle.meeting_reason`, `nothing-to-take-up`). The reasons
+  code sees are about heat, the grant's window and the stretch's length; what
+  cat judges of a line it has decided not to act on is the model's and stays
+  in its cycle summary, which no person reads. So a cycle that starts and
+  writes nothing is counted in cat's own state (`mode.State.idle`), and
+  `IDLE_CYCLES` of them in a row is a reason. Before it, cat woke every
+  twenty minutes for an hour and a half to decide again that it had no move
+  (2026-12-14). A cycle that writes anything sets the count back to nothing.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in
@@ -100,6 +109,22 @@ section for a part before changing that part.
   and tells cat what is next; nothing said on a report issue asks the
   blackboard for anything. A status report a person asks for in a thread is
   said there and written nowhere.
+- **What a runner's code decides about what it will accept belongs on its
+  class definition**, where the blackboard can refuse a Brief it cannot
+  carry out and cat can read the limit before writing one. Every run spent
+  for nothing so far has been a limit that lived only inside an engine: a
+  class that reads only what it is given, which cost requests 57 to 59
+  before it became `needs_pages`; a class at a version behind the rule that
+  read its new field, which cost 84 and 85 before `check` named it; and the
+  eight claims an Antagonist takes up (`inquiry.CLAIMS`), which cost 94 and
+  95, where the Brief asked for the ninth to the twentieth and the run never
+  had them. The Brief can now name them (`Brief.claims`) and the blackboard
+  refuses one naming a claim of a record the run is not given, but the bound
+  itself is still a constant in the engine: the next such limit goes on the
+  definition instead. **And a check that rejects a Result says which thing
+  was wrong**, not the nearest general thing. `off-the-subject` alone reads
+  as a Brief that was not explicit enough, so cat wrote a sharper one, which
+  no wording could fix (`result.verdict-not-asked-for` now says it).
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in
