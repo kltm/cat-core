@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from catcore.blackboard import documents, lines
 from catcore.contracts import (
     CONTRACT_VERSION,
     Context,
@@ -35,6 +36,7 @@ from catcore.contracts import (
 from catcore.contracts.validator import TESTS_FILE, deliverable_text, run_directory
 
 from . import dashboard, hazard, replies
+from . import views as views_of
 from .account import Accounts
 from .arrivals import Arrival
 from .containment import Containment
@@ -248,6 +250,9 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         self._dashboard_at: datetime | None = None
         self._dashboard_of: tuple[dict[int, str], str] | None = None
         self._dashboard_rows: dict[int, tuple[str, dashboard.Row | None]] = {}
+        #: The view each row was made from, kept for the two pages that are
+        #: reckoned over every record at once rather than one at a time.
+        self._dashboard_views: dict[int, View] = {}
         #: The request the timer's pass last read, as it read it.
         self._swept: View | None = None
         #: Writes to the log what the timer could not do, so that a request
@@ -352,6 +357,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
                 # Nothing was written on it: as the pass read it is how it stands, and the page takes it from here.
                 if self._swept is not None and self._swept.number == number:
                     self._dashboard_rows[number] = (stamp, dashboard.row(self._swept))
+                    self._dashboard_views[number] = self._swept
             else:
                 self._settled.pop(number, None)
         self.tick()
@@ -1960,15 +1966,54 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             for number, stamp in sorted(stamps.items()):
                 kept = self._dashboard_rows.get(number)
                 if kept is None or kept[0] != stamp:
-                    kept = (stamp, dashboard.row(self._view(number)))
+                    seen = self._view(number)
+                    kept = (stamp, dashboard.row(seen))
                     self._dashboard_rows[number] = kept
+                    if seen is not None:
+                        self._dashboard_views[number] = seen
                 if kept[1] is not None:
                     rows.append(kept[1])
             page = dashboard.render(rows, ledger=self.ledger_name, incidents=self.ledger.incidents(), now=now)
-            if self.ledger.read(self.ledger_name, dashboard.PATH) != page.encode():
-                self.ledger.commit(self.ledger_name, {dashboard.PATH: page}, "The state of the work")
+            written = {dashboard.PATH: page} if self.ledger.read(self.ledger_name, dashboard.PATH) != page.encode() \
+                else {}
+            if written:
                 self.note("dashboard-written", requests=len(rows))
+            written.update(self._of_the_lines(set(stamps), now))
+            if written:
+                self.ledger.commit(self.ledger_name, written, "The state of the work")
             self._dashboard_of = (stamps, now.strftime("%Y-%m-%d"))
+
+    def _of_the_lines(self, numbers: set[int], now: datetime) -> dict[str, str]:
+        """The two pages reckoned over every record at once — what has
+        attention, and what came from what — each returned only when it
+        would differ from what the repository holds.
+
+        They are written on the dashboard's pass and from the views it
+        already read, so three pages cost one reading of the records. The
+        heat is reckoned with the group's own weights, from `INTENT.md`, so
+        that the page and cat's own cycle are one reckoning and not two.
+        """
+        views = {number: view for number, view in self._dashboard_views.items()
+                 if number in numbers and lines.is_record(view)}
+        for number in [one for one in self._dashboard_views if one not in numbers]:
+            del self._dashboard_views[number]
+        if not views:
+            return {}
+        organization = self.ledger_name.partition("/")[0]
+        try:
+            intent = documents.load(self.ledger, organization).get("INTENT")
+        except Exception as err:  # noqa: BLE001 -- the default weights are said on the page itself
+            self.note("intent-not-read", error_class=type(err).__name__)
+            intent = None
+        made: dict[str, str] = {}
+        for path, page in ((views_of.HEAT_PATH, views_of.heat_report(
+                                views, ledger=self.ledger_name, now=now,
+                                intent=intent.text if intent is not None else None)),
+                           (views_of.LINES_PATH, views_of.lineage(views, ledger=self.ledger_name, now=now))):
+            if self.ledger.read(self.ledger_name, path) != page.encode():
+                made[path] = page
+                self.note("view-written", page=path, lines=len(lines.lines(views)))
+        return made
 
     @_handling
     def _held_pass(self) -> None:
