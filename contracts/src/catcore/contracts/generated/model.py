@@ -2024,6 +2024,7 @@ class ModelSettings(ConfiguredBaseModel):
     provider: ModelProvider = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'Cloud', 'WebSearch']} })
     endpoint: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     deployment: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    embeddings: Optional[str] = Field(default=None, description="""The deployment that turns text into a vector, for cat's index of the records. Absent where the installation has none, and cat then searches the ledger by its words alone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     api_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     key_secret: str = Field(default=..., description="""The organization secret that holds the key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch', 'OutsideService']} })
 
@@ -2050,6 +2051,19 @@ class ModelSettings(ConfiguredBaseModel):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid deployment format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('embeddings')
+    def pattern_embeddings(cls, v):
+        pattern=re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid embeddings format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid embeddings format: {v}"
             raise ValueError(err_msg)
         return v
 

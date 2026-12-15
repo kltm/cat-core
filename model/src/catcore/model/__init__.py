@@ -97,6 +97,13 @@ class Model(Protocol):
         """One step of a conversation in which the model may call tools.
         With no tools given, the step is text."""
 
+    #: The deployment that turns text into a vector, or empty where the
+    #: installation names none. Read before `vectors` is called.
+    embeddings: str
+
+    def vectors(self, texts: Sequence[str]) -> list[list[float]]:
+        """One vector for each text given, in the same order."""
+
 
 def make(settings: contracts.ModelSettings, key: str, *, timeout_s: float = 420, retries: int = 2) -> Model:
     """The model an installation's settings name."""
@@ -136,6 +143,19 @@ class Scripted:
     steps: list[Any] = field(default_factory=list)
     #: What each step was given: the system text, what was said, the tools' names.
     stepped: list[tuple[str, tuple[Said, ...], tuple[str, ...]]] = field(default_factory=list)
+    #: The deployment that would make vectors. Empty: this model makes none,
+    #: and cat keeps no index.
+    embeddings: str = ""
+    #: Each text a vector was asked for.
+    embedded: list[str] = field(default_factory=list)
+
+    def vectors(self, texts: Sequence[str]) -> list[list[float]]:
+        """A vector per text: the letters counted, which is enough to make
+        near things near. Scripted only, and never a model's own."""
+        if not self.embeddings:
+            raise ModelError("setup")
+        self.embedded += list(texts)
+        return [[float(one.lower().count(letter)) for letter in "abcdefghijklmnopqrstuvwxyz"] for one in texts]
 
     def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
         self.stepped.append((system, tuple(said), tuple(tool.name for tool in tools)))

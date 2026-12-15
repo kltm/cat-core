@@ -98,6 +98,9 @@ class Context:
     notebook: Any = None
     #: cat's reading of Google Drive, where the installation gave cat an account for it.
     drive: Any = None
+    #: Searching cat's index of the records: what is near a question, as
+    #: rows. None where the installation names no deployment for vectors.
+    search_index: Callable[[str, int], list[dict[str, Any]]] | None = None
     #: The repositories the installation keeps its kits in.
     kit_repositories: tuple[str, ...] = ()
     #: The kits found this turn, by name.
@@ -910,6 +913,24 @@ def _mark_of(ctx: Context, view: View, mark: Any) -> dict[str, Any]:
                             else getattr(source, "body", ""), 400) or None}
 
 
+def search_records(ctx: Context, about: str, most: int = 8) -> dict[str, Any]:
+    """The records nearest a question, from cat's own index of them.
+
+    The index is a projection of the ledger and is brought up on the clock,
+    so it can be behind by a cycle; it says what it holds and when, and a
+    record it does not name may still exist. Reading a record is how
+    anything here is confirmed.
+    """
+    if ctx.search_index is None:
+        raise Refused("no-index", note="This installation names no deployment that makes vectors, so there is "
+                                       "no index of the records. Read the lines of work instead.")
+    found = ctx.search_index(plain(about, 1000), max(1, min(int(most), 20)))
+    ctx.reads.append({"searched_records": plain(about, 200), "found": [one["number"] for one in found]})
+    return {"about": plain(about, 200), "found": found,
+            "note": "Nearness is how close each record's account is to what you asked, not whether it answers it. "
+                    "Read the ones that look right."}
+
+
 def read_lines(ctx: Context) -> dict[str, Any]:
     found, views = ctx.client.lines(ctx.now() - timedelta(days=LINES_DAYS))
     ctx.reads.append({"lines": len(found)})
@@ -1471,6 +1492,11 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(search_records, "Search the records of the ledger for what bears on a question: the work already done "
+          "on it, by how near each record's own account is to what you ask. Use it before reading records one by "
+          "one, and read the ones it names.", ["about"],
+          about={"type": "string", "description": "What to look for, in your own words."},
+          most={"type": "integer", "minimum": 1, "maximum": 20}),
     _tool(read_lines, "Read the lines of work on the ledger: each line's first record and what descends from it, "
           "whose the line is, the marks on it with their reasons, and what is known not to be so in it.", []),
     _tool(mark, "Carry the person's mark on a record, and on what descends from it: heat (how far to raise or "
@@ -1615,15 +1641,18 @@ NOT_IN_A_THREAD = frozenset({"decide", "ask_for_a_meeting", "report"})
 
 
 def offered(ctx: Context | None = None) -> list[Tool]:
-    """The tools a turn may call. Web search is offered only where the
-    installation has one."""
+    """The tools a turn may call. A tool for something the installation does
+    not have — a web search, a notebook, a Drive account, kits, an index of
+    the records — is not offered at all, rather than offered and refused."""
     has_search = ctx is not None and ctx.search is not None
+    has_index = ctx is not None and ctx.search_index is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
     has_kits = ctx is not None and (bool(ctx.kit_repositories) or ctx.notebook is not None)
     alone = ctx is not None and ctx.alone
     return [tool for tool, _ in TOOLS.values()
-            if (tool.name != "web_search" or has_search) and (tool.name != "take_attachment" or has_notebook)
+            if (tool.name != "web_search" or has_search) and (tool.name != "search_records" or has_index)
+            and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
             and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]

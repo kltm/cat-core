@@ -68,17 +68,19 @@ class World:
     but what each writes."""
 
     def __init__(self, *steps: object, limits: Limits | None = None, search: object = None,
-                 notebook: bool = False, drive: object = None, kits: bool = False) -> None:
+                 notebook: bool = False, drive: object = None, kits: bool = False,
+                 index: str | None = None, embeddings: str = "") -> None:
         self.ledger, self.board = make()
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
-        self.model = Scripted(steps=list(steps))
+        self.model = Scripted(steps=list(steps), embeddings=embeddings)
         self.client = Client(As(self.ledger, CAT), blackboard=OWN)
         self.log = Kept()
         self.cat = Cat(self.client, self.slack, self.model, Store(), account=CAT, ledger=LEDGER,
                        classes=("Researcher",), group="Example Lab", answered=self.answered, now=self.ledger.now,
                        limits=limits, log=self.log, search=search,  # type: ignore[arg-type]
                        notebook=InTheLedger(self.ledger) if notebook else None, drive=drive,
-                       kit_repositories=(f"{ORG}/kits",) if kits else ())
+                       kit_repositories=(f"{ORG}/kits",) if kits else (),
+                       index_path=index)
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):
@@ -801,3 +803,44 @@ def test_briefing_several_of_a_persons_requests_does_not_make_them_one_line() ->
         seen = world.client.read(number)
         assert seen.state == "briefed", number
         assert seen.parents == [], (number, seen.parents)
+
+
+def test_cat_searches_the_records_from_its_own_index_and_says_so_where_there_is_none(tmp_path) -> None:
+    """The index is a projection of the ledger, brought up on cat's own
+    clock. Cat has spent whole cycles reading earlier records one at a time
+    to re-establish what a line already found; a question put to the records
+    is one call (C-BRAIN, 2026-12-15)."""
+    world = World(calls("search_records", about="slow waves after stroke"), "Here is what bears on it.",
+                  index=str(tmp_path / "index.json"), embeddings="an-embedding")
+    first = world.ledger.opens("Slow waves after stroke in mice", "What is known?")
+    world.board.input(first)
+    second = world.ledger.opens("Crotamine and sodium channels", "What is known?")
+    world.board.input(second)
+
+    world.cat.ticks()
+    assert world.cat.index is not None and sorted(world.cat.index.units) == [first, second]
+    assert any(one.get("body") == "index" for one in world.log.lines), "a pass that embedded says so"
+
+    message = world.says(ANA, f"<@{world.slack.own_id()}> what do we already have on slow waves after stroke?")
+    read = next(json.loads(one.text) for one in reversed(world.cat.store.thread(message.key).history)
+                if one.kind == "result" and "found" in one.text)
+    assert read["found"] and read["found"][0]["number"] == first, "the nearest record first"
+
+    # A second pass over an unchanged ledger embeds nothing.
+    before = len(world.model.embedded)
+    world.cat.store.note("cycle-looked", "")
+    world.cat.ticks()
+    assert len(world.model.embedded) == before
+
+
+def test_an_installation_with_no_deployment_for_vectors_keeps_no_index(tmp_path) -> None:
+    world = World(calls("search_records", about="anything"), "I have no index.",
+                  index=str(tmp_path / "index.json"))
+    assert world.cat.index is None, "no deployment, no index"
+    world.cat.ticks()
+    assert not (tmp_path / "index.json").exists()
+    message = world.says(ANA, f"<@{world.slack.own_id()}> what do we have on anything?")
+    _, _, offered = world.model.stepped[0]
+    assert "search_records" not in offered, "a tool for what the installation lacks is not offered"
+    refused = json.loads(world.cat.store.thread(message.key).history[-2].text)
+    assert refused["refused"] == "no-index"

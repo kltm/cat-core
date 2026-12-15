@@ -13,7 +13,7 @@ import json
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from catcore.blackboard import spending
@@ -25,6 +25,7 @@ from catcore.contracts.log import Log
 from catcore.model import Model
 
 from . import cycle, gate, tools, turn
+from . import index as index_of
 from . import mode as mode_of
 from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import cycle as cycle_system
@@ -45,6 +46,10 @@ CYCLE_EVERY_S = 900
 #: With nothing new on the ledger, how long cat leaves between two looks, as
 #: a multiple of the cycle: an hour at the cycle above.
 QUIET_IN_CYCLES = 4
+#: How far back cat's index of the records reads. A record older than this
+#: and unchanged stays in the index until it is pruned by a pass that no
+#: longer sees it, so this is how far back a change is noticed.
+INDEX_DAYS = 120
 #: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
 CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context=40_000)
 
@@ -75,7 +80,8 @@ class Cat:
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
                  channel: str = "", spending_path: str | None = None,
-                 cycle_every_s: int | None = None, report_every_s: int | None = None) -> None:
+                 cycle_every_s: int | None = None, report_every_s: int | None = None,
+                 index_path: str | None = None) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
@@ -103,6 +109,13 @@ class Cat:
         self.drive = drive
         #: The repositories the installation keeps its kits in.
         self.kit_repositories = tuple(kit_repositories)
+        #: cat's index of the records, where the installation names a
+        #: deployment that makes vectors. A projection of the ledger: lose
+        #: it and it is built again, and nothing reads it back as fact.
+        self.index = index_of.Index(path=index_path, deployment=getattr(model, "embeddings", "") or "") \
+            if index_path and getattr(model, "embeddings", "") else None
+        if self.index is not None:
+            self.index = index_of.Index.read(self.index.path, self.index.deployment)
         #: The Slack channel cat reports to in autonomous mode. Empty: a report is on the ledger alone.
         self.channel = channel
         self.knows(classes)
@@ -192,10 +205,49 @@ class Cat:
             return False
         self.store.note("cycle-looked", now.isoformat())
         self._mode = self._state().mode
+        self._indexes()
         last = self.store.fact("cycle-at")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cycle_every_s:
             return False
         return self.wakes("the clock")
+
+    def _near(self, about: str, most: int) -> list[dict[str, Any]]:
+        """The records nearest a question, from the index as it stands. The
+        question itself is embedded by the same deployment the index was."""
+        if self.index is None:
+            return []
+        vector = self.model.vectors([about])
+        if not vector:
+            return []
+        return [{"number": one.number, "address": f"https://github.com/{self.ledger}/issues/{one.number}",
+                 "title": one.title, "state": one.state or None, "nearness": one.nearness}
+                for one in index_of.search(self.index, vector[0], most=most)]
+
+    def _indexes(self) -> None:
+        """Bring the index of the records up to the ledger, on the clock.
+
+        Only a record whose account has changed is embedded again, so a
+        pass over a settled ledger costs nothing and a pass after a busy
+        stretch costs a handful. Nothing waits on this: it runs where the
+        clock already looks, and a search of an index that is behind says
+        what it has rather than catching up first.
+        """
+        if self.index is None:
+            return
+        at = self.now()
+        try:
+            views = self.client.records(at - timedelta(days=INDEX_DAYS))
+            records = {number: (index_of.text_of(view.issue.title, view.issue.body),
+                                view.issue.title, str(view.state or ""))
+                       for number, view in views.items()}
+            done = index_of.refresh(self.index, records, self.model.vectors, keep=self.index.write)
+        except Exception as err:  # noqa: BLE001 -- the next look tries again
+            self.log.write("index not brought up", error_class=type(err).__name__)
+            return
+        if done.embedded or done.pruned or done.failed:
+            self.log.write("index", embedded=done.embedded, unchanged=done.unchanged,
+                           pruned=done.pruned, failed=done.failed or None,
+                           deployment=self.index.deployment)
 
     def starts(self, since: datetime) -> int:
         """On start: take up again what was being handled, and take in what
@@ -318,6 +370,7 @@ class Cat:
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
                             drive=self.drive, kit_repositories=self.kit_repositories,
+                            search_index=self._near if self.index is not None else None,
                             on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
@@ -409,7 +462,8 @@ class Cat:
             ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                                 ledger=self.ledger, classes=tuple(name for name in self.classes if name in grant.classes),
                                 answered=self.answered, now=self.now, on_write=self._asked, search=self.search,
-                                kit_repositories=self.kit_repositories, alone=True, mode=self._state)
+                                kit_repositories=self.kit_repositories, alone=True, mode=self._state,
+                                search_index=self._near if self.index is not None else None)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text)

@@ -1023,6 +1023,12 @@ classes:
       provider: {range: ModelProvider, required: true}
       endpoint: {required: true, pattern: "^https://[A-Za-z0-9.-]{1,253}/?(?!\\n)$"}
       deployment: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"}
+      embeddings:
+        description: >-
+          The deployment that turns text into a vector, for cat's index of
+          the records. Absent where the installation has none, and cat then
+          searches the ledger by its words alone.
+        pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"
       api_version: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\\n)$"}
       key_secret:
         description: The organization secret that holds the key for runners' jobs.

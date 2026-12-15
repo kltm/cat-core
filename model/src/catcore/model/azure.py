@@ -36,6 +36,9 @@ class AzureOpenAIModel:
         from openai import AzureOpenAI
 
         self._deployment = settings.deployment
+        #: The deployment that turns text into a vector, where the settings
+        #: name one. A different deployment from the one that answers.
+        self.embeddings = getattr(settings, "embeddings", None) or ""
         #: What a record of a call names as the model.
         self.name = settings.deployment
         self._client = AzureOpenAI(
@@ -45,6 +48,21 @@ class AzureOpenAIModel:
             timeout=timeout_s,
             max_retries=retries,
         )
+
+    def vectors(self, texts: Sequence[str]) -> list[list[float]]:
+        """One vector for each text, from the deployment the settings name
+        for it. The caller paces this: a run of them is one request."""
+        import openai
+
+        if not self.embeddings:
+            raise ModelError("setup")
+        if not texts:
+            return []
+        try:
+            answer = self._client.embeddings.create(model=self.embeddings, input=list(texts))
+        except openai.OpenAIError as err:
+            raise ModelError(_cause(err)) from None
+        return [one.embedding for one in sorted(answer.data, key=lambda one: one.index)]
 
     def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
             pictures: Sequence[bytes] = ()) -> Answer:

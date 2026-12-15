@@ -3192,6 +3192,14 @@
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$",
                     "type": "string"
                 },
+                "embeddings": {
+                    "description": "The deployment that turns text into a vector, for cat's index of the records. Absent where the installation has none, and cat then searches the ledger by its words alone.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
                 "endpoint": {
                     "pattern": "^https://[A-Za-z0-9.-]{1,253}/?(?!\\n)$",
                     "type": "string"
