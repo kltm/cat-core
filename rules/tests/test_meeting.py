@@ -129,9 +129,15 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
         calls("clear_meeting", direction="Look at the second source first."), "Cleared. I will look at the second source first.",
         calls("decide", summary="Nothing to start yet under the new direction."),
     ]
+    assert world.ledger.issue(at).open, "a report stands open until it has been read"
     world.says(BEN, "Good. Cleared: look at the second source first.", said_at)
     held = mode_of.read(world.cat.store)
     assert (held.mode, held.by) == ("autonomous", "Ben Okafor")
+    # The report has been read and answered, so cat closes the issue it opened
+    # for it. Nothing closed them before, and every report ever written stood
+    # open on C-BRAIN's ledger as though it were work outstanding.
+    assert not world.ledger.issue(at).open and REPORT_LABEL in world.ledger.issue(at).labels
+    assert report_text(world, at).startswith("# The meeting's report"), "closing keeps the words"
     assert "second source first" in held.direction
     world.cycles()
     given = shown(world)
@@ -296,6 +302,36 @@ def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
     made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
     made.cycle = 2
     assert made.idle == 0 and meeting_reason(made) is None
+
+
+def test_a_report_counts_the_cycle_that_writes_it() -> None:
+    """A report said "0 cycles" where one had run and "2" where three had,
+    three times over, because what a cycle decided is kept after its work and
+    the cycle writing the report was not yet among those kept. Nothing
+    asserted the number, which is why it survived."""
+    from catcore.cat.cycle import Prepared, prepare, report_text, report_title
+
+    world, _, _ = autonomous()
+    now = world.ledger.now()
+    made = prepare(world.client, ORG, now, mode_of.read(world.cat.store))
+
+    # The first cycle of a stretch calls the meeting itself: nothing is kept
+    # yet, and the cycle that reports is one a person is owed.
+    assert made.cycle == 1 and made.decisions == {}
+    assert made.cycles_so_far == 1
+    said = {"found": "x", "failed": "x", "proposes": "x", "in_short": "x"}
+    assert "after 1 cycle." in report_text(made, now, "https://example/issues", "meeting", said)
+    assert report_title(made, now, "meeting").endswith(", 1 cycle")
+
+    # Three ran, two of them kept: the third is the one writing this.
+    made.cycle, made.decisions = 3, {1: "a", 2: "b"}
+    assert made.cycles_so_far == 3
+    assert "after 3 cycles." in report_text(made, now, "https://example/issues", "meeting", said)
+    assert report_title(made, now, "meeting").endswith(", 3 cycles")
+
+    # Outside a stretch there are no cycles to count, and none is claimed.
+    assert Prepared().cycles_so_far == 0
+    assert report_title(Prepared(), now, "meeting") == f"cat's report, {now.strftime('%Y-%m-%d %H:%M')} UTC"
 
 
 def test_the_reason_a_stretch_gives_has_words_for_a_person_everywhere_it_is_said() -> None:

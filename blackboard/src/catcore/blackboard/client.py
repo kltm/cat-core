@@ -210,6 +210,16 @@ class Client:
         body = f"{tidy(text)}\n\n{markers.encode(markers.REPORT, record)}"
         return self.ledger.open_issue(tidy(title), body, [REPORT_LABEL])
 
+    def close_report(self, number: int) -> None:
+        """Close the issue a report was opened as, once a person has read it
+        and said what is next.
+
+        A report is cat's artifact, so closing it is cat's too. Nothing
+        closed them before, and C-BRAIN's ledger carried every report ever
+        written as open work. The words stay: closing an issue hides none of
+        it, and the record is read back from the issue either way."""
+        self.ledger.close(number)
+
     def open_task(self, title: str, text: str, record: Mapping[str, Any]) -> int:
         """Open an issue for a task of cat's: its number.
 

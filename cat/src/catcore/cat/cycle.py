@@ -96,6 +96,21 @@ class Prepared:
     unknown_rules: tuple[str, ...] = ()
 
     @property
+    def cycles_so_far(self) -> int:
+        """How many cycles of this stretch have run, counting the one that is
+        running now.
+
+        What a cycle decided is kept after that cycle's work, so at the
+        moment a report is written the cycle writing it is not yet among
+        `decisions`. Counting those alone said "0 cycles" where one had run
+        and "2" where three had (seen three times, to 2026-12-14). The cycle
+        that reports is itself a cycle a person is owed, which is why it
+        counts."""
+        if self.began is None:
+            return 0
+        return max(self.cycle, max(self.decisions, default=0))
+
+    @property
     def over(self) -> bool:
         """cat has worked as long as it goes before reporting of its own
         accord. False where the installation sets no such length: a stretch
@@ -501,9 +516,10 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     out = [f"# {head}", ""]
     about = []
     if made.began is not None:
+        ran = made.cycles_so_far
         about.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC, and this was written "
                      f"{now.strftime('%Y-%m-%d %H:%M')} UTC, after "
-                     f"{max(made.decisions, default=0)} {'cycle' if max(made.decisions, default=0) == 1 else 'cycles'}. "
+                     f"{ran} {'cycle' if ran == 1 else 'cycles'}. "
                      "Why each cycle chose a line of work is in the account of that work.")
     else:
         about.append(f"Written {now.strftime('%Y-%m-%d %H:%M')} UTC. No stretch of autonomous mode is under way "
@@ -580,6 +596,6 @@ def report_title(made: Prepared, now: datetime, kind: str) -> str:
     when = now.strftime("%Y-%m-%d %H:%M")
     if kind != "meeting":
         return f"A status report, {when} UTC"
-    cycles = max(made.decisions, default=0)
+    cycles = made.cycles_so_far
     ran = f", {cycles} {'cycle' if cycles == 1 else 'cycles'}" if cycles else ""
     return f"cat's report, {when} UTC{ran}"

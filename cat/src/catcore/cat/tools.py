@@ -1423,6 +1423,23 @@ def read_mode(ctx: Context) -> dict[str, Any]:
     return told
 
 
+def _reports_read(ctx: Context, state: mode_of.State) -> list[int]:
+    """Close the issues this stretch's reports were opened as: a person has
+    read them and said what is next, which is what a report is for.
+
+    Closing is cat's, because the report is cat's artifact. It is tried for
+    each and never raises: a report left open is untidy, and refusing a
+    person's clearance over it would be worse."""
+    closed: list[int] = []
+    for number in state.reports:
+        try:
+            ctx.client.close_report(number)
+        except Exception:  # noqa: BLE001 -- the clearance stands whether or not the issue closed
+            continue
+        closed.append(number)
+    return closed
+
+
 def set_mode(ctx: Context, mode: str) -> dict[str, Any]:
     ctx.person()
     if mode not in mode_of.SETTABLE:
@@ -1434,6 +1451,10 @@ def set_mode(ctx: Context, mode: str) -> dict[str, Any]:
         # With nothing granted there is nothing to turn on, and a grant of
         # nothing is how a group stops what cat starts by itself.
         raise Refused("nothing-granted", note=str(_granted(ctx).get("note") or ""))
+    if mode != was and mode != "autonomous":
+        # The stretch ends here, and what it held goes with it: its reports
+        # have been read, so their issues are closed before the list is gone.
+        _reports_read(ctx, state)
     return _of_the_mode(ctx, ctx.keep_mode(mode_of.set_mode(
         state, mode, at=ctx.now(), by=ctx.person()["person"], said=ctx.said())), was)
 
@@ -1462,8 +1483,12 @@ def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:
     if was not in mode_of.SUSPENDED:
         return _of_the_mode(ctx, state, was)
     said = plain(direction, 1200) or ctx.said()
-    return _of_the_mode(ctx, ctx.keep_mode(mode_of.carry_on(
+    closed = _reports_read(ctx, state)
+    told = _of_the_mode(ctx, ctx.keep_mode(mode_of.carry_on(
         state, at=ctx.now(), by=person["person"], said=said)), was)
+    if closed:
+        told["reports_closed"] = closed
+    return told
 
 
 def assess(ctx: Context, number: int, value: str, reason: str, mine: bool = False, run: str = "") -> dict[str, Any]:

@@ -826,7 +826,7 @@ class Cat:
         try:
             number = self.client.open_report(
                 cycle.report_title(made, now, kind), text, ledger=self.ledger, at=now, report_kind=kind,
-                began_at=made.began, cycles=max(made.decisions, default=0) or None,
+                began_at=made.began, cycles=made.cycles_so_far or None,
                 meeting_reason=reason or None)
         except Exception as err:  # noqa: BLE001 -- said in the log; a meeting's report is tried again at the next cycle
             self.log.write("report not written", error_class=type(err).__name__)
