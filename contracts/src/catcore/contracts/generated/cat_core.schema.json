@@ -74,6 +74,17 @@
                         "null"
                     ]
                 },
+                "support": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/SupportReading"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "A small model's reading of whether each receipt's quotation bears out its claim, where the installation names such a deployment."
+                },
                 "verdict": {
                     "$ref": "#/$defs/Verdict"
                 }
@@ -3218,6 +3229,14 @@
                 },
                 "provider": {
                     "$ref": "#/$defs/ModelProvider"
+                },
+                "small": {
+                    "description": "A cheaper deployment, for the checks that do not need the model that does the work: whether a receipt's quotation bears out its claim. Absent where the installation has none, and that check is then not made.",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             },
             "required": [
@@ -5852,6 +5871,75 @@
                 "contract_version"
             ],
             "title": "Stretch",
+            "type": "object"
+        },
+        "Support": {
+            "description": "What a small model made of a quotation against its claim.",
+            "enum": [
+                "supports",
+                "does-not-support",
+                "cannot-tell"
+            ],
+            "title": "Support",
+            "type": "string"
+        },
+        "SupportOfOne": {
+            "additionalProperties": false,
+            "description": "What the model made of one receipt.",
+            "properties": {
+                "at": {
+                    "description": "Which receipt of that statement, counted from nought.",
+                    "type": "integer"
+                },
+                "statement": {
+                    "description": "The statement whose receipt this is, by its id in the Result.",
+                    "type": "string"
+                },
+                "support": {
+                    "$ref": "#/$defs/Support"
+                },
+                "why": {
+                    "description": "The model's reason, in a line. Shown to a person, never acted on.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "statement",
+                "at",
+                "support"
+            ],
+            "title": "SupportOfOne",
+            "type": "object"
+        },
+        "SupportReading": {
+            "additionalProperties": false,
+            "description": "A small model's reading of whether each receipt's quotation actually supports the claim it was given for.\nThe deterministic check asks only whether the quotation is in its source as fetched. It cannot catch a real quotation that does not support the claim, which is what this tier is for (the design's section on receipts). Only a quotation the model says plainly does not support its claim fails a check: a model that cannot tell leaves the receipt as it stands, because an uncertain reading must not stop work.",
+            "properties": {
+                "judged": {
+                    "description": "One reading per receipt judged.",
+                    "items": {
+                        "$ref": "#/$defs/SupportOfOne"
+                    },
+                    "type": [
+                        "array",
+                        "null"
+                    ]
+                },
+                "model": {
+                    "type": "string"
+                },
+                "prompt_version": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "model",
+                "prompt_version"
+            ],
+            "title": "SupportReading",
             "type": "object"
         },
         "Synthesis": {

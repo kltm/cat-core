@@ -35,6 +35,7 @@ from catcore.contracts import (
 from catcore.contracts.validator import TESTS_FILE, deliverable_text, run_directory
 
 from . import dashboard, hazard, replies
+from . import support as support_of
 from .account import Accounts
 from .arrivals import Arrival
 from .containment import Containment
@@ -179,6 +180,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         *,
         now: Callable[[], datetime] | None = None,
         conformance: Conformance | None = None,
+        supports: Callable[[model.Result], model.SupportReading | None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         reload: Callable[[], Mapping[str, model.RunnerClassDefinition]] | None = None,
         note: Callable[..., Any] | None = None,
@@ -261,6 +263,10 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         self.classes = classes
         self.now = now or (lambda: datetime.now(UTC))
         self.conformance = conformance
+        #: Whether each receipt's quotation bears out its claim, read by a
+        #: small model. None where the settings name no such deployment, and
+        #: then receipts stand on the two checks code makes.
+        self.supports = supports
         self.sleep = sleep
         self.own = ledger.own_login()
         self.ledger_name = f"{settings.organization}/{settings.ledger}"
@@ -1678,6 +1684,22 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             if held:
                 failed.append(Failed(named))
 
+        # The third tier of a receipt: the first two ask whether the
+        # quotation is in its source, which cannot catch a real quotation
+        # that does not bear out its claim. Asked before conformance, so
+        # that a result whose evidence does not hold is not also read for
+        # whether it addressed the Brief.
+        support_read = None
+        if not failed and self.supports is not None and result is not None:
+            try:
+                support_read = self.supports(result)
+            except Exception:  # noqa: BLE001 -- the model could not be asked: nothing is decided
+                return
+            for statement, at, why in support_of.failed(support_read):
+                failed.append(Failed(support_of.CHECK, f"statements[{statement}].receipts[{at}]"))
+                self.note("receipt-not-supported", request={"repository": self.ledger_name, "number": view.number},
+                          run_id=run_id, statement=statement, receipt=at, why=why[:300] or None)
+
         reading = None
         brief = self._brief_of(view)
         if not failed and self.conformance is not None and result is not None and brief is not None:
@@ -1721,6 +1743,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             result_commit=commit,
             checks=checks,
             conformance=reading,
+            support=support_read,
             sent_back_before=True if sent_before else None,
             outcome=outcome,
             cause=after.cause,

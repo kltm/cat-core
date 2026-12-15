@@ -43,18 +43,25 @@ def _serve(args: argparse.Namespace) -> int:
     cfg = config_module.load(args.config)
     organization = cfg.settings.organization
     journal = Journal(cfg.journal)
-    conforms = plain = holds = None
+    conforms = plain = holds = supports = None
     if cfg.settings.model is not None and cfg.model_key:
         import functools
 
         from catcore.model import make
 
-        from . import conformance, reading
+        from . import conformance, reading, support
 
         asked = make(cfg.settings.model, cfg.model_key, timeout_s=120, retries=1)
         conforms = functools.partial(conformance.reading, asked)
         plain = functools.partial(reading.read, asked)
         holds = functools.partial(reading.holds, asked)
+        # Whether a receipt's quotation bears out its claim is asked of a
+        # cheaper deployment where the settings name one: it is a reading of
+        # two short texts, not of the work.
+        named = getattr(cfg.settings.model, "small", None)
+        if named:
+            smaller = cfg.settings.model.model_copy(update={"deployment": named})
+            supports = functools.partial(support.reading, make(smaller, cfg.model_key, timeout_s=60, retries=1))
     if cfg.directive is not None and holds is None:
         raise config_module.ConfigError("the settings name a hazard directive and no model to read texts against it")
 
@@ -73,7 +80,7 @@ def _serve(args: argparse.Namespace) -> int:
         return Blackboard(ledger, cfg.settings, reload(), reload=reload, note=journal.write,
                           settled=Settled(cfg.state), trail=Trail(cfg.trail), spending_path=cfg.spending,
                           conformance=conforms, forget=journal.forget, reads=plain,
-                          directive=cfg.directive, directive_holds=holds)
+                          directive=cfg.directive, directive_holds=holds, supports=supports)
 
     app = create_app(
         webhook_secret=cfg.webhook_secret,

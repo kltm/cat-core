@@ -188,6 +188,20 @@ enums:
           The next new record of the ledger naming a person. When one is
           filed, cat says the message.
 
+  Support:
+    description: What a small model made of a quotation against its claim.
+    permissible_values:
+      supports:
+        description: The quotation bears out the claim.
+      does-not-support:
+        description: >-
+          The quotation is in its source and does not bear out the claim.
+          The only one of the three that fails a check.
+      cannot-tell:
+        description: >-
+          The model could not say. The receipt stands: an uncertain reading
+          must not stop work.
+
   ReportKind:
     description: The kinds of report cat writes.
     permissible_values:
@@ -1033,6 +1047,13 @@ classes:
       provider: {range: ModelProvider, required: true}
       endpoint: {required: true, pattern: "^https://[A-Za-z0-9.-]{1,253}/?(?!\\n)$"}
       deployment: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"}
+      small:
+        description: >-
+          A cheaper deployment, for the checks that do not need the model
+          that does the work: whether a receipt's quotation bears out its
+          claim. Absent where the installation has none, and that check is
+          then not made.
+        pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"
       embeddings:
         description: >-
           The deployment that turns text into a vector, for cat's index of
@@ -1335,6 +1356,41 @@ classes:
       model: {required: true}
       prompt_version: {required: true}
 
+  SupportReading:
+    description: >-
+      A small model's reading of whether each receipt's quotation actually
+      supports the claim it was given for.
+
+      The deterministic check asks only whether the quotation is in its
+      source as fetched. It cannot catch a real quotation that does not
+      support the claim, which is what this tier is for (the design's
+      section on receipts). Only a quotation the model says plainly does not
+      support its claim fails a check: a model that cannot tell leaves the
+      receipt as it stands, because an uncertain reading must not stop work.
+    attributes:
+      judged:
+        description: One reading per receipt judged.
+        range: SupportOfOne
+        multivalued: true
+        inlined_as_list: true
+      model: {required: true}
+      prompt_version: {required: true}
+
+  SupportOfOne:
+    description: What the model made of one receipt.
+    attributes:
+      statement:
+        description: The statement whose receipt this is, by its id in the Result.
+        required: true
+      at:
+        description: Which receipt of that statement, counted from nought.
+        range: integer
+        required: true
+      support: {range: Support, required: true}
+      why:
+        description: The model's reason, in a line. Shown to a person, never acted on.
+        annotations: {written_by: runner}
+
   Acceptance:
     is_a: Record
     description: >-
@@ -1350,6 +1406,11 @@ classes:
       result_commit: {required: true, pattern: "^[0-9a-f]{40}(?!\\n)$"}
       checks: {range: CheckResult, multivalued: true, inlined_as_list: true, required: true}
       conformance: {range: ConformanceReading}
+      support:
+        description: >-
+          A small model's reading of whether each receipt's quotation bears
+          out its claim, where the installation names such a deployment.
+        range: SupportReading
       sent_back_before: {range: boolean}
       outcome:
         description: Set when the verdict ends the run.
