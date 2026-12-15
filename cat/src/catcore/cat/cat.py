@@ -24,6 +24,7 @@ from catcore.contracts import model as contracts
 from catcore.contracts.log import Log
 from catcore.model import Model
 
+from . import corpus as corpus_of
 from . import cycle, gate, tools, turn
 from . import index as index_of
 from . import mode as mode_of
@@ -81,7 +82,7 @@ class Cat:
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
                  channel: str = "", spending_path: str | None = None,
                  cycle_every_s: int | None = None, report_every_s: int | None = None,
-                 index_path: str | None = None) -> None:
+                 index_path: str | None = None, corpus: Sequence[Any] = ()) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
@@ -109,6 +110,11 @@ class Cat:
         self.drive = drive
         #: The repositories the installation keeps its kits in.
         self.kit_repositories = tuple(kit_repositories)
+        #: The group's corpus: its sources as the manifest names them, and
+        #: what has been read of them. A group may have written none, and
+        #: then cat says that rather than being silent about why it knows
+        #: nothing of the group's own.
+        self.corpus = corpus_of.Corpus(sources=tuple(corpus or ()))
         #: cat's index of the records, where the installation names a
         #: deployment that makes vectors. A projection of the ledger: lose
         #: it and it is built again, and nothing reads it back as fact.
@@ -221,7 +227,43 @@ class Cat:
             return []
         return [{"number": one.number, "address": f"https://github.com/{self.ledger}/issues/{one.number}",
                  "title": one.title, "state": one.state or None, "nearness": one.nearness}
-                for one in index_of.search(self.index, vector[0], most=most)]
+                for one in index_of.search(self.index, vector[0], most=most, kind="record")]
+
+    def _of_the_corpus(self, how: str, about: str, most: int) -> Any:
+        """The group's corpus, asked one of three ways. Passages by meaning
+        go through the same index the records do, so one deployment's
+        vectors answer both and a group with no deployment still has `grep`
+        and what the corpus holds."""
+        if how == "describe":
+            return corpus_of.described(self.corpus)
+        if how == "grep":
+            return corpus_of.grep(self.corpus, about)
+        if self.index is None:
+            return []
+        vector = self.model.vectors([about])
+        if not vector:
+            return []
+        parts = corpus_of.passages(self.corpus)
+        return [{"source": one.title, "standing": one.state, "nearness": one.nearness,
+                 "text": parts[one.id][0][:1500] if one.id in parts else ""}
+                for one in index_of.search(self.index, vector[0], most=most, kind="corpus")]
+
+    def _reads_the_corpus(self) -> None:
+        """Read the group's corpus again, each source at the commit its
+        repository is at now. A source that cannot be read is said and the
+        others are read: half a corpus is better than none, as long as cat
+        knows which half it has."""
+        if not self.corpus.sources:
+            return
+        ledger = self.client.ledger
+        try:
+            made = corpus_of.load(self.corpus.sources, files=ledger.files, read=ledger.read, head=ledger.head)
+        except Exception as err:  # noqa: BLE001 -- the next look tries again
+            self.log.write("corpus not read", error_class=type(err).__name__)
+            return
+        self.corpus = made
+        self.log.write("corpus", files=len(made.files), sources=len(made.sources),
+                       could_not_read=made.failed or None)
 
     def _indexes(self) -> None:
         """Bring the index of the records up to the ledger, on the clock.
@@ -237,10 +279,21 @@ class Cat:
         at = self.now()
         try:
             views = self.client.records(at - timedelta(days=INDEX_DAYS))
-            records = {number: (index_of.text_of(view.issue.title, view.issue.body),
-                                view.issue.title, str(view.state or ""))
+            records = {f"record:{number}": (index_of.text_of(view.issue.title, view.issue.body),
+                                            view.issue.title, str(view.state or ""))
                        for number, view in views.items()}
-            done = index_of.refresh(self.index, records, self.model.vectors, keep=self.index.write)
+            done = index_of.refresh(self.index, records, self.model.vectors, keep=self.index.write,
+                                    kind="record")
+            # The corpus is read again and indexed on the same look. Only a
+            # passage whose text changed is embedded, so a corpus that has
+            # not moved costs one read of its repositories and nothing else.
+            self._reads_the_corpus()
+            of_corpus = index_of.refresh(self.index, corpus_of.passages(self.corpus), self.model.vectors,
+                                         keep=self.index.write, kind="corpus")
+            done = index_of.Pass(embedded=done.embedded + of_corpus.embedded,
+                                 unchanged=done.unchanged + of_corpus.unchanged,
+                                 pruned=done.pruned + of_corpus.pruned,
+                                 failed={**done.failed, **of_corpus.failed})
         except Exception as err:  # noqa: BLE001 -- the next look tries again
             self.log.write("index not brought up", error_class=type(err).__name__)
             return
@@ -371,6 +424,7 @@ class Cat:
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
                             drive=self.drive, kit_repositories=self.kit_repositories,
                             search_index=self._near if self.index is not None else None,
+                            corpus=self._of_the_corpus if self.corpus.sources else None,
                             on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
@@ -463,7 +517,8 @@ class Cat:
                                 ledger=self.ledger, classes=tuple(name for name in self.classes if name in grant.classes),
                                 answered=self.answered, now=self.now, on_write=self._asked, search=self.search,
                                 kit_repositories=self.kit_repositories, alone=True, mode=self._state,
-                                search_index=self._near if self.index is not None else None)
+                                search_index=self._near if self.index is not None else None,
+                                corpus=self._of_the_corpus if self.corpus.sources else None)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text)

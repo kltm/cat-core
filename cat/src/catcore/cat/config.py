@@ -20,8 +20,11 @@ import hashlib
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from catcore.contracts import model, parse
+
+from . import corpus as corpus_of
 
 DEFAULT_DIRECTORY = "/etc/cat-cat"
 DEFAULT_LOG = "/var/log/cat-cat/cat.jsonl"
@@ -67,6 +70,10 @@ class Config:
     notebook_app: tuple[str, str] | None = field(default=None, repr=False)
     #: The hazard directive in the wording for cat; empty when the installation has none.
     directive: str = ""
+    #: The sources of the group's corpus, as its manifest names them. Empty
+    #: where the installation has written none: cat then has no corpus and
+    #: says so, rather than being silent about why it knows nothing.
+    corpus: tuple[Any, ...] = ()
     #: The credential files the directory holds, by name.
     credentials: tuple[str, ...] = ()
     #: The checksum of the settings file as it stands on this host.
@@ -127,6 +134,10 @@ def load(directory: str | Path | None = None) -> Config:
         state=Path(os.environ.get("CAT_STATE") or DEFAULT_STATE),
         spending=Path(os.environ[SPENDING_ENV]) if os.environ.get(SPENDING_ENV) else None,
         directive=directive,
+        # The corpus's manifest is the group's, and an installation may have
+        # none. A manifest that cannot be read names no source, which leaves
+        # cat with no corpus rather than with half of one.
+        corpus=corpus_of.read_manifest(_optional(directory, corpus_of.PATH)),
         web_search_key=_optional(directory, "web-search-key"),
         notebook_key=(directory / "notebook-key") if (directory / "notebook-key").exists() else None,
         drive_key=(directory / "drive-key.json") if (directory / "drive-key.json").exists() else None,

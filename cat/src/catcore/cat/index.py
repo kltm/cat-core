@@ -49,28 +49,41 @@ def digest(text: str) -> str:
 
 @dataclass
 class Unit:
-    """One record, as the index holds it."""
+    """One thing the index holds: a record of the ledger, or a passage of
+    the group's corpus."""
 
-    #: The record's number on the ledger.
-    number: int
+    #: What it is, and where: `record:92`, or `corpus:<source>/<path>#2`.
+    id: str
     #: The hash of the text this was embedded from.
     hash: str
     vector: list[float] = field(default_factory=list)
-    #: What a reader is shown of it: the record's title.
+    #: What a reader is shown of it: a record's title, or a passage's source
+    #: and where in it.
     title: str = ""
-    #: What the record is, in the state table's word, where it has one.
+    #: For a record, what it is in the state table's word. For a passage, the
+    #: standing of the source it came from.
     state: str = ""
+
+    @property
+    def kind(self) -> str:
+        return self.id.partition(":")[0]
+
+    @property
+    def number(self) -> int | None:
+        """The record's number, where this is a record."""
+        rest = self.id.partition(":")[2]
+        return int(rest) if self.kind == "record" and rest.isdigit() else None
 
 
 def _unit(data: Mapping[str, Any]) -> Unit | None:
     try:
-        number = int(data["number"])
+        made = str(data["id"])
         vector = [float(one) for one in data["vector"]]
     except (KeyError, TypeError, ValueError):
         return None
-    if not vector:
+    if not made or not vector:
         return None
-    return Unit(number=number, hash=str(data.get("hash") or ""), vector=vector,
+    return Unit(id=made, hash=str(data.get("hash") or ""), vector=vector,
                 title=str(data.get("title") or ""), state=str(data.get("state") or ""))
 
 
@@ -82,7 +95,7 @@ class Index:
     #: The deployment the vectors were made by. A file made by another is
     #: discarded: two deployments' vectors cannot be compared.
     deployment: str = ""
-    units: dict[int, Unit] = field(default_factory=dict)
+    units: dict[str, Unit] = field(default_factory=dict)
 
     @classmethod
     def read(cls, path: str, deployment: str) -> Index:
@@ -99,16 +112,16 @@ class Index:
             return made
         for one in data.get("units") or []:
             if isinstance(one, dict) and (unit := _unit(one)) is not None:
-                made.units[unit.number] = unit
+                made.units[unit.id] = unit
         return made
 
     def write(self) -> None:
         """Keep it, by writing beside and renaming: an interrupted pass
         leaves the file it had, not half of one."""
         data = {"form": FORM, "deployment": self.deployment,
-                "units": [{"number": one.number, "hash": one.hash, "vector": one.vector,
+                "units": [{"id": one.id, "hash": one.hash, "vector": one.vector,
                            "title": one.title, "state": one.state}
-                          for one in sorted(self.units.values(), key=lambda one: one.number)]}
+                          for one in sorted(self.units.values(), key=lambda one: one.id)]}
         directory = os.path.dirname(self.path) or "."
         os.makedirs(directory, exist_ok=True)
         handle, temporary = tempfile.mkstemp(dir=directory, prefix=".index-", suffix=".json")
@@ -133,21 +146,32 @@ def _cosine(a: Sequence[float], b: Sequence[float]) -> float:
 
 @dataclass(frozen=True)
 class Found:
-    number: int
+    id: str
     title: str
     state: str
-    #: How near the record is to what was asked, between nought and one.
+    #: How near it is to what was asked, between nought and one.
     nearness: float
+
+    @property
+    def kind(self) -> str:
+        return self.id.partition(":")[0]
+
+    @property
+    def number(self) -> int | None:
+        rest = self.id.partition(":")[2]
+        return int(rest) if self.kind == "record" and rest.isdigit() else None
 
 
 def search(index: Index, vector: Sequence[float], *, most: int = 8,
-           at_least: float = 0.2) -> list[Found]:
-    """The records nearest what was asked, nearest first. An index with
-    nothing in it returns nothing, and says so by being empty."""
-    near = [(one, _cosine(vector, one.vector)) for one in index.units.values()]
+           at_least: float = 0.2, kind: str = "") -> list[Found]:
+    """What is nearest to what was asked, nearest first; with a `kind`, only
+    those. An index with nothing in it returns nothing, and says so by being
+    empty."""
+    near = [(one, _cosine(vector, one.vector)) for one in index.units.values()
+            if not kind or one.kind == kind]
     near = [(one, score) for one, score in near if score >= at_least]
-    near.sort(key=lambda pair: (-pair[1], pair[0].number))
-    return [Found(number=one.number, title=one.title, state=one.state, nearness=round(score, 4))
+    near.sort(key=lambda pair: (-pair[1], pair[0].id))
+    return [Found(id=one.id, title=one.title, state=one.state, nearness=round(score, 4))
             for one, score in near[:most]]
 
 
@@ -158,38 +182,39 @@ class Pass:
     embedded: int = 0
     unchanged: int = 0
     pruned: int = 0
-    #: Records a pass could not embed, by number, with why.
-    failed: dict[int, str] = field(default_factory=dict)
+    #: What a pass could not embed, by id, with why.
+    failed: dict[str, str] = field(default_factory=dict)
 
 
-def refresh(index: Index, records: Mapping[int, tuple[str, str, str]],
+def refresh(index: Index, records: Mapping[str, tuple[str, str, str]],
             vectors: Callable[[Sequence[str]], list[list[float]]],
-            *, batch: int = BATCH, keep: Callable[[], None] | None = None) -> Pass:
-    """Bring the index up to the records given: each is its number against
-    its text, title and state.
+            *, batch: int = BATCH, keep: Callable[[], None] | None = None,
+            kind: str = "") -> Pass:
+    """Bring the index up to what is given: each id against its text, title
+    and state.
 
-    Only a record whose text has changed is embedded again, and one no
-    longer among them is taken out. The index is written after every batch
-    where a `keep` is given, so a pass that is interrupted keeps what it
-    did.
+    Only a unit whose text has changed is embedded again, and one no longer
+    among them is taken out. With a `kind`, only units of that kind are
+    pruned, so a pass over the records leaves the corpus alone and the other
+    way about. The index is written after every batch where a `keep` is
+    given, so a pass that is interrupted keeps what it did.
     """
     embedded = unchanged = 0
-    failed: dict[int, str] = {}
-    todo: list[tuple[int, str, str, str]] = []
-    for number, (text, title, state) in sorted(records.items()):
-        held = index.units.get(number)
+    failed: dict[str, str] = {}
+    todo: list[tuple[str, str, str, str]] = []
+    for at, (text, title, state) in sorted(records.items()):
+        held = index.units.get(at)
         made = digest(text)
         if held is not None and held.hash == made:
             if (held.title, held.state) != (title, state):
-                index.units[number] = Unit(number=number, hash=made, vector=held.vector,
-                                           title=title, state=state)
+                index.units[at] = Unit(id=at, hash=made, vector=held.vector, title=title, state=state)
             unchanged += 1
             continue
-        todo.append((number, text, title, state))
+        todo.append((at, text, title, state))
 
     pruned = 0
-    for number in [one for one in index.units if one not in records]:
-        del index.units[number]
+    for at in [one for one in index.units if one not in records and (not kind or index.units[one].kind == kind)]:
+        del index.units[at]
         pruned += 1
 
     for at in range(0, len(todo), max(1, batch)):
@@ -197,12 +222,11 @@ def refresh(index: Index, records: Mapping[int, tuple[str, str, str]],
         try:
             made = vectors([one[1] for one in run])
         except Exception as err:  # noqa: BLE001 -- the next pass tries them again
-            for number, _, _, _ in run:
-                failed[number] = type(err).__name__
+            for at, _, _, _ in run:
+                failed[at] = type(err).__name__
             continue
-        for (number, text, title, state), vector in zip(run, made, strict=False):
-            index.units[number] = Unit(number=number, hash=digest(text), vector=list(vector),
-                                       title=title, state=state)
+        for (at, text, title, state), vector in zip(run, made, strict=False):
+            index.units[at] = Unit(id=at, hash=digest(text), vector=list(vector), title=title, state=state)
             embedded += 1
         if keep is not None:
             keep()

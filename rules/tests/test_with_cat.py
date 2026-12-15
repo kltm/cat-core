@@ -818,7 +818,8 @@ def test_cat_searches_the_records_from_its_own_index_and_says_so_where_there_is_
     world.board.input(second)
 
     world.cat.ticks()
-    assert world.cat.index is not None and sorted(world.cat.index.units) == [first, second]
+    assert world.cat.index is not None
+    assert sorted(world.cat.index.units) == [f"record:{first}", f"record:{second}"]
     assert any(one.get("body") == "index" for one in world.log.lines), "a pass that embedded says so"
 
     message = world.says(ANA, f"<@{world.slack.own_id()}> what do we already have on slow waves after stroke?")
@@ -844,3 +845,46 @@ def test_an_installation_with_no_deployment_for_vectors_keeps_no_index(tmp_path)
     assert "search_records" not in offered, "a tool for what the installation lacks is not offered"
     refused = json.loads(world.cat.store.thread(message.key).history[-2].text)
     assert refused["refused"] == "no-index"
+
+
+def test_cat_reads_the_groups_corpus_and_says_plainly_when_it_holds_nothing(tmp_path) -> None:
+    """A group may have written no corpus — C-BRAIN has none — and then the
+    tools are not offered at all. Where there is one, cat searches it before
+    the open web, and what it does not hold is said rather than left as
+    silence."""
+    from catcore.cat import corpus as corpus_of
+
+    # No corpus: no tool for it, and nothing claims the group wrote nothing.
+    bare = World(calls("search_corpus", about="anything"), "There is no corpus here.",
+                 index=str(tmp_path / "a.json"), embeddings="an-embedding")
+    message = bare.says(ANA, f"<@{bare.slack.own_id()}> what do our own documents say?")
+    _, _, offered = bare.model.stepped[0]
+    assert not {"search_corpus", "grep_corpus", "describe_corpus"} & set(offered)
+    assert json.loads(bare.cat.store.thread(message.key).history[-2].text)["refused"] == "no-corpus"
+
+    # With one, its files are read at the commit the repository is at, and
+    # indexed beside the records.
+    world = World(calls("describe_corpus"), calls("search_corpus", about="how we handle slow waves"),
+                  calls("grep_corpus", words="SOP-14"), "Here is what our documents say.",
+                  index=str(tmp_path / "b.json"), embeddings="an-embedding")
+    world.ledger.create_repository("handbook")
+    world.ledger.commit(f"{ORG}/handbook", {
+        "docs/slow-waves.md": "How we handle slow waves after stroke: see SOP-14 for the state checks.",
+        "docs/other.md": "Something else entirely about pipetting.",
+    }, "the handbook")
+    world.cat.corpus = corpus_of.Corpus(sources=(corpus_of.Source(
+        name="handbook", repository=f"{ORG}/handbook", directory="docs",
+        standing="knowledge-base", about="How this group does things."),))
+    world.cat.ticks()
+    assert any(one.get("body") == "corpus" for one in world.log.lines)
+    assert world.cat.index is not None
+    assert any(one.startswith("corpus:handbook/") for one in world.cat.index.units)
+
+    message = world.says(ANA, f"<@{world.slack.own_id()}> what do our documents say about slow waves?")
+    results = [json.loads(one.text) for one in world.cat.store.thread(message.key).history if one.kind == "result"]
+    described, near, grepped = results[0], results[1], results[2]
+    assert described["sources"][0]["standing"] == "knowledge-base" and described["files_in_all"] == 2
+    assert near["found"] and "slow waves" in near["found"][0]["text"].lower()
+    assert near["found"][0]["standing"] == "knowledge-base"
+    assert grepped["found"] == [{"source": "handbook/docs/slow-waves.md", "line": 1,
+                                 "text": "How we handle slow waves after stroke: see SOP-14 for the state checks."}]

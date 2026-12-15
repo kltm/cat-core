@@ -12,8 +12,8 @@ def vectors(texts: list[str]) -> list[list[float]]:
     return [[float(text.lower().count(letter)) for letter in "abcdefghijklmnopqrstuvwxyz"] for text in texts]
 
 
-def records(**given: str) -> dict[int, tuple[str, str, str]]:
-    return {int(number): (text, f"Record {number}", "done") for number, text in given.items()}
+def records(**given: str) -> dict[str, tuple[str, str, str]]:
+    return {f"record:{number}": (text, f"Record {number}", "done") for number, text in given.items()}
 
 
 def test_only_a_record_whose_text_changed_is_embedded_again(tmp_path: Path) -> None:
@@ -35,7 +35,7 @@ def test_a_record_no_longer_there_is_taken_out(tmp_path: Path) -> None:
     index = index_of.Index(path=str(tmp_path / "index.json"), deployment="an-embedding")
     index_of.refresh(index, records(**{"1": "one", "2": "two"}), vectors)
     gone = index_of.refresh(index, records(**{"1": "one"}), vectors)
-    assert (gone.pruned, sorted(index.units)) == (1, [1])
+    assert (gone.pruned, sorted(index.units)) == (1, ["record:1"])
 
 
 def test_what_is_kept_is_read_back_and_a_pass_that_is_cut_short_keeps_what_it_did(tmp_path: Path) -> None:
@@ -43,15 +43,15 @@ def test_what_is_kept_is_read_back_and_a_pass_that_is_cut_short_keeps_what_it_di
     index = index_of.Index(path=path, deployment="an-embedding")
     index_of.refresh(index, records(**{"1": "one", "2": "two"}), vectors, keep=index.write)
     again = index_of.Index.read(path, "an-embedding")
-    assert sorted(again.units) == [1, 2]
-    assert again.units[1].vector == index.units[1].vector
+    assert sorted(again.units) == ["record:1", "record:2"]
+    assert again.units["record:1"].vector == index.units["record:1"].vector
 
     # A pass whose embedding fails leaves the records it managed and names the rest.
     def refuses(texts: list[str]) -> list[list[float]]:
         raise RuntimeError("the deployment said no")
 
     tried = index_of.refresh(again, records(**{"1": "one", "2": "two", "3": "three"}), refuses, keep=again.write)
-    assert tried.failed == {3: "RuntimeError"} and sorted(again.units) == [1, 2]
+    assert tried.failed == {"record:3": "RuntimeError"} and sorted(again.units) == ["record:1", "record:2"]
 
 
 def test_an_index_made_by_another_deployment_is_not_read(tmp_path: Path) -> None:
@@ -61,7 +61,7 @@ def test_an_index_made_by_another_deployment_is_not_read(tmp_path: Path) -> None
     path = str(tmp_path / "index.json")
     index = index_of.Index(path=path, deployment="an-embedding")
     index_of.refresh(index, records(**{"1": "one"}), vectors, keep=index.write)
-    assert sorted(index_of.Index.read(path, "an-embedding").units) == [1]
+    assert sorted(index_of.Index.read(path, "an-embedding").units) == ["record:1"]
     assert index_of.Index.read(path, "another-embedding").units == {}, "built again rather than compared"
 
 

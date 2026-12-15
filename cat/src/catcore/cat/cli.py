@@ -81,7 +81,8 @@ def _serve(args: argparse.Namespace) -> int:
                   spending_path=str(cfg.spending) if cfg.spending else None,
                   cycle_every_s=settings.cat.cycle_every_s,
                   report_every_s=settings.cat.report_every_s,
-                  index_path=str(cfg.state.parent / "index.json"))
+                  index_path=str(cfg.state.parent / "index.json"),
+                  corpus=cfg.corpus)
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))

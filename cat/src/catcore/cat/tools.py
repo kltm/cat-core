@@ -101,6 +101,10 @@ class Context:
     #: Searching cat's index of the records: what is near a question, as
     #: rows. None where the installation names no deployment for vectors.
     search_index: Callable[[str, int], list[dict[str, Any]]] | None = None
+    #: The group's corpus, asked one of three ways: `near` for passages by
+    #: meaning, `grep` for lines as they stand, `describe` for what it holds.
+    #: None where the group has written no corpus.
+    corpus: Callable[[str, str, int], Any] | None = None
     #: The repositories the installation keeps its kits in.
     kit_repositories: tuple[str, ...] = ()
     #: The kits found this turn, by name.
@@ -913,6 +917,45 @@ def _mark_of(ctx: Context, view: View, mark: Any) -> dict[str, Any]:
                             else getattr(source, "body", ""), 400) or None}
 
 
+def search_corpus(ctx: Context, about: str, most: int = 8) -> dict[str, Any]:
+    """The passages of the group's own documents nearest a question.
+
+    What the corpus does not hold, cat does not know from the group's own
+    writing — and says that, naming what was looked through. The group's
+    earlier cat's standing failure was saying the corpus lacked something it
+    held, so the negative is as much the answer as the positive.
+    """
+    if ctx.corpus is None:
+        raise Refused("no-corpus", note="This group has written no corpus, so there is nothing of its own to "
+                                        "search. Say so, and say where your answer does come from.")
+    found = ctx.corpus("near", plain(about, 1000), max(1, min(int(most), 20)))
+    ctx.reads.append({"searched_corpus": plain(about, 200), "found": len(found)})
+    return {"about": plain(about, 200), "found": found,
+            "note": "A passage's standing says how far it may be leaned on. Nothing found means the group's own "
+                    "documents do not hold it, which is worth saying plainly." if not found else
+                    "Quote what you use, and name the file it is in."}
+
+
+def grep_corpus(ctx: Context, words: str) -> dict[str, Any]:
+    """Every line of the group's documents holding the words, as they stand.
+    For a name, a number, or a phrase a search by meaning would blur."""
+    if ctx.corpus is None:
+        raise Refused("no-corpus", note="This group has written no corpus.")
+    found = ctx.corpus("grep", plain(words, 200), 0)
+    ctx.reads.append({"grepped_corpus": plain(words, 200), "found": len(found)})
+    return {"words": plain(words, 200), "found": found}
+
+
+def describe_corpus(ctx: Context) -> dict[str, Any]:
+    """What the group's corpus holds: its sources, what each is, and how far
+    each may be leaned on."""
+    if ctx.corpus is None:
+        raise Refused("no-corpus", note="This group has written no corpus.")
+    said = ctx.corpus("describe", "", 0)
+    ctx.reads.append({"described_corpus": True})
+    return said if isinstance(said, dict) else {"sources": said}
+
+
 def search_records(ctx: Context, about: str, most: int = 8) -> dict[str, Any]:
     """The records nearest a question, from cat's own index of them.
 
@@ -1492,6 +1535,15 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(search_corpus, "Search the group's own documents for what bears on a question. Look here before the "
+          "open web: what the group wrote is what the group means. When it holds nothing, say so.", ["about"],
+          about={"type": "string", "description": "What to look for, in your own words."},
+          most={"type": "integer", "minimum": 1, "maximum": 20}),
+    _tool(grep_corpus, "Find the lines of the group's documents that hold words exactly: a name, a number, or a "
+          "phrase that a search by meaning would blur.", ["words"],
+          words={"type": "string", "description": "The words, exactly as they would be written."}),
+    _tool(describe_corpus, "What the group's corpus holds: its sources, what each is, and how far each may be "
+          "leaned on. Read it when you need to know what your not knowing something means.", []),
     _tool(search_records, "Search the records of the ledger for what bears on a question: the work already done "
           "on it, by how near each record's own account is to what you ask. Use it before reading records one by "
           "one, and read the ones it names.", ["about"],
@@ -1646,12 +1698,14 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     the records — is not offered at all, rather than offered and refused."""
     has_search = ctx is not None and ctx.search is not None
     has_index = ctx is not None and ctx.search_index is not None
+    has_corpus = ctx is not None and ctx.corpus is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
     has_kits = ctx is not None and (bool(ctx.kit_repositories) or ctx.notebook is not None)
     alone = ctx is not None and ctx.alone
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "search_records" or has_index)
+            and (tool.name not in ("search_corpus", "grep_corpus", "describe_corpus") or has_corpus)
             and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
             and (tool.name != "draft_kit" or has_notebook)
