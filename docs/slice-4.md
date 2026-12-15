@@ -331,9 +331,10 @@ leaves its status in the run's log.
 Not shown live: a run with nothing found; cat choosing the class in a
 conversation.
 
-Not built: a search of the installation's own corpus or of its preferred
-sources (the corpus tooling is stage E); the full text of an article; a
-choice of places by the group.
+Not built: the full text of an article; a choice of places by the group.
+A search of the installation's own corpus was built in slice 3's part D3
+(`cat/.../corpus.py`, `v1.0.0-rc1`); what stays unbuilt is the corpus
+tooling run from `cat-operations`, which is stage E below.
 
 ## Stage E, the part built: what cat keeps, across an update (2026-12-10)
 
@@ -368,10 +369,11 @@ active, and `check` saying nothing differs. Not shown live: a copy that
 cannot be made (the script stopping with nothing switched), a store from a
 later release, and going back to a copy.
 
-Not built of stage E: the corpus tooling run from `cat-operations`, which
-stands on cat's corpus reader (slice 3's part D3, not built). The dashboard
-was in this list until the section below it was written the same day; it is
-built.
+Not built of stage E: the corpus tooling run from `cat-operations`. It
+stands on cat's corpus reader, which was built in slice 3's part D3
+(`v1.0.0-rc1`), so nothing blocks it now except that C-BRAIN has no corpus
+for it to tend. The dashboard was in this list until the section below it
+was written the same day; it is built.
 
 ## Stage E, the dashboard: the state of the work as one page (2026-12-10)
 
@@ -426,8 +428,14 @@ carried out in parts stays `filed` itself, and the page lists it as
 waiting for a Brief, which it is not: it waits for its parts, or is over
 when they are. The row for such a request should say how its parts stand.
 
-Not built: the heat report and the lineage graph (slice 6), and a link to
-the page in what cat tells people.
+Not built: a link to the page in what cat tells people. The heat report
+and the lineage graph were in this list as slice 6's; they are not being
+built at all, and deliberately (kltm, 2026-12-15). Heat is entirely cat's,
+for shaping what it does next, and is already built as pure functions over
+the records; publishing it as a page would state the system's attention as
+a fact of the ledger. Lineage is the connections themselves, stated once
+and in one direction on every record, which an agent re-derives when it is
+useful. `docs/slice-3-d3.md` has it.
 
 ## After stage C: three changes on the operator's word (2026-12-10)
 

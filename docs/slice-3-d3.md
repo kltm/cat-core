@@ -27,7 +27,7 @@ group knows.
 |---|---|---|
 | Web search | `cat/.../web_search.py` | Built (slice 3, 2026-12-09); C-BRAIN uses kltm's own development key |
 | The kit reader | `blackboard/.../kits.py` | Built in slice 4 stage A; cat finds kits with `find_kits` and names them in a Brief |
-| Drive, for one document | `cat/.../drive.py` (109 lines) | Built: cat reads a Google Doc or Drive file a person gives it the address of and has shared with its reader account. Searching Drive and listing a folder are not built |
+| Drive, for one document | `cat/.../drive.py` | Built: cat reads a Google Doc or Drive file a person gives it the address of and has shared with its reader account. Searching Drive and listing a folder were not built then; stage C below built them |
 | A notebook | `cat/.../notebook.py` | Built (`v0.1.0-rc23`), and not part of D3 |
 
 So what remains of D3 is the corpus reader, the semantic index, the rest of
@@ -73,3 +73,60 @@ search returns, how many pages a question may read — goes where the
 blackboard and cat can see it, not inside the reader. That is the
 convention written into `CLAUDE.md` after requests 94 and 95, where eight
 claims inside an engine cost two runs.
+
+## What was built
+
+All five stages, 2026-12-15, released as `v1.0.0-rc1`. **The order changed
+before any of it was written.** C-BRAIN has no corpus (kltm, 2026-12-15:
+"no repos besides things available in the org and no documents to speak
+of ... we may add these things later"), so stage A could not be shown on
+anything, while the index is a projection of the corpus *and the ledger* —
+and the ledger held 115 records of real work. The index went first, and
+nothing was invented to fill a corpus.
+
+| Stage | Built | Where |
+|---|---|---|
+| A | The corpus reader: a manifest in `cat-operations`, the mirror's files, `search_corpus` and `grep_corpus`, a source's standing, and the honest negative on an empty manifest | `cat/.../corpus.py` |
+| B | The semantic index over the records: units with a hash and a vector, written through a temp file and renamed, re-embedding only what changed, stamped by the deployment the settings name and not by the library's reported model | `cat/.../index.py` |
+| C | The rest of Drive: searching, and listing a folder, as the reader account sees them | `cat/.../drive.py` |
+| D | The browser: a page read live, and a mirrored page served from the corpus and never fetched | `cat/.../pages.py` |
+| E | Timed tasks: a record of the ledger with its marker, delivered by the ticker thread alone, cancelled by closing its issue | `cat/.../tasks.py` |
+
+**The empty corpus is the point, not a gap.** The standing failure of the
+group's earlier cat was saying the corpus lacked something it held. A
+reader that says plainly what it searched and that it found nothing is
+worth having by itself, and adding sources later is then a settings change
+and not a build.
+
+**Two of the six things this part must show cannot be shown here**, and
+say so rather than sitting undone: #4, a mirrored page behind a sign-in,
+needs the group to mirror something, and the Drive search of stage C needs
+something shared with cat's reader account. Both are built and both wait on
+the group, not on the code.
+
+**What shipped beside it in the same release**, planned together as one
+bolus (`bbop-skunkworks/operations`, `docs/design/the-rest-in-one.md`):
+
+- **SOUL**, the fourth document, read at a known version beside LAB and
+  INTENT and kept in `lab-intent` so that cat cannot write it — which
+  closes the design's open decision 2. Until it existed, cat's stance was a
+  prompt only an agent could change.
+- **The third tier of a receipt** (`rules/.../support.py`): a small model
+  judges whether a quotation bears out the claim it was given for. Only a
+  plain "does not support" fails a check, and where the settings name no
+  cheap deployment the tier does not run at all.
+- **A Brief may name which claims** an Antagonist is to check, which is
+  what requests 94 and 95 died of, and **enough idle cycles in a row are
+  themselves a reason to report**.
+- **Heat and lineage are not documents.** A first attempt added `HEAT.md`
+  and `LINES.md` to the ledger's repository; kltm corrected it the same
+  day. Heat is entirely cat's, for shaping what it does next, and is
+  already built as pure functions over the records. Lineage is the
+  connections themselves, stated once and in one direction, from which an
+  agent re-derives a graph when it is useful; checked across C-BRAIN's last
+  ten records, and the one gap — a record of what is known naming its
+  subject in its hidden marker alone — was closed.
+- **A report counts the cycle that writes it**, and its issue is closed
+  once a person has read it and said what is next. Both were on the
+  bolus's list of small things; the count had been wrong three times with
+  nothing asserting the number.
