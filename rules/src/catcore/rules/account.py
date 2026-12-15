@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from catcore.blackboard.view import View, incident_of, mode_of, report_of, stretch_of
+from catcore.blackboard.view import View, incident_of, mode_of, report_of, stretch_of, task_of
 from catcore.contracts import CONTRACT_VERSION, causes, markers, model
 
 if TYPE_CHECKING:
@@ -435,7 +435,8 @@ class Accounts:
                 and incident_of(view.issue, self.own) is None
                 and mode_of(view.issue, self.own) is None
                 and stretch_of(view.issue, self.own) is None
-                and report_of(view.issue, self._cat_login) is None)
+                and report_of(view.issue, self._cat_login) is None
+                and task_of(view.issue, self._cat_login) is None)
 
     def _write_account(self: Blackboard, number: int) -> None:
         """Write the account of a record from its acts, where it differs

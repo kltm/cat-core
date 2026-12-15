@@ -53,6 +53,7 @@ KINDS: dict[str, type[BaseModel]] = {
         model.Kept,
         model.Mode,
         model.Report,
+        model.Task,
         model.Resources,
         model.Spending,
         model.Known,

@@ -69,6 +69,7 @@ from .view import (
     read,
     report_of,
     stretch_of,
+    task_of,
 )
 
 #: A launch recorded this long ago and not yet started is completed.
@@ -365,10 +366,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         view = self._swept = self._view(number)
         issue = view.issue
         if (mode_of(issue, self.own) is not None or stretch_of(issue, self.own) is not None
-                or report_of(issue, self._cat_login) is not None):
+                or report_of(issue, self._cat_login) is not None
+                or task_of(issue, self._cat_login) is not None):
             # An issue an earlier release opened for the mode or for a
-            # stretch, or a report cat wrote: nothing on one of these asks
-            # the blackboard for anything, so each is left as it stands.
+            # stretch, or a report or a task cat wrote: nothing on one of
+            # these asks the blackboard for anything, so each is left as it
+            # stands. A task in particular must not be read as a request:
+            # closing it is how a person calls it off.
             return
         # A part whose whole was not told, because the service stopped between the
         # two; telling it also starts a part that was waiting for this one.
@@ -703,11 +707,13 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             return
         is_issue = source is issue
         if (mode_of(issue, self.own) is not None or stretch_of(issue, self.own) is not None
-                or report_of(issue, self._cat_login) is not None):
+                or report_of(issue, self._cat_login) is not None
+                or task_of(issue, self._cat_login) is not None):
             # An issue an earlier release opened for the mode or for a
-            # stretch, and a report cat wrote. Whether cat works by itself
-            # is cat's own state, a stretch has no record, and a report is
-            # cat's artifact: none of the three asks the blackboard for
+            # stretch, and a report or a task cat wrote. Whether cat works
+            # by itself is cat's own state, a stretch has no record, and a
+            # report and a task are cat's artifacts: none asks the
+            # blackboard for
             # anything, and a person says what is next to cat. Such an issue
             # is left exactly as it stands.
             return

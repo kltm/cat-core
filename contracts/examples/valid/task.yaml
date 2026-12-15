@@ -1,0 +1,17 @@
+# Something a person gave cat to come back to: an issue cat opens, whose
+# body is cat's and whose label is the blackboard's. Closing the issue
+# cancels it.
+kind: Task
+contract_version: "0.1"
+ledger: example-org/ledger
+opened_at: '2026-12-15T04:20:00Z'
+task_kind: time
+channel: C0123456789
+thread: '1797226414.490629'
+asked_by:
+  actor_class: person
+  person: Ana Lopez
+  account: example-cat[bot]
+  message: https://example.slack.com/archives/C0123456789/p1797226414490629
+says: Remind me to look at the peri-infarct result before the lab meeting.
+due_at: '2026-12-16T17:00:00Z'

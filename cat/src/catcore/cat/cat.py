@@ -28,6 +28,7 @@ from . import corpus as corpus_of
 from . import cycle, gate, tools, turn
 from . import index as index_of
 from . import mode as mode_of
+from . import tasks as tasks_of
 from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
@@ -51,6 +52,8 @@ QUIET_IN_CYCLES = 4
 #: and unchanged stays in the index until it is pruned by a pass that no
 #: longer sees it, so this is how far back a change is noticed.
 INDEX_DAYS = 120
+#: How far back a task watching the ledger looks for a new record.
+TASK_DAYS = 30
 #: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
 CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context=40_000)
 
@@ -82,7 +85,8 @@ class Cat:
                  notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
                  channel: str = "", spending_path: str | None = None,
                  cycle_every_s: int | None = None, report_every_s: int | None = None,
-                 index_path: str | None = None, corpus: Sequence[Any] = ()) -> None:
+                 index_path: str | None = None, corpus: Sequence[Any] = (),
+                 tasks: bool = False) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
@@ -115,6 +119,10 @@ class Cat:
         #: then cat says that rather than being silent about why it knows
         #: nothing of the group's own.
         self.corpus = corpus_of.Corpus(sources=tuple(corpus or ()))
+        #: Whether this installation keeps things to come back to. Off
+        #: unless the settings say so: a task is a promise to a person, and
+        #: a group chooses to be promised to.
+        self.tasks = bool(tasks)
         #: cat's index of the records, where the installation names a
         #: deployment that makes vectors. A projection of the ledger: lose
         #: it and it is built again, and nothing reads it back as fact.
@@ -212,6 +220,7 @@ class Cat:
         self.store.note("cycle-looked", now.isoformat())
         self._mode = self._state().mode
         self._indexes()
+        self._delivers()
         last = self.store.fact("cycle-at")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cycle_every_s:
             return False
@@ -228,6 +237,66 @@ class Cat:
         return [{"number": one.number, "address": f"https://github.com/{self.ledger}/issues/{one.number}",
                  "title": one.title, "state": one.state or None, "nearness": one.nearness}
                 for one in index_of.search(self.index, vector[0], most=most, kind="record")]
+
+    def _of_the_tasks(self, how: str, given: dict[str, Any]) -> dict[str, Any]:
+        """Things to come back to, made, listed or called off. Never said
+        from here: a tool makes a task and the ticker delivers it, so that
+        one cannot be delivered twice."""
+        held = self.client.tasks(self.account)
+        if how == "list":
+            return {"waiting": [{"number": number, "says": one.says,
+                                 "due_at": tasks_of.stamp(one.due_at) if one.due_at else None,
+                                 "when_files": one.about_person or None,
+                                 "asked_by": one.asked_by.person}
+                                for number, one in held if one.delivered_at is None],
+                    "note": "Closing a task's issue calls it off, with or without cat."}
+        if how == "cancel":
+            number = int(given["number"])
+            if not any(number == one for one, _ in held):
+                raise tools.Refused("not-a-task", note="That issue is not a task of mine that is still waiting.")
+            self.client.ledger.close(number)
+            return {"number": number, "called_off": True}
+
+        person = given["person"]
+        if tasks_of.how_many(held, person["person"]) >= tasks_of.MOST_A_PERSON:
+            raise tools.Refused("too-many-waiting", most=tasks_of.MOST_A_PERSON)
+        at = given.get("at") or ""
+        due = None
+        if at:
+            try:
+                due = datetime.fromisoformat(at)
+            except ValueError:
+                raise tools.Refused("not-a-time", note="Give the time with its date, as 2026-12-16T17:00:00Z.") from None
+            if due.tzinfo is None:
+                due = due.replace(tzinfo=UTC)
+            if due <= self.now():
+                raise tools.Refused("a-time-already-past", note="That time has gone. Name one still to come.")
+        channel, thread = self._where_of(person["message"])
+        record = tasks_of.record(ledger=self.ledger, at=self.now(),
+                                 kind="time" if due is not None else "person-record",
+                                 channel=channel, thread=thread, asked_by=person,
+                                 says=given["says"], due_at=due,
+                                 about_person=given.get("when_files") or "")
+        said = (f"{person['person']} asked cat to come back to this: {given['says']}\n\n"
+                + ("Due " + tasks_of.stamp(due) + "." if due is not None
+                   else f"When the next new record of the ledger names {given.get('when_files')}."))
+        number = self.client.open_task(f"To come back to: {given['says']}"[:120], said, record)
+        return {"number": number, "address": f"https://github.com/{self.ledger}/issues/{number}",
+                "kept": True, "note": "Say only that you have kept it. The message comes when it is due."}
+
+    def _where_of(self, message: str) -> tuple[str, str]:
+        """The channel and thread a person's message was in, from its own
+        address. cat keeps no table of who spoke to it: the ledger is the
+        menu, and a message's address is on the record."""
+        part = message.rstrip("/").rpartition("/archives/")[2]
+        channel, _, rest = part.partition("/")
+        thread = ""
+        if "thread_ts=" in rest:
+            thread = rest.partition("thread_ts=")[2].partition("&")[0]
+        elif rest.startswith("p") and rest[1:].split("?")[0].isdigit():
+            digits = rest[1:].split("?")[0]
+            thread = f"{digits[:-6]}.{digits[-6:]}"
+        return channel or self.channel, thread
 
     def _of_the_corpus(self, how: str, about: str, most: int) -> Any:
         """The group's corpus, asked one of three ways. Passages by meaning
@@ -247,6 +316,44 @@ class Cat:
         return [{"source": one.title, "standing": one.state, "nearness": one.nearness,
                  "text": parts[one.id][0][:1500] if one.id in parts else ""}
                 for one in index_of.search(self.index, vector[0], most=most, kind="corpus")]
+
+    def _delivers(self) -> None:
+        """Say what is due, in the thread the person asked in.
+
+        Only here. A tool makes a task and never says its message, so a task
+        cannot be delivered twice — once by the tool and once by the clock.
+        The record is written again as said and the issue closed before
+        anything is posted, because a task said twice is worse than one said
+        late.
+        """
+        if not self.tasks:
+            return
+        try:
+            held = self.client.tasks(self.account)
+        except Exception as err:  # noqa: BLE001 -- the next look tries again
+            self.log.write("tasks not read", error_class=type(err).__name__)
+            return
+        if not held:
+            return
+        now = self.now()
+        filed: dict[int, tuple[str, datetime]] = {}
+        if any(tasks_of._value(one.task_kind) == "person-record" for _, one in held):
+            for number, view in self.client.records(now - timedelta(days=TASK_DAYS)).items():
+                who = getattr(view.filed_by, "person", "") or ""
+                when = view.issue.created_at
+                if who and when:
+                    filed[number] = (who, datetime.fromisoformat(str(when)))
+        for one in tasks_of.due(held, now=now, filed=filed):
+            try:
+                self.client.task_done(one.number, tasks_of.delivered(one.task, at=now))
+            except Exception as err:  # noqa: BLE001 -- not said unless it is written as said
+                self.log.write("task not closed", task=one.number, error_class=type(err).__name__)
+                continue
+            address = f"https://github.com/{self.ledger}/issues/{one.record}" if one.record else ""
+            self.slack.post(one.task.channel, one.task.thread or None,
+                            tasks_of.words(one, address=f"#{one.record}" if one.record else ""))
+            self.log.write("task said", task=one.number, kind=tasks_of._value(one.task.task_kind),
+                           record=one.record, address=address or None)
 
     def _reads_the_corpus(self) -> None:
         """Read the group's corpus again, each source at the commit its
@@ -425,6 +532,7 @@ class Cat:
                             drive=self.drive, kit_repositories=self.kit_repositories,
                             search_index=self._near if self.index is not None else None,
                             corpus=self._of_the_corpus if self.corpus.sources else None,
+                            tasks=self._of_the_tasks if self.tasks else None,
                             on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)

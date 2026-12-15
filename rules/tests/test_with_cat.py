@@ -69,7 +69,7 @@ class World:
 
     def __init__(self, *steps: object, limits: Limits | None = None, search: object = None,
                  notebook: bool = False, drive: object = None, kits: bool = False,
-                 index: str | None = None, embeddings: str = "") -> None:
+                 index: str | None = None, embeddings: str = "", tasks: bool = False) -> None:
         self.ledger, self.board = make()
         self.slack = Memory(names={ANA: "Ana Lopez", BEN: "Ben Okafor"})
         self.model = Scripted(steps=list(steps), embeddings=embeddings)
@@ -80,7 +80,7 @@ class World:
                        limits=limits, log=self.log, search=search,  # type: ignore[arg-type]
                        notebook=InTheLedger(self.ledger) if notebook else None, drive=drive,
                        kit_repositories=(f"{ORG}/kits",) if kits else (),
-                       index_path=index)
+                       index_path=index, tasks=tasks)
         self._seen: dict[int, int] = {}
 
     def answered(self, number: int, node_id: str):
@@ -888,3 +888,50 @@ def test_cat_reads_the_groups_corpus_and_says_plainly_when_it_holds_nothing(tmp_
     assert near["found"][0]["standing"] == "knowledge-base"
     assert grepped["found"] == [{"source": "handbook/docs/slow-waves.md", "line": 1,
                                  "text": "How we handle slow waves after stroke: see SOP-14 for the state checks."}]
+
+
+def test_a_person_gives_cat_something_to_come_back_to_and_the_clock_delivers_it() -> None:
+    """A task is cat's own artifact: cat opens the issue, the blackboard
+    labels it and leaves it alone, and closing it calls the task off. Only
+    the ticker says the message, so it cannot be said twice."""
+    from catcore.rules.view import TASK_LABEL
+
+    world = World(calls("come_back_to", says="look at the peri-infarct result",
+                        at="2026-12-08T18:00:00Z"),
+                  "Kept. I will come back to it.", tasks=True)
+    message = world.says(ANA, f"<@{world.slack.own_id()}> remind me to look at the peri-infarct result at noon")
+    kept = json.loads(world.cat.store.thread(message.key).history[-2].text)
+    number = kept["number"]
+    assert kept["kept"] is True
+
+    # Nothing on a task asks the blackboard for anything, so handling the
+    # issue does nothing at all; the label comes from a coherency pass, as a
+    # report's does.
+    world.board.input(number)
+    assert world.ledger.issue(number).labels == ()
+    world.board._cohere(number)
+    issue = world.ledger.issue(number)
+    assert TASK_LABEL in issue.labels and issue.open
+    assert "cat:account" not in issue.body, "a task's body is cat's, as a report's is"
+    said = [one for one in issue.comments if one.author == OWN]
+    assert said == [], "the blackboard says nothing on it"
+
+    # Not yet due: the ticker says nothing.
+    before = len(world.slack.posts)
+    world.cat.ticks()
+    assert len(world.slack.posts) == before, "not due, so nothing said"
+
+    # Due: said once, in the thread it was asked in, and the issue closed.
+    world.ledger.later(7 * 3600)
+    world.cat.store.note("cycle-looked", "")
+    world.cat.ticks()
+    _, thread, text = world.slack.posts[-1]
+    assert "look at the peri-infarct result" in text and thread == (message.thread or message.ts)
+    assert not world.ledger.issue(number).open, "said, and closed with it"
+    posted = len(world.slack.posts)
+
+    # And not again, however often the clock looks.
+    world.cat.store.note("cycle-looked", "")
+    world.cat.ticks()
+    assert len(world.slack.posts) == posted, "a task says its message once"
+    assert any(one.get("body") == "task said" for one in world.log.lines)

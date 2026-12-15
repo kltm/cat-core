@@ -38,7 +38,16 @@ from catcore.contracts import CONTRACT_VERSION, Failed, markers, model, states, 
 
 from . import hazard, replies
 from .ledger import Comment, Issue
-from .view import REPORT_LABEL, View, incident_of, mode_of, report_of, stretch_of
+from .view import (
+    REPORT_LABEL,
+    TASK_LABEL,
+    View,
+    incident_of,
+    mode_of,
+    report_of,
+    stretch_of,
+    task_of,
+)
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -223,6 +232,9 @@ class Repairs:
             return
         if report_of(view.issue, self._cat_login) is not None:
             self._cohere_report(view)
+            return
+        if task_of(view.issue, self._cat_login) is not None:
+            self._cohere_task(view)
             return
         if mode_of(view.issue, self.own) is not None or stretch_of(view.issue, self.own) is not None:
             # An issue an earlier release opened for the mode or for a
@@ -525,6 +537,18 @@ class Repairs:
         blackboard's; what it says is content, which is cat's."""
         if REPORT_LABEL not in view.issue.labels:
             self.ledger.set_label(view.number, REPORT_LABEL, True)
+
+    def _cohere_task(self: Blackboard, view: View) -> None:
+        """A task cat opened: its label, and no more.
+
+        The same hands-off as a report, and for the same reason — the body
+        is cat's, written for the person who asked. One thing more is
+        deliberate: the blackboard does not reopen a task a person closed,
+        because closing it is how a person calls a task off without needing
+        cat at all.
+        """
+        if TASK_LABEL not in view.issue.labels:
+            self.ledger.set_label(view.number, TASK_LABEL, True)
 
     def _cohere_incident(self: Blackboard, view: View, incident: model.Incident) -> None:
         """An incident's own issue: its label, whether it is open, and

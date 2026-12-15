@@ -28,7 +28,7 @@ from . import NotValid, compose
 from .ledger import Comment, Ledger
 from .lines import Line
 from .lines import lines as lines_of
-from .view import REPORT_LABEL, View, read, reply_of
+from .view import REPORT_LABEL, TASK_LABEL, View, read, reply_of, task_of
 
 _SLACK_ID = re.compile(r"<[@#!][A-Z0-9][^>\s]*>|\b[UWCG][A-Z0-9]{8,11}\b")
 _MENTION = re.compile(r"(?<![A-Za-z0-9`])@(?=[A-Za-z0-9])")
@@ -209,6 +209,53 @@ class Client:
             raise NotValid(sorted(set(failed)))
         body = f"{tidy(text)}\n\n{markers.encode(markers.REPORT, record)}"
         return self.ledger.open_issue(tidy(title), body, [REPORT_LABEL])
+
+    def open_task(self, title: str, text: str, record: Mapping[str, Any]) -> int:
+        """Open an issue for a task of cat's: its number.
+
+        Like a report, a task is an artifact cat creates: cat opens the
+        issue and writes its body, and the blackboard labels it and leaves
+        it alone. Closing the issue cancels the task, which is how a person
+        calls one off without needing cat."""
+        failed = validate(dict(record), kind="Task").failed
+        if failed:
+            raise NotValid(sorted(set(failed)))
+        body = f"{tidy(text)}\n\n{markers.encode(markers.TASK, dict(record))}"
+        return self.ledger.open_issue(tidy(title), body, [TASK_LABEL])
+
+    def tasks(self, cat_login: str) -> list[tuple[int, model.Task]]:
+        """Every task still open, by the number of its issue. A task a
+        person closed is not here, which is how closing cancels it.
+
+        cat's own account is given rather than read from the adapter: the
+        adapter's own login is whoever is acting, and for cat's client that
+        is cat only by coincidence of who built it. The author check is what
+        keeps a task from being forged, so it names the account it means."""
+        out = []
+        for number in self.ledger.labelled(TASK_LABEL):
+            issue = self.ledger.issue(number)
+            if not issue.open:
+                continue
+            made = task_of(issue, cat_login)
+            if made is not None:
+                out.append((number, made))
+        return sorted(out)
+
+    def task_done(self, number: int, record: Mapping[str, Any]) -> None:
+        """A task said its message: its record is written again, now saying
+        when, and the issue is closed.
+
+        The record is written before the issue is closed, so a close that
+        fails leaves a task that knows it was delivered rather than one that
+        says it again. A task says its message once."""
+        issue = self.ledger.issue(number)
+        failed = validate(dict(record), kind="Task").failed
+        if failed:
+            raise NotValid(sorted(set(failed)))
+        words = markers.without(issue.body).strip()
+        self.ledger.edit_issue(number, issue.title,
+                               f"{words}\n\n{markers.encode(markers.TASK, dict(record))}")
+        self.ledger.close(number)
 
     def record_answer(self, title: str, answer: Mapping[str, Any], text: str) -> int:
         """Open an answer record: an issue that carries the answer. Its number."""

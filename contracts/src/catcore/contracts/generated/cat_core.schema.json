@@ -846,6 +846,13 @@
                         "null"
                     ]
                 },
+                "tasks": {
+                    "description": "Whether cat keeps things to come back to for people. Off where the settings leave it out: a task is a promise to a person, and a group chooses to be promised to.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
                 "zone": {
                     "description": "The time zone cat gives times in, by its IANA name.",
                     "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}(?!\\n)$",
@@ -5894,6 +5901,107 @@
             ],
             "title": "Synthesis",
             "type": "object"
+        },
+        "Task": {
+            "additionalProperties": false,
+            "description": "Something a person gave cat to come back to, as a marker in the body of an issue cat opens for it. Like a report it is an artifact cat creates: cat writes the body, and the blackboard labels the issue and leaves it otherwise alone. Closing the issue cancels the task, which is how a person calls it off without needing cat.\nA task watches only what is on the blackboard. Nothing of who spoke to cat, or when, is kept for it: the ledger is the menu.",
+            "properties": {
+                "about_person": {
+                    "description": "For a task watching the ledger: whose next new record cat is to say something about, as a person is named on an input.",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "after": {
+                    "description": "For a task watching the ledger: only a record filed after this is the next one. Set when the task is made, so that one already there does not deliver it at once.",
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "asked_by": {
+                    "$ref": "#/$defs/Actor",
+                    "description": "The person who asked for it, as the ledger names them."
+                },
+                "channel": {
+                    "description": "Where the message goes when it is due, as Slack names the channel.",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}(?!\\n)$",
+                    "type": "string"
+                },
+                "contract_version": {
+                    "description": "The version of these contracts the structure was written to.",
+                    "type": "string"
+                },
+                "delivered_at": {
+                    "description": "When the message was said. A task says its message once; the issue is closed with it, and this is kept so that a reopened issue does not say it again.",
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "due_at": {
+                    "description": "For a task at a time: when it is due.",
+                    "format": "date-time",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "kind": {
+                    "description": "The class of this structure.",
+                    "enum": [
+                        "Task"
+                    ],
+                    "type": "string"
+                },
+                "ledger": {
+                    "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?!\\n)$",
+                    "type": "string"
+                },
+                "opened_at": {
+                    "format": "date-time",
+                    "type": "string"
+                },
+                "says": {
+                    "description": "What cat is to say when it is due, in the person's own terms.",
+                    "type": "string"
+                },
+                "task_kind": {
+                    "$ref": "#/$defs/TaskKind"
+                },
+                "thread": {
+                    "description": "The thread in that channel, where the asking was in one.",
+                    "pattern": "^[0-9.]{1,32}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            },
+            "required": [
+                "ledger",
+                "opened_at",
+                "task_kind",
+                "channel",
+                "asked_by",
+                "says",
+                "kind",
+                "contract_version"
+            ],
+            "title": "Task",
+            "type": "object"
+        },
+        "TaskKind": {
+            "description": "What a task waits for.",
+            "enum": [
+                "time",
+                "person-record"
+            ],
+            "title": "TaskKind",
+            "type": "string"
         },
         "Test": {
             "additionalProperties": false,

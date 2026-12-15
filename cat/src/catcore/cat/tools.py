@@ -101,6 +101,10 @@ class Context:
     #: Searching cat's index of the records: what is near a question, as
     #: rows. None where the installation names no deployment for vectors.
     search_index: Callable[[str, int], list[dict[str, Any]]] | None = None
+    #: Things to come back to, asked one of three ways: `make`, `list`,
+    #: `cancel`. None where the installation keeps none. A task's message is
+    #: never said from here: only the ticker delivers.
+    tasks: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None
     #: The group's corpus, asked one of three ways: `near` for passages by
     #: meaning, `grep` for lines as they stand, `describe` for what it holds.
     #: None where the group has written no corpus.
@@ -917,6 +921,40 @@ def _mark_of(ctx: Context, view: View, mark: Any) -> dict[str, Any]:
                             else getattr(source, "body", ""), 400) or None}
 
 
+def come_back_to(ctx: Context, says: str, at: str = "", when_files: str = "") -> dict[str, Any]:
+    """Keep something to come back to for the person who asked.
+
+    Either a time, or the next new record of the ledger naming a person —
+    nothing else, because a task may watch only what is on the blackboard.
+    Making one says nothing now: the message comes from the clock, in this
+    thread, when it is due.
+    """
+    person = ctx.person()
+    if ctx.tasks is None:
+        raise Refused("tasks-not-set-up", note="This installation does not keep tasks.")
+    if bool(at.strip()) == bool(when_files.strip()):
+        raise Refused("name-a-time-or-a-person", note="A task waits for a time, or for the next record naming a "
+                                                      "person. Not both, and not neither.")
+    return ctx.tasks("make", {"says": plain(says, 600), "at": at.strip(), "when_files": when_files.strip(),
+                              "person": person})
+
+
+def things_to_come_back_to(ctx: Context) -> dict[str, Any]:
+    """What is waiting to be come back to, for whoever asks."""
+    if ctx.tasks is None:
+        raise Refused("tasks-not-set-up")
+    return ctx.tasks("list", {})
+
+
+def let_it_go(ctx: Context, number: int) -> dict[str, Any]:
+    """Call off something cat was to come back to. A person may also simply
+    close its issue, which is the same thing and needs no cat."""
+    ctx.person()
+    if ctx.tasks is None:
+        raise Refused("tasks-not-set-up")
+    return ctx.tasks("cancel", {"number": int(number)})
+
+
 def search_corpus(ctx: Context, about: str, most: int = 8) -> dict[str, Any]:
     """The passages of the group's own documents nearest a question.
 
@@ -1535,6 +1573,17 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER),
     _tool(stop, "Carry the person's request to stop a run.", ["number"], number=_NUMBER),
     _tool(run_again, "Carry the person's request to run a finished request again.", ["number"], number=_NUMBER),
+    _tool(come_back_to, "Keep something for the person to be come back to: at a time they name, or when the next "
+          "new record of the ledger names a person. Say nothing of it now beyond that you have kept it — the "
+          "message comes when it is due. Only when they asked.", ["says"],
+          says={"type": "string", "description": "What to say when it is due, in their own terms."},
+          at={"type": "string", "description": "When, as a time with its date (2026-12-16T17:00:00Z). "
+                                               "Leave out for a task that waits on a record."},
+          when_files={"type": "string", "description": "A person's name, for the next new record of the ledger "
+                                                       "that names them. Leave out for a task at a time."}),
+    _tool(things_to_come_back_to, "What is waiting to be come back to, with when each is due.", []),
+    _tool(let_it_go, "Call off something you were to come back to. Only when the person said so.", ["number"],
+          number=_NUMBER),
     _tool(search_corpus, "Search the group's own documents for what bears on a question. Look here before the "
           "open web: what the group wrote is what the group means. When it holds nothing, say so.", ["about"],
           about={"type": "string", "description": "What to look for, in your own words."},
@@ -1699,6 +1748,7 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     has_search = ctx is not None and ctx.search is not None
     has_index = ctx is not None and ctx.search_index is not None
     has_corpus = ctx is not None and ctx.corpus is not None
+    has_tasks = ctx is not None and ctx.tasks is not None
     has_notebook = ctx is not None and ctx.notebook is not None
     has_drive = has_notebook and ctx is not None and ctx.drive is not None
     has_kits = ctx is not None and (bool(ctx.kit_repositories) or ctx.notebook is not None)
@@ -1706,6 +1756,7 @@ def offered(ctx: Context | None = None) -> list[Tool]:
     return [tool for tool, _ in TOOLS.values()
             if (tool.name != "web_search" or has_search) and (tool.name != "search_records" or has_index)
             and (tool.name not in ("search_corpus", "grep_corpus", "describe_corpus") or has_corpus)
+            and (tool.name not in ("come_back_to", "things_to_come_back_to", "let_it_go") or has_tasks)
             and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive) and (tool.name != "find_kits" or has_kits)
             and (tool.name != "draft_kit" or has_notebook)

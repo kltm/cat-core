@@ -26,6 +26,7 @@ ASK = "cat:ask"
 REPLY = "cat:reply"
 INCIDENT = "cat:incident"
 REPORT = "cat:report"
+TASK = "cat:task"
 #: No longer written: an installation's mode, and a stretch of autonomous
 #: mode, each once had an issue of its own. Issues already opened carry them.
 MODE = "cat:mode"
