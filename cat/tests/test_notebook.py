@@ -236,6 +236,8 @@ class Session:
 
     def get(self, url: str, params: dict, timeout: int):
         self.asked.append((url.rsplit("/files/", 1)[-1], dict(params)))
+        if "q" in params:
+            return self.answers.get(("files", params["q"]), Answer(200, {"files": []}))
         key = (url.rsplit("/files/", 1)[-1], params.get("mimeType") or params.get("alt") or "meta")
         return self.answers.get(key, Answer(404))
 
@@ -285,3 +287,47 @@ def test_a_google_doc_is_read_as_its_text_and_a_pdf_and_an_uploaded_file_as_it_i
         assert failed.value.reason == reason, file
     # A file past the size is not fetched at all.
     assert ("B1", {"alt": "media", "supportsAllDrives": "true"}) not in session.asked
+
+
+def test_drive_is_searched_and_a_folder_listed_as_the_reader_account_sees_them(tmp_path) -> None:
+    """Both asked the response object for its files instead of its body, so
+    every call raised an AttributeError. It shipped in `v1.0.0-rc1` because
+    neither had a test, and was found the day a real shared drive appeared."""
+    from catcore.cat import drive
+
+    key = tmp_path / "drive-key.json"
+    key.write_text('{"client_email": "cat@example-project.iam.gserviceaccount.com", "private_key": "not one"}')
+    rows = {"files": [
+        {"id": "F1", "name": "README.md", "mimeType": "text/markdown", "modifiedTime": "2026-12-15T20:08:59.701Z",
+         "webViewLink": "https://drive.google.com/file/d/F1/view"},
+        {"id": "F2", "name": "Brain_Lipids.csv", "mimeType": "text/csv", "modifiedTime": "2026-12-15T20:09:06.796Z"},
+        "not a file",
+    ]}
+    session = Session({
+        ("files", "'DRIVE1' in parents and trashed = false"): Answer(200, rows),
+        ("files", "fullText contains 'torpor' and trashed = false"): Answer(200, rows),
+        ("files", "fullText contains 'nothing here' and trashed = false"): Answer(200, {}),
+        ("files", "fullText contains 'broken' and trashed = false"): Answer(500),
+    })
+    made = drive.GoogleDrive(key, session=session)
+
+    # A shared drive's own id names its top level, which is how one address serves both.
+    held = made.folder("DRIVE1")
+    assert [one["name"] for one in held] == ["README.md", "Brain_Lipids.csv"], "the body's files, not the response"
+    # `kind` cuts at the last dot, which names Google's own kinds ("document",
+    # "spreadsheet") and leaves an ordinary media type whole.
+    assert held[0] == {"id": "F1", "name": "README.md", "kind": "text/markdown", "changed": "2026-12-15",
+                       "address": "https://drive.google.com/file/d/F1/view"}
+    assert held[1]["address"] == "" and held[1]["kind"] == "text/csv"
+
+    assert [one["id"] for one in made.search("torpor")] == ["F1", "F2"]
+    assert made.search("torpor", most=1) == [held[0]], "most bounds what comes back"
+    # A quotation mark in the words is escaped rather than closing the query.
+    made.search("Eric's data")
+    assert session.asked[-1][1]["q"] == "fullText contains 'Eric\\'s data' and trashed = false"
+    # Nothing found is nothing, and an empty asking does not reach Drive at all.
+    assert made.search("nothing here") == [] and made.search("   ") == []
+    assert session.asked[-1][1]["q"] != ""
+    with pytest.raises(drive.DriveFailed) as failed:
+        made.search("broken")
+    assert failed.value.reason == "not-reached"

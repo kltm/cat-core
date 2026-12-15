@@ -9,11 +9,23 @@ A group runs the system from a `cat-operations` repository in its own
 organization, which names one release of this repository. Nothing here is
 specific to a group.
 
-**State: early.** The contracts, the blackboard service, one runner class,
-and the installation commands exist and run on a first installation. cat is
-being built: the path from a person's message to a result in context runs
-against a Slack held in memory, and nothing of cat is deployed.
-`docs/slice-3.md` says what is built and shown.
+**State: `v1.0.0-rc1`.** Everything the design names is built and runs on
+the first installation: the contracts and their validator, the blackboard
+service and the state table it enacts, seven runner classes across four
+runtimes, cat in Slack with its own store and its own notebook, autonomous
+mode, the ledger written as accounts rather than streams of events, and the
+installation commands. A group's cat has done real work on a real ledger.
+
+What the `rc` carries: the live pass has not been read through on a
+released build, and three things are deliberately outside this release —
+the keeper of an installation's spending, which is a separate service
+holding the provider's credentials; a control surface for someone with
+neither Slack nor host access; and a one-command release path, which is
+tooling around the system rather than the system.
+
+`docs/slice-1.md` through `docs/slice-5.md` and `docs/slice-3-d3.md` say
+what each piece built, what was shown live, and where the code departs from
+the plan.
 
 ## Layout
 

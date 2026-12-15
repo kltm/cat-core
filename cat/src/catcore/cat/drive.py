@@ -108,6 +108,22 @@ class GoogleDrive:
             raise DriveFailed("too-large")
         return Shared(**named, content=self._content(f"{API}/{file_id}", most, alt="media", supportsAllDrives="true"))
 
+    def _listed(self, query: str, most: int, cap: int) -> list[dict[str, Any]]:
+        """The files one query of Drive's returns, as cat is told of them.
+
+        The answer is a response and the files are in its body, which is
+        what `read` above has always done and what these two did not: they
+        asked the response itself for its files and raised an
+        `AttributeError` on every call. Nothing caught it, because neither
+        had a test."""
+        reply = self._get(API, q=query, fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+                          pageSize=str(max(1, min(most, cap))), supportsAllDrives="true",
+                          includeItemsFromAllDrives="true", corpora="allDrives")
+        if reply.status_code != 200:
+            raise DriveFailed("not-reached")
+        found = reply.json() or {}
+        return [_named(one) for one in (found.get("files") or []) if isinstance(one, dict)][:most]
+
     def search(self, words: str, most: int = 10) -> list[dict[str, Any]]:
         """Files the reader account can see whose name or text holds the
         words. What it cannot see is not here and is not said to be absent:
@@ -115,19 +131,12 @@ class GoogleDrive:
         safe = words.replace("\\", "\\\\").replace("'", "\\'").strip()
         if not safe:
             return []
-        reply = self._get(API, q=f"fullText contains '{safe}' and trashed = false",
-                          fields="files(id,name,mimeType,modifiedTime,webViewLink)",
-                          pageSize=str(max(1, min(most, 50))), supportsAllDrives="true",
-                          includeItemsFromAllDrives="true", corpora="allDrives")
-        return [_named(one) for one in (reply.get("files") or [])][:most]
+        return self._listed(f"fullText contains '{safe}' and trashed = false", most, 50)
 
     def folder(self, folder_id: str, most: int = 50) -> list[dict[str, Any]]:
-        """What a folder holds, as the reader account sees it."""
-        reply = self._get(API, q=f"'{folder_id}' in parents and trashed = false",
-                          fields="files(id,name,mimeType,modifiedTime,webViewLink)",
-                          pageSize=str(max(1, min(most, 100))), supportsAllDrives="true",
-                          includeItemsFromAllDrives="true", corpora="allDrives")
-        return [_named(one) for one in (reply.get("files") or [])][:most]
+        """What a folder holds, as the reader account sees it. A shared
+        drive's own id names its top level, so one address serves both."""
+        return self._listed(f"'{folder_id}' in parents and trashed = false", most, 100)
 
 
 def _named(one: dict[str, Any]) -> dict[str, Any]:
