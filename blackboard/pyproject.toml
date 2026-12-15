@@ -1,6 +1,6 @@
 [project]
 name = "cat-core-blackboard"
-version = "0.1.0"
+version = "1.0.0"
 description = "The CAT System's blackboard API, as a caller uses it: typed inputs for the ledger."
 requires-python = ">=3.12"
 license = "BSD-3-Clause"

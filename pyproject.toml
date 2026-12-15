@@ -1,6 +1,6 @@
 [project]
 name = "cat-core-workspace"
-version = "0.1.0"
+version = "1.0.0"
 description = "The shared code of the CAT System: workspace root (not published)."
 requires-python = ">=3.12"
 dependencies = []

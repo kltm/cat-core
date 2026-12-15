@@ -130,7 +130,7 @@ wheels = [
 
 [[package]]
 name = "cat-core-blackboard"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "blackboard" }
 dependencies = [
     { name = "cat-core-contracts" },
@@ -147,7 +147,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-cat"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "cat" }
 dependencies = [
     { name = "cat-core-blackboard" },
@@ -178,7 +178,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-contracts"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "contracts" }
 dependencies = [
     { name = "pydantic" },
@@ -193,7 +193,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-install"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "install" }
 dependencies = [
     { name = "cat-core-contracts" },
@@ -212,7 +212,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-model"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "model" }
 dependencies = [
     { name = "cat-core-contracts" },
@@ -227,7 +227,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-rules"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "rules" }
 dependencies = [
     { name = "cat-core-blackboard" },
@@ -250,7 +250,7 @@ requires-dist = [
 
 [[package]]
 name = "cat-core-runner"
-version = "0.1.0"
+version = "1.0.0"
 source = { editable = "runner" }
 dependencies = [
     { name = "cat-core-contracts" },
@@ -274,7 +274,7 @@ provides-extras = ["builder"]
 
 [[package]]
 name = "cat-core-workspace"
-version = "0.1.0"
+version = "1.0.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

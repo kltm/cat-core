@@ -1,6 +1,6 @@
 [project]
 name = "cat-core-contracts"
-version = "0.1.0"
+version = "1.0.0"
 description = "The CAT System's contracts: every structure that crosses a surface, and one validator."
 requires-python = ">=3.12"
 license = "BSD-3-Clause"
