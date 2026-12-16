@@ -63,7 +63,21 @@ frequencies"). In order of cost:
    on a machine each passed every check and were wrong (one had changed
    how its tests ran, one showed nothing in a browser). The same look at
    what `try_builder.py` leaves would have found both without a machine.
-6. **`try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES]`**, when the cycle of
+6. **`try_working.py`, in the runner image**, when the working phase
+   (`investigate.py`), its prompt, or the tools it is given change: the
+   agent that reads, fetches and computes with the installation's real
+   model, and then the engine composing the answer from what it read, with
+   no repository and no machine. Its head says how it is run, including
+   `-v DATA_DIR:/data:ro` to give it a table to work on. It costs what a
+   short run costs at the model, and a few minutes.
+   Read the last three sections of what it prints: what the agent did, what
+   the answer says, and whether any quotation is not in the page the run
+   kept. The first two are what no unit test can show — a scripted model
+   shows the code holds, and only this shows what the prompt gets a model
+   to do. The last is the one thing this phase could break: a receipt is a
+   receipt because its quotation is found in a page the harness fetched and
+   kept, so a page the agent got any other way must not reach a finding.
+7. **`try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES]`**, when the cycle of
    autonomous mode, its instructions, or what it is shown changes: cycles
    with the installation's real model on a ledger, a blackboard, and a
    Slack held in memory, seeded with a small group's work. It prints what
@@ -72,7 +86,7 @@ frequencies"). In order of cost:
    the code holds, and only this shows what the instructions get a model to
    do. The first trial found cat starting a person's request that was
    waiting for that person's go-ahead, which no unit test had asked about.
-7. **One run through the whole system at the end of a stage**: a real
+8. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An
