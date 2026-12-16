@@ -1,25 +1,30 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Explorer
-version: "1"
+version: "2"
 description: >-
   Candidates worth testing: hypotheses, options, and leads on a question,
   each with what would count for it and what against. It answers nothing,
   and nothing it returns is a finding. Follow a candidate up with a
-  Researcher to test it.
-# A model says what to search for; the run looks at a few sources (scholarly
-# abstracts, an encyclopedia, the open web where the installation gives its
-# runs a search) and at what the Brief names, and proposes at most eight
-# candidates. A passage that prompted one is kept with it; it stays an idea.
-# The blackboard checks the form only: every candidate can be tested, and
-# none is given as a finding.
+  Researcher to test it. It works on a machine of its own with a shell, so
+  it can extract and compute on what it finds while it is still exploring,
+  and keep the data it derives for a later request to go on from. That needs
+  a cloud for run machines; on an installation with none it proposes from
+  what a few searches find, as it did before.
+# It works first and proposes afterwards. An agent with the file tools, a
+# shell, and sudo searches (scholarly abstracts, an encyclopedia, the open
+# web where the installation gives its runs a search), fetches, and computes;
+# then a model proposes at most eight candidates from the pages it read and
+# its account of what it did. A passage that prompted one is kept with it;
+# it stays an idea. The blackboard checks the form only: every candidate can
+# be tested, and none is given as a finding.
 engine: explorer
-runtimes: [actions-job]
+runtimes: [cloud-vm, actions-job]
 latitudes: [narrow]
 requires_receipts: false
 can_answer_sent_back: true
 searches_the_web: true
 proposes: true
-default_limits: {time_s: 900}
+default_limits: {time_s: 3000}
 returns:
   - {name: candidates that can be tested, check: result.candidate-not-testable}

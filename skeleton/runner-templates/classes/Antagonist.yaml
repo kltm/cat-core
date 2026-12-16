@@ -1,25 +1,32 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Antagonist
-version: "1"
+version: "2"
 description: >-
   A skeptic: it tries to break the findings of another request's accepted
   result, and returns a verdict on each (supported, refuted, or set aside)
   with what it checked. Its Brief builds on the request whose result it is
-  to try. Use it on a claim others are about to build on. It can be wrong:
-  a person reads a sample.
+  to try. Use it on a claim others are about to build on. It works on a
+  machine of its own with a shell, so a claim made from data can be checked
+  by redoing the computation and not only by reading the page again; that
+  needs a cloud for run machines, and on an installation with none it reads
+  the sources again, as it did before. It can be wrong: a person reads a
+  sample.
 # The blackboard gives the run the accepted result of each request its Brief
-# descends from. The run reads each finding's source again, searches for
+# descends from. An agent with the file tools, a shell, and sudo works on the
+# claims first; then the run reads each finding's source again, searches for
 # what speaks against the findings, and a model says how each came out,
-# quoting the passage that shows it. A claim whose source cannot be read
+# quoting the passage that shows it. A claim's own source is read again here
+# and is never replaced by a copy the working phase read: which page is the
+# source is what a verdict turns on. A claim whose source cannot be read
 # again is set aside, never supported. It takes up at most eight findings.
 engine: antagonist
-runtimes: [actions-job]
+runtimes: [cloud-vm, actions-job]
 latitudes: [narrow]
 requires_receipts: true
 can_answer_sent_back: true
 searches_the_web: true
 attacks: true
-default_limits: {time_s: 1200}
+default_limits: {time_s: 3000}
 returns:
   - {name: a verdict on each claim taken up, check: result.verdict-missing}

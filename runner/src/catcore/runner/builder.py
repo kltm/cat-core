@@ -421,7 +421,7 @@ def as_work(built: Built, written: acceptance.Written, brief: model.Brief, asked
     work = Work(summary=built.said[:1500] if passed else "", attempts=built.rounds, model_calls=built.model_calls,
                 tokens_in=built.tokens_in, tokens_out=built.tokens_out, notes=list(built.notes))
     work.files = {f"{PRODUCT_DIRECTORY}/{name}": content for name, content in built.files.items()}
-    work.artifacts = [{"path": f"{PRODUCT_DIRECTORY}/{name}"} for name in sorted(built.files)]
+    work.artifacts = [{"path": f"{PRODUCT_DIRECTORY}/{name}", "kind": "product"} for name in sorted(built.files)]
     work.tests = {"path": f"{run_dir}/{TESTS_FILE}", "sha256": hashlib.sha256(written.text).hexdigest()}
     if built.picture is not None:
         work.files[f"{LOOKS_DIRECTORY}/index.png"] = built.picture

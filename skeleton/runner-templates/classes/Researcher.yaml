@@ -1,21 +1,28 @@
 kind: RunnerClassDefinition
 contract_version: "0.1"
 name: Researcher
-version: "3"
+version: "4"
 description: >-
   An answer from sources, as claims that each carry a receipt: the source,
-  the exact text quoted from it, and when it was read. It reads only what it
-  is given, so name in may_read the pages it is to read, or give it a
-  document with the request; it finds nothing by itself.
-# It reads the pages the Brief allows and answers the Brief's task with a
-# model. A finding carries a quotation that is in its page exactly; a claim
-# with no such quotation is reported as an idea.
-needs_pages: true
+  the exact text quoted from it, and when it was read. It reads the pages
+  named in may_read and the documents given with the request, and may also
+  look for sources itself, fetch them, and compute on them: it works on a
+  machine of its own with a shell, so a table given with the request can be
+  read and analysed rather than only quoted. That needs a cloud for run
+  machines; on an installation with none it reads what it is given and
+  nothing more, and its result says so.
+# It works first and answers afterwards. An agent with the file tools, a
+# shell, and sudo reads, fetches and computes; then the same model composes
+# the answer from every page the agent read, with the agent's account of
+# what it did beside them. A finding carries a quotation that is in its page
+# exactly; a claim that rests on the run's own computing, and on no page,
+# is reported as an idea and says what was done.
 engine: reader
-runtimes: [actions-job]
+runtimes: [cloud-vm, actions-job]
 latitudes: [narrow]
 requires_receipts: true
 can_answer_sent_back: true
-default_limits: {time_s: 1800}
+searches_the_web: true
+default_limits: {time_s: 3000}
 returns:
   - {name: claims with receipts, check: result.finding-without-receipt}

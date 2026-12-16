@@ -116,6 +116,7 @@ class Run:
                                     earlier=self._earlier(envelope), given=given, kits=guides)
             engine.at_service = self._at_service(envelope)
             engine.find, engine.searches_the_web = self.find, self.searches_the_web
+            engine.working = self._working(envelope, given, guides)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
             return self._failed(envelope, run_dir, failure.cause)
@@ -274,6 +275,38 @@ class Run:
         # A failure report that the blackboard found to be right ends the run with its cause's code.
         return causes.EXIT_CODES[str(verdict.cause)] if str(verdict.cause) in causes.OF_ITS_TESTS else EXIT_REJECTED
 
+    def _working(self, envelope: model.LaunchEnvelope, given: list[engines.Page],
+                 guides: list[engines.Guide]) -> Callable[[model.Brief, str], Any] | None:
+        """The run's own work before it answers: an agent with a shell, the
+        file tools, and the run's own way of reading a page. None where this
+        run has no machine to do it on, and the run then answers from the
+        pages its Brief names, as every run did before this.
+
+        Half the run's time, as a build's first round has. A workshop that
+        cannot be opened on a machine leaves the run answering from pages
+        rather than failing: it can still do that, and its result says what
+        it could not do."""
+        if self.builds is None or self.asked is None or envelope.runtime != "cloud-vm":
+            return None
+
+        def working(brief: model.Brief, run_dir: str) -> Any:
+            from . import investigate
+
+            limit = envelope.limits.time_s or 3000
+            try:
+                workshop, chat = self.builds()  # type: ignore[misc]
+                self._status(phase="investigating")
+                return investigate.investigate(
+                    brief, chat=chat, workshop=workshop, read_page=self.read_page, find=self.find,
+                    over=lambda: self.clock() - self.began > 0.5 * limit, beat=self._status,
+                    given=given, kits=guides, earlier=self._earlier(envelope), web=self.searches_the_web,
+                    agent=self.agent, asked=self.asked)
+            except engines.EngineFailure as failure:
+                self._note("worked-not", cause=failure.cause)
+                return None
+
+        return working
+
     def _at_service(self, envelope: model.LaunchEnvelope):
         """The work of a run that is done at an outside service, or None
         when this run is not one or was given no way to reach it."""
@@ -426,7 +459,10 @@ class Run:
         files[envelope.paths.result] = yaml.safe_dump(result, sort_keys=False).encode()
         files[f"{run_dir}/logs/run.jsonl"] = "".join(json.dumps(e, sort_keys=True) + "\n" for e in self.log).encode()
         roles = {envelope.paths.result: "result", f"{run_dir}/logs/run.jsonl": "log",
-                 **{one["path"]: "deliverable" for one in result.get("artifacts") or []},
+                 # Data a run kept so that a later request can work on from it is not
+                 # the thing the run delivered, and is not read as one.
+                 **{one["path"]: "data" if one.get("kind") == "data" else "deliverable"
+                    for one in result.get("artifacts") or []},
                  # The tests of a run that builds something, whichever push holds them.
                  **dict.fromkeys([*(listed or {}), *(path for path in files if path.startswith(f"{run_dir}/tests/"))],
                                  "proof")}

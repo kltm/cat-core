@@ -414,20 +414,23 @@ def test_a_class_the_group_edited_is_not_written_over_and_a_broken_one_is_report
 def test_a_class_older_than_the_one_shipped_is_reported() -> None:
     # C-BRAIN ran Researcher at version 2 for a day after version 3 added the
     # field that refuses a Brief naming no page; nothing said so, and two runs
-    # were spent on Briefs that could never be carried out.
+    # were spent on Briefs that could never be carried out. Version 4 is the
+    # one that gave the class a machine to work on, which an installation
+    # also does not get until the class is written.
     org = FakeOrganization()
     setup.setup(SETTINGS, org)
     shipped = org.files[("runner-templates", "classes/Researcher.yaml")]
+    assert 'version: "4"' in shipped
     assert check.organization(SETTINGS, org) == []
     org.files[("runner-templates", "classes/Researcher.yaml")] = shipped.replace(
-        'version: "3"', 'version: "2"').replace("needs_pages: true\n", "")
+        'version: "4"', 'version: "2"').replace("runtimes: [cloud-vm, actions-job]", "runtimes: [actions-job]")
     noted = check.organization(SETTINGS, org)
     assert len(noted) == 1
     assert noted[0].startswith("runner-templates/classes/Researcher.yaml is version 2 and this release ships "
-                              "version 3")
+                              "version 4")
     assert "--refresh-classes" in noted[0]
     # A version of the group's own is not a number, and is not read as behind.
-    org.files[("runner-templates", "classes/Researcher.yaml")] = shipped.replace('version: "3"', 'version: "ours"')
+    org.files[("runner-templates", "classes/Researcher.yaml")] = shipped.replace('version: "4"', 'version: "ours"')
     assert check.organization(SETTINGS, org) == []
 
 
