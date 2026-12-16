@@ -43,7 +43,7 @@ def test_start_data_gives_the_machine_one_file_of_settings_and_a_script_that_run
     assert env["content"] == ("GITHUB_REPOSITORY=example-org/r-0012\nGITHUB_TOKEN=a-token\n"
                               "CAT_MODEL_PROVIDER=azure-openai\nCAT_MODEL_KEY=a-key\n")
     assert script["permissions"] == "0700"
-    assert ('docker run --rm --init --name cat-run --security-opt no-new-privileges --env-file /opt/cat/env '
+    assert ('docker run --rm --init --name cat-run --env-file /opt/cat/env '
             f'--entrypoint cat-runner "{IMAGE}" run --run-id "r-0012-01"' in script["content"])
     # Before the run is started, the cloud's addresses for the machine's own data are closed to containers,
     # with the name service left open; a machine where they could not be closed starts no run.

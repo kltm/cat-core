@@ -56,7 +56,14 @@ WHERE_IT_RUNS = """\
 ordinary user, on Linux.
 - What is there to run things with: Python 3.12 (`python`), Node.js 24 with npm (`node`, `npm`, `npx`), a \
 POSIX shell with the usual small tools, and a browser with no window: Chromium, driven from Python by \
-Playwright (`from playwright.sync_api import sync_playwright`; `chromium.launch()`). Nothing else is installed.
+Playwright (`from playwright.sync_api import sync_playwright`; `chromium.launch()`).
+- **Anything else can be installed.** The user has `sudo` without a password on a Debian system, so \
+`sudo apt-get update && sudo apt-get install -y <package>` works, as does anything else root can do. \
+Use it where the work needs it: a language, a library, a command-line tool.
+- **A system package the product needs must be installed by a test**, in the test's own command, before \
+whatever uses it. The tests are run again afterwards on a fresh machine that has only the list above, so \
+a package installed while building and not by a test is a product that passes where it was built and \
+fails where it is checked.
 - A page is opened in that browser from its file: `"file://" + os.path.abspath("index.html")`, from the \
 product's directory. What its scripts fetch from public services really is fetched, unless a test stands \
 in for a service with `page.route`.

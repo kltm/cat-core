@@ -91,7 +91,7 @@ for attempt in 1 2 3 4 5; do
   docker pull "{image}" && break
   sleep 15
 done
-docker run --rm --init --name {container} --security-opt no-new-privileges --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
+docker run --rm --init --name {container} --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
 echo "$?" > /opt/cat/exit
 """
 

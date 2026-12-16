@@ -48,10 +48,15 @@ jobs:
           persist-credentials: false
       # The checkout is given to the image to read, and one directory to write the report in. The
       # product's commands are run by the image as another user, who can write in neither.
+      #
+      # That user has sudo, as it does when the product is built: a product whose tests install a
+      # system package must be able to install it here too, or it passes where it was built and
+      # fails where it is proven. This job holds no key of the installation's, which is what keeps
+      # it safe to run a product's own commands in.
       - name: Run the product's tests again
         run: |
           set -euo pipefail
-          docker run --rm --init --security-opt no-new-privileges \
+          docker run --rm --init \
             -v "$GITHUB_WORKSPACE/checkout:/checkout:ro" -v "$RUNNER_TEMP/made:/made" \
             --entrypoint cat-runner "$IMAGE" \
             replay --run-id "$RUN_ID" --commit "$COMMIT" --checkout /checkout --out /made/report.json

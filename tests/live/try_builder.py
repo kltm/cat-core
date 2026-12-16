@@ -3,10 +3,13 @@ runner image and with no repository: the tests written from a task, the
 building to them, and the tests run again on the product alone.
 
 It is run in the image, as the image's own user, so that the builder's
-commands are run apart from it as they are on a machine:
+commands are run apart from it as they are on a machine. No
+`--security-opt no-new-privileges` here: that flag blocks `sudo`, which the
+builder's user has on a machine, so with it a product that installs a system
+package would fail here and pass there.
 
     docker build -f runner/Dockerfile -t cat-core-runner:dev .
-    docker run --rm --security-opt no-new-privileges \\
+    docker run --rm \\
       -v SETTINGS.yaml:/run/settings.yaml:ro -v MODEL_KEY_FILE:/run/model-key:ro \\
       -v "$PWD/tests/live/try_builder.py:/try_builder.py:ro" -v OUT_DIR:/out \\
       --entrypoint python cat-core-runner:dev /try_builder.py "TASK" MINUTES
