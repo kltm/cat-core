@@ -366,7 +366,15 @@ Rules:
 - A finding is a claim the pages support. It carries at least one quote: a passage copied from that \
 page exactly, character for character, as one unbroken span of at most 300 characters. Do not correct, \
 shorten, join, or reword a quote, and do not put an ellipsis in it.
-- An idea is anything you think that the pages do not state. It carries no quote.
+- A finding is about the subject of the task, never about the task itself or about the shape of what you \
+were given. "The table has three groups", "the brief asks for X", "the file holds the measurements" are \
+not findings, however exactly they can be quoted: a reader of the answer already had the brief and the \
+documents, and a quotation of them proves nothing about the world. If every quotable thing you have is \
+the brief's own attachments, give no finding at all and say the answer in ideas.
+- An idea is anything you think that the pages do not state. It carries no quote. **The answer to the \
+task may well be an idea**: a result that rests on work this run did, and that no page states, belongs \
+here, said in full and with what was done to get it. Do not leave it out, or thin it, because it carries \
+no quotation.
 - If the pages do not answer the task, say so in "could_not" and give no finding you cannot quote.
 - "earlier_runs", when it is there, says how earlier runs of this same task ended and what the people the \
 work is for said of their results. Take a dispute's reason into account. It is not a page: quote nothing from it.

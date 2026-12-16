@@ -59,8 +59,8 @@ class Said:
 class Agent:
     """Stands in for the agent: each turn is one call it makes to a tool."""
 
-    def __init__(self, turns: list[Any]) -> None:
-        self.turns, self.answered = list(turns), []
+    def __init__(self, turns: list[Any], said: type = Said) -> None:
+        self.turns, self.answered, self.said = list(turns), [], said
         self.tools: dict[str, Any] = {}
         self.given: list[Any] = []
 
@@ -71,7 +71,7 @@ class Agent:
         self.given.append(state["messages"])
         for act in self.turns:
             self.answered.append(act(self.tools))
-        yield {"messages": [*state["messages"], Said()]}
+        yield {"messages": [*state["messages"], self.said()]}
 
 
 #: A turn is made from the workshop the trial opened, so that a turn which
@@ -94,7 +94,7 @@ class Trial:
 
     def __init__(self, tmp_path: Path, turns: list[Any], *, answers: tuple[str, ...] = (ANSWER,),
                  engine: str = "reader", pages: list[str] | None = None, builds: bool = True,
-                 refuse_workshop: bool = False) -> None:
+                 refuse_workshop: bool = False, said: type = Said) -> None:
         self.ledger = MemoryLedger()
         self.ledger.create_repository("cat-operations")
         definition = parse((CLASSES / "Researcher.yaml").read_text(),
@@ -110,7 +110,7 @@ class Trial:
         self.name = self.board.repository(self.number)
         self.repository = InItsRepository(self.ledger, self.board, self.name)
         self.shop = Workshop(tmp_path / "work", separate=False)
-        self.agent = Agent([made(self.shop) for made in turns])
+        self.agent = Agent([made(self.shop) for made in turns], said)
         self.read: list[str] = []
         self.asked = Scripted(answers=list(answers))
         ticks = iter(range(0, 10_000_000, 5))
@@ -200,6 +200,26 @@ def test_a_page_the_working_phase_read_is_not_read_a_second_time_by_the_engine(t
     assert trial.shown()["what_this_run_did"] == Said.content
     assert trial.read == [URL]
     assert [one["reference"] for one in trial.result["read"]] == [URL]
+
+
+class Silent(Said):
+    """A turn the model spent on a tool call alone, with no prose in it."""
+
+    content = ""
+
+
+def test_an_agent_that_only_called_tools_still_says_what_it_did(tmp_path: Path) -> None:
+    """Seen with the real model: nine calls in a row were tool calls and the
+    time ran out before a tenth, so there was no closing message to take the
+    account from, and the composing call was given no account at all. On a
+    run whose result is computed that is the whole of the substance lost."""
+    trial = Trial(tmp_path, [reads(OTHER), keeps()], pages=[], said=Silent)
+    assert trial.go() == 0
+    said = trial.shown()["what_this_run_did"]
+    assert said == ("This run searched 0 time(s), read 1 page(s), and kept 1 file(s) of data. "
+                    "It wrote no account of the work itself.")
+    # And the data it kept is still named, which is what a later request needs.
+    assert trial.shown()["data_it_kept"] == [{"path": "data/table.csv", "what_it_is": "The two arms, counted."}]
 
 
 def test_a_later_request_can_name_the_data_an_earlier_run_kept(tmp_path: Path) -> None:

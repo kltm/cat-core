@@ -283,6 +283,18 @@ def investigate(brief: model.Brief, *, chat: Any, workshop: Workshop, read_page:
         found.notes.append({"step": "working-stopped", "error_class": type(err).__name__})
     workshop.end_all()
     found.account = cut(next((_text(m) for m in reversed(messages) if _is_model(m) and _text(m)), ""), 8000)
+    if not found.account:
+        # Every turn was a call of a tool and none carried prose, or the phase
+        # was stopped before it could sum up. What it did is still known, so
+        # code says it: with no account at all the answer is composed as though
+        # no work had been done, which on a run that computed its result is
+        # the whole of the substance lost (seen with the real model, when nine
+        # calls in a row were tool calls and the time ran out before a tenth).
+        searched = sum(1 for one in found.notes if one.get("step") == "searched")
+        found.account = (
+            f"This run searched {searched} time(s), read {len(found.pages)} page(s), and kept "
+            f"{len(found.artifacts)} file(s) of data. It wrote no account of the work itself"
+            + (", having been stopped before it could." if found.stopped else "."))
     for message in messages:
         used = getattr(message, "usage_metadata", None) if _is_model(message) else None
         if isinstance(used, dict):
