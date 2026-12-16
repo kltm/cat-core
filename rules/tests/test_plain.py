@@ -324,3 +324,27 @@ def test_the_settings_name_the_directive_and_one_that_cannot_be_read_stops_the_s
         config.load(tmp_path)
     (tmp_path / "hazard-directive.yaml").write_text((examples / "hazard-directive.yaml").read_text())
     assert config.load(tmp_path).directive.name == "participant-data"
+
+
+def test_the_directive_reading_is_given_room_a_reasoning_model_can_answer_in() -> None:
+    """The answer is one boolean and could be written in ten tokens, which is
+    why this was set to 200. A reasoning deployment spends its budget on
+    reasoning first and returns nothing when the budget runs out there, so
+    every call came back empty, every reading was `no-output`, and because a
+    directive that cannot be read stops the work, **no request whose text
+    reached this check could be enacted**. On C-BRAIN that was 116 failures
+    across eight records, and it read as a fault in those records rather than
+    in the call. Measured against that installation's `gpt-5.5` on the body
+    that was failing: empty at 200 with all 200 spent; `{"holds": false}` at
+    2000, with 444 spent.
+
+    A scripted model cannot catch this -- it answers whatever budget it is
+    given -- so what is pinned here is the number and the reason for it.
+    """
+    from catcore.model import azure
+    from catcore.rules import reading
+
+    assert reading.DIRECTIVE_TOKENS >= 1500, "a reasoning deployment needs room to reason before it answers"
+    # And the floor under every call, so that the next budget sized by the
+    # length of an answer cannot wedge a service the same way.
+    assert azure.ROOM_TO_THINK >= 1500

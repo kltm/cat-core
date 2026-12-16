@@ -29,6 +29,26 @@ def _cause(err: Exception) -> str:
     return "unknown"
 
 
+#: The least any one call is given, whatever the caller asks for. A caller
+#: sizes `max_tokens` by how long the answer should be, which is right for a
+#: model that answers straight away and wrong for a reasoning deployment,
+#: where the budget is spent on reasoning *first* and an answer appears only
+#: if room is left. Too small does not shorten the answer: it returns an
+#: empty string, which reads as the model having nothing to say.
+#:
+#: That is not hypothetical. `reading.holds` asked for one boolean with 200,
+#: and on C-BRAIN's `gpt-5.5` every call came back empty with all 200 spent.
+#: A hazard directive that cannot be read stops the work, so **no request
+#: whose text reached that check could be enacted** -- 116 failures across
+#: eight records, read as a fault in the records rather than in the call
+#: (2026-12-16). Measured there, the same reading spends 120 to 444 tokens.
+#:
+#: A floor costs nothing: `max_completion_tokens` is a ceiling, and what is
+#: paid for is what is produced. So it is set well above any reading this
+#: system makes, and a caller that wants more still gets more.
+ROOM_TO_THINK = 4000
+
+
 class AzureOpenAIModel:
     def __init__(self, settings: contracts.ModelSettings, key: str, *, timeout_s: float, retries: int) -> None:
         if not key:
@@ -78,7 +98,7 @@ class AzureOpenAIModel:
         request: dict = {
             "model": self._deployment,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": said}],
-            "max_completion_tokens": max_tokens,
+            "max_completion_tokens": max(max_tokens, ROOM_TO_THINK),
         }
         if json:
             request["response_format"] = {"type": "json_object"}
@@ -100,7 +120,7 @@ class AzureOpenAIModel:
         request: dict = {
             "model": self._deployment,
             "messages": [{"role": "system", "content": system}, *(_message(one) for one in said)],
-            "max_completion_tokens": max_tokens,
+            "max_completion_tokens": max(max_tokens, ROOM_TO_THINK),
         }
         if tools:
             request["tools"] = [

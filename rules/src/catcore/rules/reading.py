@@ -168,11 +168,25 @@ def unwrap(given: Any) -> tuple[model.Interpretation, bool]:
     return given, False
 
 
+#: What the directive reading may spend. The answer is one boolean and
+#: could be written in ten tokens, but a reasoning deployment spends its
+#: budget on reasoning first and returns nothing when the budget runs out
+#: there. At 200 this asked `gpt-5.5` for an answer it could never give:
+#: every call came back empty, every reading was `no-output`, and because a
+#: directive that cannot be read stops the work, **no request whose text
+#: reached this check could be enacted at all** (C-BRAIN, 2026-12-16: 116
+#: failures across eight records before it was found). Measured there, the
+#: same call returns `{"holds": false}` with 444 tokens spent.
+#: The model layer floors every call at `azure.ROOM_TO_THINK`, so this is
+#: belt and braces: it says at the call site what the reading needs.
+DIRECTIVE_TOKENS = 4000
+
+
 def holds(asked: Model, rule: str, texts: Mapping[str, str]) -> bool:
     """Whether a text holds what a hazard directive names. Raises
     ModelError when the model could not be asked: then nothing is decided."""
     shown = {"rule": rule, "text": {name: text[:20_000] for name, text in texts.items()}}
-    answer = ask_json(asked, DIRECTIVE_SYSTEM, json.dumps(shown, ensure_ascii=False), max_tokens=200)
+    answer = ask_json(asked, DIRECTIVE_SYSTEM, json.dumps(shown, ensure_ascii=False), max_tokens=DIRECTIVE_TOKENS)
     if not isinstance(answer.get("holds"), bool):
         raise ModelError("no-output")
     return bool(answer["holds"])
