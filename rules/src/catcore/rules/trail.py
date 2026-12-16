@@ -42,7 +42,6 @@ import json
 import os
 import tempfile
 from pathlib import Path
-
 from typing import Any
 
 from catcore.blackboard.ledger import Comment

@@ -1434,7 +1434,7 @@ def _reports_read(ctx: Context, state: mode_of.State) -> list[int]:
     for number in state.reports:
         try:
             ctx.client.close_report(number)
-        except Exception:  # noqa: BLE001 -- the clearance stands whether or not the issue closed
+        except Exception:  # noqa: BLE001, S112 -- the clearance stands whether or not the issue closed
             continue
         closed.append(number)
     return closed

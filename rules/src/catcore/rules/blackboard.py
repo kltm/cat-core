@@ -73,6 +73,7 @@ from .view import (
     task_of,
 )
 
+
 #: The name a run's tests commit is held under in the blackboard's store.
 #: It carries the run, because a record whose first run's tests were wrong
 #: is started again and the second run pushes tests of its own.
