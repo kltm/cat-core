@@ -114,7 +114,10 @@ section for a part before changing that part.
   carry out and cat can read the limit before writing one. Every run spent
   for nothing so far has been a limit that lived only inside an engine: a
   class that reads only what it is given, which cost requests 57 to 59
-  before it became `needs_pages`; a class at a version behind the rule that
+  before it became `needs_pages` (and which `v1.0.0-rc3` then took off
+  `Researcher`, since a class with a working phase finds sources for
+  itself — the rule held, the particular limit stopped being true); a
+  class at a version behind the rule that
   read its new field, which cost 84 and 85 before `check` named it; and the
   eight claims an Antagonist takes up (`inquiry.CLAIMS`), which cost 94 and
   95, where the Brief asked for the ninth to the twentieth and the run never
