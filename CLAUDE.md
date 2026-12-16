@@ -166,7 +166,9 @@ section for a part before changing that part.
 
     uv run ruff check . && uv run pytest
 
-Gate on the exit codes, not on a piped `tail`.
+Gate on the exit codes, not on a piped `tail`. Both of them: three commits
+on 2026-12-15 went out green on `pytest` and red on `ruff`, because only the
+second half of that line was ever run.
 
 ## Before a release
 
