@@ -601,13 +601,28 @@ def test_the_slack_apps_manifest_asks_for_what_cat_needs_and_no_more() -> None:
     assert made["display_information"]["name"] == "cat" and made["features"]["bot_user"]["display_name"] == "cat"
     assert made["oauth_config"]["scopes"]["bot"] == [
         "app_mentions:read", "chat:write", "channels:history", "groups:history", "im:history", "users:read",
-        "files:read"]
+        "reactions:write", "files:read"]
     events = made["settings"]["event_subscriptions"]
     assert events["request_url"] == "https://cat.example.org/cat/slack/events"
     assert events["bot_events"] == ["app_mention", "message.channels", "message.groups", "message.im"]
     assert made["settings"]["socket_mode_enabled"] is False
     # A person can write to cat directly.
     assert made["features"]["app_home"]["messages_tab_read_only_enabled"] is False
+
+
+def test_every_slack_method_cat_calls_has_its_scope_in_the_manifest() -> None:
+    """The test above compares the manifest with itself, which is why it
+    passed while cat called `reactions_add` and the manifest asked for no
+    `reactions:write`. These are the methods whose scope is not in doubt."""
+    import inspect
+
+    from catcore.cat import web
+    from catcore.install import slack
+
+    needs = {"chat_postMessage": "chat:write", "users_info": "users:read", "reactions_add": "reactions:write"}
+    source = inspect.getsource(web)
+    assert {method for method in needs if f".{method}(" in source} == set(needs), "correct the map: a method moved"
+    assert [scope for scope in needs.values() if scope not in slack.SCOPES] == []
 
 
 def test_check_of_cats_slack_files() -> None:

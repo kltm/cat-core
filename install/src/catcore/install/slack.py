@@ -12,10 +12,16 @@ import yaml
 from catcore.contracts import model
 
 #: What cat may do in Slack: hear a mention, read the messages of the
-#: channels and direct conversations it is in, post, read a person's name,
-#: and read a file attached to a message it is given.
+#: channels and direct conversations it is in, post, react to a person's
+#: message so that they know it was taken up, read a person's name, and read
+#: a file attached to a message it is given.
+#:
+#: Asking for less than cat calls is invisible while it runs. `reactions_add`
+#: was called from the day `web.seen` was written with `reactions:write`
+#: absent here, and because that call swallows its failure so that no turn is
+#: lost for an emoji, nothing ever said so.
 SCOPES: tuple[str, ...] = ("app_mentions:read", "chat:write", "channels:history", "groups:history",
-                           "im:history", "users:read", "files:read")
+                           "im:history", "users:read", "reactions:write", "files:read")
 
 #: What Slack tells cat about: a mention, and a message in a public channel,
 #: a private channel, or a direct conversation that cat is in.
