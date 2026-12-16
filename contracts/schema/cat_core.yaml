@@ -362,6 +362,24 @@ enums:
           A person gave it with the request. They vouch for working from
           it, not for what it says. It is on none of the four levels.
 
+  ArtifactKind:
+    description: >-
+      What a file a run returns is. Without it, data a run extracted rides
+      along as an unexamined artifact or is flattened into prose, and
+      nothing tells a reader which files are worth naming as the input of a
+      later request.
+    permissible_values:
+      data:
+        description: >-
+          A dataset, or a table derived from one, kept so that a later
+          request can name it in its `files` and work on from there. It is
+          not a finding and is not read as one.
+      document:
+        description: The document a reader reads, where the run returns one.
+      product:
+        description: A file of something built, checked against its tests.
+      other:
+
   FileRole:
     permissible_values:
       result:
@@ -372,6 +390,7 @@ enums:
       log:
       proof:
       deliverable:
+      data:
       brief:
       envelope:
       kit:
@@ -982,6 +1001,11 @@ classes:
       path: {required: true}
       description:
         annotations: {written_by: runner}
+      kind:
+        description: >-
+          What the file is. Absent, it is read as `other`, which is what
+          every artifact of a release before this one is.
+        range: ArtifactKind
 
   CouldNot:
     attributes:
@@ -2753,6 +2777,15 @@ classes:
           where it says that a meeting is called and where a report is.
           Without one, a report is on the ledger alone.
         pattern: "^[CG][A-Z0-9]{8,20}(?!\\n)$"
+      drive_folder:
+        description: >-
+          The one Google Drive folder cat may put a file in, by its id (a
+          shared drive's own id names its top level). Left out, cat writes
+          nothing to Drive, which is the off-switch: reading is unaffected.
+          Writing there is how cat hands a group something in the place the
+          group already works, and cat marks every file it writes so that
+          it does not later read its own writing back as a source.
+        pattern: "^[A-Za-z0-9_-]{10,200}(?!\\n)$"
       cycle_every_s:
         description: >-
           How long cat leaves between two cycles of autonomous mode, in
