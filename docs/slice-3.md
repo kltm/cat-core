@@ -730,12 +730,14 @@ accepts the key and names the account, and a file never shared with the
 account is answered as not shared. **Not tried: reading a Doc**, its export
 to Markdown and to a PDF, which takes a Doc a person has shared.
 
-- **cat reads Drive as one Google account of its own** (a service account),
-  with the right to read and no other. That account sees a file only when a
-  person shares the file with it: what cat can reach in a group's Drive is
-  what its people chose to show it, one file at a time. The account's key is
-  one more optional file of cat's (`drive-key.json`), which Google's own
-  library reads; cat's health lists it.
+- **cat reads Drive as one Google account of its own** (a service account).
+  That account sees a file only when a person shares the file with it: what
+  cat can reach in a group's Drive is what its people chose to show it, one
+  file at a time. The account's key is one more optional file of cat's
+  (`drive-key.json`), which Google's own library reads; cat's health lists
+  it. *(Until 2026-12-15 the scope was `drive.readonly` and cat could read
+  and nothing else; writing one file into one named folder was added then —
+  see the note at the end of this section.)*
 - **`take_google_doc`** takes a file by the address a person gave (never
   from a direct message, never in a turn no person started). A Google Doc
   is taken in two forms, Drive's export to Markdown and a PDF of it; a file
@@ -749,13 +751,37 @@ to Markdown and to a PDF, which takes a Doc a person has shared.
   which.
 - The tool is offered only where cat has both a Google account and a
   notebook. Checked against Google's documentation, not against Google: the
-  export of a Doc to `text/markdown` and to `application/pdf`, the size
-  limit of an export (10 MB), and that reading needs no more than the scope
-  `drive.readonly`.
+  export of a Doc to `text/markdown` and to `application/pdf`, and the size
+  limit of an export (10 MB).
 
 Not built: a Sheet, Slides, or any other of Google's own kinds; a folder;
 comments and the history of a Doc; reading a file again when it changes
 (the person gives it again).
+
+**Writing to Drive (2026-12-15).** A carry-forward that was missed: the
+system before this one could put a file in Drive, and this one could not,
+which was never decided (plan 25.1; the operator: "There is no 'Exposure'
+wrt the gdrive — that is a feature that can can use to communicate"). Now
+`file_to_drive` puts one file in the one folder `cat.drive_folder` names,
+and the scope is `drive` rather than `drive.readonly`. Not `drive.file`,
+which sees only what the app itself made and would therefore hide every
+file a person shared with cat, which is cat's whole reason to be there.
+
+Four things bound it. **One folder**: no folder named, no writing, and
+reading is unaffected — that is the off-switch. **Only creating**: there is
+no update and no delete anywhere in `drive.py`, so nothing a person put in
+the folder can be written over; Drive allows two files of one name, so a
+repeated name makes a second file. **A channel thread**: the tool calls
+`ctx.person`, which refuses a direct message, so a file cat puts where the
+group works was asked for where the group could see it being asked for.
+**The mark**: every file cat writes carries `CAT_GENERATED` in its Drive
+description, and `search` and `folder` leave such files out unless asked
+for them (`own=True`). Without it cat writes a summary, searches Drive
+later, finds its own summary, and cites itself as a source — worse here
+than in the system before this one, because a group's drive holds the
+group's own data and cat's notes would sit among it. A person who takes the
+mark out has adopted the file, and cat then reads it as theirs, which is
+the right way round.
 
 ## A document to carry out: a removal takes the kept copies out (2026-12-09)
 

@@ -76,6 +76,7 @@ def _serve(args: argparse.Namespace) -> int:
                   search=make_search(cfg.web_search_key) if cfg.web_search_key else None,
                   notebook=_notebook(cfg, organization),
                   drive=GoogleDrive(cfg.drive_key) if cfg.drive_key is not None else None,
+                  drive_folder=settings.cat.drive_folder or "",
                   kit_repositories=tuple(settings.kit_repositories or ()),
                   channel=settings.cat.channel or "",
                   spending_path=str(cfg.spending) if cfg.spending else None,

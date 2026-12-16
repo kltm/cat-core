@@ -2,6 +2,7 @@
 gives of a file attached to a message."""
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -222,6 +223,9 @@ def test_cat_is_given_the_notebook_its_installation_has(tmp_path) -> None:
 # ----- Google Drive, as cat's own account ---------------------------------------------------
 
 
+FOLDER = "0AFakeDriveId123456"
+
+
 class Answer:
     def __init__(self, status: int, body: object = None, content: bytes = b"") -> None:
         self.status_code, self._body, self.content = status, body, content
@@ -232,7 +236,7 @@ class Answer:
 
 class Session:
     def __init__(self, answers: dict) -> None:
-        self.answers, self.asked = answers, []
+        self.answers, self.asked, self.sent = answers, [], []
 
     def get(self, url: str, params: dict, timeout: int):
         self.asked.append((url.rsplit("/files/", 1)[-1], dict(params)))
@@ -240,6 +244,12 @@ class Session:
             return self.answers.get(("files", params["q"]), Answer(200, {"files": []}))
         key = (url.rsplit("/files/", 1)[-1], params.get("mimeType") or params.get("alt") or "meta")
         return self.answers.get(key, Answer(404))
+
+    def post(self, url: str, params: dict, data: bytes, headers: dict, timeout: int):
+        self.sent.append((url, dict(params), data, dict(headers)))
+        return self.answers.get(("upload", None), Answer(200, {
+            "id": "W1", "name": "notes.md", "mimeType": "text/markdown",
+            "modifiedTime": "2026-12-15T21:00:00.000Z", "webViewLink": "https://drive.google.com/file/d/W1/view"}))
 
 
 def test_an_address_of_googles_names_a_file_or_none() -> None:
@@ -331,3 +341,78 @@ def test_drive_is_searched_and_a_folder_listed_as_the_reader_account_sees_them(t
     with pytest.raises(drive.DriveFailed) as failed:
         made.search("broken")
     assert failed.value.reason == "not-reached"
+
+
+def _drive(tmp_path, answers: dict):
+    from catcore.cat import drive
+
+    key = tmp_path / "drive-key.json"
+    key.write_text('{"client_email": "cat@example-project.iam.gserviceaccount.com", "private_key": "not one"}')
+    session = Session(answers)
+    return drive.GoogleDrive(key, session=session), session
+
+
+def test_a_file_cat_writes_to_drive_is_new_and_marked_as_its_own(tmp_path) -> None:
+    """Writing is a channel and not a hazard, but it is a narrow one: one
+    folder, a new file every time, and the mark that says cat wrote it."""
+    from catcore.cat import drive
+
+    made, session = _drive(tmp_path, {})
+    wrote = made.write(FOLDER, "notes.md", b"# What we found\n", said="A summary for the group.")
+    assert wrote == {"id": "W1", "name": "notes.md", "kind": "text/markdown", "changed": "2026-12-15",
+                     "address": "https://drive.google.com/file/d/W1/view"}
+    url, params, body, headers = session.sent[0]
+    assert url == drive.UPLOAD and params["uploadType"] == "multipart" and params["supportsAllDrives"] == "true"
+    assert headers["Content-Type"].startswith("multipart/related; boundary=cat")
+    metadata = json.loads(body.split(b"\r\n\r\n", 1)[1].split(b"\r\n--", 1)[0])
+    assert metadata["parents"] == [FOLDER] and metadata["name"] == "notes.md"
+    assert metadata["description"] == f"{drive.CAT_GENERATED} A summary for the group."
+    assert b"# What we found\n" in body
+    # Nothing here changes or removes a file: only this one call writes at all.
+    assert not hasattr(made, "update") and not hasattr(made, "trash")
+
+
+def test_cat_will_not_write_outside_the_folder_or_past_what_a_file_may_hold(tmp_path) -> None:
+    from catcore.cat import drive
+
+    made, _ = _drive(tmp_path, {})
+    for folder, name, content, reason in (
+            ("", "notes.md", b"x", "not-a-folder"),
+            ("../elsewhere", "notes.md", b"x", "not-a-folder"),
+            (FOLDER, "../../etc/passwd", b"x", "not-a-name"),
+            (FOLDER, "a/b.md", b"x", "not-a-name"),
+            (FOLDER, "", b"x", "not-a-name"),
+            (FOLDER, "big.md", b"x" * (drive.MAX_WRITE_BYTES + 1), "too-large")):
+        with pytest.raises(drive.DriveFailed) as failed:
+            made.write(folder, name, content)
+        assert failed.value.reason == reason, (folder, name)
+    refused, _ = _drive(tmp_path, {("upload", None): Answer(403)})
+    with pytest.raises(drive.DriveFailed) as failed:
+        refused.write(FOLDER, "notes.md", b"x")
+    assert failed.value.reason == "cannot-write-there"
+
+
+def test_cat_does_not_read_its_own_writing_back_as_a_source(tmp_path) -> None:
+    """Without the mark cat writes a summary to Drive, searches Drive later,
+    finds its own summary, and cites itself. Worse here than in the system
+    before this one, because a group's drive holds the group's own data and
+    cat's notes would sit among it."""
+    from catcore.cat import drive
+
+    rows = {"files": [
+        {"id": "F1", "name": "Brain_Lipids.csv", "mimeType": "text/csv", "modifiedTime": "2026-12-15T20:09:06.796Z"},
+        {"id": "W1", "name": "notes.md", "mimeType": "text/markdown", "modifiedTime": "2026-12-15T21:00:00.000Z",
+         "description": f"{drive.CAT_GENERATED} A summary for the group."},
+        {"id": "P1", "name": "adopted.md", "mimeType": "text/markdown", "modifiedTime": "2026-12-15T22:00:00.000Z",
+         "description": "A person took the mark out, so it is theirs now."},
+    ]}
+    made, session = _drive(tmp_path, {
+        ("files", "'DRIVE1' in parents and trashed = false"): Answer(200, rows),
+        ("files", "fullText contains 'summary' and trashed = false"): Answer(200, rows),
+    })
+    assert [one["id"] for one in made.folder("DRIVE1")] == ["F1", "P1"]
+    assert [one["id"] for one in made.folder("DRIVE1", own=True)] == ["W1"]
+    assert [one["id"] for one in made.search("summary")] == ["F1", "P1"]
+    assert [one["id"] for one in made.search("summary", own=True)] == ["W1"]
+    # The mark is read from a description, so the field has to be asked for.
+    assert "description" in session.asked[0][1]["fields"]

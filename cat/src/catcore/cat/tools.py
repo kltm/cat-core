@@ -98,6 +98,9 @@ class Context:
     notebook: Any = None
     #: cat's reading of Google Drive, where the installation gave cat an account for it.
     drive: Any = None
+    #: The one Drive folder cat may put a file in, by its id. Empty where the
+    #: settings name none, and then cat writes nothing to Drive.
+    drive_folder: str = ""
     #: Searching cat's index of the records: what is near a question, as
     #: rows. None where the installation names no deployment for vectors.
     search_index: Callable[[str, int], list[dict[str, Any]]] | None = None
@@ -472,38 +475,73 @@ def _into_the_notebook(ctx: Context, kept: str, content: bytes, text: str | None
             "text": text[:DOCUMENT]}
 
 
-def search_drive(ctx: Context, words: str, most: int = 10) -> dict[str, Any]:
+def search_drive(ctx: Context, words: str, most: int = 10, mine: bool = False) -> dict[str, Any]:
     """Files in Drive that the reader account can see, by their words.
 
     What nobody shared with cat is not here, and is not reported as absent:
     cat cannot tell a document that does not exist from one it was not shown.
     Say which of the two you mean when you report nothing found.
+
+    With `mine`, cat's own writing instead of everyone else's. The two are
+    never mixed: a search for sources must not turn up what cat itself
+    wrote, and a search for what cat wrote is a different question.
     """
     if ctx.drive is None:
         raise Refused("drive-not-set-up")
     try:
-        found = ctx.drive.search(plain(words, 200), max(1, min(int(most), 50)))
+        found = ctx.drive.search(plain(words, 200), max(1, min(int(most), 50)), own=bool(mine))
     except google.DriveFailed as failed:
         raise Refused(f"drive-{failed.reason}") from None
-    ctx.reads.append({"searched_drive": plain(words, 200), "found": len(found)})
+    ctx.reads.append({"searched_drive": plain(words, 200), "found": len(found), "own": bool(mine)})
     return {"words": plain(words, 200), "found": found, "read_as": ctx.drive.account,
+            "these_are": "files you wrote" if mine else "files other people wrote",
             "note": "These are what that account has been shared. A document nobody shared with it is not here, "
-                    "which is not the same as its not existing."}
+                    "which is not the same as its not existing." if not mine else
+                    "These carry your own mark. Nothing here is a source: you wrote it."}
 
 
-def list_drive_folder(ctx: Context, folder: str, most: int = 50) -> dict[str, Any]:
-    """What a Drive folder holds, as the reader account sees it."""
+def list_drive_folder(ctx: Context, folder: str, most: int = 50, mine: bool = False) -> dict[str, Any]:
+    """What a Drive folder holds, as the reader account sees it. With
+    `mine`, the files cat wrote there instead of the group's own."""
     if ctx.drive is None:
         raise Refused("drive-not-set-up")
     which = google.file_id(folder) or folder.strip()
     if not which:
         raise Refused("not-an-address-of-a-google-file")
     try:
-        found = ctx.drive.folder(which, max(1, min(int(most), 100)))
+        found = ctx.drive.folder(which, max(1, min(int(most), 100)), own=bool(mine))
     except google.DriveFailed as failed:
         raise Refused(f"drive-{failed.reason}") from None
-    ctx.reads.append({"listed_drive": which, "found": len(found)})
-    return {"folder": which, "found": found, "read_as": ctx.drive.account}
+    ctx.reads.append({"listed_drive": which, "found": len(found), "own": bool(mine)})
+    return {"folder": which, "found": found, "read_as": ctx.drive.account,
+            "these_are": "files you wrote" if mine else "files other people wrote"}
+
+
+def file_to_drive(ctx: Context, name: str, text: str, what_it_is: str = "") -> dict[str, Any]:
+    """Put a file in the one Drive folder the group gave cat to write in.
+
+    A person asks for it in a channel thread: `ctx.person` refuses a direct
+    message, so a file cat puts where the group works was asked for where
+    the group could see it being asked for.
+    """
+    who = ctx.person()
+    if ctx.drive is None or not ctx.drive_folder:
+        raise Refused("drive-writing-not-set-up",
+                      note="The group has named no folder for cat to write in. Reading Drive is unaffected.")
+    content = str(text or "").encode()
+    if not content.strip():
+        raise Refused("nothing-to-write")
+    if len(content) > google.MAX_WRITE_BYTES:
+        raise Refused("too-large", largest_bytes=google.MAX_WRITE_BYTES)
+    try:
+        made = ctx.drive.write(ctx.drive_folder, plain(name, 100), content, said=plain(what_it_is, 400))
+    except google.DriveFailed as failed:
+        raise Refused(f"drive-{failed.reason}") from None
+    ctx.writes.append({"wrote_to_drive": made["id"], "name": made["name"], "asked_by": who.get("person")})
+    return {"wrote": made, "marked": google.CAT_GENERATED,
+            "note": "It is in the group's folder, as a new file, and carries the mark that says you wrote it, "
+                    "so your own searches of Drive leave it out and you will not cite it back to yourself. "
+                    "Say its address in the thread."}
 
 
 def take_google_doc(ctx: Context, address: str) -> dict[str, Any]:
@@ -1625,14 +1663,24 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(search_drive, "Find files in Drive the group has shared with you, by their words. What nobody shared "
           "with you is not found, which is not the same as its not existing — say which you mean.", ["words"],
           words={"type": "string", "description": "What to look for."},
-          most={"type": "integer", "minimum": 1, "maximum": 50}),
+          most={"type": "integer", "minimum": 1, "maximum": 50},
+          mine={"type": "boolean", "description": "Files you wrote, instead of the group's. Never a source: "
+                                                  "you wrote them."}),
     _tool(list_drive_folder, "What a Drive folder holds, as you see it.", ["folder"],
           folder={"type": "string", "description": "The folder's address, or its id."},
-          most={"type": "integer", "minimum": 1, "maximum": 100}),
+          most={"type": "integer", "minimum": 1, "maximum": 100},
+          mine={"type": "boolean", "description": "Files you wrote there, instead of the group's."}),
     _tool(take_google_doc, "Take a Google Doc, or a file in Google Drive, that a person gave you the address "
           "of and has shared with you: a brief to carry out. It gives the text, and the name to give it by in "
           "file_request, file_whole, or give_documents.", ["address"],
           address={"type": "string", "description": "The file's address, as the person gave it."}),
+    _tool(file_to_drive, "Put a file in the group's Drive folder, where the group already works: a note, a "
+          "summary, a table. Ask for it in a channel thread, not a direct message. It is always a new file, "
+          "so nothing of the group's is written over, and it is marked as yours, so your own searches of "
+          "Drive leave it out.", ["name", "text"],
+          name={"type": "string", "description": "The file's name, with its ending (for example notes.md)."},
+          text={"type": "string", "description": "What the file holds."},
+          what_it_is={"type": "string", "description": "One line on what it is, for its description in Drive."}),
     _tool(file_request, "File a new request for the person who asked, with a Brief for one runner. It does not "
           "start a run: the person's go-ahead does.", ["title", "ask", "task", "runner_class"],
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
@@ -1873,7 +1921,10 @@ def offered(ctx: Context | None = None) -> list[Tool]:
             and (tool.name != "take_attachment" or has_notebook)
             and (tool.name != "take_google_doc" or has_drive)
             and (tool.name not in ("search_drive", "list_drive_folder")
-                 or (ctx is not None and ctx.drive is not None)) and (tool.name != "find_kits" or has_kits)
+                 or (ctx is not None and ctx.drive is not None))
+            and (tool.name != "file_to_drive"
+                 or (ctx is not None and ctx.drive is not None and bool(ctx.drive_folder)))
+            and (tool.name != "find_kits" or has_kits)
             and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
 

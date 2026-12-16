@@ -83,7 +83,8 @@ class Cat:
                  answered: tools.Answered | None = None, zone: str = "America/Los_Angeles",
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  documents: Mapping[str, Any] | None = None, search: Search | None = None,
-                 notebook: Any = None, drive: Any = None, kit_repositories: Sequence[str] = (),
+                 notebook: Any = None, drive: Any = None, drive_folder: str = "",
+                 kit_repositories: Sequence[str] = (),
                  channel: str = "", spending_path: str | None = None,
                  cycle_every_s: int | None = None, report_every_s: int | None = None,
                  index_path: str | None = None, corpus: Sequence[Any] = (),
@@ -113,6 +114,8 @@ class Cat:
         self.notebook = notebook
         #: cat's reading of Google Drive, when the installation gave cat an account for it.
         self.drive = drive
+        #: The one Drive folder cat may put a file in. Empty: it writes none.
+        self.drive_folder = drive_folder
         #: The repositories the installation keeps its kits in.
         self.kit_repositories = tuple(kit_repositories)
         #: The group's corpus: its sources as the manifest names them, and
@@ -546,7 +549,8 @@ class Cat:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
                             message=message, on_write=self._asked, search=self.search, notebook=self.notebook,
-                            drive=self.drive, kit_repositories=self.kit_repositories,
+                            drive=self.drive, drive_folder=self.drive_folder,
+                            kit_repositories=self.kit_repositories,
                             search_index=self._near if self.index is not None else None,
                             corpus=self._of_the_corpus if self.corpus.sources else None,
                             tasks=self._of_the_tasks if self.tasks else None,
