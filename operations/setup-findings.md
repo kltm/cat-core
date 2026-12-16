@@ -519,8 +519,46 @@ own tests where one is available.
   records in final states were closed on the ledger, the blackboard began
   logging `directive-not-read` with `cause: no-output` for one of them
   (request 54, closed and `status:done`), about once a sweep, and it
-  survived a restart of the service. It costs one model call a sweep and
-  blocks nothing — a run launched and was accepted straight through it.
-  **Why that record's text makes the hazard-directive call return nothing is
-  not diagnosed**; it needs the call reproduced against that body. Until it
-  is, do not assume closing a record is free of effect.
+  survived a restart of the service. It looked like something about that
+  record's text; it was nothing of the kind. **Diagnosed the same night, and
+  it was the budget:** see the next finding. Request 54 was simply the record
+  whose text reached the check most often. Do not read a repeating
+  `no-output` as being about the input it names.
+- **A budget sized by the length of the answer starves a model that thinks
+  before it answers.** `reading.holds` asked the model for one boolean —
+  does this text engage the hazard directive — with `max_completion_tokens=200`,
+  which is generous for a yes or no. On a reasoning deployment the budget is
+  spent on reasoning *first*, so every one of those calls returned an empty
+  string with all 200 tokens consumed. The log said `no-output`; and because
+  a hazard directive that cannot be read must stop the work, **no request
+  whose text reached that check could be enacted at all** — 116 failures
+  across 8 records on 2026-12-15/16, presenting as cat mis-chaining its parts
+  (an unenacted request is not yet a part, so the part naming it was
+  refused). Three lessons:
+  - **The floor belongs in the model layer, not at each call site.** Every
+    budget in the system had been sized the same mistaken way — by how long
+    the answer should be. `model/azure.py` now raises any
+    `max_completion_tokens` to `ROOM_TO_THINK = 4000` in both `ask` and
+    `step`, so a call site cannot get this wrong again; `reading.py` asks for
+    4000 outright.
+  - **A fake that agrees with the code proves nothing.** No unit test could
+    have caught this: a scripted model answers whatever budget it is handed.
+    The number was arrived at by measurement against the live deployment —
+    444 reasoning tokens for a short body, 280 for 20k characters, 120 for
+    participant text — not by argument.
+  - **A fault in a shared check does not present where it is.** It presented
+    as cat's fault, cost a round of prompt work aimed at cat, and was found
+    only by counting the blackboard's own refusals.
+- **A stretch shorter than the grant's window ends a busy stretch on the
+  clock.** C-BRAIN ran with `cat.report_every_s: 7200` from the first,
+  deliberately small grant. After the grant was rewritten to a day's window
+  with six-hour runs (2026-12-15), two hours was shorter than one run the
+  same settings permit: on 2026-12-16 cat called a meeting on itself at
+  09:00 UTC, 2h04m into a stretch with eleven cycles of live work in it,
+  wrote report #136, and then sat in `awaiting-clearance` for four hours with
+  the line still hot. Nobody had asked for a meeting. `cycle.meeting_reason`
+  checks `a-period` **before** it looks at heat, so the length is not a
+  backstop for a quiet stretch — it ends a busy one. **Read
+  `cat.report_every_s` against the grant's window whenever either changes**;
+  C-BRAIN's is now 86400. Left out entirely, a stretch has no length and cat
+  reports when the work wraps or a person asks.
