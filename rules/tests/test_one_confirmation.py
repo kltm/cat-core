@@ -64,7 +64,19 @@ def test_the_instruction_says_to_ask_once_and_names_the_flag() -> None:
     from catcore.cat import prompt
 
     system = prompt.system("Example Lab", {"Researcher": ""})
-    assert "Ask once, not twice, for the same piece of work." in system
+    assert "Asking twice for one piece of work is a fault." in system
+    # Being asked to take work on is itself the go-ahead, and it reaches the
+    # parts too. Told three times to do one thing on 2026-12-16 -- file it,
+    # brief it, start it -- because the instruction asked at every stage and
+    # the rule that would have stopped that covered only work cat had already
+    # described, so it never fired on the first ask.
+    assert "Being asked to take work on is the go-ahead for it." in system
+    assert "that is the go-ahead for the parts too" in system
+    # And the two guardrails it must not have swallowed. The second is in the
+    # cycle's instructions, not the system text: in a cycle there is no
+    # person's word to carry, so cat must not start a person's own request.
+    assert "never give a go-ahead in a turn no person started" in system.replace("\n", " ")
+    assert "never give your own go-ahead" in prompt.CYCLE.replace("\n", " ")
 
 
 def test_in_a_cycle_the_go_ahead_is_cats_own_and_the_flag_is_refused() -> None:
