@@ -472,3 +472,55 @@ own tests where one is available.
   release ships, and says that a rule reading the newer definition does
   nothing until it is written. The version number is what is compared, not
   the file, because the file is the group's to edit.
+
+## The working phase, and what rc3's release taught (2026-12-15)
+
+- **A hand-written copy of a generated file is where drift hides, and it
+  misleads the record.** `cat-install slack manifest` generates the Slack
+  app's manifest from `SCOPES` in `install/.../slack.py`. C-BRAIN's
+  `cat-operations` also holds `slack-app-manifest.yaml`, written by hand,
+  and it had gained `reactions:write` while `SCOPES` never had. So the app
+  was created from a manifest that asked for seven scopes, `web.seen`'s
+  `reactions_add` failed on every call for as long as it existed, and the
+  failure was invisible because that call swallows its error on purpose so
+  that no turn is lost for an emoji. A note written from the duplicate then
+  recorded that "the manifest already declares it", which sent the next
+  reader looking for drift between the app and the manifest, where there was
+  none: the scope had simply never been asked for. **A generated file should
+  not have a hand-kept twin in the installation's repository**; where one
+  exists, it is worth deleting rather than reconciling.
+- **`cat-install check` is the verifier for a Slack scope.** It reads
+  `auth.test`'s `x-oauth-scopes` and names each scope of `SCOPES` the live
+  token lacks, so the gap appears the moment the code knows about a scope
+  and clears when the app is reinstalled. No release is needed for the check
+  to start reporting it.
+- **A reinstall for an added bot scope kept the same `xoxb-` token.**
+  Slack's own documentation does not say whether it would; the OAuth page
+  says only that "each installation can result in additive scopes" and that
+  "any new scopes you request will be added to that initial set". On
+  2026-12-15 the token's value was unchanged, so nothing on the host had to
+  be replaced and no restart was needed. Plan for either: `check` reports a
+  changed token as "Slack does not accept cat's token".
+- **A grant can be rewritten into something that no longer means what its
+  prose says.** C-BRAIN's `RESOURCES.md` withheld `Builder` because it was
+  "the only class that takes a machine". `v1.0.0-rc3` put `Researcher`,
+  `Explorer` and `Antagonist` on machines too, and all three were already
+  granted, so the withholding stopped withholding anything. **A release that
+  changes what a class costs should be read against every installation's
+  grant, not only against its classes.**
+- **Check the sign of a change before calling it one.** The same rewrite
+  moved the window from two hours to a day and a run's length from thirty
+  minutes to six hours, which reads as expansion; the run *rate* fell
+  twelvefold (a hundred per two hours is twelve hundred a day), and
+  `runs_at_once`, which is what actually bounds concurrent spend, did not
+  move at all. The agent reported the grant as much larger and the operator
+  corrected it.
+- **Closing finished records woke something that has not stopped.** After 33
+  records in final states were closed on the ledger, the blackboard began
+  logging `directive-not-read` with `cause: no-output` for one of them
+  (request 54, closed and `status:done`), about once a sweep, and it
+  survived a restart of the service. It costs one model call a sweep and
+  blocks nothing — a run launched and was accepted straight through it.
+  **Why that record's text makes the hazard-directive call return nothing is
+  not diagnosed**; it needs the call reproduced against that body. Until it
+  is, do not assume closing a record is free of effect.
