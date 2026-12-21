@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from catcore.contracts import parse
-from catcore.model import ModelError, Scripted, ask_json, make
+from catcore.model import Counted, ModelError, Scripted, Step, ask_json, make
 
 SETTINGS = parse(
     (Path(__file__).resolve().parents[2] / "contracts/examples/valid/settings.yaml").read_text(), "Settings"
@@ -72,3 +72,19 @@ def test_a_conversation_is_given_to_the_provider_in_its_own_form() -> None:
     # Arguments that are not a JSON object are no arguments.
     assert (_arguments('{"number": 4}'), _arguments("[4]"), _arguments("nope"), _arguments(None)) == (
         {"number": 4}, {}, {}, {})
+
+
+def test_a_counted_model_says_what_each_call_spent_and_is_otherwise_the_model_it_was_given() -> None:
+    """The blackboard has no turn to count against, so the call is the unit."""
+    spent: list[tuple[int, int]] = []
+    model = Counted(Scripted(answers=['{"holds": false}', ModelError("rate-limit")],
+                             steps=[Step(text="a step")]),
+                    lambda tokens_in, tokens_out: spent.append((tokens_in, tokens_out)))
+    assert ask_json(model, "s", "u") == {"holds": False}
+    assert spent == [(10, 5)]
+    assert model.step("s", [], []).text == "a step"
+    assert len(spent) == 2
+    # A call the model could not answer is its failure, and is not counted.
+    with pytest.raises(ModelError):
+        model.ask("s", "u")
+    assert len(spent) == 2

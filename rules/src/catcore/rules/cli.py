@@ -15,6 +15,8 @@ import json
 import math
 import sys
 import time
+from collections.abc import Callable
+from typing import Any
 
 from . import classes
 from . import config as config_module
@@ -47,21 +49,32 @@ def _serve(args: argparse.Namespace) -> int:
     if cfg.settings.model is not None and cfg.model_key:
         import functools
 
-        from catcore.model import make
+        from catcore.model import Counted, make
 
         from . import conformance, reading, support
 
-        asked = make(cfg.settings.model, cfg.model_key, timeout_s=120, retries=1)
-        conforms = functools.partial(conformance.reading, asked)
-        plain = functools.partial(reading.read, asked)
-        holds = functools.partial(reading.holds, asked)
+        def counting(deployment: str, what: str) -> Callable[[int, int], None]:
+            """What each of this service's model calls spent, in the journal.
+            The blackboard has no turn to count against, so the call is the
+            unit: one line each, and nothing sums them here."""
+            def spent(tokens_in: int, tokens_out: int) -> None:
+                journal.write("asked", deployment=deployment, of=what,
+                              tokens_in=tokens_in, tokens_out=tokens_out)
+            return spent
+
+        def counted(settings: Any, what: str, **how: Any) -> Any:
+            return Counted(make(settings, cfg.model_key, **how), counting(settings.deployment, what))
+
+        conforms = functools.partial(conformance.reading, counted(cfg.settings.model, "a result", timeout_s=120, retries=1))
+        plain = functools.partial(reading.read, counted(cfg.settings.model, "a comment", timeout_s=120, retries=1))
+        holds = functools.partial(reading.holds, counted(cfg.settings.model, "a directive", timeout_s=120, retries=1))
         # Whether a receipt's quotation bears out its claim is asked of a
         # cheaper deployment where the settings name one: it is a reading of
         # two short texts, not of the work.
         named = getattr(cfg.settings.model, "small", None)
         if named:
             smaller = cfg.settings.model.model_copy(update={"deployment": named})
-            supports = functools.partial(support.reading, make(smaller, cfg.model_key, timeout_s=60, retries=1))
+            supports = functools.partial(support.reading, counted(smaller, "a receipt", timeout_s=60, retries=1))
     if cfg.directive is not None and holds is None:
         raise config_module.ConfigError("the settings name a hazard directive and no model to read texts against it")
 

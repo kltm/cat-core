@@ -105,6 +105,42 @@ class Model(Protocol):
         """One vector for each text given, in the same order."""
 
 
+@dataclass
+class Counted:
+    """A model that says what each call spent, and otherwise is the model it
+    was given.
+
+    For a caller with no turn of its own to count against: the blackboard
+    asks what an input meant, whether a Result answers its Brief, and whether
+    a hazard directive holds, from four places and never in one bounded
+    stretch. It counted none of it, so an installation's own account of what
+    it used left the blackboard out entirely (C-BRAIN, 2026-12-20: 31,798
+    log entries, not one token among them). `spent` is called with what each
+    answer cost; a call that raises is the model's failure and is not
+    counted."""
+
+    model: Model
+    spent: Callable[[int, int], None]
+
+    @property
+    def embeddings(self) -> str:
+        return self.model.embeddings
+
+    def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
+            pictures: Sequence[bytes] = ()) -> Answer:
+        answer = self.model.ask(system, user, json=json, max_tokens=max_tokens, pictures=pictures)
+        self.spent(answer.tokens_in, answer.tokens_out)
+        return answer
+
+    def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
+        made = self.model.step(system, said, tools, max_tokens=max_tokens)
+        self.spent(made.tokens_in, made.tokens_out)
+        return made
+
+    def vectors(self, texts: Sequence[str]) -> list[list[float]]:
+        return self.model.vectors(texts)
+
+
 def make(settings: contracts.ModelSettings, key: str, *, timeout_s: float = 420, retries: int = 2) -> Model:
     """The model an installation's settings name."""
     if settings.provider == "azure-openai":
