@@ -1275,7 +1275,8 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             said = None
         if said == "gone":
             self.note("machine-without-its-run", run_id=run_id, found=report.found,
-                      power=str(report.power) if report.power else None, script_alive=report.script_alive)
+                      power=str(report.power) if report.power else None, script_alive=report.script_alive,
+                      start_state=report.start_state or None, why=report.why or None)
         return said
 
     def _look(self, view: View, last_at: datetime, silent_after: float) -> None:

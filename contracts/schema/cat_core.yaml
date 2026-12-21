@@ -2624,6 +2624,12 @@ classes:
       start_state:
         description: "For a look inside: how the machine's own start ended, as one word."
         pattern: "^[a-z][a-z-]{0,29}(?!\\n)$"
+      why:
+        description: >-
+          For a look inside - why the machine could not start the run, as one
+          of the start script's own names for it. A machine that wrote
+          anything else has nothing carried here.
+        pattern: "^[a-z][a-z0-9-]{0,39}(?!\\n)$"
       machines: {range: MachineNote, multivalued: true, inlined_as_list: true}
 
   WebSearch:

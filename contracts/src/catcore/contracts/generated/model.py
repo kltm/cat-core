@@ -1926,7 +1926,11 @@ class CouldNot(ConfiguredBaseModel):
     what: str = Field(default=..., json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
          'domain_of': ['CouldNot']} })
     why: str = Field(default=..., json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
-         'domain_of': ['CouldNot', 'SupportOfOne', 'Lead', 'Commentary']} })
+         'domain_of': ['CouldNot',
+                       'SupportOfOne',
+                       'Lead',
+                       'Commentary',
+                       'MachineReport']} })
 
 
 class CheckResult(ConfiguredBaseModel):
@@ -2686,7 +2690,11 @@ class SupportOfOne(ConfiguredBaseModel):
     at: int = Field(default=..., description="""Which receipt of that statement, counted from nought.""", json_schema_extra = { "linkml_meta": {'domain_of': ['SupportOfOne', 'Assessment', 'Commentary', 'Correction']} })
     support: Support = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['SupportOfOne', 'Acceptance']} })
     why: Optional[str] = Field(default=None, description="""The model's reason, in a line. Shown to a person, never acted on.""", json_schema_extra = { "linkml_meta": {'annotations': {'written_by': {'tag': 'written_by', 'value': 'runner'}},
-         'domain_of': ['CouldNot', 'SupportOfOne', 'Lead', 'Commentary']} })
+         'domain_of': ['CouldNot',
+                       'SupportOfOne',
+                       'Lead',
+                       'Commentary',
+                       'MachineReport']} })
 
 
 class Acceptance(Record):
@@ -3266,7 +3274,11 @@ class Lead(ConfiguredBaseModel):
     heat: Optional[int] = Field(default=None, description="""The line's heat as code reckoned it for this cycle. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead', 'MarkNote', 'Ask']} })
     rules: Optional[list[str]] = Field(default=None, description="""The heat rules that applied to it. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
     chosen: bool = Field(default=..., description="""Whether cat gave it attention in this cycle.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
-    why: str = Field(default=..., description="""One line of why it was chosen, or left.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot', 'SupportOfOne', 'Lead', 'Commentary']} })
+    why: str = Field(default=..., description="""One line of why it was chosen, or left.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot',
+                       'SupportOfOne',
+                       'Lead',
+                       'Commentary',
+                       'MachineReport']} })
 
 
 class Written(ConfiguredBaseModel):
@@ -3958,7 +3970,11 @@ class Commentary(Record):
     """
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
-    why: Optional[str] = Field(default=None, description="""Why the work matters, and what it amounts to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot', 'SupportOfOne', 'Lead', 'Commentary']} })
+    why: Optional[str] = Field(default=None, description="""Why the work matters, and what it amounts to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot',
+                       'SupportOfOne',
+                       'Lead',
+                       'Commentary',
+                       'MachineReport']} })
     points: Optional[list[str]] = Field(default=None, description="""Which of the record's acts are the points of interest, and why. One sentence each.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Commentary']} })
     relevance: Optional[list[str]] = Field(default=None, description="""What else bears on this record that no link on the ledger says. One sentence each.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Commentary']} })
     written_by: Optional[Actor] = Field(default=None, description="""Who wrote it. The blackboard fills this in from the input, so a caller leaves it out.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Brief', 'Commentary']} })
@@ -5067,6 +5083,11 @@ class MachineReport(Record):
     power: Optional[MachinePower] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['MachineNote', 'MachineReport']} })
     script_alive: Optional[bool] = Field(default=None, description="""For a look inside: whether the run's process is alive on the machine.""", json_schema_extra = { "linkml_meta": {'domain_of': ['MachineReport']} })
     start_state: Optional[str] = Field(default=None, description="""For a look inside: how the machine's own start ended, as one word.""", json_schema_extra = { "linkml_meta": {'domain_of': ['MachineReport']} })
+    why: Optional[str] = Field(default=None, description="""For a look inside - why the machine could not start the run, as one of the start script's own names for it. A machine that wrote anything else has nothing carried here.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot',
+                       'SupportOfOne',
+                       'Lead',
+                       'Commentary',
+                       'MachineReport']} })
     machines: Optional[list[MachineNote]] = Field(default=None, json_schema_extra = { "linkml_meta": {'domain_of': ['MachineReport']} })
     kind: Literal["MachineReport"] = Field(default="MachineReport", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True,
          'domain_of': ['Record', 'Artifact', 'RepositoryAsked', 'Made', 'Credential']} })
@@ -5108,6 +5129,19 @@ class MachineReport(Record):
                     raise ValueError(err_msg)
         elif isinstance(v, str) and not pattern.search(v):
             err_msg = f"Invalid start_state format: {v}"
+            raise ValueError(err_msg)
+        return v
+
+    @field_validator('why')
+    def pattern_why(cls, v):
+        pattern=re.compile(r"^[a-z][a-z0-9-]{0,39}(?!\n)$")
+        if isinstance(v, list):
+            for element in v:
+                if isinstance(element, str) and not pattern.search(element):
+                    err_msg = f"Invalid why format: {element}"
+                    raise ValueError(err_msg)
+        elif isinstance(v, str) and not pattern.search(v):
+            err_msg = f"Invalid why format: {v}"
             raise ValueError(err_msg)
         return v
 

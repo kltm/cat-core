@@ -1,0 +1,13 @@
+# fails: form.pattern
+# A look inside reads why the run could not start from a file the start
+# script writes. The machine could have written anything there, so only a
+# name of the script's own shape is carried; a sentence is not one.
+kind: MachineReport
+contract_version: "0.1"
+use: look
+run_id: r-0138-01
+machine: cat-o12345678-r-0138-01
+found: true
+power: stopped
+script_alive: false
+why: the image could not be pulled

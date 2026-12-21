@@ -58,13 +58,27 @@ def run_of(machine: str, owner_id: str) -> str | None:
     return machine[len(f"cat-o{owner_id}-"):]
 
 
+#: What the script says of itself when it could not start the run, written
+#: where a look inside reads it. Fixed names, never the machine's own text:
+#: a machine can print anything, and only a name from here is carried.
+WHYS = ("cloud-addresses-not-closed", "image-not-pulled")
+
 _SCRIPT = """\
 #!/usr/bin/env bash
 # One run of work on this machine, in the image the release names. The
 # machine stops when the run is over, and the blackboard has it deleted.
 set -u
 exec >>/var/log/cat-run.log 2>&1
-trap 'rm -f /opt/cat/env; shutdown -h +1' EXIT
+# Why the run could not be started, for a look inside to read. Every way out
+# of this script stops the machine, so a failure before the run begins looks
+# exactly like a run that finished: power off, no process, nothing said. That
+# cost six of cat's first eleven meetings, each of which could say only that
+# a run had not started (C-BRAIN, 2026-12-10 and 2026-12-16). The wait is so
+# that a look inside, which comes no sooner than the settings' silent_after_s,
+# still finds the machine up to be asked. The blackboard deletes it as soon as
+# the look has answered, so the wait is spent only when nobody is watching.
+why() {{ echo "$1" >/opt/cat/why; }}
+trap 'rm -f /opt/cat/env; [ -s /opt/cat/why ] && sleep 3600; shutdown -h +1' EXIT
 # The run's process is given a token and a key, and a run that builds something runs commands a
 # model wrote. Nothing in a container reaches the cloud's addresses for this machine's own data.
 # The one thing left open there is the name service, which containers are given as theirs. A
@@ -85,12 +99,19 @@ for attempt in 1 2 3 4 5 6 7 8; do
 done
 if [ "$closed" != yes ]; then
   echo "the cloud's addresses could not be closed to containers: the run is not started"
+  why cloud-addresses-not-closed
   exit 1
 fi
+pulled=no
 for attempt in 1 2 3 4 5; do
-  docker pull "{image}" && break
+  docker pull "{image}" && pulled=yes && break
   sleep 15
 done
+if [ "$pulled" != yes ]; then
+  echo "the run's image could not be pulled: the run is not started"
+  why image-not-pulled
+  exit 1
+fi
 docker run --rm --init --name {container} --env-file /opt/cat/env --entrypoint cat-runner "{image}" run --run-id "{run_id}"
 echo "$?" > /opt/cat/exit
 """
@@ -130,14 +151,16 @@ def start_data(*, run_id: str, repository: str, image: str, token: str, passed: 
 
 
 #: What a look inside runs on the machine. It changes nothing there, and
-#: prints two lines of fixed form.
+#: prints three lines of fixed form.
 LOOK = (
     f"if docker ps --format '{{{{.Names}}}}' 2>/dev/null | grep -qx {CONTAINER}; "
     "then echo script_alive=true; else echo script_alive=false; fi; "
-    "echo \"start_state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p' | tr -cd 'a-z-' | head -c 30)\""
+    "echo \"start_state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p' | tr -cd 'a-z-' | head -c 30)\"; "
+    "echo \"why=$(head -c 40 /opt/cat/why 2>/dev/null | tr -cd 'a-z-')\""
 )
 _LOOKED = {"script_alive": re.compile(r"script_alive=(true|false)"),
-           "start_state": re.compile(r"start_state=([a-z][a-z-]{0,29})")}
+           "start_state": re.compile(r"start_state=([a-z][a-z-]{0,29})"),
+           "why": re.compile(r"why=([a-z][a-z-]{0,39})")}
 
 
 def looked(output: str) -> dict[str, Any]:
@@ -163,6 +186,10 @@ def looked(output: str) -> dict[str, Any]:
             match = form.fullmatch(line)
             if match is not None and key not in found:
                 found[key] = match.group(1) == "true" if key == "script_alive" else match.group(1)
+    if found.get("why") not in WHYS:
+        # The machine wrote something that is not one of the script's own
+        # names for why it could not start. Nothing of it is carried.
+        found.pop("why", None)
     return found
 
 

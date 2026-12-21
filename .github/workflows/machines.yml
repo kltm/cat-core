@@ -254,7 +254,8 @@ jobs:
           LOOK: >-
             if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx cat-run;
             then echo script_alive=true; else echo script_alive=false; fi;
-            echo "start_state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p' | tr -cd 'a-z-' | head -c 30)"
+            echo "start_state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p' | tr -cd 'a-z-' | head -c 30)";
+            echo "why=$(head -c 40 /opt/cat/why 2>/dev/null | tr -cd 'a-z-')"
         run: |
           set -euo pipefail
           made="$RUNNER_TEMP/made"

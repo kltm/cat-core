@@ -2989,6 +2989,14 @@
                 },
                 "use": {
                     "$ref": "#/$defs/MachineUse"
+                },
+                "why": {
+                    "description": "For a look inside - why the machine could not start the run, as one of the start script's own names for it. A machine that wrote anything else has nothing carried here.",
+                    "pattern": "^[a-z][a-z0-9-]{0,39}(?!\\n)$",
+                    "type": [
+                        "string",
+                        "null"
+                    ]
                 }
             },
             "required": [

@@ -55,7 +55,7 @@ def test_start_data_gives_the_machine_one_file_of_settings_and_a_script_that_run
         assert rule in script["content"]
     assert script["content"].index('[ "$closed" != yes ]') < running and "exit 1" in script["content"]
     # The settings' file is removed and the machine stops, however the run ends.
-    assert "trap 'rm -f /opt/cat/env; shutdown -h +1' EXIT" in script["content"]
+    assert "trap 'rm -f /opt/cat/env; [ -s /opt/cat/why ] && sleep 3600; shutdown -h +1' EXIT" in script["content"]
     # The secrets are in the one file and nowhere else in what the machine is given.
     assert made.count("a-token") == 1 and made.count("a-key") == 1
 
@@ -71,6 +71,31 @@ def test_start_data_is_not_made_of_what_could_start_something_else(change: dict)
     with pytest.raises(machine.NotAMachine) as refused:
         machine.start_data(**given)
     assert "a-key" not in str(refused.value) and "a-token" not in str(refused.value)
+
+
+def test_a_run_that_could_not_be_started_says_why_where_a_look_inside_reads_it() -> None:
+    """Every way out of the script stops the machine, so a failure before the
+    run begins used to look exactly like a run that finished: power off, no
+    process, nothing said. Six of cat's first eleven meetings were called for
+    a run that would not start and could say no more than that."""
+    made = machine.start_data(run_id="r-0012-01", repository="example-org/r-0012", image=IMAGE, token="a-token",
+                              passed={})
+    script = yaml.safe_load(made)["write_files"][1]["content"]
+    # Each way the script can fail before the run begins writes one of its own
+    # names for why, and nothing else does.
+    for name in machine.WHYS:
+        assert f"why {name}\n" in script
+    assert script.count("why()") == 1
+    # A machine that failed that way waits to be asked before it stops, since
+    # a look inside comes no sooner than the settings' silent_after_s.
+    assert "[ -s /opt/cat/why ] && sleep 3600" in script
+    assert script.index("why cloud-addresses-not-closed") < script.index("docker run")
+    # A look inside reads it, and carries only a name the script itself writes.
+    assert "/opt/cat/why" in machine.LOOK
+    assert machine.looked("script_alive=false\nstart_state=done\nwhy=image-not-pulled\n") == {
+        "script_alive": False, "start_state": "done", "why": "image-not-pulled"}
+    for printed in ("why=the-image-could-not-be-pulled", "why=anything-else", "why="):
+        assert "why" not in machine.looked(f"script_alive=false\n{printed}\n")
 
 
 def test_a_look_inside_reads_two_lines_of_fixed_form_and_nothing_else_the_machine_printed() -> None:
