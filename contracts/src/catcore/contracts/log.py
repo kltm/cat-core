@@ -100,6 +100,22 @@ class Log:
                 fh.write(line + "\n")
         return made
 
+    def kept_in(self) -> list[Path]:
+        """Every file this log is kept in: the one being written, and the
+        ones a rotation has moved aside.
+
+        A removal must reach all of them. The log of a service that has run
+        for a while is rotated, and a rotated file holds the same raw inputs
+        the current one does, so a `forget` that read only the current file
+        would leave an input it says nothing keeps. A compressed one cannot
+        be rewritten in place, which is why the rotation the installer writes
+        does not compress."""
+        if self._path is None:
+            return []
+        here = [self._path] if self._path.exists() else []
+        return here + sorted(one for one in self._path.parent.glob(self._path.name + ".*")
+                             if one.suffix not in (".partial", ".gz") and one.is_file())
+
     def forget(self, node_id: str) -> int:
         """Clear the raw input from every line that holds this issue or
         comment, by its id; how many lines. For a removal: the line stays,
@@ -108,26 +124,35 @@ class Log:
         if not node_id:
             return 0
         self._forgotten.add(node_id)
-        if self._path is None or not self._path.exists():
-            return 0
         cleared = 0
         with self._lock:
-            lines = self._path.read_text(encoding="utf-8").splitlines()
-            kept: list[str] = []
-            for line in lines:
-                if node_id in line:
-                    try:
-                        entry = json.loads(line)
-                    except ValueError:
-                        entry = None
-                    attributes = entry.get("attributes") if isinstance(entry, dict) else None
-                    if isinstance(attributes, dict) and "input" in attributes and attributes["input"] != REMOVED:
-                        attributes["input"] = REMOVED
-                        line = json.dumps(entry, sort_keys=True, default=str)
-                        cleared += 1
-                kept.append(line)
-            if cleared:
-                partial = self._path.with_name(self._path.name + ".partial")
-                partial.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
-                os.replace(partial, self._path)
+            for path in self.kept_in():
+                cleared += self._forget_in(path, node_id)
+        return cleared
+
+    def _forget_in(self, path: Path, node_id: str) -> int:
+        """Clear it from one of the files the log is kept in. The lock is
+        already held."""
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return 0
+        cleared = 0
+        kept: list[str] = []
+        for line in lines:
+            if node_id in line:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    entry = None
+                attributes = entry.get("attributes") if isinstance(entry, dict) else None
+                if isinstance(attributes, dict) and "input" in attributes and attributes["input"] != REMOVED:
+                    attributes["input"] = REMOVED
+                    line = json.dumps(entry, sort_keys=True, default=str)
+                    cleared += 1
+            kept.append(line)
+        if cleared:
+            partial = path.with_name(path.name + ".partial")
+            partial.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+            os.replace(partial, path)
         return cleared

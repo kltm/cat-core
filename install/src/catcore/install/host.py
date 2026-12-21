@@ -140,6 +140,24 @@ SPENDING
   chown root:root {SPENDING_FILE}
   chmod 0644 {SPENDING_FILE}
 fi
+# The log is rotated, because nothing else bounds it: this service wrote 89 MB
+# in eleven days on its first installation, four fifths of it the raw webhooks
+# it keeps. It is not compressed and not many are kept, because a removal
+# rewrites every file the log is kept in (`contracts/log.py`, `kept_in`) and
+# cannot rewrite a compressed one.
+install -d -m 0755 -o root -g root /etc/logrotate.d
+cat > /etc/logrotate.d/{USER} <<'ROTATE'
+{LOG}/*.jsonl {{
+  weekly
+  rotate 4
+  missingok
+  notifempty
+  nocompress
+  su {USER} {USER}
+  create 0640 {USER} {USER}
+}}
+ROTATE
+chmod 0644 /etc/logrotate.d/{USER}
 for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {USER} "$here/$f" {CONFIG}/$f; fi
 done
@@ -278,6 +296,21 @@ SPENDING
   chown root:root {SPENDING_FILE}
   chmod 0644 {SPENDING_FILE}
 fi
+# Rotated for the same reasons as the blackboard's, and not compressed for
+# the same reason: a removal rewrites every file the log is kept in.
+install -d -m 0755 -o root -g root /etc/logrotate.d
+cat > /etc/logrotate.d/{CAT_USER} <<'ROTATE'
+{CAT_LOG}/*.jsonl {{
+  weekly
+  rotate 4
+  missingok
+  notifempty
+  nocompress
+  su {CAT_USER} {CAT_USER}
+  create 0640 {CAT_USER} {CAT_USER}
+}}
+ROTATE
+chmod 0644 /etc/logrotate.d/{CAT_USER}
 for f in {installed}; do
   if [ -s "$here/$f" ]; then install -m 0640 -o root -g {CAT_USER} "$here/$f" {CAT_CONFIG}/$f; fi
 done

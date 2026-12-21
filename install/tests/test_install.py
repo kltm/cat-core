@@ -1131,3 +1131,17 @@ def test_check_says_when_cat_reports_sooner_than_a_run_the_grant_permits() -> No
     assert check.reporting_rhythm(settings, FakeOrganization(
         files={("lab-intent", "RESOURCES.md"): _granted(window_s="a while")})) == []
 
+def test_the_host_script_rotates_each_services_log_without_compressing_it() -> None:
+    """Nothing else bounds the log: the blackboard wrote 89 MB in eleven days
+    on its first installation. It is not compressed because a removal rewrites
+    every file the log is kept in, and cannot rewrite a compressed one."""
+    for script, user, where in ((host.render(SETTINGS)["install-blackboard.sh"], "cat-blackboard", host.LOG),
+                               (host.cat_install_script(SETTINGS), "cat-cat", host.CAT_LOG)):
+        assert f"cat > /etc/logrotate.d/{user} <<'ROTATE'" in script
+        stanza = script.split(f"/etc/logrotate.d/{user} <<'ROTATE'\n", 1)[1].split("ROTATE\n", 1)[0]
+        assert stanza.startswith(f"{where}/*.jsonl {{")
+        lines = [line.strip() for line in stanza.splitlines()]
+        assert "nocompress" in lines and "compress" not in lines
+        assert f"su {user} {user}" in stanza and f"create 0640 {user} {user}" in stanza
+        # Rotated by renaming, which the log allows because it opens its file for each line.
+        assert "copytruncate" not in stanza

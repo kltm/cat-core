@@ -562,3 +562,42 @@ own tests where one is available.
   `cat.report_every_s` against the grant's window whenever either changes**;
   C-BRAIN's is now 86400. Left out entirely, a stretch has no length and cat
   reports when the work wraps or a person asks.
+  `check` now says so, by reading the grant in `lab-intent/RESOURCES.md`
+  against the settings (`check.reporting_rhythm`).
+- **A machine that cannot start the run looks exactly like one that
+  finished.** Every way out of the start script stops the machine, so a
+  failure before the container runs leaves the same three facts a completed
+  run leaves: power off, no process, nothing said. Of the eight looks that
+  found a machine without its run on C-BRAIN, seven reported `found: true,
+  power: stopped, script_alive: null` — the null because a stopped machine
+  cannot be asked anything, so the look's own two lines never ran. Six of
+  cat's first eleven meetings were called for a run that would not start, and
+  none of them could say more than that. The evidence was always there and
+  always lost: the script writes why to `/var/log/cat-run.log` on the
+  machine, and the blackboard deletes the machine as soon as it has looked.
+  Since 2026-12-20 the script writes one of its own names for why to
+  `/opt/cat/why` (`machine.WHYS`), waits an hour before stopping when it has
+  written one so that a look — which comes no sooner than `silent_after_s`
+  — still finds the machine up to ask, and the look reads it as a third line
+  of fixed form. A machine can write anything there, so only a name the
+  script itself writes is carried. **The look's text is in the workflow the
+  cloud trusts**, so this one reaches an installation only when the branch
+  `machines` is moved.
+- **Nothing bounded either service's log.** The blackboard wrote 89.1 MB in
+  eleven days, 83% of it the raw webhook bodies it keeps on purpose
+  (`received`, 13.9 KB each) and 13% the line per issue the startup sweep
+  writes, which `cat-blackboard listed` reads. Neither is waste; there was
+  simply no rotation, and a log that fills a host's disk stops the service it
+  belongs to. The host script now writes a logrotate stanza for each service.
+  **It does not compress**, because a removal rewrites every file the log is
+  kept in (`log.kept_in`) and cannot rewrite a compressed one — rotation
+  would otherwise quietly defeat the promise that no line keeps the input of
+  an event that named it.
+- **The blackboard counted none of its own model calls.** 31,798 log entries
+  on C-BRAIN and not one token among them, while cat's log and every run's
+  `Spent` carry theirs. It asks what an input meant, whether a Result answers
+  its Brief, whether a receipt bears out its claim, and whether a hazard
+  directive holds — from four places and never in one bounded stretch, which
+  is why there was no turn to count against. `model.Counted` wraps the model
+  and `rules/cli.py` writes an `asked` line per call, since for this service
+  the call is the unit.

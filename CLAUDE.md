@@ -160,6 +160,13 @@ section for a part before changing that part.
 - **A product's tests are the harness's copy, and the blackboard's
   replay.** Nothing decides from a copy of the tests that a builder's
   command could have changed, or from what a run says of its own tests.
+- **A removal reaches every file a log is kept in, so a log is rotated and
+  never compressed.** `log.forget` promises that no line keeps the input of
+  an event that named it, and a rotated file holds the same raw inputs the
+  current one does. `log.kept_in` names them, the logrotate stanza the host
+  script writes says `nocompress`, and a compressed one would be outside
+  both. Rotation by renaming loses nothing because the log opens its file
+  for each line.
 - **Nothing is specific to a group.** Names of organizations, hosts, and
   people do not belong in this repository; examples use `example-org`.
 - **Credentials are files outside this repository.** The code names the file

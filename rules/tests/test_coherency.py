@@ -316,6 +316,23 @@ def test_the_journal_forgets_an_input(tmp_path) -> None:
     assert lines[1]["attributes"]["input"]["comment"]["body"] == "y" and len(lines) == 3
 
 
+def test_the_journal_forgets_an_input_from_the_files_a_rotation_moved_aside(tmp_path) -> None:
+    """A removal reaches every file the log is kept in. The log of a service
+    that has run for a while is rotated, and a rotated file holds the same raw
+    inputs the current one does."""
+    journal = Journal(tmp_path / "blackboard.jsonl")
+    journal.write("received", arrival={"subject": "comment 3/IC_9"}, input={"comment": {"node_id": "IC_9", "body": "x"}})
+    (tmp_path / "blackboard.jsonl").rename(tmp_path / "blackboard.jsonl.1")
+    journal.write("received", arrival={"subject": "comment 4/IC_9"}, input={"comment": {"node_id": "IC_9", "body": "x"}})
+    # One in each file, and a compressed one is left alone because it cannot be rewritten.
+    (tmp_path / "blackboard.jsonl.2.gz").write_bytes(b"IC_9")
+    assert journal.forget("IC_9") == 2
+    for name in ("blackboard.jsonl", "blackboard.jsonl.1"):
+        lines = [json.loads(line) for line in (tmp_path / name).read_text().splitlines()]
+        assert [line["attributes"]["input"] for line in lines] == [{"removed": True}]
+    assert (tmp_path / "blackboard.jsonl.2.gz").read_bytes() == b"IC_9"
+
+
 def test_a_reply_with_no_text_of_the_blackboards_own_to_go_back_to_is_read_as_no_reply() -> None:
     ledger, board, number = to("failed")
     last = own(ledger, number)[-1]
