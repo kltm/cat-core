@@ -626,3 +626,16 @@ own tests where one is available.
   fixed was the run holding the gate shut. The escape is `--no-wait`, whose
   documented reason - a Result that arrives is checked by the new release -
   holds for a wedged run too. The release that follows carries both.
+- **A refused request is invisible to everyone, including cat.** The
+  blackboard refuses what fails a check and says which, by name; the record
+  then has no state, because it never entered the state table. Cat's cycle
+  view drops empty fields, so the record reached cat as a title and nothing
+  else, and nothing in the system looks at it again: there is no run to
+  fail, no state to move, and no person waiting to be reminded. #119 and
+  #122 sat that way from 2026-12-16 to 2026-12-21, refused for
+  `request.after-not-a-part`, while cat worked around them and an agent put
+  them on a list of things for a person to do. Since `v1.0.0-rc11` the
+  refusal reaches cat with the checks it failed, and cat files the request
+  again corrected, or says in a thread what it cannot satisfy. **The general
+  form: a record the system refuses still has work in it, and anything that
+  ends outside the state table is outside everything that sweeps it.**

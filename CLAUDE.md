@@ -141,6 +141,15 @@ section for a part before changing that part.
   was wrong**, not the nearest general thing. `off-the-subject` alone reads
   as a Brief that was not explicit enough, so cat wrote a sharper one, which
   no wording could fix (`result.verdict-not-asked-for` now says it).
+- **What the blackboard refuses still reaches cat** (`cycle.record`,
+  `refused`). A refused request never enters the state table, so its state
+  is None and the cycle view's "leave out what is empty" filter drops it:
+  before `v1.0.0-rc11` cat saw such a record as a title and nothing else,
+  and nothing looked at it again — no run to fail, no state to move, nobody
+  waiting. The refusal carries the operation and the checks it failed by
+  name, which is enough for cat to correct and file again. **Anything that
+  ends outside the state table is outside everything that sweeps it**: a new
+  way for a record to end that way needs its own way back to cat.
 - **A hazard check is added to `rules/.../hazard.py`** and nowhere else. It
   is given texts and returns names.
 - **cat's model never writes a name, a link, or an account.** A tool in
