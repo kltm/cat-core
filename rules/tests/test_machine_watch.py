@@ -42,3 +42,19 @@ def test_the_script_waits_for_the_container_tool_before_it_closes_the_addresses(
     assert script.index("docker info") < script.index("CAT-CLOSED")
     assert "iptables -N DOCKER-USER" in script
     assert "docker-not-ready" in machine.WHYS
+
+
+def test_a_refused_request_reaches_cat_as_work_it_never_got() -> None:
+    """#119 and #122 on C-BRAIN: the blackboard refused them on 2026-12-16
+    with `request.after-not-a-part`, and they sat untouched until 2026-12-21.
+    A refused request never enters the state table, so its state is None and
+    the cycle's "leave out what is empty" filter dropped it: cat saw a title
+    and nothing else, and nothing in the system ever looked again."""
+    from catcore.cat import prompt
+
+    # The prompt tells cat what to do with one, and names the thing that is
+    # true of every refusal: nothing else will pick it up.
+    told = prompt.cycle("a group", {})
+    assert "`refused` on a record" in told and "never happened at all" in told
+    assert "file it again, corrected" in told
+    assert prompt.PROMPT_VERSION == "28"

@@ -230,11 +230,30 @@ def shown(made: Prepared, now: datetime, address: str,
             "this_is_not_yours_to_put_right": True,
             "what_people_ask_of_you": "goes on as always"}}
 
+    def refused(view: View) -> dict[str, Any] | None:
+        """What the blackboard refused here, and the checks it named.
+
+        A request it refuses never enters the state table: its state is
+        None, which the filter below drops, so the record reached cat as a
+        title and nothing else and nothing ever looked at it again. #119 and
+        #122 sat like that from 2026-12-16 to 2026-12-21 while cat worked
+        around them. The refusal says exactly what was wrong, by name."""
+        if view.state is not None or view.withdrawn:
+            return None
+        last = next((reply for _, reply in reversed(view.replies) if reply.enacted is False), None)
+        if last is None:
+            return None
+        return {"what_was_refused": last.operation or "what was asked",
+                "checks_it_failed": [str(one) for one in (last.failed_checks or [])][:6],
+                "nothing_was_enacted": True,
+                "so": "This is work you asked for and never got. Nothing else will pick it up."}
+
     def record(number: int) -> dict[str, Any]:
         view = made.views[number]
         run = view.runs.get(view.run_id or "")
         yours = by_cat_alone(view.filed_by)
         said = {"number": number, "title": view.issue.title[:120],
+                "refused": refused(view),
                 "kind": "known-not-so" if view.known else "answer" if view.answer else "request",
                 "filed_by": "you" if yours else "a person",
                 "state": view.known if view.known else view.state,
