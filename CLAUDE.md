@@ -98,6 +98,22 @@ section for a part before changing that part.
   writes anything sets the count back to nothing. The other three things
   code decides alone are boundaries, not judgements: not autonomous, no
   grant, spending stopped.
+- **A person's go-ahead is for the work, not for one run of it, and it does
+  not expire with the turn that gave it** (`parts.py` `_their_go_ahead`).
+  Being asked to take work on is the go-ahead for it, and the asking is
+  still the asking a cycle later: cat may start, and start again, anything a
+  person's go-ahead already stands over, held to the grant like any work of
+  cat's own. **A request and its parts are one piece of work**, so that word
+  reaches the whole from a part and each part from the whole — filing a plan
+  in parts is how a person approves it once. What it does not reach is a
+  request nobody ever told cat to carry out, where `launch.a-persons-to-start`
+  still refuses. Reading `filed_by` by itself had this exactly backwards:
+  cat could start anything it had thought of and nothing a person had asked
+  for. Ledger #117 sat `briefed` from 2026-12-16 to 2026-12-21 with its
+  person's go-ahead on all three of its parts, cat reporting every cycle
+  that it was waiting on them, while 99 of 100 granted runs went unused.
+  **A guardrail that fires only where assent is certain is inverted, not
+  strict.**
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

@@ -7,7 +7,7 @@ from catcore.blackboard import documents
 from catcore.contracts import CONTRACT_VERSION
 from catcore.rules.blackboard import Blackboard
 
-from .board import ORG, MemoryLedger, ask, brief
+from .board import LEDGER, ORG, MemoryLedger, ask, brief, request
 from .drive import SETTINGS, grant, make, push_result, push_status, say, view
 
 CAT = SETTINGS.cat.account
@@ -195,26 +195,70 @@ def test_a_go_ahead_of_cats_that_is_kept_waits_for_room() -> None:
     assert view(ledger, mine).state == "launching"
 
 
-def test_a_request_a_person_filed_is_a_persons_to_start() -> None:
+def test_a_request_a_person_filed_and_left_alone_is_a_persons_to_start() -> None:
     ledger, board = autonomous()
     theirs = briefed(ledger, board)
     say(ledger, board, theirs, GO, author=CAT)
     assert refused(ledger, theirs) == ["launch.a-persons-to-start"]
-    assert "a request of its own that builds on this one" in ledger.issue(theirs).comments[-1].body
-    # The person starts it; and once it has ended, running it again is the person's too.
-    say(ledger, board, theirs, "/go")
-    push_status(ledger, board, theirs)
-    push_result(ledger, board, theirs)
-    say(ledger, board, theirs, AGAIN, author=CAT)
-    assert refused(ledger, theirs) == ["launch.a-persons-to-start"] and view(ledger, theirs).launches == 1
-    # One cat filed for a person is that person's as well.
-    request = {"kind": "Request", "contract_version": CONTRACT_VERSION, "title": "For Ana", "ask": "For Ana.",
-               "asker": {**ANA, "actor_class": "cat", "account": CAT}}
-    for_ana = ledger.opens("For Ana", "For Ana.\n\n" + ask("submit_request", request=request), author=CAT)
+    assert "has not told cat to carry it out" in ledger.issue(theirs).comments[-1].body
+    # One cat filed for a person is that person's as well, while they have said nothing more.
+    asked = {"kind": "Request", "contract_version": CONTRACT_VERSION, "title": "For Ana", "ask": "For Ana.",
+             "asker": {**ANA, "actor_class": "cat", "account": CAT}}
+    for_ana = ledger.opens("For Ana", "For Ana.\n\n" + ask("submit_request", request=asked), author=CAT)
     board.input(for_ana)
     say(ledger, board, for_ana, ask("file_brief", brief=brief(for_ana)), author=CAT)
     say(ledger, board, for_ana, GO, author=CAT)
     assert refused(ledger, for_ana) == ["launch.a-persons-to-start"]
+
+
+def test_a_persons_go_ahead_does_not_run_out_with_the_turn_that_gave_it() -> None:
+    """Being asked to take work on is the go-ahead for it, and it is the
+    go-ahead for the work and not for that one run: cat may start it again
+    in a later cycle without asking the person a second time."""
+    ledger, board = autonomous()
+    theirs = briefed(ledger, board)
+    say(ledger, board, theirs, "/go")
+    push_status(ledger, board, theirs)
+    push_result(ledger, board, theirs)
+    say(ledger, board, theirs, AGAIN, author=CAT)
+    assert last(ledger, theirs).enacted and view(ledger, theirs).launches == 2
+    # It is still work cat started by itself, so the grant bounds it like any other.
+    assert granted_at(ledger, theirs) is not None
+
+
+def test_cat_is_told_that_a_go_ahead_already_given_still_stands() -> None:
+    """The blackboard enacting it is half the fix. Prompt 28 told cat never
+    to give its own go-ahead to a person's request at all, so cat reported
+    that it was waiting on them and started nothing."""
+    from catcore.cat import prompt
+
+    told = prompt.cycle("a group", {})
+    assert "a go-ahead they already gave does not run out" in told.lower()
+    assert "on the request, or on any of its parts" in told
+    assert "do not report that you are waiting on them" in told
+    assert prompt.PROMPT_VERSION == "29"
+
+
+def test_a_persons_go_ahead_on_a_part_reaches_the_whole_it_is_a_part_of() -> None:
+    """A request and its parts are one piece of work: a person who gave the
+    go-ahead on a part asked for the work, not for that part alone. Ledger
+    #117 sat `briefed` for five days with its person's go-ahead on all three
+    of its parts, because the check read who filed the record instead."""
+    ledger, board = autonomous()
+    whole = ledger.opens("Carry out the crotamine brief", "Please carry this out.")
+    board.input(whole)
+    one = ledger.opens("Part one", ask("submit_request", request=request(
+        title="Part one", part_of={"repository": LEDGER, "number": whole})))
+    board.input(one)
+    say(ledger, board, one, ask("file_brief", brief=brief(one)), author=CAT)
+    say(ledger, board, one, "/go")
+    push_status(ledger, board, one)
+    push_result(ledger, board, one)
+    assert view(ledger, one).state == "done"
+    # Now the whole's own run, briefed and started by cat in a later cycle.
+    say(ledger, board, whole, ask("file_brief", brief=brief(whole)), author=CAT)
+    say(ledger, board, whole, GO, author=CAT)
+    assert last(ledger, whole).enacted and view(ledger, whole).state == "launching"
 
 
 def test_a_run_still_out_is_counted_though_the_window_has_moved_past_its_launch() -> None:

@@ -122,8 +122,9 @@ REFUSALS = {
     "result.verdict-on-another-record": "A verdict is on a claim of a record the run was not given.",
     "result.verdict-and-its-claim-go-together": "A verdict names the claim it is on, and a claim is named only for "
                                                 "a verdict.",
-    "launch.a-persons-to-start": "A person filed this request, so a person starts it. cat works on a person's idea "
-                                 "by itself in a request of its own that builds on this one.",
+    "launch.a-persons-to-start": "A person filed this request and has not told cat to carry it out, so a person "
+                                 "starts it. Once their go-ahead stands anywhere over this work, the whole or any "
+                                 "of its parts, cat may start it for them without asking again.",
     "launch.not-autonomous": "cat gave this go-ahead by itself, and the mode is event-driven: a person gives it, "
                              "directly or through cat.",
     "launch.meeting-uncleared": "cat gave this go-ahead by itself, and a meeting is called or its report awaits "

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from catcore.contracts import Failed, model, states
 
-from .view import View, after_of, by_cat_alone, part_of
+from .view import View, after_of, by_a_person, by_cat_alone, part_of
 
 if TYPE_CHECKING:
     from .blackboard import Blackboard
@@ -60,6 +60,39 @@ class Parts:
     def _unmet(self: Blackboard, view: View) -> list[int]:
         """The parts this one comes after that are not done."""
         return [number for number in after_of(view.issue) if self._view(number).state != "done"]
+
+    def _their_go_ahead(self: Blackboard, view: View) -> bool:
+        """Whether a person's go-ahead already stands over this piece of
+        work, so that cat may start it, or start it again, for them.
+
+        A request and its parts are one piece of work, and a person who
+        gave the go-ahead anywhere in it asked for the work itself, not
+        for that one run: approving a plan once is the whole point of
+        filing it in parts. Their word therefore reaches the whole from a
+        part, and each part from the whole.
+
+        What it does not reach is a request nobody ever told cat to carry
+        out. A request a person filed and left alone has no go-ahead of
+        theirs anywhere on it, and cat still may not give one.
+        """
+        named = part_of(view.issue)
+        numbers = [view.number]
+        if named is not None and named.repository == self.ledger_name:
+            numbers.append(named.number)
+            try:
+                numbers += list(self._view(named.number).parts)
+            except Exception:  # noqa: BLE001, S110 -- a whole that cannot be read now says nothing either way
+                pass
+        else:
+            numbers += list(view.parts)
+        for number in dict.fromkeys(numbers):
+            try:
+                one = view if number == view.number else self._view(number)
+            except Exception:  # noqa: BLE001, S112 -- a part that cannot be read now says nothing either way
+                continue
+            if _a_person_gave_it(one):
+                return True
+        return False
 
     def _launch_held(self: Blackboard, number: int) -> None:
         """Enact a go-ahead that was held, once every part this one comes
@@ -187,3 +220,13 @@ class Parts:
 
     def _part_note(self: Blackboard, view: View) -> model.PartNote:
         return model.PartNote(number=view.number, state=view.state or "filed", run_id=view.run_id)
+
+
+def _a_person_gave_it(view: View) -> bool:
+    """A go-ahead a person gave on this record, directly or through cat,
+    whether it started a run or is held until it can. The blackboard's own
+    reply of the same kind names no operation and is the launch written
+    down, not anyone's word."""
+    return any(reply.enacted and reply.operation is not None and by_a_person(reply.event.asked_by)
+               for _, reply in view.replies
+               if reply.event.event_kind in ("launch-recorded", "launch-held"))

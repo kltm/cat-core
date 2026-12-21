@@ -990,11 +990,19 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         # A run cat starts by itself, with no person named. Whether cat is
         # working by itself at all is cat's own state and no concern of the
         # blackboard's: what bounds a launch here is the grant, the
-        # spending, and whose request it is. A person's go-ahead, given
-        # directly or carried by cat, is enacted either way. A request a
-        # person filed is that person's to start: cat works on a person's
-        # idea in a request of its own that builds on theirs.
-        if alone and not by_cat_alone(view.filed_by):
+        # spending, and whether anyone asked for this work. A person's
+        # go-ahead, given directly or carried by cat, is enacted either way.
+        #
+        # A request a person filed and never told cat to carry out is that
+        # person's to start. But a go-ahead of theirs that already stands
+        # over the piece of work is their word for the work itself, and it
+        # does not expire at the end of the turn that gave it: cat may
+        # start what they asked for, and start it again, without asking a
+        # second time. Reading `filed_by` alone had it exactly backwards --
+        # cat could start anything it thought of itself and nothing a person
+        # had asked for, which held #117 from 2026-12-16 to 2026-12-21 with
+        # that person's go-ahead on all three of its parts (2026-12-21).
+        if alone and not by_cat_alone(view.filed_by) and not self._their_go_ahead(view):
             self._refuse(view, answers, who, operation, "launch.a-persons-to-start")
             return
         brief = self._brief_of(view)
