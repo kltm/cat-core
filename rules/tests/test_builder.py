@@ -20,6 +20,11 @@ from catcore.runner.workshop import Workshop
 
 from .board import MemoryLedger, ask, brief
 from .drive import EXAMPLES, SETTINGS, say, view
+
+#: These build real products and run their tests again, which is the slow
+#: work in the suite. `-m "not builder"` leaves them out of a gate that cannot
+#: have broken building; a release runs everything.
+pytestmark = pytest.mark.builder
 from .test_with_runner import InItsRepository
 
 # The class as its example has it, but as a job of the request's repository: nothing here needs a machine.

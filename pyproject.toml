@@ -38,6 +38,14 @@ dev = [
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib -q"
 testpaths = ["contracts/tests", "model/tests", "blackboard/tests", "rules/tests", "runner/tests", "install/tests", "cat/tests", "tests"]
+markers = [
+    # Building a product and running its tests again is real work, and these
+    # are the slowest tests in the suite by a wide margin: the twelve slowest
+    # are all of them, about 190 of the suite's 480 seconds. Skip them with
+    # `-m "not builder"` when the change cannot touch building, and run the
+    # whole suite before a release.
+    "builder: builds a product, or runs a product's tests again",
+]
 
 [tool.ruff]
 line-length = 100

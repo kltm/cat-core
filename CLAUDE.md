@@ -167,11 +167,19 @@ section for a part before changing that part.
 
 ## Before a commit
 
-    uv run ruff check . && uv run pytest
+    uv run ruff check . && uv run pytest -m "not builder"
 
 Gate on the exit codes, not on a piped `tail`. Both of them: three commits
 on 2026-12-15 went out green on `pytest` and red on `ruff`, because only the
 second half of that line was ever run.
+
+`-m "not builder"` leaves out the tests that build a real product and run
+its tests again. They are the slowest in the suite by a wide margin — the
+twelve slowest are all of them, about 190 of 480 seconds — so the gate runs
+in about two minutes instead of eight. **Drop the `-m` and run the whole
+suite before a release, and whenever the change could touch building**
+(`runner/.../builder.py`, `acceptance.py`, `workshop.py`, the harness, or
+the blackboard's replay of a product's tests).
 
 ## Before a release
 

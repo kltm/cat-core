@@ -13,6 +13,11 @@ from catcore.runner import acceptance, builder
 from catcore.runner.engines import EngineFailure
 from catcore.runner.workshop import Workshop
 
+#: These build real products and run their tests, which is the slow work in
+#: the suite. `-m "not builder"` leaves them out of a gate that cannot have
+#: broken building; a release runs everything.
+pytestmark = pytest.mark.builder
+
 EXAMPLES = Path(__file__).resolve().parents[2] / "contracts" / "examples" / "valid"
 BRIEF_REF = {"path": "brief/r-0046-01/brief.yaml", "sha256": "a" * 64}
 COUNT = "import sys\nprint(len(open(sys.argv[1]).read().splitlines()))\n"
