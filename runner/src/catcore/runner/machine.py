@@ -61,7 +61,7 @@ def run_of(machine: str, owner_id: str) -> str | None:
 #: What the script says of itself when it could not start the run, written
 #: where a look inside reads it. Fixed names, never the machine's own text:
 #: a machine can print anything, and only a name from here is carried.
-WHYS = ("cloud-addresses-not-closed", "image-not-pulled")
+WHYS = ("cloud-addresses-not-closed", "image-not-pulled", "docker-not-ready")
 
 _SCRIPT = """\
 #!/usr/bin/env bash
@@ -83,9 +83,30 @@ trap 'rm -f /opt/cat/env; [ -s /opt/cat/why ] && sleep 3600; shutdown -h +1' EXI
 # model wrote. Nothing in a container reaches the cloud's addresses for this machine's own data.
 # The one thing left open there is the name service, which containers are given as theirs. A
 # connection is refused, not left unanswered, so that the run can tell closed from slow.
+# The container tool has to be up before any of this: the DOCKER-USER chain
+# the rules hang off is dockerd's own, made when it starts, and on a fresh
+# machine the package is still installing while this script runs from
+# cloud-init's runcmd. Waiting for it inside the rules' own eight tries of
+# ten seconds was not enough - r-0142-01 gave up after eighty seconds and
+# its run never started (2026-12-21) - so it is waited for here, on its own
+# budget, and said plainly when it does not come.
+ready=no
+for attempt in $(seq 1 60); do
+  [ "$attempt" = 1 ] || sleep 5
+  systemctl is-active --quiet docker || systemctl start docker >/dev/null 2>&1
+  docker info >/dev/null 2>&1 || continue
+  ready=yes
+  break
+done
+if [ "$ready" != yes ]; then
+  echo "the container tool did not come up: the run is not started"
+  why docker-not-ready
+  exit 1
+fi
 closed=no
 for attempt in 1 2 3 4 5 6 7 8; do
   [ "$attempt" = 1 ] || sleep 10
+  iptables -N DOCKER-USER 2>/dev/null || true
   iptables -N CAT-CLOSED 2>/dev/null || iptables -F CAT-CLOSED || continue
   iptables -A CAT-CLOSED -d 169.254.169.254 -p tcp -j REJECT --reject-with tcp-reset || continue
   iptables -A CAT-CLOSED -d 169.254.169.254 -j REJECT || continue

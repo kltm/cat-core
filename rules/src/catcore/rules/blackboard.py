@@ -1267,9 +1267,21 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
             return None
         if report.found is False or report.power in ("stopped", "deallocated"):
             said: str | None = "gone"
+        elif report.why:
+            # The machine's own start script says why it could not start the
+            # run. Nothing is coming, whatever else the machine looks like:
+            # it is up only because it waits to be asked (`machine.WHYS`).
+            # Without this the run hung - on 2026-12-21, r-0142-01 sat in
+            # `launching` for an hour with `why: cloud-addresses-not-closed`,
+            # because the two lines below read it as healthy.
+            said = "gone"
         elif report.script_alive is True:
             said = "there"
         elif report.script_alive is False:
+            # `start_state` is cloud-init's, and our own script runs from
+            # `runcmd`: while it waits to be asked, cloud-init stays
+            # `running`. So this says "still starting" only when the script
+            # has said nothing of itself.
             said = "there" if report.start_state == "running" else "gone"
         else:
             said = None
