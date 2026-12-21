@@ -164,6 +164,18 @@ section for a part before changing that part.
 - **What destroys something is repeatable.** A removal is done over from the
   start by the same input when it was cut short, so each of its steps must
   be safe to do twice.
+- **What a machine says of itself is read in a fixed order, and a `why`
+  outranks the rest** (`rules/.../blackboard.py` `_looked`). A machine that
+  is gone, or stopped, is gone; then a `why` the start script wrote, because
+  nothing is coming whatever else the machine looks like; only then the
+  script's own liveness, and last `start_state`. **`start_state` is
+  cloud-init's and the start script runs from cloud-init**, so while the
+  script waits to be asked (`machine.WHYS`) cloud-init cannot be anything
+  but `running`: it can never mean "still booting" here. Reading it that way
+  hung a run for an hour where the same failure had ended in ten minutes
+  (`r-0142-01`, 2026-12-21). The general form, worth holding before any
+  change to that script: **keeping a machine alive longer changes what every
+  signal about that machine means.**
 - **A builder's commands are never run as the harness.** The harness of a
   run that builds something holds the run's token and the model's key.
   Whatever touches the builder's directory (a file put there, read there,
