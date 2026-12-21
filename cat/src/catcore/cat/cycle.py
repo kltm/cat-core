@@ -204,8 +204,10 @@ def redrawn(client: Client, made: Prepared, wrote: list[dict[str, Any]]) -> line
     return lines_of.drawn(sorted(set(made.views) | written), view_of, made.window_from or made.began)
 
 
-def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
-    """What the turn is given, as data."""
+def shown(made: Prepared, now: datetime, address: str,
+          seen: list[dict[str, str]] | None = None) -> dict[str, Any]:
+    """What the turn is given, as data. `seen` is what code noticed
+    (`noticed` above): observations for cat to weigh, never instructions."""
     grant = made.granted.record
     own_cap = int(grant.own_lines_share * grant.runs_per_window) if grant and grant.own_lines_share is not None else None
     granted: dict[str, Any] = {"granted": False, "why": made.granted.check} if grant is None else {
@@ -267,6 +269,15 @@ def shown(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
         "what_you_are_granted": granted,
         "said_at_the_last_clearance": made.direction or None,
         "your_last_decision": made.last or None,
+        **({"what_code_noticed": {
+            "these_are_observations_not_instructions": True,
+            "seen": seen,
+            "what_to_do_with_them": "Weigh them against the records themselves. Where you agree that the stretch "
+                                    "should end, call it yourself with ask_for_a_meeting and say why in your own "
+                                    "words. Where you disagree - a line is cold only because nothing has touched "
+                                    "it, and you can see work on it that is unfinished - carry on and say so in "
+                                    "your summary.",
+        }} if seen else {}),
         "since_your_last_cycle": made.events or "nothing",
         "lines": [line(one) for one in shown_lines] or "none yet",
         **({"colder_lines_not_shown": {
@@ -365,48 +376,72 @@ def cats_to_act_on(line: lines_of.Line, views: Mapping[int, View]) -> bool:
 IDLE_CYCLES = 2
 
 
-def meeting_reason(made: Prepared, waiting: int = 0) -> str | None:
-    """Why a meeting is due, as code sees it from the state of the work, or
-    None. Quiescence comes from heat: what directs attention also ends a
-    stretch. The length cat works for is the backstop, for when heat never
-    falls; it is cat's own, from the installation's settings, and where none
-    is set a stretch has no length.
+def noticed(made: Prepared, waiting: int = 0) -> list[dict[str, str]]:
+    """What code notices about the state of the work, for cat to weigh.
 
-    Being out of room in the grant's window is not here. It was, while the
-    grant counted per stretch and the count began again at each clearance;
-    over a window of the clock's it would have cat report again the moment a
-    person cleared the last report, and again, until the window rolled. Out
-    of room is a pause, not work that has wrapped."""
+    These were once verdicts: each ended the stretch before the model was
+    asked anything. That made a weighted heuristic decide, which is not what
+    it is for (kltm, 2026-12-20: the heat rules and the search rules "were
+    not meant to be 'load bearing' - they are meant to help LLM cat to judge
+    and evaluate, not to be hard rules"). On 2026-12-16 cat was held for four
+    days by an unrelated fault; every line then aged past the heat window, so
+    the first cycle after the hold was cleared found nothing warm and ended
+    the stretch again - over cat's own written plan, in the report it had
+    just filed, to retry the run that had failed. Code now says what it sees
+    and cat decides what it means: where cat agrees it calls the meeting
+    itself, with `ask_for_a_meeting`, and the reason a person reads is cat's.
+
+    What is not here is what code still decides alone: a boundary that makes
+    any action impossible (not autonomous, no grant, spending stopped), and
+    `must_report` below, which is a bound on cat's own repetition."""
     grant = made.granted.record
     if made.mode != "autonomous" or grant is None:
-        return None
+        return []
+    seen: list[dict[str, str]] = []
+
+    def say(name: str) -> None:
+        seen.append({"noticed": name, "what_it_means": REASONS.get(name, name)})
+
     if made.over:
-        return "a-period"
+        # The length cat works for before reporting of its own accord. It is
+        # a promise to people about rhythm rather than a judgement about the
+        # work, and it is soft so that a stretch in the middle of something
+        # can finish the thought (kltm, 2026-12-20: "let's do the soft clock.
+        # We can tighten later"). On 2026-12-16 it ended, on the clock, a
+        # stretch with eleven cycles of live work in it.
+        say("a-period")
     if waiting > OVERWHELMED:
-        return "overwhelmed"
+        say("overwhelmed")
     if made.cycle <= 1 or not made.lines or made.drawn.out or any(line.running for line in made.lines):
-        return None   # a stretch that has only begun, or with work out, is not quiet yet
+        return seen   # a stretch that has only begun, or with work out, is not quiet yet
     warm = [line for line in made.lines if not made.heats[line.root].cold]
     if not warm:
-        return "all-lines-cold"
-    if all(line.cats_own for line in warm):
-        return "only-cats-own-lines-warm"
+        say("all-lines-cold")
+    elif all(line.cats_own for line in warm):
+        say("only-cats-own-lines-warm")
     # A line whose every open record waits on its own person's go-ahead is
     # warm and is not work cat may do. Counting it as work left cat awake
     # every five minutes with nothing it could act on, and no reason to
     # report that (2026-12-11, the stretch of 23:35 UTC).
-    if not any(cats_to_act_on(one, made.views) for one in warm):
-        return "waiting-on-people"
-    # Cat judged there was nothing to take up, cycle after cycle, where none
-    # of the reasons above fires: the lines are warm, a person started them,
-    # and there are records cat could in principle act on. Its reason for not
-    # acting is its own and stays in its summary; that it did nothing is a
-    # fact, and this is how enough of them reach a person. Without it cat
-    # waits for `a-period`, which on 2026-12-14 meant an hour and a half of
-    # waking every twenty minutes to decide again that it had no move.
-    if made.idle >= IDLE_CYCLES:
-        return "nothing-to-take-up"
-    return None
+    elif not any(cats_to_act_on(one, made.views) for one in warm):
+        say("waiting-on-people")
+    return seen
+
+
+def must_report(made: Prepared) -> str | None:
+    """The one thing code still ends a stretch for, without asking cat.
+
+    It is not a judgement about the work: it counts cat's own. Cat said
+    there was nothing to take up, cycle after cycle, where nothing else is
+    the matter - the lines are warm, a person started them, and there are
+    records cat could in principle act on. Its reason for not acting is its
+    own and stays in its summary; that it did nothing, again, is a fact, and
+    this is how enough of them reach a person. Without it cat waits for the
+    clock, which on 2026-12-14 meant an hour and a half of waking every
+    twenty minutes to decide again that it had no move."""
+    if made.mode != "autonomous" or made.granted.record is None:
+        return None
+    return "nothing-to-take-up" if made.idle >= IDLE_CYCLES else None
 
 
 def facts(made: Prepared) -> dict[str, Any]:

@@ -74,13 +74,24 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     assert world.client.read(follow).state == "launching" and mode(world) == "autonomous"
     assert reports(world) == []
 
-    # The run returns, and cat has worked as long as it goes before reporting:
-    # code calls the meeting, and cat reports.
-    world.model.steps += [calls("read_result", number=follow), REPORT]
+    # The run returns, and cat has worked as long as it goes before
+    # reporting. The clock is soft (kltm, 2026-12-20): code says it has run
+    # out, in `what_code_noticed`, and cat is the one that ends the stretch.
+    world.model.steps += [
+        calls("read_result", number=follow),
+        calls("ask_for_a_meeting", reason="a-period",
+              why="I have worked the length I go before reporting and this line has come to rest."),
+        calls("decide", summary="Read the result and wrapped the stretch up."),
+        REPORT,
+    ]
     push_status(world.ledger, world.board, follow)
     push_result(world.ledger, world.board, follow)
     world.ledger.later(3700)
     world.events(follow)
+    # What cat was shown said the length had run; nothing ended the stretch
+    # for it. Before 2026-12-20 code returned here without asking cat at all.
+    asked = [one for one in world.model.stepped if "what_code_noticed" in json.dumps(one[1], default=str)]
+    assert asked, "cat is shown what code noticed, in the cycle"
     assert mode(world) == "awaiting-clearance" and stretch
     # One message, and the finding leads it. Announcing the meeting first and
     # then the report put two lines of procedure around one of substance
@@ -121,7 +132,9 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     assert f"- [#{follow}](https://github.com/example-org/ledger/issues/{follow}) Which of those pathways are in muscle?: done" in report
     assert "## What happens next" in report and "tells it to carry on" in report
     # No decision record was written for the report's turn, and the model was asked for nothing else.
-    assert sorted(decisions(world)) == [1] and not world.model.steps
+    # Two cycles have decision records now, not one: the cycle that ended the stretch is a cycle cat
+    # ran and decided in, where before 2026-12-20 code ended it without asking cat anything.
+    assert sorted(decisions(world)) == [1, 2] and not world.model.steps
 
     # Until a person says to carry on, cat starts nothing by itself: it does
     # not wake, and nothing is asked of the blackboard for it to refuse.
@@ -150,7 +163,9 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     # The count does not begin again with the stretch: it is over the window
     # the grant names, which nobody resets.
     assert given["what_you_are_granted"]["started_so_far"] == 1
-    assert sorted(decisions(world)) == [1]
+    # Cycle 2 is the one the stretch before ended in, where cat called the
+    # meeting itself; the new stretch is at its first and has decided nothing.
+    assert sorted(decisions(world)) == [1, 2]
 
 
 def test_a_report_a_person_asks_for_waits_for_the_runs_that_are_out() -> None:
@@ -192,7 +207,7 @@ def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
     assert "nothing was written for this" in text and "DASHBOARD.md" in text
 
 
-def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
+def test_what_code_notices_is_read_from_the_state_of_the_work() -> None:
     world, stretch = began(calls("decide", summary="Nothing to start."))
     organization, now = "example-org", world.ledger.now
 
@@ -200,9 +215,10 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
         # The quiescence reasons need a cycle behind them: a stretch that has
         # only begun is not quiet yet. What cat has already done in this one
         # is its own to keep, so the state cat holds is what is prepared from.
-        return cycle.meeting_reason(cycle.prepare(world.client, organization, now(),
-                                                  mode_of.read(world.cat.store),
-                                                  report_every_s=report_every_s), waiting)
+        made = cycle.prepare(world.client, organization, now(), mode_of.read(world.cat.store),
+                             report_every_s=report_every_s)
+        seen = [one["noticed"] for one in cycle.noticed(made, waiting)]
+        return seen[0] if seen else None
 
     # A person's line is warm: no meeting. More in the queue than cat can take in: one.
     assert due() is None and due(waiting=cycle.OVERWHELMED + 1) == "overwhelmed"
@@ -243,7 +259,7 @@ def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> 
     found the four questions a person had filed warm but not its to start,
     and had no reason to call a meeting, so it span. A line whose every open
     record waits on its own person's go-ahead is not work available."""
-    from catcore.cat.cycle import cats_to_act_on, meeting_reason, prepare
+    from catcore.cat.cycle import cats_to_act_on, noticed, prepare
 
     world, _, _ = autonomous()
     world.cat.channel = CHANNEL
@@ -261,7 +277,7 @@ def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> 
     made.cycle = 2
     # While another line has a result to read, there is work: no meeting.
     assert any(cats_to_act_on(one, made.views) for one in made.lines)
-    assert meeting_reason(made) is None
+    assert [one["noticed"] for one in noticed(made)] == []
     # With every other line marked to avoid, the only warm one is theirs,
     # and cat says so rather than waking to find the same thing.
     for number in sorted(made.views):
@@ -271,7 +287,7 @@ def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> 
     made.cycle = 2
     warm = [one for one in made.lines if not made.heats[one.root].cold]
     assert [one.root for one in warm] == [theirs]
-    assert meeting_reason(made) == "waiting-on-people"
+    assert [one["noticed"] for one in noticed(made)] == ["waiting-on-people"]
 
 
 def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
@@ -282,12 +298,12 @@ def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
     records cat could in principle act on — so nothing reported it and the
     stretch ran on until its length expired. A cycle that starts and writes
     nothing is now counted, and enough of them in a row is itself a reason."""
-    from catcore.cat.cycle import IDLE_CYCLES, meeting_reason, prepare
+    from catcore.cat.cycle import IDLE_CYCLES, must_report, prepare
 
     world, _, _ = autonomous()
     made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
     made.cycle = 2
-    assert meeting_reason(made) is None, "with work to take up, nothing reports"
+    assert must_report(made) is None, "with work to take up, nothing reports"
 
     # A cycle that wrote something leaves the count at nothing.
     state = mode_of.cycle_ran(mode_of.read(world.cat.store), 1, "I filed a request.", wrote=True)
@@ -299,7 +315,7 @@ def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
 
     made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
     assert made.idle == IDLE_CYCLES, "the count reaches the cycle from cat's own store"
-    assert meeting_reason(made) == "nothing-to-take-up"
+    assert must_report(made) == "nothing-to-take-up"
 
     # One idle cycle is a lull, not a stretch that has finished.
     one = mode_of.cycle_ran(mode_of.read(world.cat.store), 9, "Nothing new.", wrote=False)
@@ -308,7 +324,7 @@ def test_cycles_that_do_nothing_are_a_stretch_with_nothing_to_take_up() -> None:
     mode_of.keep(world.cat.store, fresh)
     made = prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
     made.cycle = 2
-    assert made.idle == 0 and meeting_reason(made) is None
+    assert made.idle == 0 and must_report(made) is None
 
 
 def test_a_report_counts_the_cycle_that_writes_it() -> None:
@@ -349,3 +365,45 @@ def test_the_reason_a_stretch_gives_has_words_for_a_person_everywhere_it_is_said
     for one in contracts_model.MeetingReason:
         assert one.value in _REASONS, one.value
         assert one.value in REASONS or one.value in ("resources-nearly-spent",), one.value
+
+
+def test_a_cold_ledger_is_shown_to_cat_and_does_not_end_the_stretch_by_itself() -> None:
+    """C-BRAIN, 2026-12-20/21. An unrelated fault held cat for four days;
+    every line then aged past the heat window, so the first cycle after the
+    hold was cleared found nothing warm. Code ended the stretch and reported
+    "no line of work is warm" — over the plan cat had written in the report
+    it had just filed, to retry a run that had failed. Eight minutes of work
+    for four days of waiting, and cat was never asked (kltm: "We want cat to
+    behave intelligently").
+
+    Heat is an aid to cat's judgement and not a rule (kltm, 2026-12-20), so
+    what code sees is shown to cat, which decides what it means."""
+    world, stretch = began(calls("decide", summary="Read the state."), report_every_s=3600)
+    # Four days on, nothing has touched any line: every one of them is cold.
+    world.ledger.later(96 * 3600)
+    grant(world.ledger, window_s=30 * 86400)
+    made = cycle.prepare(world.client, ORG, world.ledger.now(), mode_of.read(world.cat.store))
+    made.cycle = 2
+    seen = [one["noticed"] for one in cycle.noticed(made)]
+    assert "all-lines-cold" in seen, "code still sees it"
+    assert cycle.must_report(made) is None, "and it is not code's to end the stretch for"
+
+    # The cycle runs: cat is asked, is shown what code noticed, and carries
+    # on. The stretch is still cat's.
+    world.model.steps += [calls("decide", summary="Cold only because I was held; the failed run still needs doing.")]
+    world.cycles()
+    given = shown(world)
+    assert given["what_code_noticed"]["these_are_observations_not_instructions"] is True
+    assert "all-lines-cold" in [one["noticed"] for one in given["what_code_noticed"]["seen"]]
+    assert mode(world) == "autonomous" and stretch
+    assert reports(world) == [], "nothing reported: cat did not ask for a meeting"
+
+    # When cat does agree, it ends the stretch itself and the reason is its own.
+    world.ledger.later(3700)   # past the quiet gap, so the next cycle wakes
+    world.model.steps += [
+        calls("ask_for_a_meeting", reason="all-lines-cold", why="I have read every line and none has work left in it."),
+        calls("decide", summary="Nothing left to take up."),
+        REPORT,
+    ]
+    world.cycles()
+    assert mode(world) == "awaiting-clearance" and len(reports(world)) == 1

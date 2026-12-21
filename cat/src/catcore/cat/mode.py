@@ -79,7 +79,7 @@ class State:
     #: Cycles in a row that started and wrote nothing. What a cycle judged of
     #: the work is the model's and stays in its summary; that it did nothing
     #: is a fact, and enough of them in a row is a stretch with nothing to
-    #: take up, which is a reason to report (`cycle.meeting_reason`).
+    #: take up, which is a reason to report (`cycle.must_report`).
     idle: int = 0
 
     @property

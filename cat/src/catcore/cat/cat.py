@@ -657,7 +657,12 @@ class Cat:
                 self._report("status", made, item, documents, None,
                              owed=(owed.owed_to, owed.by or "somebody else"))
                 return
-            due = cycle.meeting_reason(made, self.store.waiting())
+            # What code notices about the work is shown to cat, which decides
+            # what it means; it does not end the stretch here. The one thing
+            # that still does is a bound on cat's own repetition, and it
+            # counts cat's judgements rather than making one.
+            seen = cycle.noticed(made, self.store.waiting())
+            due = cycle.must_report(made)
             if due is not None:
                 self.store.note("cycle-at", now.isoformat())
                 if self._call_meeting(made, due, "") is not None:
@@ -670,7 +675,7 @@ class Cat:
             self.store.note("cycle-at", now.isoformat())
             thread = self.store.thread(CYCLE, "", "")
             if not any(one.id == item.key for one in thread.history):
-                shown = cycle.shown(made, now, f"https://github.com/{self.ledger}/issues")
+                shown = cycle.shown(made, now, f"https://github.com/{self.ledger}/issues", seen)
                 thread.history.append(Entry(kind="event", id=item.key, at=now.isoformat(),
                                             text=json.dumps(shown, default=str)))
             ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
@@ -722,7 +727,7 @@ class Cat:
                            context={name: one.version for name, one in documents.items()},
                            resources=made.granted.version)
             asked = ctx.meeting or {}
-            if asked.get("reason") in cycle.CATS_REASONS:
+            if asked.get("reason") in cycle.CATS_REASONS or asked.get("reason") in cycle.REASONS:
                 # The model asked for a meeting at the end of its cycle. It is
                 # called and reported here, not left to a later wake: calling
                 # one writes nothing to the ledger now, so there is no event
