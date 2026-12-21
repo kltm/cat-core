@@ -76,15 +76,28 @@ section for a part before changing that part.
   the newest replaces the one before (`record_commentary`), and why a cycle
   of autonomous mode chose that line of work (`record_choice`), where every
   cycle is kept beside the others.
-- **A stretch reports when cat has nothing to take up, not only on heat and
-  the clock** (`cycle.meeting_reason`, `nothing-to-take-up`). The reasons
-  code sees are about heat, the grant's window and the stretch's length; what
-  cat judges of a line it has decided not to act on is the model's and stays
-  in its cycle summary, which no person reads. So a cycle that starts and
-  writes nothing is counted in cat's own state (`mode.State.idle`), and
-  `IDLE_CYCLES` of them in a row is a reason. Before it, cat woke every
-  twenty minutes for an hour and a half to decide again that it had no move
-  (2026-12-14). A cycle that writes anything sets the count back to nothing.
+- **What code notices about the work is shown to cat; cat ends the stretch**
+  (`cycle.noticed`, and `ask_for_a_meeting`). The length run, the queue, no
+  line warm, only cat's own lines warm, every warm line waiting on its
+  person: each is arithmetic over the records, and each reaches cat as an
+  observation in `what_code_noticed`, marked as an observation and not an
+  instruction. Cat weighs it and, where it agrees, calls the meeting itself
+  and gives the reason in its own words, which is what a person reads. These
+  were verdicts until 2026-12-20, each returning before the model was asked:
+  a four-day hold aged every line past the heat window, so the first cycle
+  after it was cleared found nothing warm and ended the stretch again, over
+  the plan cat had just written. **The heat rules are an aid to cat's
+  judgement and never a gate** (kltm, same day); a heuristic standing
+  between cat and a judgement is the defect, not the weights.
+- **The one thing code still ends a stretch for is cat's own repetition**
+  (`cycle.must_report`, `nothing-to-take-up`). It makes no judgement about
+  the work: it counts cat's. A cycle that starts and writes nothing is
+  counted in cat's own state (`mode.State.idle`), and `IDLE_CYCLES` of them
+  in a row reports. Before it, cat woke every twenty minutes for an hour and
+  a half to decide again that it had no move (2026-12-14). A cycle that
+  writes anything sets the count back to nothing. The other three things
+  code decides alone are boundaries, not judgements: not autonomous, no
+  grant, spending stopped.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

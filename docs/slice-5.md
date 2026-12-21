@@ -366,7 +366,12 @@ in an organization.
 
 - **What calls a meeting.** A person, at any time (stage A). Code, at the
   start of a cycle and before the model is asked, from the state of the
-  work (`cycle.meeting_reason`): the longest stretch has run; more is
+  work (`cycle.meeting_reason`) — **this part is no longer true as of
+  `v1.0.0-rc7` (2026-12-21)**, where those became observations cat is shown
+  (`cycle.noticed`) and cat ends the stretch itself; the only one code still
+  ends it for is `nothing-to-take-up`, which counts cat's own repeated
+  judgement (`cycle.must_report`). What the paragraph describes is what
+  slice 5 built: the longest stretch has run; more is
   waiting in cat's queue than it can take in; everything the grant gives a
   stretch is spent and nothing is out; and, once a stretch is past its first
   cycle and nothing is out, every line is cold, or only cat's own lines are
