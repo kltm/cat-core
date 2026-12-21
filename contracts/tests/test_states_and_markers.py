@@ -7,7 +7,7 @@ def test_the_table_reads_and_names_only_states_and_causes() -> None:
     assert set(states.TABLE) == {state.value for state in model.RequestState}
     assert states.IN_PROGRESS | states.FINAL | {"filed", "briefed"} == set(states.TABLE)
     assert states.cell("briefed", "go") == states.Cell(effect="move", to="launching")
-    assert states.cell("launching", "silent").retry_once
+    assert states.cell("launching", "silent").retried
     assert states.CHECKED["hazard"].cause == "contained"
 
 

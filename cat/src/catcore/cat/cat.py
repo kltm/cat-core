@@ -60,10 +60,16 @@ CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context
 
 MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by myself; what you ask of me goes on "
                   "as always.{waits}")
-MEETING_REPORTED = ("*My report is written:* <{address}|read it on the ledger>.\n{short}\n"
-                    "I start nothing by myself until one of you tells me to carry on: reply in this thread with a "
-                    "go-ahead, or with what to do differently.")
-STATUS_REPORTED = "*A status report is written:* <{address}|read it on the ledger>.\n{short}\nNothing has stopped."
+# The finding leads, and the machinery follows it. The other way round, a
+# reader got two lines of procedure before anything they could use (kltm,
+# 2026-12-20: "the Cat is an active partner in helping to make sure that
+# important information is getting to humans").
+MEETING_REPORTED = ("{short}\n_{why}, so I am holding: I start nothing by myself until any one of you tells me "
+                    "to carry on — a go-ahead, or what to do differently. The whole report is "
+                    "<{address}|on the ledger>._")
+STATUS_REPORTED = "{short}\n_The whole report is <{address}|on the ledger>. Nothing has stopped._"
+OWED_REPORT = ("{short}\n_{whose} asked for this report before {who} told me to carry on, so it is written and "
+               "nothing is held up by it. The whole of it is <{address}|on the ledger>._")
 SPENDING_STOPPED = ("What this installation may spend has been stopped by the keeper of its budget on my host, so I "
                     "am starting nothing by myself until it says otherwise. What you ask of me goes on as always."
                     "{said}")
@@ -167,19 +173,23 @@ class Cat:
 
     def hears(self, message: Message) -> bool:
         """A person's message arrived. False when it was already taken."""
-        took = self.store.put(f"slack:{message.channel}:{message.ts}", message.key, True,
+        return self.store.put(f"slack:{message.channel}:{message.ts}", message.key, True,
                               {"message": asdict(message)})
-        if took:
-            # So that a person knows their message was taken up. A turn of
-            # ten steps takes two minutes and says nothing until it ends,
-            # which reads as silence (kltm, 2026-12-12: "Three minute lag
-            # threw me"). The answer is its own sign of being finished, so
-            # nothing is taken off or added when the turn ends.
-            try:
-                self.slack.seen(message.channel, message.ts)
-            except Exception as err:  # noqa: BLE001 -- the answer matters; the emoji does not
-                self.log.write("not marked as seen", error_class=type(err).__name__)
-        return took
+
+    def _seen(self, message: Message) -> None:
+        """React to a person's message, to say it was read where cat is not
+        going to answer it.
+
+        It used to go on every message cat took up, because a turn of ten
+        steps said nothing until it ended and that read as silence (kltm,
+        2026-12-12: "Three minute lag threw me"). A turn now says what it is
+        about to do before it does it, which is the better answer to that
+        (kltm, 2026-12-20), so the reaction went back to meaning what it
+        looks like it means: read, and nothing more is coming."""
+        try:
+            self.slack.seen(message.channel, message.ts)
+        except Exception as err:  # noqa: BLE001 -- the answer matters; the emoji does not
+            self.log.write("not marked as seen", error_class=type(err).__name__)
 
     def learns(self, number: int, reply: contracts.Reply) -> bool:
         """The blackboard said something on a request. False when it is
@@ -559,15 +569,24 @@ class Cat:
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
-                       keep=lambda: self.store.save(thread))
+                       keep=lambda: self.store.save(thread),
+                       say=lambda text: self.slack.post(thread.channel, thread.root or None, text))
         if out.text:
             self.slack.post(thread.channel, thread.root or None, out.text)
             thread.history.append(Entry(kind="cat", text=out.text, at=self.now().isoformat()))
+        elif message is not None:
+            # cat read it and is not answering. This is what the reaction is
+            # for (kltm, 2026-12-20: "the cat emoji may be better left for
+            # places that cat should acknowledge that it has seen or read
+            # something, but it is not expected to respond"); a turn that
+            # answers has its answer, and one that is working says so itself.
+            self._seen(message)
         self.store.save(thread)
         self.log.write("turn", request=request, run_id=run_id,
                        started_by="a person" if message is not None else "an event",
                        said="something" if out.text else "nothing", reason=out.silent, stopped=out.stopped,
-                       steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out,
+                       steps=out.steps, seconds=out.seconds, asides=out.asides,
+                       tokens_in=out.tokens_in, tokens_out=out.tokens_out,
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
 
@@ -627,10 +646,21 @@ class Cat:
                 self.log.write("cycle left alone", reason=made.spending.check)
                 return
             self._spending_changed(made.spending)
+            # A report somebody is still owed, because another person lifted
+            # the hold before it was written. It is written first and ends
+            # nothing: the hold is already lifted and the work goes on at the
+            # next cycle. Anybody may say carry on; only the person who
+            # called the meeting may wave the report off (kltm, 2026-12-20).
+            owed = self._state()
+            if owed.owed_to:
+                self.store.note("cycle-at", now.isoformat())
+                self._report("status", made, item, documents, None,
+                             owed=(owed.owed_to, owed.by or "somebody else"))
+                return
             due = cycle.meeting_reason(made, self.store.waiting())
             if due is not None:
                 self.store.note("cycle-at", now.isoformat())
-                if self._call_meeting(made, due, ""):
+                if self._call_meeting(made, due, "") is not None:
                     self._meeting(made, item, documents, reason=due)
                 return
             quiet = not made.events and woke_on == "the clock"
@@ -686,6 +716,7 @@ class Cat:
                     self.log.write("choice not recorded", line=lead.get("line"),
                                    error_class=type(err).__name__)
             self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
+                           seconds=out.seconds,
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads, wrote=ctx.writes,
                            decided=bool(ctx.decided), recorded=recorded, decision=record,
                            context={name: one.version for name, one in documents.items()},
@@ -698,8 +729,9 @@ class Cat:
                 # to bring cat back, and a wake asked for inside the cycle
                 # that is already running would be taken as one it has seen.
                 made.drawn = after
-                if self._call_meeting(made, asked["reason"], str(asked.get("why") or "")):
-                    self._meeting(made, item, documents, reason=asked["reason"])
+                left = self._call_meeting(made, asked["reason"], str(asked.get("why") or ""))
+                if left is not None:
+                    self._meeting(made, item, documents, reason=asked["reason"], why=left)
 
     def _state(self) -> mode_of.State:
         """cat's own state: whether it works by itself, and what the stretch
@@ -762,36 +794,47 @@ class Cat:
         said = f"\n{allowed.said}" if allowed.said else ""
         self._tell(SPENDING_STOPPED.format(said=said) if not allowed.ok else SPENDING_RESUMED)
 
-    def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> bool:
+    def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> str | None:
         """cat's own call of a meeting, with its reason from the fixed list.
         Calling one is a change of cat's own state, which nothing else needs
         to know: it is kept by cat and said in the group's channel, where
-        the people who do need to know are. False when no stretch was under
-        way to call a meeting of."""
+        the people who do need to know are.
+
+        None when no stretch was under way to call a meeting of. Otherwise
+        what cat said of its reason that still has to reach the thread:
+        empty where this said it, because there is a wait to explain."""
         state = mode_of.call_meeting(self._state(), at=self.now(), reason=reason)
         if state.mode != "meeting":
             self.log.write("meeting not called", reason=f"mode {state.mode}")
-            return False
+            return None
         self._keep_state(state)
         made.mode, made.reason = "meeting", reason
         out = made.drawn.out
-        waits = (f" {out} of my runs {'is' if out == 1 else 'are'} still out; my report follows when "
-                 f"{'it is' if out == 1 else 'they are'} back." if out else " My report follows.")
-        said = f"\n\n{tools.plain(why, 600)}" if why else ""
-        self._tell(MEETING_CALLED.format(why=cycle.REASONS[reason], waits=waits) + said)
-        self.log.write("meeting called", reason=reason, runs_out=out)
-        return True
+        # Said only when there is a wait to explain. With no run out the
+        # report is written in this same pass, and announcing the meeting
+        # first made two messages of procedure around one of substance
+        # (kltm, 2026-12-20, reading a channel that was almost all of them).
+        if out:
+            waits = (f" {out} of my runs {'is' if out == 1 else 'are'} still out; my report follows when "
+                     f"{'it is' if out == 1 else 'they are'} back.")
+            said = f"\n\n{tools.plain(why, 600)}" if why else ""
+            self._tell(MEETING_CALLED.format(why=cycle.REASONS[reason], waits=waits) + said)
+        self.log.write("meeting called", reason=reason, runs_out=out, said=bool(out))
+        return "" if out else why
 
-    def _meeting(self, made: cycle.Prepared, item: Item, documents: Mapping[str, Any], reason: str = "") -> None:
+    def _meeting(self, made: cycle.Prepared, item: Item, documents: Mapping[str, Any], reason: str = "",
+                 why: str = "") -> None:
         """A meeting is called: nothing is started, cat's own runs that are
-        out are waited for, and then the report is written."""
+        out are waited for, and then the report is written. `why` is what cat
+        said of its own reason, where announcing the meeting did not say it."""
         if made.drawn.out:
             self.log.write("meeting waits", runs_out=made.drawn.out)
             return
-        self._report("meeting", made, item, documents, None, reason or made.reason)
+        self._report("meeting", made, item, documents, None, reason or made.reason, why=why)
 
     def _report(self, kind: str, made: cycle.Prepared, item: Item, documents: Mapping[str, Any],
-                place: tuple[str, str] | None, reason: str = "") -> None:
+                place: tuple[str, str] | None, reason: str = "",
+                owed: tuple[str, str] | None = None, why: str = "") -> None:
         """A report: the model writes its sections from the records it
         reads, code adds what the records themselves say, and the whole
         becomes an issue cat opens for it.
@@ -823,6 +866,7 @@ class Cat:
         if says:
             self._tell(cycle.status_said(made, address, said), place)
             self.log.write("report", report=kind, recorded=False, said=True, stopped=out.stopped, steps=out.steps,
+                           seconds=out.seconds,
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
                            wrote_its_own=bool(ctx.reported))
             return
@@ -838,12 +882,24 @@ class Cat:
             # The stretch ends whether or not the issue was opened: cat has
             # stopped either way, and a person tells it to carry on.
             self._keep_state(mode_of.reported(self._state(), at=now, number=number))
+        elif owed is not None:
+            # A report somebody was owed, written while the work goes on: it
+            # ends nothing and holds nothing up.
+            self._keep_state(mode_of.report_written(self._state(), number=number))
         if number is not None:
-            words = MEETING_REPORTED if kind == "meeting" else STATUS_REPORTED
-            self._tell(words.format(address=f"{address}/{number}", short=short).replace("\n\n", "\n"),
-                       place, listen=kind == "meeting")
+            at_address = f"{address}/{number}"
+            if owed is not None:
+                text = OWED_REPORT.format(address=at_address, short=short, whose=owed[0], who=owed[1])
+            elif kind == "meeting":
+                mine = f"\n{tools.plain(why, 600)}" if why else ""
+                text = MEETING_REPORTED.format(address=at_address, short=f"{short}{mine}",
+                                               why=cycle.REASONS.get(reason) or "A meeting was called")
+            else:
+                text = STATUS_REPORTED.format(address=at_address, short=short)
+            self._tell(text.replace("\n\n", "\n"), place, listen=kind == "meeting")
         self.log.write("report", report=kind, recorded=number is not None, at=number, stopped=out.stopped,
-                       steps=out.steps, tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
+                       steps=out.steps, seconds=out.seconds,
+                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
 
     def _tell(self, text: str, place: tuple[str, str] | None = None, listen: bool = False) -> None:

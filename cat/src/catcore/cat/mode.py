@@ -36,10 +36,12 @@ MEANS = {
     "event-driven": "I act when a person asks, and start nothing by myself.",
     "autonomous": "I also start work by myself, within what RESOURCES grants. "
                   "People's requests go on as always.",
-    "meeting": "A meeting is called: I start nothing more by myself, and I wait for the runs that "
-               "are out before I write the report. People's requests go on as always.",
-    "awaiting-clearance": "My report is written, and I start nothing by myself until a person tells "
-                          "me to carry on. People's requests go on as always.",
+    "meeting": "A meeting is called: I gather a summary and hold. I start nothing more by myself, and I wait "
+               "for the runs that are out before I write the report. People's requests go on as always, and "
+               "any of you may tell me to proceed.",
+    "awaiting-clearance": "My report is written and I am holding: I start nothing by myself until somebody "
+                          "tells me to carry on. People's requests go on as always, and any of you may tell "
+                          "me to proceed.",
 }
 #: The modes in which cat starts nothing by itself though a stretch is under way.
 SUSPENDED = ("meeting", "awaiting-clearance")
@@ -68,6 +70,12 @@ class State:
     reason: str = ""
     #: The reports written in this stretch, by the number of each one's issue.
     reports: list[int] = field(default_factory=list)
+    #: Who is still owed a report, when somebody else lifted the hold before
+    #: it was written. Anybody may tell cat to proceed, but waving off the
+    #: report is the caller's alone: a bystander's "carry on" must not take
+    #: away the summary the person who called the meeting asked for (kltm,
+    #: 2026-12-20: "kltm will still be able to get his report").
+    owed_to: str = ""
     #: Cycles in a row that started and wrote nothing. What a cycle judged of
     #: the work is the model's and stays in its summary; that it did nothing
     #: is a fact, and enough of them in a row is a stretch with nothing to
@@ -90,7 +98,16 @@ class State:
         return self.cycles[max(self.cycles)] if self.cycles else ""
 
     def means(self) -> str:
-        return MEANS.get(self.mode, "")
+        """What this mode is, said to a person who asks. A hold says who
+        called it, so that the person reading knows whose summary is being
+        gathered and that it is not their own doing."""
+        said = MEANS.get(self.mode, "")
+        if self.mode in SUSPENDED and said:
+            whose = f"{self.by} called the meeting." if self.by else "I called the meeting myself."
+            said = f"{whose} {said}"
+        if self.owed_to and said:
+            said = f"{said} {self.owed_to} is still owed a report, and it is written whatever else I do."
+        return said
 
 
 def _time(given: object) -> datetime | None:
@@ -129,6 +146,7 @@ def read(store: Store) -> State:
         reason=str(data.get("reason") or ""),
         reports=[number for number in (data.get("reports") or []) if isinstance(number, int)],
         idle=int(data.get("idle") or 0),
+        owed_to=str(data.get("owed_to") or ""),
     )
 
 
@@ -144,6 +162,7 @@ def keep(store: Store, state: State) -> None:
         "reason": state.reason,
         "reports": state.reports,
         "idle": state.idle,
+        "owed_to": state.owed_to,
     }))
 
 
@@ -189,12 +208,41 @@ def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> Sta
     direction in their own words. A new stretch begins, and the last one's
     cycles and direction do not carry into it.
 
-    Said before the report is written, this waves the report off: a stretch
-    causes one unless a person says it is not needed (kltm, 2026-12-13).
-    Said after it, it is what ends the pause the report began."""
+    **Any person may lift a hold**, not only whoever called the meeting
+    (kltm, 2026-12-20), and that was always so: nothing here or in
+    `clear_meeting` reads who is speaking. What is new is that waving the
+    report off is not the same act as lifting the hold.
+
+    Said before the report is written, the caller's own word waves it off: a
+    stretch causes a report unless a person says it is not needed (kltm,
+    2026-12-13). Said by anybody else, the hold lifts and the report stays
+    owed, so that one person getting on with the work does not take away the
+    summary another person asked for. Said after the report is written,
+    there is nothing to owe: it is on the ledger whatever happens next."""
     if state.mode not in SUSPENDED:
         return state
-    return State(mode="autonomous", since=at, by=by, began=at, direction=said)
+    # A report is pending only in a meeting: `reported` is what moves a
+    # stretch on to awaiting-clearance, and it has the issue by then.
+    pending = state.mode == "meeting"
+    waived = not state.by or _same(by, state.by)
+    owed = "" if waived or not pending else state.by
+    return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=owed)
+
+
+def _same(one: str, other: str) -> bool:
+    """Whether two names of people are the same person. Slack gives cat a
+    display name, which is what the state keeps, so this is a comparison of
+    those and nothing cleverer."""
+    return one.strip().casefold() == other.strip().casefold()
+
+
+def report_written(state: State, *, number: int | None = None) -> State:
+    """A report that was owed has been written. The stretch is untouched:
+    this report did not end one."""
+    if number is not None:
+        state.reports = [*state.reports, number]
+    state.owed_to = ""
+    return state
 
 
 def cycle_ran(state: State, cycle: int, summary: str, *, wrote: bool = True) -> State:

@@ -36,6 +36,14 @@ class Limits:
     context: int = 60000
 
 
+#: How many of a turn's own asides are said in the thread. A turn says what
+#: it is about to do before it does it, so that a person is not left with
+#: silence (kltm, 2026-12-20: "if I write something to Cat and it's minutes
+#: before there is a response, that is a problem"). A few are progress; one
+#: per step would be the noise he asked not to have.
+MOST_ASIDES = 3
+
+
 @dataclass
 class Outcome:
     #: What to post. Empty when cat says nothing.
@@ -47,6 +55,12 @@ class Outcome:
     tokens_out: int = 0
     #: `steps`, `seconds`, `question`, or `model:<cause>`, when the turn did not end by itself.
     stopped: str | None = None
+    #: How long the turn took, in seconds. Kept because "fast and tactile"
+    #: cannot be held to without a number: the turn record carried steps and
+    #: tokens and never this (kltm, 2026-12-20).
+    seconds: float = 0.0
+    #: How many asides were said in the thread while the turn worked.
+    asides: int = 0
 
 
 def model_down(cause: str) -> str:
@@ -115,10 +129,17 @@ def _time(at: str, zone: str) -> str:
 
 def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, *,
         names: Callable[[str], str], zone: str = "America/Los_Angeles",
-        clock: Callable[[], float] = time.monotonic, keep: Callable[[], None] = lambda: None) -> Outcome:
+        clock: Callable[[], float] = time.monotonic, keep: Callable[[], None] = lambda: None,
+        say: Callable[[str], None] = lambda _text: None) -> Outcome:
     """Run one turn on a thread whose newest entry is what the turn answers.
     `keep` is called after each round of tools, so that a turn the service
-    stopped in the middle of goes on from what it had done."""
+    stopped in the middle of goes on from what it had done.
+
+    `say` posts what the model wrote beside a round of tool calls, before
+    those calls are made. Such text was kept in the thread's history, where
+    only the model read it, and the person waited in silence for however
+    long the work took. Left out, the turn says nothing until it ends,
+    which is what a cycle and a report want."""
     out = Outcome()
     allowed = max(0, min(limits.steps, limits.question_steps - thread.question_steps))
     started = clock()
@@ -154,6 +175,13 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
             now = ctx.now().isoformat()
             thread.history.append(Entry(kind="call", text=made.text, at=now, calls=[
                 {"id": call.id, "name": call.name, "arguments": call.arguments} for call in made.calls]))
+            aside = made.text.strip()
+            if aside and out.asides < MOST_ASIDES:
+                out.asides += 1
+                try:
+                    say(aside)
+                except Exception:  # noqa: BLE001 -- the work matters; the aside does not
+                    out.asides -= 1
             for call in made.calls:
                 thread.history.append(Entry(kind="result", call_id=call.id, name=call.name, at=now,
                                             text=tools.call(ctx, call.name, call.arguments)))
@@ -166,3 +194,5 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
         out.stopped = f"model:{err.cause}"
         out.text = model_down(err.cause)
         return out
+    finally:
+        out.seconds = round(clock() - started, 1)

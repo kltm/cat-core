@@ -31,7 +31,7 @@ class Cell:
     check: str | None = None
     why: str | None = None
     cause: str | None = None
-    retry_once: bool = False
+    retried: bool = False
 
 
 @dataclass(frozen=True)

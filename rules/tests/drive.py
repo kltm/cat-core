@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from catcore.contracts import parse
+from catcore.contracts import causes, parse, states
 from catcore.rules.blackboard import Blackboard
 from catcore.rules.view import View, of_replies, read
 
@@ -143,6 +143,19 @@ def give(ledger: MemoryLedger, board: Blackboard, number: int, what: str) -> Non
         board.tick()
     else:
         raise ValueError(what)
+
+
+def silent_until_it_ends(ledger: MemoryLedger, board: Blackboard, number: int) -> None:
+    """Answer a run with silence until the request has ended.
+
+    How many silences that takes is the cause's own number of launches
+    (`causes.LAUNCHES`), which is more than one for a run that was launched
+    and never reported, so a test should not count them for itself."""
+    for _ in range(max(causes.LAUNCHES.values()) + 1):
+        if view(ledger, number).state not in states.IN_PROGRESS:
+            return
+        give(ledger, board, number, "silent")
+    raise AssertionError(f"request {number} is in progress after every launch its cause allows")
 
 
 def grant(ledger: MemoryLedger, text: str | None = None, **changed: object) -> str:

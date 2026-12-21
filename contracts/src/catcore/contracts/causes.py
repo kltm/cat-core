@@ -65,6 +65,21 @@ RETRYABLE: frozenset[str] = frozenset(
      "outside-job-failed", "unknown", "not-recorded", "tests-unsound"}
 )
 
+# How many runs in all the blackboard will make of one request, counting the
+# first, when each ends with this cause. The default of two is the launch
+# somebody asked for and one of the blackboard's own.
+#
+# Above it are the causes that say nothing whatever about the work: the
+# launch was recorded and no runner ever spoke, or the run ended and nothing
+# records why. A person called to look at one of those can do nothing a
+# machine could not, and the design is for low effort for people, not for
+# saving a job (kltm, 2026-12-10). Six of cat's first eleven meetings were
+# called because a run would not start twice, which spent a person's
+# attention on a machine that never booted and stopped the research each
+# time (2026-12-20).
+LAUNCHES: dict[str, int] = {"did-not-start": 3, "not-recorded": 3}
+LAUNCHES_DEFAULT = 2
+
 # The causes a run that builds something reports with its product as it stands and its tests:
 # the blackboard has the tests run again before it takes either for how the run ended.
 OF_ITS_TESTS: frozenset[str] = frozenset({"tests-not-passed", "tests-unsound"})

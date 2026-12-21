@@ -3,7 +3,7 @@ and none ends outside the table."""
 from __future__ import annotations
 
 import pytest
-from catcore.contracts import model, states
+from catcore.contracts import causes, model, states
 
 from .drive import BAD, corrected_to, give, make, push_result, say, to, view
 
@@ -50,16 +50,28 @@ def test_each_cell(state: str, given: str) -> None:
         assert after.state == state and after.brief_source != before.brief_source
     elif cell.effect == "check":
         assert after.state == states.CHECKED["passes"].to and last.outcome == "done"
-    elif cell.retry_once:
-        # A silence the blackboard answers by starting the run again, once.
+    elif cell.retried:
+        # A silence the blackboard answers by starting the run again itself,
+        # as many times as the cause allows. A run that was launched and
+        # never reported failed at the machine and not at the work, so it is
+        # tried more than once: six of cat's first eleven meetings were
+        # called because one would not start twice (2026-12-20).
         assert after.state == "launching" and after.automatic and after.launches == before.launches + 1
         ended = after.replies[-3][1]
         assert ended.event.event_kind == "run-ended-without-result" and ended.outcome == "failed"
         if cell.cause:
             assert ended.cause == cell.cause
-        give(ledger, board, number, "silent")
-        again = view(ledger, number)
-        assert again.state == "failed" and again.launches == after.launches
+        # How many launches in all is the recorded cause's, and the running
+        # row diagnoses each silence afresh, so it is not one number here.
+        # What holds for every cell is that it is more than one and that it
+        # ends: an endless retry would be worse than the meetings it replaces.
+        most = max(causes.LAUNCHES.values())
+        at, rounds = after, 0
+        while at.state in states.IN_PROGRESS and rounds <= most:
+            give(ledger, board, number, "silent")
+            at = view(ledger, number)
+            rounds += 1
+        assert at.state == "failed" and causes.LAUNCHES_DEFAULT <= at.launches <= most
     else:
         assert cell.effect == "move" and after.state == cell.to
 

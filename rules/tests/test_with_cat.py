@@ -753,29 +753,44 @@ def test_cat_says_what_a_request_came_from_and_carries_a_persons_mark_and_what_i
     assert line["records"][2]["kind"] == "known-not-so"
 
 
-def test_a_persons_message_is_marked_as_seen_when_it_is_taken_up() -> None:
-    """kltm, 2026-12-12, after a ten-step turn took two minutes and said
-    nothing until it ended: "Three minute lag threw me... I'd use the 'cat'
-    reaction to show that it was seen." The answer is its own sign of being
-    done, so nothing is added or taken off at the end."""
+def test_a_message_cat_answers_is_not_reacted_to() -> None:
+    """The reaction went on every message cat took up after kltm, 2026-12-12,
+    read a ten-step turn's two minutes of silence as nothing happening:
+    "Three minute lag threw me... I'd use the 'cat' reaction to show that it
+    was seen." A turn now says what it is about to do while it works, which
+    is the better answer to that (kltm, 2026-12-20), so a turn that answers
+    does not react as well."""
     world = World("Here.")
     message = world.says(ANA, f"<@{world.slack.own_id()}> are you there?")
-    assert world.slack.reacted == [(CHANNEL, message.ts)]
-    # The same message again is not taken up twice, so it is not marked twice.
-    assert not world.cat.hears(message)
+    # A turn that answers does not react: the answer is the acknowledgement.
+    assert [text for _, _, text in world.slack.posts] == ["Here."]
+    assert world.slack.reacted == []
+    assert not world.cat.hears(message)   # and the same message is not taken up twice
+
+
+def test_a_message_cat_reads_and_does_not_answer_is_reacted_to() -> None:
+    """The reaction says read, and nothing more is coming. It used to go on
+    every message cat took up, as a sign that a long turn had not died; a
+    turn now says what it is about to do while it works, so the reaction
+    went back to meaning what it looks like it means (kltm, 2026-12-20: "the
+    cat emoji may be better left for places that cat should acknowledge that
+    it has seen or read something, but it is not expected to respond")."""
+    world = World(calls("stay_silent", reason="an acknowledgement"))
+    message = world.says(ANA, f"<@{world.slack.own_id()}> thanks!")
+    assert [text for _, _, text in world.slack.posts] == []
     assert world.slack.reacted == [(CHANNEL, message.ts)]
 
 
 def test_a_turn_is_not_failed_when_the_app_may_not_react() -> None:
-    """An app without `reactions:write` does not react, and answers anyway."""
-    world = World("Here.")
+    """An app without `reactions:write` does not react, and the turn stands."""
+    world = World(calls("stay_silent", reason="an acknowledgement"))
 
     def refuse(channel: str, ts: str) -> None:
         raise RuntimeError("missing_scope")
 
     world.slack.seen = refuse  # type: ignore[method-assign]
-    world.says(ANA, f"<@{world.slack.own_id()}> are you there?")
-    assert [text for _, _, text in world.slack.posts] == ["Here."]
+    world.says(ANA, f"<@{world.slack.own_id()}> thanks!")
+    assert [text for _, _, text in world.slack.posts] == []
     assert any(one["body"] == "not marked as seen" for one in world.log.lines)
 
 

@@ -1849,7 +1849,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
                       state="failed", run_id=run_id, outcome="failed", cause=after.cause,
                       failed_checks=failed_checks, incident=note, contained=True if note else None, pin=reported)
             if after.cause in causes.RETRYABLE:
-                self._start_again(view)
+                self._start_again(view, after.cause)
 
     # ------------------------------------------------------------------
     # A product and its tests
@@ -1966,12 +1966,17 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
                   state=outcome, run_id=view.run_id, outcome=outcome, cause=cause, outside_job=outside_job)
         # A run that reached its time is started again like one that failed for a cause a second run may not meet.
         if (outcome == "failed" and cause in causes.RETRYABLE) or outcome == "timed-out":
-            self._start_again(view)
+            self._start_again(view, cause)
 
-    def _start_again(self, view: View) -> None:
-        """Start the run that just ended again, once: a run the blackboard
-        itself started is not started a second time."""
-        if view.automatic:
+    def _start_again(self, view: View, cause: str | None = None) -> None:
+        """Start the run that just ended again, up to the number of launches
+        this cause allows.
+
+        For most causes that is two: the launch somebody asked for and one of
+        the blackboard's own. For a run that was launched and never reported,
+        it is more, because nothing about the work is what ended it and
+        nobody can do anything about it by hand (`causes.LAUNCHES`)."""
+        if view.launches >= causes.LAUNCHES.get(cause or "", causes.LAUNCHES_DEFAULT):
             return
         after = self._view(view.number)
         brief = self._brief_of(after)

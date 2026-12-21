@@ -18,8 +18,10 @@
 # `give` is files given with the request after it was filed: kept with it,
 # except while a run is in progress, whose pin already names what it was given.
 #
-# `retry_once` marks a silence the blackboard answers by starting the run
-# again, the first time.
+# `retried` marks a silence the blackboard answers by starting the run again
+# itself. How many times is not here: it is the cause's own number of
+# launches (`causes.LAUNCHES`), which for a run that was launched and never
+# reported is more than one, because nothing about the work is what ended it.
 #
 # `retry` where nothing has run yet is a go-ahead by another word: nobody is
 # asked to say it again the other way.
@@ -55,7 +57,7 @@ states:
     stop:   {effect: move, to: cancelled}
     retry:  {effect: refuse, check: retry.run-in-progress}
     result: {effect: check}
-    silent: {effect: move, to: failed, cause: did-not-start, retry_once: true}
+    silent: {effect: move, to: failed, cause: did-not-start, retried: true}
     status: {effect: move, to: running}
     assess: {effect: refuse, check: assessment.no-accepted-result}
     correct: {effect: refuse, check: correction.run-in-progress}
@@ -66,7 +68,7 @@ states:
     stop:   {effect: move, to: cancelled}
     retry:  {effect: refuse, check: retry.run-in-progress}
     result: {effect: check}
-    silent: {effect: diagnose, retry_once: true}
+    silent: {effect: diagnose, retried: true}
     status: {effect: none, why: already-running}
     assess: {effect: refuse, check: assessment.no-accepted-result}
     correct: {effect: refuse, check: correction.run-in-progress}

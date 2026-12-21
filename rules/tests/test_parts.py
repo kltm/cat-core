@@ -17,6 +17,7 @@ from .drive import (
     push_result,
     push_status,
     say,
+    silent_until_it_ends,
     view,
 )
 
@@ -117,10 +118,10 @@ def test_a_part_the_blackboard_starts_again_by_itself_has_not_ended() -> None:
     whole, (one,) = whole_and(ledger, board)
     say(ledger, board, one, ask("file_brief", brief=brief(one)))
     say(ledger, board, one, "/go")
-    give(ledger, board, one, "silent")  # it never started: recorded as failed, and started again once
+    give(ledger, board, one, "silent")  # it never started: recorded as failed, and started again
     assert view(ledger, one).state == "launching" and view(ledger, one).automatic
     assert told(ledger, whole) == [("part-filed", one, {one: "filed"})]
-    give(ledger, board, one, "silent")
+    silent_until_it_ends(ledger, board, one)
     assert view(ledger, one).state == "failed"
     assert told(ledger, whole)[-1] == ("part-ended", one, {one: "failed"}) and len(told(ledger, whole)) == 2
 
@@ -262,8 +263,7 @@ def test_a_part_waits_for_every_part_it_comes_after_and_for_one_that_failed() ->
     # The second fails: the third stays where it is, and nothing is launched for it.
     say(ledger, board, two, ask("file_brief", brief=brief(two)))
     say(ledger, board, two, "/go")
-    give(ledger, board, two, "silent")
-    give(ledger, board, two, "silent")
+    silent_until_it_ends(ledger, board, two)
     assert view(ledger, two).state == "failed" and view(ledger, three).launches == 0
     board.sweep(ledger.now() - LONG_AGO)
     assert view(ledger, three).launches == 0  # a part that ended otherwise than done is still waited for

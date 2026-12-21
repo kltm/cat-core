@@ -82,9 +82,14 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     world.ledger.later(3700)
     world.events(follow)
     assert mode(world) == "awaiting-clearance" and stretch
-    called, reported = world.slack.posts[-2][2], world.slack.posts[-1][2]
-    assert called.startswith("A meeting is called: I have worked as long as I go before reporting.") and "My report follows" in called
-    assert reported.startswith("*My report is written:*") and "rests on one source" in reported
+    # One message, and the finding leads it. Announcing the meeting first and
+    # then the report put two lines of procedure around one of substance
+    # (kltm, 2026-12-20), and with no run out there is no wait to explain.
+    reported = world.slack.posts[-1][2]
+    assert "rests on one source" in reported.split("\n")[0]
+    assert "I have worked as long as I go before reporting, so I am holding" in reported
+    assert "any one of you tells me to carry on" in reported
+    assert not any("A meeting is called" in text for _, _, text in world.slack.posts)
 
     # The report is an issue of its own, which cat opened and wrote.
     assert len(reports(world)) == 1
@@ -225,7 +230,9 @@ def test_what_calls_a_meeting_is_read_from_the_state_of_the_work() -> None:
     assert world.cat.wakes("an event", "cycle:asks") and world.cat.works()
     # It is called and reported in the same pass: calling one writes nothing
     # on the ledger, so nothing would bring cat back to write the report.
-    assert "does not speak to" in world.slack.posts[-2][2]
+    # cat's own reason reaches the thread with the report, since with no run
+    # out nothing announced the meeting separately.
+    assert "does not speak to" in world.slack.posts[-1][2]
     assert mode(world) == "awaiting-clearance" and json.dumps(decisions(world)[2])
     assert len(reports(world)) == 1
     assert cat_module.MEETING_CALLED and stretch
