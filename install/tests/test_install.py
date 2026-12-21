@@ -1097,3 +1097,37 @@ def test_the_spendings_state_is_installed_wedged_to_ok_and_neither_service_can_w
         read_only = next(line for line in unit.splitlines() if line.startswith("ReadOnlyPaths="))
         write = next(line for line in unit.splitlines() if line.startswith("ReadWritePaths="))
         assert "/var/lib/cat-spending" in read_only and "/var/lib/cat-spending" not in write
+
+
+def _granted(**change: object) -> str:
+    """RESOURCES.md as a group writes it: the grant in front matter."""
+    grant = {"kind": "Resources", "contract_version": "0.1", "window_s": 86400, "runs_at_once": 2,
+             "runs_per_window": 12, "run_time_s": 1800, "classes": ["Lightweight"], **change}
+    return "---\n" + yaml.safe_dump(grant, sort_keys=False) + "---\n\nWhat the group grants.\n"
+
+
+def test_check_says_when_cat_reports_sooner_than_a_run_the_grant_permits() -> None:
+    """Two places, two people, and nothing in the system relates them.
+    C-BRAIN kept two hours from its first small grant while the grant moved to
+    six-hour runs, so cat called a meeting on itself two hours into a stretch
+    of live work with nobody having asked for one (2026-12-16)."""
+    org = FakeOrganization(files={("lab-intent", "RESOURCES.md"): _granted(run_time_s=3600)})
+    settings = SETTINGS.model_copy(update={"cat": SETTINGS.cat.model_copy(update={"report_every_s": 1800})})
+    said = check.reporting_rhythm(settings, org)
+    assert len(said) == 1 and "1800s" in said[0] and "3600s" in said[0]
+    # Room for a whole run, and nothing is said.
+    assert check.reporting_rhythm(
+        settings.model_copy(update={"cat": settings.cat.model_copy(update={"report_every_s": 86400})}), org) == []
+    # A run is given the smaller of the grant and the installation's own limit.
+    assert check.reporting_rhythm(settings, FakeOrganization(
+        files={("lab-intent", "RESOURCES.md"): _granted(run_time_s=600)})) == []
+    # Left out, a stretch has no length: there is nothing to read against the grant.
+    assert check.reporting_rhythm(
+        settings.model_copy(update={"cat": settings.cat.model_copy(update={"report_every_s": None})}), org) == []
+    # No grant, or one that cannot be read, is the blackboard's to refuse by name.
+    assert check.reporting_rhythm(settings, FakeOrganization()) == []
+    assert check.reporting_rhythm(settings, FakeOrganization(
+        files={("lab-intent", "RESOURCES.md"): "no front matter here\n"})) == []
+    assert check.reporting_rhythm(settings, FakeOrganization(
+        files={("lab-intent", "RESOURCES.md"): _granted(window_s="a while")})) == []
+

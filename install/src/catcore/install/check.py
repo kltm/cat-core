@@ -27,6 +27,28 @@ Fetch = Callable[[str], tuple[int, Any]]
 #: A credential that expires within this many days is listed.
 EXPIRES_SOON_DAYS = 30
 
+#: What the group grants cat to do by itself, in `lab-intent`. The service
+#: reads it with `catcore.blackboard.documents`; `install` depends on the
+#: contracts alone, so the few lines it needs of that reading are here.
+RESOURCES = "RESOURCES.md"
+
+
+def _front_matter(text: str) -> dict | None:
+    """The data between the two `---` lines at the top of a document. None
+    when there is none, or it is not a mapping. The service's own copy of
+    this is `documents.front_matter`."""
+    lines = text.lstrip("﻿").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end = next((at for at, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
+    if end is None:
+        return None
+    try:
+        data = yaml.safe_load("\n".join(lines[1:end]))
+    except yaml.YAMLError:
+        return None
+    return data if isinstance(data, dict) else None
+
 
 def fetch(url: str) -> tuple[int, Any]:
     request = urllib.request.Request(url, headers={"User-Agent": "cat-core-install"})
@@ -67,6 +89,41 @@ def _behind(kept: str, shipped: str) -> tuple[str, str] | None:
         return None
 
 
+def reporting_rhythm(settings: model.Settings, org: Organization) -> list[str]:
+    """Whether how long cat works before reporting can hold a run the grant
+    permits.
+
+    They are set in two places by two people and nothing in the system
+    relates them: `cat.report_every_s` is in the settings, and how long a run
+    may take is in the group's RESOURCES, bounded by `limits.run_time_s`.
+    C-BRAIN kept two hours from its first small grant while the grant moved
+    to a day's window with six-hour runs, so cat called a meeting on itself
+    two hours into a stretch of live work, with nobody having asked for one
+    (2026-12-16). A stretch shorter than one run it is allowed to start ends
+    on the clock whatever the work is doing."""
+    cat = settings.cat
+    if cat is None or not getattr(cat, "report_every_s", None):
+        # Left out, a stretch has no length: cat reports when the work wraps
+        # or a person asks, and there is nothing to read against the grant.
+        return []
+    raw = org.read_file(setup.DOCUMENTS, RESOURCES)
+    if raw is None:
+        return []
+    front = _front_matter(raw)
+    if front is None or not validate(front, kind="Resources").ok:
+        # A grant that cannot be read is the blackboard's to refuse by name,
+        # and `check` says nothing a person could not act on here.
+        return []
+    granted = model.Resources.model_validate(front)
+    longest = min(x for x in (granted.run_time_s, settings.limits.run_time_s) if x)
+    if cat.report_every_s < longest:
+        return [(f"cat reports every {cat.report_every_s}s and a run may take {longest}s: "
+                 f"a stretch is shorter than one run it may start, so cat reports and holds "
+                 f"while the work it started is still going ({setup.DOCUMENTS}/{RESOURCES} "
+                 f"grants the run time; cat.report_every_s is in the settings)")]
+    return []
+
+
 def organization(settings: model.Settings, org: Organization) -> list[str]:
     out: list[str] = []
     for name in (setup.OPERATIONS, settings.ledger, setup.TEMPLATES):
@@ -85,6 +142,7 @@ def organization(settings: model.Settings, org: Organization) -> list[str]:
     for name in (setup.DOCUMENTS, setup.NOTEBOOK) if settings.cat is not None else ():
         if org.repository(name) is None:
             out.append(f"the repository {name} does not exist")
+    out += reporting_rhythm(settings, org)
     for listed in settings.kit_repositories or []:
         owner, _, name = listed.partition("/")
         if owner == settings.organization and org.repository(name) is None:
