@@ -601,3 +601,28 @@ own tests where one is available.
   is why there was no turn to count against. `model.Counted` wraps the model
   and `rules/cli.py` writes an `asked` line per call, since for this service
   the call is the unit.
+- **Why a run on a machine never started: the container tool was not up
+  yet.** The rules that close the cloud's own addresses to containers hang
+  off `DOCKER-USER`, a chain dockerd makes when it starts; the start script
+  runs from cloud-init's `runcmd`, while the package is still installing.
+  The script gave it eighty seconds inside the rules' own retry loop and
+  then refused to start the run, which is right - a run must not reach the
+  machine's cloud identity - but it was all anyone could see. `r-0142-01`
+  said it outright on 2026-12-21 (`why: cloud-addresses-not-closed`), the
+  first run since 2026-12-10 that could, and the six before it had shown
+  only `power: stopped`. Docker now has its own budget of five minutes
+  (`v1.0.0-rc10`), `DOCKER-USER` is made if it is still missing, and
+  `docker-not-ready` is a third name the script can give for itself.
+- **`start_state` cannot mean "still booting" while our own script waits.**
+  It is cloud-init's, and the script runs from cloud-init, so `rc6`'s wait
+  holds it at `running` for the whole hour. The blackboard read that as a
+  healthy machine and `r-0142-01` sat in `launching` for an hour where the
+  same failure used to end in ten minutes - a fault `rc6` introduced while
+  fixing the one that hid the cause. A look that carries a `why` is now read
+  as gone whatever else it says (`v1.0.0-rc10`). **A change that keeps a
+  machine alive longer changes what every signal about that machine means.**
+- **`update` refuses while a run is out, and that was right even here.**
+  `v1.0.0-rc9` was tagged, built and never installed: the run it would have
+  fixed was the run holding the gate shut. The escape is `--no-wait`, whose
+  documented reason - a Result that arrives is checked by the new release -
+  holds for a wedged run too. The release that follows carries both.
