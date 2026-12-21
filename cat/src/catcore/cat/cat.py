@@ -64,12 +64,18 @@ MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by mys
 # reader got two lines of procedure before anything they could use (kltm,
 # 2026-12-20: "the Cat is an active partner in helping to make sure that
 # important information is getting to humans").
-MEETING_REPORTED = ("{short}\n_{why}, so I am holding: I start nothing by myself until any one of you tells me "
-                    "to carry on — a go-ahead, or what to do differently. The whole report is "
-                    "<{address}|on the ledger>._")
-STATUS_REPORTED = "{short}\n_The whole report is <{address}|on the ledger>. Nothing has stopped._"
-OWED_REPORT = ("{short}\n_{whose} asked for this report before {who} told me to carry on, so it is written and "
-               "nothing is held up by it. The whole of it is <{address}|on the ledger>._")
+#: A report says what it is on its first line. Without that it reads as
+#: something that came into cat's head, which is worse where a person has
+#: just said they did not want one (kltm, 2026-12-21). The line names the
+#: kind and the reason in one; it is not a second message, which is what the
+#: separate "a meeting is called" used to be.
+MEETING_REPORTED = ("*My report for this meeting.* {why}, so I am holding.\n{short}\n_I start nothing by myself "
+                    "until any one of you tells me to carry on — a go-ahead, or what to do differently. The "
+                    "whole of it is <{address}|on the ledger>._")
+STATUS_REPORTED = ("*A status report, as asked for.*\n{short}\n_Nothing has stopped, and the whole of it is "
+                   "<{address}|on the ledger>._")
+OWED_REPORT = ("*The report {whose} asked for.*\n{short}\n_{who} told me to carry on before it was written, so "
+               "here it is and nothing is held up by it. The whole of it is <{address}|on the ledger>._")
 SPENDING_STOPPED = ("What this installation may spend has been stopped by the keeper of its budget on my host, so I "
                     "am starting nothing by myself until it says otherwise. What you ask of me goes on as always."
                     "{said}")

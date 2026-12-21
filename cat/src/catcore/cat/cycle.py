@@ -569,15 +569,32 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     short = str(said.get("in_short") or "").strip()
     if short:
         out += ["> " + "\n> ".join(short.splitlines()), ""]
-    out += [" ".join(one for one in about if one), "",
-            ("What follows is cat's own words, down to \"What changed\", which code put together from the "
-             "ledger."), ""]
+
+    # What a person can act on comes first: what cat proposes, and what is
+    # waiting on somebody. What was done, what the records now say, and how
+    # the stretch itself ran follow it (kltm, 2026-12-21: "put the interesting
+    # parts first (summaries, suggestions, etc) and do the detailed notes
+    # next"). The first reports read the other way round, and the proposal -
+    # the one paragraph needing an answer - was the fifth heading down.
+    given = facts(made)
+    out += section("What cat proposes", str(said.get("proposes") or ""))
+    asks = ([f"- {link(one['number'])} {one['title']}: recorded by cat as {one['known']}, provisional until a "
+             "person confirms it" for one in given["provisional_for_a_person_to_confirm"]]
+            + [f"- {link(one['number'])} {one['title']}: waits for its person's go-ahead"
+               for one in given["waiting_for_a_persons_go_ahead"]]
+            + [f"- {link(one['number'])} {one['title']}: its result is disputed by {one['by']}"
+               for one in given["disputed"]])
+    out += ["## For a person to answer", "", *(asks or ["Nothing."]), ""]
+    if kind == "meeting":
+        out += [("cat starts nothing by itself until a person tells it to carry on. Tell cat so in a channel "
+                 "thread, in your own words: a go-ahead, or what to do differently, which cat takes as its "
+                 "direction for the stretch that follows. Telling cat to stop working by itself ends it instead. "
+                 "Nothing need be said here: this report is a record, and cat does not read it back."), ""]
     out += section("What was done, and what was found", str(said.get("found") or ""))
     out += section("What failed, and why", str(said.get("failed") or ""))
-    out += section("What cat proposes", str(said.get("proposes") or ""))
 
-    given = facts(made)
-    out += ["## What changed", ""]
+    out += ["## What changed", "",
+            "_Down to here is cat's own words; what follows code put together from the ledger._", ""]
 
     # Every line with its heat is the dashboard's job, and the blackboard
     # keeps that current. A report says what moved in this stretch and
@@ -600,13 +617,6 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
         f"- {link(one['number'])} {one['title']}: {one['outcome'] or one['state']}"
         + (f"; cat's own assessment: {one['cats_assessment']}" if one["cats_assessment"] else "")
         for one in given["started_by_cat"]], "Nothing.")
-    asks = ([f"- {link(one['number'])} {one['title']}: recorded by cat as {one['known']}, provisional until a "
-             "person confirms it" for one in given["provisional_for_a_person_to_confirm"]]
-            + [f"- {link(one['number'])} {one['title']}: waits for its person's go-ahead"
-               for one in given["waiting_for_a_persons_go_ahead"]]
-            + [f"- {link(one['number'])} {one['title']}: its result is disputed by {one['by']}"
-               for one in given["disputed"]])
-    out += listed("For a person to answer", asks, "Nothing.")
     out += listed("Marks people set in this stretch", [
         f"- {link(one['number'])} {one['title']}: {one['mark']}" + (f" ({one['heat']:+d})" if one["heat"] else "")
         for one in given["marks_people_set"]])
@@ -617,12 +627,7 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     out += listed("Incidents", [f"- on {link(one['number'])}: incident {link(one['incident'])}"
                                for one in given["incidents"]])
     out += listed("Still running", [f"- {link(one['number'])} {one['title']}" for one in given["still_running"]])
-    if kind == "meeting":
-        out += ["## What happens next", "",
-                ("cat starts nothing by itself until a person tells it to carry on. Tell cat so in a channel "
-                 "thread, in your own words: a go-ahead, or what to do differently, which cat takes as its "
-                 "direction for the stretch that follows. Telling cat to stop working by itself ends it instead. "
-                 "Nothing need be said here: this report is a record, and cat does not read it back."), ""]
+    out += ["## About this report", "", " ".join(one for one in about if one), ""]
     return "\n".join(out).rstrip() + "\n"
 
 

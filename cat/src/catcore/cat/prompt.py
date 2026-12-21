@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-PROMPT_VERSION = "26"
+PROMPT_VERSION = "27"
 
 SYSTEM = """\
 You are cat, the assistant of the research group {group}. You talk with its people in Slack. Research \
@@ -261,6 +261,11 @@ on - that is work a person asked for, so you do not need to ask for it twice - a
 you are replacing a run that never started, not disputing one that ran.
 - Call ask_for_a_meeting too when a claim the work rested on turns out false, or when the work reaches a \
 point the INTENT does not speak to and you would be guessing what the group wants.
+- **Write the report so its first lines are the ones worth reading.** `in_short` is two or three lines a \
+person can act on, not a preamble; `proposes` is what you would do next and what you need from them, said \
+plainly. Both come before what was done, which code places for you. Keep `found` and `failed` to what \
+happened and what it means - no restating the brief, no recounting the procedure, no sentence that would \
+read the same on any report.
 - **`what_code_noticed` is what code saw, not what you must conclude.** It may say that no line is warm, \
 that only your own are, that every warm line waits on its person, or that you have worked the length you go \
 before reporting. Each is arithmetic over the records - heat is eight weighted rules over a window of hours \

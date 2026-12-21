@@ -93,12 +93,15 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     asked = [one for one in world.model.stepped if "what_code_noticed" in json.dumps(one[1], default=str)]
     assert asked, "cat is shown what code noticed, in the cycle"
     assert mode(world) == "awaiting-clearance" and stretch
-    # One message, and the finding leads it. Announcing the meeting first and
-    # then the report put two lines of procedure around one of substance
-    # (kltm, 2026-12-20), and with no run out there is no wait to explain.
+    # One message. Its first line says what it is and why, because a report
+    # that opens with its finding reads as something that came into cat's
+    # head (kltm, 2026-12-21) - but it is still one message, not the
+    # announcement and then the report, which put two lines of procedure
+    # around one of substance (kltm, 2026-12-20).
     reported = world.slack.posts[-1][2]
-    assert "rests on one source" in reported.split("\n")[0]
-    assert "I have worked as long as I go before reporting, so I am holding" in reported
+    lines = reported.split("\n")
+    assert lines[0] == "*My report for this meeting.* I have worked as long as I go before reporting, so I am holding."
+    assert "rests on one source" in lines[1], "the finding is next, not buried"
     assert "any one of you tells me to carry on" in reported
     assert not any("A meeting is called" in text for _, _, text in world.slack.posts)
 
@@ -130,7 +133,14 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     assert "### Lines of work people started or marked" not in report
     assert "a-person-spoke (+3)" not in report and f"[#{FIRST}]" in report
     assert f"- [#{follow}](https://github.com/example-org/ledger/issues/{follow}) Which of those pathways are in muscle?: done" in report
-    assert "## What happens next" in report and "tells it to carry on" in report
+    # What a person must answer is near the top now, not the last heading
+    # (kltm, 2026-12-21): the proposal, then what waits on somebody, then
+    # how to carry on. What was done and the counts follow them.
+    assert "## For a person to answer" in report and "tells it to carry on" in report
+    heads = [one for one in report.splitlines() if one.startswith("## ")]
+    assert heads[:3] == ["## What cat proposes", "## For a person to answer",
+                         "## What was done, and what was found"]
+    assert heads[-1] == "## About this report"
     # No decision record was written for the report's turn, and the model was asked for nothing else.
     # Two cycles have decision records now, not one: the cycle that ended the stretch is a cycle cat
     # ran and decided in, where before 2026-12-20 code ended it without asking cat anything.
