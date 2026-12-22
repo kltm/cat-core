@@ -61,7 +61,7 @@ def _serve(args: argparse.Namespace) -> int:
 
     from .cat import Cat
     from .drive import GoogleDrive
-    from .service import create_app
+    from .service import KITTENS, create_app
     from .store import Store
     from .web import WebSlack
     from .web_search import make as make_search
@@ -71,6 +71,11 @@ def _serve(args: argparse.Namespace) -> int:
     organization = settings.organization
     services = frozenset(one.name for one in settings.services or [])
     machines = settings.cloud is not None
+
+    # cat reaches its own kittens at this service's own address, and only
+    # where that address is the host's own: they are for cat alone.
+    kittens_at = (f"http://127.0.0.1:{args.port}{KITTENS}" if args.host in ("127.0.0.1", "localhost", "::1")
+                  else None)
 
     def factory() -> Cat:
         ledger = GitHubLedger(app_id=cfg.app_id, private_key=cfg.private_key, organization=organization,
@@ -91,7 +96,8 @@ def _serve(args: argparse.Namespace) -> int:
                   report_every_s=settings.cat.report_every_s,
                   index_path=str(cfg.state.parent / "index.json"),
                   corpus=cfg.corpus,
-                  tasks=bool(getattr(settings.cat, "tasks", False)))
+                  tasks=bool(getattr(settings.cat, "tasks", False)),
+                  kittens_at=kittens_at)
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))

@@ -22,11 +22,15 @@ from catcore.blackboard import signature
 from fastapi import FastAPI, Request, Response
 
 from . import arrivals
+from . import kittens as kittens_of
 from .cat import Cat
 
 WEBHOOK = "/cat/webhook"
 SLACK = "/cat/slack/events"
 HEALTH = "/cat/health"
+#: Where cat's own kittens are served. It is not under `/cat/`, which is the part of this service a host's
+#: front door lets in: this is for cat alone, on its own host.
+KITTENS = "/kittens"
 
 MAX_BODY = 5 * 1024 * 1024
 #: How long a worker waits for an arrival before it looks at the queue again.
@@ -131,6 +135,7 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
 
     app = FastAPI(title="cat-core cat", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cat = state
+    kittens_of.routes(app, KITTENS, lambda: getattr(held[0], "kittens", None))
 
     def refuse(status: int) -> Response:
         state.refused += 1

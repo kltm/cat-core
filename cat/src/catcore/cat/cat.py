@@ -27,13 +27,14 @@ from catcore.model import Model
 from . import corpus as corpus_of
 from . import cycle, gate, tools, turn
 from . import index as index_of
+from . import kittens as kittens_of
 from . import mode as mode_of
 from . import pages as pages_of
 from . import tasks as tasks_of
 from .notebook import REPOSITORY as NOTEBOOK
+from .prompt import LOOKUPS, system
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
-from .prompt import system
 from .slack import Message, Slack, thread_key, where
 from .store import Entry, Item, Store, Thread
 from .web_search import Search
@@ -122,7 +123,7 @@ class Cat:
                  channel: str = "", spending_path: str | None = None,
                  cycle_every_s: int | None = None, report_every_s: int | None = None,
                  index_path: str | None = None, corpus: Sequence[Any] = (),
-                 tasks: bool = False) -> None:
+                 tasks: bool = False, kittens_at: str | None = None) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
@@ -181,6 +182,15 @@ class Cat:
         self._mode: str | None = mode_of.read(self.store).mode
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
+        #: cat's own kittens (`kittens.py`), where the service has an
+        #: address for their server: light, reading-only agents cat starts
+        #: and is not held by. None: cat reads and searches in its own turn.
+        self.kittens: kittens_of.Kittens | None = None
+        self._kitten_tools: tuple[Any, ...] = ()
+        if kittens_at:
+            self.kittens = kittens_of.Kittens(model=self.model, context=self._kitten_context, group=group,
+                                              directive=directive, done=self._kitten_back, log=self.log)
+            self._kitten_tools = (self.kittens.middleware(kittens_at, LOOKUPS),)
 
     def knows(self, classes: Mapping[str, str] | Sequence[str]) -> None:
         """The runner classes a Brief may name here, each with what it is
@@ -483,6 +493,8 @@ class Cat:
         try:
             if item.people:
                 self._message(Message(**item.payload["message"]))
+            elif "kitten" in item.payload and item.thread != CYCLE:
+                self._kitten_returns(item)
             elif item.thread == CYCLE:
                 self._cycle(item)
             else:
@@ -599,7 +611,9 @@ class Cat:
         system_now, documents = self.system, dict(self.documents)
         out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
                        keep=lambda: self.store.save(thread),
-                       say=lambda text: self.slack.post(thread.channel, thread.root or None, text))
+                       say=lambda text: self.slack.post(thread.channel, thread.root or None, text),
+                       more=self._kitten_tools, carried=self._carried(thread.key))
+        self._carries(thread.key, out.carried)
         if out.text:
             self.slack.post(thread.channel, thread.root or None, out.text)
             thread.history.append(Entry(kind="cat", text=out.text, at=self.now().isoformat()))
@@ -618,6 +632,79 @@ class Cat:
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
+
+    # ------------------------------------------------------------------
+    # cat's own kittens
+    # ------------------------------------------------------------------
+
+    def _kitten_context(self) -> tools.Context:
+        """What a kitten's tools work with: cat's ways of reading, and a
+        thread of its own that is kept nowhere. Only the tools that read are
+        ever given to one (`kittens.LOOKS`)."""
+        return tools.Context(client=self.client, slack=self.slack, thread=Thread(key="kitten", channel="", root=""),
+                             account=self.account, ledger=self.ledger, classes=(), answered=self.answered,
+                             now=self.now, on_write=self._asked, search=self.search,
+                             kit_repositories=self.kit_repositories, alone=True, mode=self._state,
+                             drive=self.drive,
+                             search_index=self._near if self.index is not None else None,
+                             corpus=self._of_the_corpus if self.corpus.sources else None,
+                             read_page=self._reads_a_page)
+
+    def _carried(self, key: str) -> dict[str, Any]:
+        """What the kittens' middleware kept at the end of this thread's
+        last turn: the tasks that are out. The thread is cat's, so cat
+        carries it from turn to turn."""
+        if self.kittens is None:
+            return {}
+        try:
+            kept = json.loads(self.store.fact(f"kittens:{key}") or "{}")
+        except ValueError:
+            return {}
+        return kept if isinstance(kept, dict) else {}
+
+    def _carries(self, key: str, carried: Mapping[str, Any]) -> None:
+        if self.kittens is None or not carried:
+            return
+        self.store.note(f"kittens:{key}", json.dumps(carried, default=str))
+        for task in carried.get("async_tasks") or {}:
+            if not self.store.fact(f"kitten:{task}"):
+                self.store.note(f"kitten:{task}", key)
+
+    def _kitten_back(self, task: str, status: str, answer: str) -> None:
+        """A kitten has finished. Its answer goes to the thread that
+        started it, as an item of that thread's own, so that cat takes a
+        turn on it there. Called from the kitten's own thread."""
+        key = None
+        for _ in range(40):
+            # The turn that started it notes where it was started as its
+            # round of tools ends, which a quick kitten can beat.
+            key = self.store.fact(f"kitten:{task}")
+            if key:
+                break
+            threading.Event().wait(0.25)
+        if not key:
+            self.log.write("kitten left alone", task=task, reason="no thread")
+            return
+        if key == CYCLE:
+            with self._lock(CYCLE):
+                thread = self.store.thread(CYCLE, "", "")
+                thread.history.append(Entry(kind="kitten", id=f"kitten:{task}:{status}", at=self.now().isoformat(),
+                                            text=json.dumps(_found(task, status, answer))))
+                self.store.save(thread)
+            self.wakes("a kitten", f"{CYCLE}:kitten:{task}:{status}")
+            return
+        self.store.put(f"kitten:{task}:{status}", key, False, {"kitten": task, "status": status, "answer": answer})
+
+    def _kitten_returns(self, item: Item) -> None:
+        """cat's turn on what a kitten found, in the thread that asked."""
+        with self._lock(item.thread):
+            thread = self.store.thread(item.thread)
+            if _answered(thread, item.key):
+                return
+            if not any(one.id == item.key for one in thread.history):
+                thread.history.append(Entry(kind="kitten", id=item.key, at=self.now().isoformat(), text=json.dumps(
+                    _found(item.payload["kitten"], item.payload.get("status", ""), item.payload.get("answer", "")))))
+            self._turn(thread, None, None)
 
     # ------------------------------------------------------------------
     # A cycle of autonomous mode
@@ -728,8 +815,10 @@ class Cat:
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text)
-            out = turn.run(thread, system_now, self.model, ctx, CYCLE_LIMITS, names=self._name, zone=self.zone,
-                           keep=lambda: self.store.save(thread))
+            out = turn.run(thread, system_now, self.model, ctx, CYCLE_LIMITS,
+                           names=self._name, zone=self.zone, keep=lambda: self.store.save(thread),
+                           more=self._kitten_tools, carried=self._carried(CYCLE))
+            self._carries(CYCLE, out.carried)
             decided = ctx.decided or {}
             summary = str(decided.get("summary") or out.text or
                           f"The cycle ended with no decision of the model's ({out.stopped or 'it said nothing'}).")
@@ -1031,6 +1120,15 @@ class Cat:
             return self._locks.setdefault(key, threading.Lock())
 
 
+def _found(task: str, status: str, answer: str) -> dict[str, Any]:
+    """What a kitten brought back, as cat is given it."""
+    if status == "success":
+        return {"lookup": task, "what_it_found": answer,
+                "note": "This is what the lookup found, not what is true. Weigh it, and answer from it."}
+    return {"lookup": task, "it_did_not_finish": answer or status,
+            "note": "Say so plainly, and do the reading yourself or start it again if it still matters."}
+
+
 def _answered(thread: Thread, entry: str) -> bool:
     """Whether a message or an event, taken up again after a stop, was
     already answered: something was posted after it, or the thread went on.
@@ -1040,7 +1138,7 @@ def _answered(thread: Thread, entry: str) -> bool:
         return False
     # Words that code posted for an event are themselves its answer.
     return thread.history[at].kind == "posted" or any(
-        one.kind in ("cat", "posted", "person", "event") for one in thread.history[at + 1:])
+        one.kind in ("cat", "posted", "person", "event", "kitten") for one in thread.history[at + 1:])
 
 
 def _value(given: Any) -> Any:

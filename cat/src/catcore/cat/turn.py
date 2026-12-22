@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -77,6 +77,10 @@ class Outcome:
     seconds: float = 0.0
     #: How many asides were said in the thread while the turn worked.
     asides: int = 0
+    #: What the agent's middleware keeps of its own between turns, as the
+    #: turn left it: the tasks cat's kittens are out on. The thread is cat's
+    #: and not the framework's, so cat carries this from turn to turn.
+    carried: dict[str, Any] = field(default_factory=dict)
 
 
 def model_down(cause: str) -> str:
@@ -105,7 +109,7 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
     longer than the budget its oldest turns are left out, a whole turn at a
     time. A call with no result (the service stopped between the two) is
     left out, since a model is not given a call without its result."""
-    newest = max((i for i, one in enumerate(history) if one.kind in ("person", "event")), default=0)
+    newest = max((i for i, one in enumerate(history) if one.kind in ("person", "event", "kitten")), default=0)
     results = {one.call_id for one in history if one.kind == "result"}
     turns: list[list[Said]] = []
     for i, one in enumerate(history):
@@ -114,6 +118,9 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
         elif one.kind == "event":
             made = Said(role="person",
                         text=f"[{_time(one.at, zone)}] An event from the blackboard, as data:\n{one.text}")
+        elif one.kind == "kitten":
+            made = Said(role="person",
+                        text=f"[{_time(one.at, zone)}] A lookup you started has come back, as data:\n{one.text}")
         elif one.kind in ("cat", "posted"):
             made = Said(role="model", text=one.text)
         elif one.kind == "call":
@@ -128,7 +135,7 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
                         text=one.text[:OLD_RESULT] + " [cut short]" if old else one.text)
         else:
             continue
-        if one.kind in ("person", "event") or not turns:
+        if one.kind in ("person", "event", "kitten") or not turns:
             turns.append([])
         turns[-1].append(made)
     while len(turns) > 1 and sum(len(one.text) for turn in turns for one in turn) > budget:
@@ -177,7 +184,8 @@ def _windowed(messages: list[Any], budget: int) -> list[Any]:
 def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, *,
         names: Callable[[str], str], zone: str = "America/Los_Angeles",
         clock: Callable[[], float] = time.monotonic, keep: Callable[[], None] = lambda: None,
-        say: Callable[[str], None] = lambda _text: None) -> Outcome:
+        say: Callable[[str], None] = lambda _text: None, more: Sequence[Any] = (),
+        carried: Mapping[str, Any] | None = None) -> Outcome:
     """Run one turn on a thread whose newest entry is what the turn answers.
     `keep` is called after each tool is called, so that a turn the service
     stopped in the middle of goes on from what it had done.
@@ -186,8 +194,13 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
     those calls are made. Such text was kept in the thread's history, where
     only the model read it, and the person waited in silence for however
     long the work took. Left out, the turn says nothing until it ends,
-    which is what a cycle and a report want."""
-    out = Outcome()
+    which is what a cycle and a report want.
+
+    `more` is middleware of the framework's for this turn's agent, with the
+    tools it brings, and `carried` what it kept at the end of the turn
+    before (`Outcome.carried`)."""
+    out = Outcome(carried={name: dict(kept) if isinstance(kept, dict) else kept
+                           for name, kept in (carried or {}).items()})
     allowed = max(0, min(limits.steps, limits.question_steps - thread.question_steps))
     started = clock()
 
@@ -208,7 +221,7 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
         out.stopped = over()
         if out.stopped is None:
             _works(thread, system, model, ctx, limits, out, over=over, spent=spent, names=names, zone=zone,
-                   keep=keep, say=say)
+                   keep=keep, say=say, more=more)
         if out.stopped:
             last = model.step(system, [*shown(thread.history, names, zone, limits.context),
                                        Said(role="person", text=LAST_STEP)], [])
@@ -229,7 +242,8 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
 
 def _works(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, out: Outcome, *,
            over: Callable[[], str | None], spent: Callable[[int, int, int], None],
-           names: Callable[[str], str], zone: str, keep: Callable[[], None], say: Callable[[str], None]) -> None:
+           names: Callable[[str], str], zone: str, keep: Callable[[], None], say: Callable[[str], None],
+           more: Sequence[Any] = ()) -> None:
     """The agent's loop, until the model answers, a tool ends the turn, or a
     limit is reached (`out.stopped`). Each call the model asks for is written
     to the thread before it is made, and each result as it comes back."""
@@ -247,7 +261,11 @@ def _works(thread: Thread, system: str, model: Model, ctx: tools.Context, limits
         def call(**given: Any) -> str:
             # The arguments are the model's own, as it wrote them: a tool
             # says what it lacks, and nothing between checks them for it.
-            made = pending.popleft() if pending and pending[0].name == name else None
+            # One at a time and in order, so the first call of this name
+            # still to be made is this one.
+            made = next((one for one in pending if one.name == name), None)
+            if made is not None:
+                pending.remove(made)
             text = tools.call(ctx, name, made.arguments if made is not None else given)
             if made is not None:
                 result(made, text)
@@ -260,15 +278,25 @@ def _works(thread: Thread, system: str, model: Model, ctx: tools.Context, limits
                                       args_schema=tool.parameters, infer_schema=False)
          for tool, _ in tools.TOOLS.values()],
         system_prompt=system,
-        middleware=[_Shown(limits.context, frozenset(tool.name for tool in tools.offered(ctx)))])
+        middleware=[_Shown(limits.context, frozenset(
+            [*(tool.name for tool in tools.offered(ctx)),
+             *(str(tool.name) for one in more for tool in getattr(one, "tools", None) or [])])), *more])
     given = [message(one) for one in shown(thread.history, names, zone, limits.context)]
-    stream = agent.stream({"messages": given}, {"recursion_limit": 4 * max(1, limits.steps) + 20, "max_concurrency": 1},
+    stream = agent.stream({"messages": given, **out.carried},
+                          {"recursion_limit": 4 * max(1, limits.steps) + 20, "max_concurrency": 1},
                           stream_mode="updates")
     try:
         for update in stream:
             answered = False
-            for made in (one for part in update.values() if isinstance(part, dict)
-                         for one in part.get("messages") or []):
+            parts = [part for given_by in update.values()
+                     for part in (given_by if isinstance(given_by, list | tuple) else [given_by])
+                     if isinstance(part, dict)]
+            for part in parts:
+                # What middleware keeps of its own: carried to the next turn.
+                for name, kept in part.items():
+                    if name != "messages" and isinstance(kept, dict):
+                        out.carried[name] = {**(out.carried.get(name) or {}), **kept}
+            for made in (one for part in parts for one in part.get("messages") or []):
                 if isinstance(made, AIMessage):
                     out.steps += 1
                     usage = made.usage_metadata or {}

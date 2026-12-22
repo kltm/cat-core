@@ -200,6 +200,32 @@ section for a part before changing that part.
   general-purpose subagent, that describe tools cat must not have.
   DeepAgents' middleware is made to be put on this agent one piece at a
   time, which is how it is to come to cat, each piece measured.
+- **cat keeps kittens of its own, and is not held by them** (`cat/.../kittens.py`,
+  `v1.0.0-rc17`). cat is the live mind that holds the bigger picture; a
+  kitten holds one task and is kept clear of the rest. A kitten here is a
+  light agent in cat's own process, given one thing to look up or read and
+  only the tools of cat's that read (`LOOKS`). cat starts one with
+  DeepAgents' asynchronous-subagent middleware, the first of its middleware
+  on cat, and ends its turn; the kitten's answer comes back to the thread
+  that started it as an item of that thread's own (`_kitten_back`), and cat
+  answers from it there. With the installation's real model a question that
+  wanted thirteen reads cost cat two steps of about eight thousand tokens,
+  where reading in its own turn had cost twenty-seven to a hundred and
+  seven thousand. **The middleware speaks the Agent Protocol to a server,
+  and the server is cat's own**: `kittens.routes` puts as much of the
+  protocol as the middleware calls on cat's service under `/kittens`, which
+  is not under `/cat/` and so is not what a host's front door lets in, and
+  a caller proves itself by a secret made at start. cat is given an address
+  for it only where the service listens on the host's own address. **The
+  thread is cat's, so cat carries what the middleware keeps** (`async_tasks`)
+  from turn to turn in its own store (`Outcome.carried`). **cat is told of
+  its kittens in this system's words** (`prompt.LOOKUPS`), given to the
+  middleware in place of its own, which had cat hand a person each task's
+  id. A kitten that needs a shell, hours, or a machine is still a run of a
+  runner class, asked of the blackboard: the blackboard keeps admission,
+  the record, and acceptance. What is lost when cat's service restarts is
+  the kittens that were out, which cat then finds gone when it asks after
+  them. `tests/live/try_lookup.py` is the trial with a real model.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in
