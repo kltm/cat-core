@@ -180,6 +180,14 @@ def update(
     for line in did:
         typer.echo(line)
     typer.echo(f"{len(did)} change(s) in the organization")
+    # The organization's copy is written in a form of its own (the keys in
+    # the contract's order). A file edited by hand is the same settings in
+    # another form, and committing it over that copy, or on top of it, makes
+    # two that differ: on 2026-12-21 a rebase of such a commit left a block
+    # of the settings twice in the file.
+    if settings.read_text() != setup_module.operations_files(conf)["settings.yaml"]:
+        typer.echo(f"{settings} is not in the form written to the organization. Take that copy before committing "
+                   "this file (in its clone: `git checkout settings.yaml && git pull`), and give the host that one.")
     out.mkdir(parents=True, exist_ok=True)
     cats = update_module.look_at_cat(conf, settings_sha256=_sha(settings))
     rendered = {**host_module.render(conf), **(host_module.render_cat(conf) if cats is not None else {})}

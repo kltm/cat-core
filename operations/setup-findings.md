@@ -639,3 +639,30 @@ own tests where one is available.
   again corrected, or says in a thread what it cannot satisfy. **The general
   form: a record the system refuses still has work in it, and anything that
   ends outside the state table is outside everything that sweeps it.**
+
+## The settings file has a form, and a night's upgrade has a time (2026-12-21)
+
+- **`update` writes the organization's `settings.yaml` in a form of its
+  own, and that copy is the one to keep.** The keys are in the contract's
+  order. A file edited by hand holds the same settings in another form, and
+  three places then have to agree: the organization's copy (compared by
+  `check` with the form `update` writes), and each service's copy on the
+  host (compared by checksum with the file given). For `v1.0.0-rc14` a block
+  was added by hand in a different place from where the form puts it,
+  `update` wrote the organization's copy correctly, and the hand-edited file
+  was then committed and rebased on top of it: the block was in the file
+  twice, and that was pushed. `check` said three things differed and was
+  right about all three. The order that avoids it: edit, run `update`, then
+  in the operations clone `git checkout settings.yaml && git pull`, and give
+  the host that file. `update` now says so when the file it was given is not
+  in the form it wrote. **Until the earlier release it had worked by luck:
+  each edit had changed a value on a line the form already had.**
+- **An install must not overlap the host's nightly package upgrade**
+  (`apt-daily-upgrade.timer`). On 2026-12-09 it ran in the same minute as an
+  install, re-executed systemd, cut the install script's connection, and
+  restarted a service a second time. Its time is randomized within about an
+  hour, so read the next run from the timer on the host
+  (`systemctl list-timers apt-daily-upgrade.timer`) and do not trust a
+  remembered window: this was carried for twelve days as a fixed half hour
+  with nothing saying why, and read to the operator as a rule nobody had
+  made.
