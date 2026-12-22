@@ -24,7 +24,7 @@ from catcore.blackboard import lines as lines_of
 from catcore.blackboard import spending as spending_of
 from catcore.blackboard.client import Client
 from catcore.blackboard.documents import Granted
-from catcore.blackboard.view import View, by_a_person, by_cat_alone
+from catcore.blackboard.view import View, by_a_person, by_cat_alone, starts_again
 from catcore.contracts import CONTRACT_VERSION, states
 
 from . import mode as mode_of
@@ -265,6 +265,7 @@ def shown(made: Prepared, now: datetime, address: str,
                 "waits_for": "that person's go-ahead, which is not yours to give"
                 if view.state == "briefed" and not yours and view.held is None else None,
                 "outcome": getattr(run, "outcome", None) if run is not None else None,
+                "the_blackboard_is_starting_it_again": True if starts_again(view) else None,
                 "provisional": True if view.provisional else None,
                 "came_from": lines_of.parents_of(view) or None,
                 "assessed_by": sorted({who for (_, who) in view.assessments}) or None}

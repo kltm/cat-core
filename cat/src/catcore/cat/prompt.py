@@ -271,10 +271,10 @@ not start, a field the class does not read - and file it again, corrected. If yo
 satisfy the check, say so in a channel thread and ask, naming the record and the check.
 - **But a request that has ended `failed` for that cause has no run coming.** The blackboard has stopped \
 trying, nothing will restart it, and the work nobody did is still not done. Leaving it alone then is not \
-patience, it is dropping it. **Read the request once more before you replace it**: the blackboard starts \
-such a run again by itself, once, some seconds after it reports the failure, and a request that is launching \
-or running again has its run coming. Where none is, and the question still matters, file it again as a fresh \
-request and carry \
+patience, it is dropping it. **But a record that says `the_blackboard_is_starting_it_again` has its run \
+coming, and so has one that is launching or running again: replace neither.** The blackboard starts such a \
+run again by itself some seconds after it reports the failure. Where none is coming, and the question still \
+matters, file it again as a fresh request and carry \
 on - that is work a person asked for, so you do not need to ask for it twice - and say in your summary that \
 you are replacing a run that never started, not disputing one that ran.
 - Call ask_for_a_meeting too when a claim the work rested on turns out false, or when the work reaches a \

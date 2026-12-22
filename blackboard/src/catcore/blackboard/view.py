@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from catcore.contracts import markers, model, validate
+from catcore.contracts import causes, markers, model, validate
 
 from .ledger import Comment, Issue
 
@@ -59,6 +59,27 @@ class MarkFact:
     @property
     def a_persons(self) -> bool:
         return by_a_person(self.by)
+
+
+def starts_again(view: View) -> bool:
+    """Whether the blackboard is about to start this record's work again by
+    itself: its run ended for a cause a second run may not meet, and it has
+    not yet had as many runs as that cause allows.
+
+    The blackboard reports the failure and then starts the next run, and
+    making a run takes some seconds. A reader in between sees a failed
+    record with nothing coming, which is not what it is: on 2026-12-21 cat
+    read one in that gap and filed a replacement fourteen seconds before
+    the retry was launched, so two runs went out for one question. This is
+    the rule the blackboard itself goes by (`_ended`, `_start_again`), for
+    a reader to go by too."""
+    run = view.runs.get(view.run_id or "")
+    if run is None or view.state not in ("failed", "timed-out") or view.brief_source is None:
+        return False
+    outcome = str(getattr(run.outcome, "value", run.outcome) or view.state)
+    cause = getattr(run.cause, "value", run.cause)
+    again = (outcome == "failed" and cause in causes.RETRYABLE) or outcome == "timed-out"
+    return again and view.launches < causes.LAUNCHES.get(cause or "", causes.LAUNCHES_DEFAULT)
 
 
 def by_cat_alone(who: model.Actor | None) -> bool:

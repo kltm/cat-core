@@ -18,7 +18,7 @@ from typing import Any
 
 from catcore.blackboard import spending
 from catcore.blackboard.client import Client
-from catcore.blackboard.view import by_cat_alone
+from catcore.blackboard.view import by_cat_alone, starts_again
 from catcore.contracts import markers
 from catcore.contracts import model as contracts
 from catcore.contracts.log import Log
@@ -572,6 +572,7 @@ class Cat:
                     "request": number, "address": f"https://github.com/{self.ledger}/issues/{number}",
                     "title": view.issue.title, "event": kind, "run": reply.run_id,
                     "outcome": _value(reply.outcome), "cause": _value(reply.cause),
+                    **({"the_blackboard_is_starting_it_again": True} if starts_again(view) else {}),
                     "the_blackboard_said": tools.plain(comment.body, 6000)})))
             self._turn(thread, None, request, reply.run_id)
 

@@ -281,3 +281,32 @@ def test_a_synthesis_joins_what_several_records_found_and_is_in_each_of_their_li
     ledger.reopen(number)
     board.sweep(ledger.now().replace(year=2026, month=11))
     assert not ledger.issue(number).open
+
+
+def test_a_reader_is_told_when_the_blackboard_is_about_to_start_a_run_again() -> None:
+    """The blackboard reports a failure and then starts the next run, which
+    takes some seconds to make. On 2026-12-21 cat read a record in that gap,
+    took the failure for the end of it, and filed a replacement fourteen
+    seconds before the retry was launched: two runs for one question. The
+    rule the blackboard goes by is now one a reader can go by too."""
+    from types import SimpleNamespace
+
+    from catcore.blackboard.view import starts_again
+
+    def view(state: str, outcome: str | None, cause: str | None, launches: int, brief: str | None = "c1") -> object:
+        return SimpleNamespace(state=state, run_id="r-0001-01", launches=launches, brief_source=brief,
+                               runs={"r-0001-01": SimpleNamespace(outcome=outcome, cause=cause)})
+
+    # It never started: a second run is coming, and a third after that.
+    assert starts_again(view("failed", "failed", "did-not-start", 1))
+    assert starts_again(view("failed", "failed", "did-not-start", 2))
+    assert not starts_again(view("failed", "failed", "did-not-start", 3)), "and then no more"
+    # Most causes get the one launch somebody asked for and one of the blackboard's own.
+    assert starts_again(view("failed", "failed", "rate-limit", 1))
+    assert not starts_again(view("failed", "failed", "rate-limit", 2))
+    assert starts_again(view("timed-out", "timed-out", None, 1))
+    # A cause a second run would meet again is not started again, and neither is work that has not ended badly.
+    assert not starts_again(view("failed", "failed", "brief-not-answered", 1))
+    assert not starts_again(view("done", "accepted", None, 1))
+    assert not starts_again(view("launching", None, None, 1))
+    assert not starts_again(view("failed", "failed", "did-not-start", 1, brief=None))
