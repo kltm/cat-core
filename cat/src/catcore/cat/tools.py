@@ -1206,12 +1206,16 @@ def stand_on_known(ctx: Context, number: int, standing: str) -> dict[str, Any]:
 # ----------------------------------------------------------------------
 
 
-def ask_for_a_meeting(ctx: Context, reason: str, why: str) -> dict[str, Any]:
-    """In a cycle: cat's own call of a meeting. It is called when the cycle ends."""
+def ask_for_a_meeting(ctx: Context, reason: str, why: str, wait: bool = False) -> dict[str, Any]:
+    """In a cycle: cat's own call for a report, which is written when the
+    cycle ends. It holds cat only with `wait`."""
     if not ctx.alone or ctx.reporting:
         raise Refused("only-in-a-cycle")
-    ctx.meeting = {"reason": reason, "why": plain(why, 600)}
-    return {"asked": True, "note": "The meeting is called when this cycle ends. Start nothing more, and call decide."}
+    ctx.meeting = {"reason": reason, "why": plain(why, 600), "wait": bool(wait)}
+    after = ("You then hold until a person tells you to carry on." if wait else
+             "It holds nothing up: you carry on after it.")
+    return {"asked": True, "note": f"Your report is written when this cycle ends. {after} Start nothing more in "
+                                   "this cycle, and call decide."}
 
 
 def report(ctx: Context, found: str, failed: str = "", proposes: str = "", in_short: str = "") -> dict[str, Any]:
@@ -1513,12 +1517,13 @@ def call_meeting(ctx: Context) -> dict[str, Any]:
 
 
 def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:
-    """A person read the report and tells cat to carry on, with a go-ahead
-    or a change of direction in their own words."""
+    """A person tells cat to carry on, with a go-ahead or a change of
+    direction in their own words: after a report that holds, or while cat
+    works by itself, where it is their word on what is next."""
     person = ctx.person()
     state = _state(ctx)
     was = state.mode
-    if was not in mode_of.SUSPENDED:
+    if not state.under_way:
         return _of_the_mode(ctx, state, was)
     said = plain(direction, 1200) or ctx.said()
     closed = _reports_read(ctx, state)
@@ -1812,7 +1817,8 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
     _tool(call_meeting, "The person asks you to stop starting work and report: you finish the runs that are out, "
           "write your report, and start nothing more until a person tells you to carry on. Only when they said so.",
           []),
-    _tool(clear_meeting, "The person tells you to carry on after your report. Only when they said so.", [],
+    _tool(clear_meeting, "The person tells you to carry on after your report, or tells you what is next while "
+          "you work by yourself. Only when they said so.", [],
           direction={"type": "string", "description": "What the person said is next, in a line or two of their "
                      "own meaning. Leave it out when they gave a plain go-ahead."}),
     _tool(assess, "Record an assessment of a result: the person's, or with mine=true your own, which stands "
@@ -1834,10 +1840,16 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           supersedes={"type": "array", "items": {"type": "integer"}}),
     _tool(comment, "Add a comment to a request, when it adds something.", ["number", "text"], number=_NUMBER,
           text=_TEXT),
-    _tool(ask_for_a_meeting, "Call a meeting yourself, when the work should stop for the group's people: the same "
-          "failure happened again, a claim the work rested on was refuted, or the work reached a point the INTENT "
-          "does not speak to.", ["reason", "why"],
-          reason={"type": "string", "enum": ["a-failure-repeated", "a-key-claim-refuted", "intent-unclear"]}, why=_TEXT),
+    _tool(ask_for_a_meeting, "Report to the group's people of your own accord: the same failure happened again, a "
+          "claim the work rested on was refuted, the work reached a point the INTENT does not speak to, or you "
+          "agree with something code noticed. The report holds nothing up and you carry on after it, unless you "
+          "pass wait=true.", ["reason", "why"],
+          reason={"type": "string", "enum": ["a-failure-repeated", "a-key-claim-refuted", "intent-unclear",
+                                             "a-period", "all-lines-cold", "only-cats-own-lines-warm",
+                                             "waiting-on-people", "overwhelmed"]}, why=_TEXT,
+          wait={"type": "boolean", "description": "True only when there is nothing you may rightly do next "
+                "without a person's answer. You then start nothing by yourself until one of them tells you to "
+                "carry on. Leave it out when you can name your own next step."}),
     _tool(report, "End the turn with your sections of the report. Call it last, once.", ["found"],
           found={"type": "string", "description": "What was done and what was found, each with its request's "
                  "number and how well supported it is."},

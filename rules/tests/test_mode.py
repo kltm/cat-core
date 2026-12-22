@@ -170,14 +170,67 @@ def test_a_stretch_runs_its_course_inside_cat_and_a_report_ends_it() -> None:
     # cat calls a meeting of its own accord, with its reason from the fixed list.
     state = mode_of.call_meeting(state, at=AT, reason="all-lines-cold")
     assert (state.mode, state.reason) == ("meeting", "all-lines-cold")
-    # The report is written, and cat starts nothing until a person says to carry on.
+    # The report is written. It is cat's own, so it holds nothing up: another
+    # stretch begins, with nothing to take up until something happens, and
+    # the report stands unanswered in it.
     state = mode_of.reported(state, at=AT, number=42)
-    assert (state.mode, state.reports) == ("awaiting-clearance", [42])
+    assert (state.mode, state.reports, state.cycles, state.resting) == ("autonomous", [42], {}, True)
     # A person's word begins a new stretch; the last one's cycles and
-    # direction do not carry into it.
+    # direction do not carry into it, and the reports are answered.
     state = mode_of.carry_on(state, at=AT, by="Ben Okafor", said="Look at the second pathway first.")
     assert (state.mode, state.cycles, state.direction) == ("autonomous", {}, "Look at the second pathway first.")
-    assert state.began == AT and state.reports == []
+    assert state.began == AT and state.reports == [] and not state.resting
+
+
+def test_a_report_holds_cat_only_where_a_person_called_it_or_cat_said_it_must_wait() -> None:
+    """Until 2026-12-21 every report held cat until a person spoke. A report
+    is where people and cat take stock and is not an end in itself (kltm),
+    so the hold is kept for the two cases that are one: a person asked for
+    the meeting, or cat said it could not go on without an answer."""
+    def begun() -> mode_of.State:
+        return mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+
+    # A person's meeting holds, as it always did, and cat cannot wave that off.
+    state = mode_of.call_meeting(begun(), at=AT, by="Ana Lopez", wait=False)
+    assert mode_of.after_report(state) == "holds"
+    assert mode_of.reported(state, at=AT, number=7).mode == "awaiting-clearance"
+    # cat's own holds where cat said it must wait.
+    state = mode_of.call_meeting(begun(), at=AT, reason="intent-unclear", wait=True)
+    assert mode_of.reported(state, at=AT, number=8).mode == "awaiting-clearance"
+    # Any other report of cat's own holds nothing up, and stands unanswered
+    # in the stretch that follows. Whose word turned the mode on is not who
+    # called a meeting, and holds nothing.
+    state = mode_of.call_meeting(begun(), at=AT, reason="a-period")
+    assert mode_of.after_report(state) == "carries-on"
+    state = mode_of.reported(state, at=AT, number=9)
+    assert (state.mode, state.reports, state.resting, state.by, state.began) == ("autonomous", [9], False, "", AT)
+    # All of it survives being written and read.
+    store = Store()
+    resting = mode_of.reported(mode_of.call_meeting(begun(), at=AT, reason="nothing-to-take-up"), at=AT, number=10)
+    mode_of.keep(store, resting)
+    assert mode_of.read(store).resting and mode_of.read(store).reports == [10]
+    assert "nothing to take up" in mode_of.read(store).means()
+    waiting = mode_of.call_meeting(begun(), at=AT, reason="intent-unclear", wait=True)
+    mode_of.keep(store, waiting)
+    assert mode_of.read(store).wait
+    # A cycle that writes something ends the rest; one that does nothing does not.
+    assert not mode_of.cycle_ran(resting, 1, "Filed a request.", wrote=True).resting
+    again = mode_of.reported(mode_of.call_meeting(begun(), at=AT, reason="nothing-to-take-up"), at=AT)
+    assert mode_of.cycle_ran(again, 1, "Nothing.", wrote=False).resting
+
+
+def test_a_persons_word_on_what_is_next_reaches_cat_with_nothing_held() -> None:
+    """A direction given in answer to a report that held nothing up would
+    reach nobody: the cycle is not the thread it was said in, and until
+    2026-12-21 only the lifting of a hold carried one across."""
+    state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+    state = mode_of.reported(mode_of.call_meeting(state, at=AT, reason="a-period"), at=AT, number=9)
+    later = AT + timedelta(hours=1)
+    told = mode_of.carry_on(state, at=later, by="Ben Okafor", said="Try the second source.")
+    assert (told.mode, told.direction, told.by, told.began) == ("autonomous", "Try the second source.", "Ben Okafor", later)
+    assert told.reports == [] and told.cycles == {}
+    # Outside a stretch there is still nothing to carry on from.
+    assert mode_of.carry_on(mode_of.State(), at=AT, by="Ben Okafor", said="Go.").mode == "event-driven"
 
 
 def test_a_meeting_a_person_asks_for_carries_no_reason_of_cats() -> None:

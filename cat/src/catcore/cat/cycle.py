@@ -91,6 +91,10 @@ class Prepared:
     reason: str = ""
     #: Cycles of this stretch, before this one, that started and wrote nothing.
     idle: int = 0
+    #: cat's reports that no person has answered yet, by each one's issue.
+    reports_unread: list[int] = field(default_factory=list)
+    #: cat reported that it had nothing to take up, and has written nothing since.
+    resting: bool = False
     #: cat's own draft kits, each as its notebook's index gives it.
     drafts: list[dict[str, Any]] = field(default_factory=list)
     unknown_rules: tuple[str, ...] = ()
@@ -148,6 +152,7 @@ def prepare(client: Client, organization: str, now: datetime, state: mode_of.Sta
         made.direction = plain(state.direction, 1500)
         made.decisions = {number: plain(summary, 1500) for number, summary in state.cycles.items()}
         made.cycle, made.last, made.idle = state.cycle, plain(state.last, 1500), state.idle
+        made.reports_unread, made.resting = list(state.reports), state.resting
 
     made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
                   if lines_of.is_record(view)}
@@ -288,11 +293,21 @@ def shown(made: Prepared, now: datetime, address: str,
         "what_you_are_granted": granted,
         "said_at_the_last_clearance": made.direction or None,
         "your_last_decision": made.last or None,
+        **({"your_reports_nobody_has_answered": {
+            "how_many": len(made.reports_unread), "their_issues": made.reports_unread,
+            "note": "A report of your own holds nothing up: carry on with what the newest one said you would do "
+                    "next. Do not write another that says the same thing. When several in a row have gone "
+                    "unanswered, weigh whether to work on or to wait for a person.",
+        }} if made.reports_unread else {}),
+        **({"you_are_resting": "You reported that you had nothing to take up, and nothing has been written "
+                               "since. This cycle woke because something happened. If it gives you work, take "
+                               "it up; if not, decide and say so. No further report is needed for the same "
+                               "thing."} if made.resting else {}),
         **({"what_code_noticed": {
             "these_are_observations_not_instructions": True,
             "seen": seen,
-            "what_to_do_with_them": "Weigh them against the records themselves. Where you agree that the stretch "
-                                    "should end, call it yourself with ask_for_a_meeting and say why in your own "
+            "what_to_do_with_them": "Weigh them against the records themselves. Where you agree that it is "
+                                    "time to report, do so with ask_for_a_meeting and say why in your own "
                                     "words. Where you disagree - a line is cold only because nothing has touched "
                                     "it, and you can see work on it that is unfinished - carry on and say so in "
                                     "your summary.",
@@ -460,6 +475,11 @@ def must_report(made: Prepared) -> str | None:
     twenty minutes to decide again that it had no move."""
     if made.mode != "autonomous" or made.granted.record is None:
         return None
+    # Said once. A cat that has reported it has nothing to take up, and has
+    # written nothing since, is resting; the same report again tells nobody
+    # anything, and before 2026-12-21 it was the hold that prevented it.
+    if made.resting:
+        return None
     return "nothing-to-take-up" if made.idle >= IDLE_CYCLES else None
 
 
@@ -506,12 +526,26 @@ def facts(made: Prepared) -> dict[str, Any]:
             "your_draft_kits": made.drafts}
 
 
-def report_shown(made: Prepared, now: datetime, address: str, kind: str) -> dict[str, Any]:
+#: What cat is told follows the report it is writing, by `mode.after_report`.
+AFTER = {
+    "holds": "You hold: you start nothing by yourself until a person tells you to carry on. Say plainly what "
+             "you need from them.",
+    "carries-on": "Nothing is held up. You carry on with what `proposes` says you will do first, so write it as "
+                  "a plan you will act on.",
+    "rests": "Nothing is held up, and you have nothing to take up: you start again when something happens. Say "
+             "what would give you work.",
+}
+
+
+def report_shown(made: Prepared, now: datetime, address: str, kind: str, after: str = "") -> dict[str, Any]:
     """What the turn that writes a report is given."""
     state = shown(made, now, address)
     state.pop("your_last_decision", None)
     state.pop("since_your_last_cycle", None)
-    return {"a_report_is_to_be_written": kind, **state,
+    state.pop("your_reports_nobody_has_answered", None)
+    state.pop("you_are_resting", None)
+    return {"a_report_is_to_be_written": kind,
+            **({"after_this_report": AFTER[after]} if after in AFTER else {}), **state,
             "your_decisions_in_this_stretch": [{"cycle": number, "decided": text}
                                                for number, text in sorted(made.decisions.items())] or "none",
             "what_code_will_add_to_the_report": facts(made)}
@@ -547,7 +581,7 @@ def status_said(made: Prepared, address: str, said: dict[str, Any]) -> str:
 
 
 def report_text(made: Prepared, now: datetime, address: str, kind: str, said: dict[str, Any],
-                reason: str = "", intent_version: str = "") -> str:
+                reason: str = "", intent_version: str = "", after: str = "holds") -> str:
     """A report as it is recorded: what cat says, in its sections, and what
     code adds from the records. The two are kept apart, and said to be."""
     def link(number: int) -> str:
@@ -566,7 +600,8 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
         return [f"### {head}", "", *(rows or [none]), ""]
 
     grant = made.granted.record
-    head = "The meeting's report" if kind == "meeting" else "A status report"
+    held = after == "holds"
+    head = ("The meeting's report" if held else "cat's report") if kind == "meeting" else "A status report"
     out = [f"# {head}", ""]
     about = []
     if made.began is not None:
@@ -579,7 +614,8 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
         about.append(f"Written {now.strftime('%Y-%m-%d %H:%M')} UTC. No stretch of autonomous mode is under way "
                      f"(the mode is `{made.mode}`).")
     if reason:
-        about.append(f"The meeting was called because {REASONS.get(reason, reason)}.")
+        about.append(f"{'The meeting was called' if held else 'cat wrote this report'} because "
+                     f"{REASONS.get(reason, reason)}.")
     if grant is not None and made.began is not None:
         about.append(f"cat started {made.drawn.started} of the {grant.runs_per_window} runs RESOURCES grants in "
                      f"a window (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")
@@ -604,7 +640,15 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
             + [f"- {link(one['number'])} {one['title']}: its result is disputed by {one['by']}"
                for one in given["disputed"]])
     out += ["## For a person to answer", "", *(asks or ["Nothing."]), ""]
-    if kind == "meeting":
+    if kind == "meeting" and not held:
+        what = ("cat has nothing to take up just now, and starts again when something happens: a result, a "
+                "request, or a person's word on what is next." if after == "rests" else
+                "cat carries on with what it proposes above, within what RESOURCES grants.")
+        out += [(f"This report holds nothing up. {what} Any person may tell cat in a channel thread to hold, or "
+                 "what to do differently, which cat takes as its direction from then on. Telling cat to stop "
+                 "working by itself ends it instead. Nothing need be said here: this report is a record, and "
+                 "cat does not read it back."), ""]
+    elif kind == "meeting":
         out += [("cat starts nothing by itself until a person tells it to carry on. Tell cat so in a channel "
                  "thread, in your own words: a go-ahead, or what to do differently, which cat takes as its "
                  "direction for the stretch that follows. Telling cat to stop working by itself ends it instead. "

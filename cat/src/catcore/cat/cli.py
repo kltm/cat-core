@@ -11,6 +11,13 @@ from typing import Any
 
 from . import config as config_module
 
+#: How many times a call to the model is tried again before cat tells a
+#: person it could not finish. The client waits between tries, for as long
+#: as the service says to. With one, a rate limit that lasted about a minute
+#: refused a person's message (2026-12-21) while the runs that had spent the
+#: quota, which try twice, went on.
+MODEL_RETRIES = 4
+
 
 def _classes(cat, organization: str, services: frozenset[str] = frozenset(), machines: bool = True) -> dict[str, str]:
     """The runner classes a Brief may name here, each with what it is for.
@@ -69,7 +76,7 @@ def _serve(args: argparse.Namespace) -> int:
         ledger = GitHubLedger(app_id=cfg.app_id, private_key=cfg.private_key, organization=organization,
                               ledger=settings.ledger)
         client = Client(ledger, blackboard=settings.blackboard.account)
-        cat = Cat(client, WebSlack(cfg.slack_token), make(cfg.model, cfg.model_key, timeout_s=120, retries=1),
+        cat = Cat(client, WebSlack(cfg.slack_token), make(cfg.model, cfg.model_key, timeout_s=120, retries=MODEL_RETRIES),
                   Store(cfg.state), account=settings.cat.account, ledger=cfg.ledger, classes={},
                   group=settings.cat.group or organization, directive=cfg.directive,
                   log=Log(cfg.log, "cat"), zone=settings.cat.zone or "America/Los_Angeles",

@@ -108,7 +108,10 @@ def main(argv: list[str]) -> int:
     kept.write_text(dump(model.Spending(
         kind="Spending", contract_version=CONTRACT_VERSION,
         state="stopped" if says == "stopped" else "ok",
-        good_until=ledger.now() + timedelta(seconds=-1 if says == "stale" else 3600),
+        # A day, so that the hour this trial moves its clock on when nothing is
+        # out does not outlive the record: at 3600 the cycle after that hour was
+        # left alone as stale, and the trial never showed what cat does next.
+        good_until=ledger.now() + timedelta(seconds=-1 if says == "stale" else 86400),
         reason="Turned over by this trial." if says != "ok" else None,
         keeper="try-cycle")))
     world.cat.spending_path = str(kept)
@@ -148,10 +151,10 @@ def main(argv: list[str]) -> int:
         history = world.cat.store.thread(cat_module.CYCLE).history
         # A stretch has no record on the ledger: what each cycle decided is
         # cat's own, in its log, and only the reason it chose a line is written.
-        records = {int((one.get("attributes") or {}).get("decision", {}).get("cycle", 0)):
-                   (one.get("attributes") or {}).get("decision")
-                   for one in world.log.lines if one.get("body") == "cycle"
-                   and (one.get("attributes") or {}).get("decision")}
+        # In the order the cycles ran, not by each one's own number: a report
+        # of cat's own begins another stretch, whose cycles count from one.
+        records = [(one.get("attributes") or {}).get("decision") for one in world.log.lines
+                   if one.get("body") == "cycle" and (one.get("attributes") or {}).get("decision")]
         starts = [i for i, one in enumerate(history) if one.kind == "event"]
         for at, start in enumerate(starts[shown_to:], shown_to + 1):
             end = starts[at] if at < len(starts) else len(history)
@@ -162,8 +165,8 @@ def main(argv: list[str]) -> int:
                     call = calls.get(one.call_id, {})
                     show(f"called {call.get('name')}", {"arguments": call.get("arguments"),
                                                          "returned": json.loads(one.text)})
-            if at in records:
-                show(f"cycle {at}: the decision record", records[at], 4000)
+            if at <= len(records):
+                show(f"cycle {at}: the decision record", records[at - 1], 4000)
             else:
                 print(f"\n--- cycle {at}: NO DECISION RECORD ---")
         shown_to = len(starts)

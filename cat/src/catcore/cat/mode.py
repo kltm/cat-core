@@ -13,8 +13,17 @@ it is, and the page of the state of the work does not publish it.
 A stretch is a period of time inside this state. Its one effect is to cause
 a report, which a person may ask for first, or wave off by telling cat to
 carry on before it is written; it may be endless, as long as there is work
-that is hot, or end because the work wrapped. Stopping for people to catch
-up is the whole of what it is for.
+that is hot, or end because the work wrapped.
+
+A report is where cat and the group's people take stock, and it is not an
+end in itself (kltm, 2026-12-21). So a report cat writes of its own accord
+holds nothing up: the stretch it closes is followed by another, and cat
+carries on with what the report said is next. cat holds - starts nothing by
+itself until a person tells it to carry on - in two cases only: a person
+called the meeting, or cat said in calling it that it could not go on
+without a person's answer. Until 2026-12-21 every report held, and across
+ten of them cat worked for about ten hours and was held for about a hundred
+and seventy-five.
 
 The guardrails that bind are outside cat and outside this state: a grant of
 nothing in RESOURCES, which leaves cat nothing it may start, the window the
@@ -47,6 +56,9 @@ MEANS = {
 SUSPENDED = ("meeting", "awaiting-clearance")
 #: The modes a person may set directly. A meeting is asked for, not set.
 SETTABLE = ("autonomous", "event-driven")
+#: cat's own reasons for a report after which it has nothing to take up: it
+#: rests until something happens, and does not report the same again.
+RESTS = ("nothing-to-take-up", "all-lines-cold", "waiting-on-people")
 
 
 @dataclass
@@ -81,6 +93,13 @@ class State:
     #: is a fact, and enough of them in a row is a stretch with nothing to
     #: take up, which is a reason to report (`cycle.must_report`).
     idle: int = 0
+    #: In a meeting cat called itself: cat said it cannot go on without a
+    #: person's answer, so its report holds as a person's meeting does.
+    wait: bool = False
+    #: cat reported that it had nothing to take up, and has written nothing
+    #: since. It starts no cycle on the clock alone and does not report the
+    #: same again; an event, or a person's word, is what brings it back.
+    resting: bool = False
 
     @property
     def under_way(self) -> bool:
@@ -105,6 +124,9 @@ class State:
         if self.mode in SUSPENDED and said:
             whose = f"{self.by} called the meeting." if self.by else "I called the meeting myself."
             said = f"{whose} {said}"
+        if self.mode == "autonomous" and self.resting and said:
+            said = (f"{said} Just now I have nothing to take up, and said so in a report: I start again when "
+                    "something happens, or when one of you tells me what is next.")
         if self.owed_to and said:
             said = f"{said} {self.owed_to} is still owed a report, and it is written whatever else I do."
         return said
@@ -147,6 +169,7 @@ def read(store: Store) -> State:
         reports=[number for number in (data.get("reports") or []) if isinstance(number, int)],
         idle=int(data.get("idle") or 0),
         owed_to=str(data.get("owed_to") or ""),
+        wait=bool(data.get("wait")), resting=bool(data.get("resting")),
     )
 
 
@@ -163,6 +186,8 @@ def keep(store: Store, state: State) -> None:
         "reports": state.reports,
         "idle": state.idle,
         "owed_to": state.owed_to,
+        "wait": state.wait,
+        "resting": state.resting,
     }))
 
 
@@ -182,25 +207,47 @@ def set_mode(state: State, mode: str, *, at: datetime, by: str = "", said: str =
     return State(mode=mode, since=at, by=by)
 
 
-def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "") -> State:
-    """A meeting: cat starts nothing more by itself and finishes what is
-    out, after which it writes the report. A person's call carries no
-    reason; cat's own names one from the fixed list. Outside a stretch
-    there is nothing to call."""
+def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", wait: bool = False) -> State:
+    """A report is called for. A person's call carries no reason and is a
+    meeting: cat starts nothing more by itself, finishes what is out, and
+    writes the report. cat's own names a reason from the fixed list, and
+    `wait` says cat cannot go on without a person's answer. Outside a
+    stretch there is nothing to call."""
     if state.mode != "autonomous":
         return state
     state.mode, state.since, state.by, state.reason = "meeting", at, by, reason
+    state.wait = bool(wait) and not by
     return state
+
+
+def after_report(state: State) -> str:
+    """What follows the report that closes this stretch: `holds`, where a
+    person called the meeting or cat said it must wait; `rests`, where cat's
+    own reason was that it had nothing to take up; `carries-on` otherwise."""
+    if state.mode == "meeting" and (state.by or state.wait):
+        return "holds"
+    return "rests" if state.reason in RESTS else "carries-on"
 
 
 def reported(state: State, *, at: datetime, number: int | None = None) -> State:
-    """cat's report that ends a stretch is written. cat starts nothing by
-    itself until a person tells it to carry on."""
-    if number is not None:
-        state.reports = [*state.reports, number]
-    if state.mode in ("autonomous", "meeting"):
-        state.mode, state.since = "awaiting-clearance", at
-    return state
+    """The report that closes a stretch is written.
+
+    A person's meeting, and cat's own where it said it must wait, hold: cat
+    starts nothing by itself until a person tells it to carry on. Any other
+    report of cat's own holds nothing up. Another stretch begins where this
+    one closed, so that the next report covers what follows it, and the
+    reports nobody has answered go with it: they are what a person's next
+    word closes, and how many there are is shown to cat."""
+    reports = [*state.reports, number] if number is not None else list(state.reports)
+    if state.mode not in ("autonomous", "meeting"):
+        state.reports = reports
+        return state
+    what = after_report(state)
+    if what == "holds":
+        state.reports, state.mode, state.since = reports, "awaiting-clearance", at
+        return state
+    return State(mode="autonomous", since=at, began=at, reports=reports, owed_to=state.owed_to,
+                 resting=what == "rests")
 
 
 def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> State:
@@ -218,9 +265,16 @@ def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> Sta
     2026-12-13). Said by anybody else, the hold lifts and the report stays
     owed, so that one person getting on with the work does not take away the
     summary another person asked for. Said after the report is written,
-    there is nothing to owe: it is on the ledger whatever happens next."""
-    if state.mode not in SUSPENDED:
+    there is nothing to owe: it is on the ledger whatever happens next.
+
+    Said while cat works by itself, with no hold to lift, it is a person's
+    word on what is next: a new stretch begins under it. Without this a
+    direction given in answer to a report that held nothing up reached
+    nobody, since the cycle is not the thread it was said in."""
+    if not state.under_way:
         return state
+    if state.mode == "autonomous":
+        return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=state.owed_to)
     # A report is pending only in a meeting: `reported` is what moves a
     # stretch on to awaiting-clearance, and it has the issue by then.
     pending = state.mode == "meeting"
@@ -257,4 +311,6 @@ def cycle_ran(state: State, cycle: int, summary: str, *, wrote: bool = True) -> 
     reason."""
     state.cycles = {**state.cycles, cycle: summary}
     state.idle = 0 if wrote else state.idle + 1
+    if wrote:
+        state.resting = False
     return state

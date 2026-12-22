@@ -114,6 +114,26 @@ section for a part before changing that part.
   that it was waiting on them, while 99 of 100 granted runs went unused.
   **A guardrail that fires only where assent is certain is inverted, not
   strict.**
+- **A report of cat's own holds nothing up** (`mode.py` `after_report`). A
+  report is where cat and the group's people take stock, and it is not an
+  end in itself (kltm, 2026-12-21). cat holds, starting nothing by itself
+  until a person tells it to carry on, in two cases only: a person called
+  the meeting, or cat said in calling for the report that it could not go on
+  without an answer (`ask_for_a_meeting` with `wait`). Otherwise another
+  stretch begins where the last closed, and the reports nobody has answered
+  go with it and are shown to cat. Until then every report held: across its
+  first ten, cat worked about ten hours and was held about a hundred and
+  seventy-five. **The hold had been doing a second job by accident, which
+  was keeping cat from saying the same thing twice**, so that is now said
+  outright: after reporting that it has nothing to take up, cat is
+  `resting`, the clock alone does not ask the model again, and
+  `must_report` is quiet until cat writes something or a person speaks. A
+  person's word while cat works by itself (`clear_meeting` outside a hold)
+  begins a stretch under it, because a direction given in answer to a
+  report that held nothing would otherwise reach nobody. What bounds work
+  nobody is reading is the grant, and cat's own judgement of how many
+  reports have gone unanswered; a number a group can declare for it is not
+  built.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

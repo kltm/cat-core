@@ -72,6 +72,14 @@ MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by mys
 MEETING_REPORTED = ("*My report for this meeting.* {why}, so I am holding.\n{short}\n_I start nothing by myself "
                     "until any one of you tells me to carry on — a go-ahead, or what to do differently. The "
                     "whole of it is <{address}|on the ledger>._")
+#: A report of cat's own, which holds nothing up (kltm, 2026-12-21: meetings
+#: and reports "are not ends unto themselves").
+REPORT_CARRIES_ON = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this: I am carrying on with "
+                     "what it says is next, within what RESOURCES grants. Any one of you may tell me to hold, or "
+                     "what to do differently. The whole of it is <{address}|on the ledger>._")
+REPORT_RESTS = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this. I have nothing to take up just "
+                "now, so I start again when something happens: a result, a request, or a word from any one of "
+                "you on what is next. The whole of it is <{address}|on the ledger>._")
 STATUS_REPORTED = ("*A status report, as asked for.*\n{short}\n_Nothing has stopped, and the whole of it is "
                    "<{address}|on the ledger>._")
 OWED_REPORT = ("*The report {whose} asked for.*\n{short}\n_{who} told me to carry on before it was written, so "
@@ -675,6 +683,11 @@ class Cat:
                     self._meeting(made, item, documents, reason=due)
                 return
             quiet = not made.events and woke_on == "the clock"
+            if quiet and made.resting:
+                # cat said it has nothing to take up. The clock alone does
+                # not ask it again; an event or a person does.
+                self.log.write("cycle left alone", reason="resting")
+                return
             if quiet and last and (now - datetime.fromisoformat(last)).total_seconds() < self.quiet_every_s:
                 self.log.write("cycle left alone", reason="nothing new")
                 return
@@ -740,7 +753,8 @@ class Cat:
                 # to bring cat back, and a wake asked for inside the cycle
                 # that is already running would be taken as one it has seen.
                 made.drawn = after
-                left = self._call_meeting(made, asked["reason"], str(asked.get("why") or ""))
+                left = self._call_meeting(made, asked["reason"], str(asked.get("why") or ""),
+                                          wait=bool(asked.get("wait")))
                 if left is not None:
                     self._meeting(made, item, documents, reason=asked["reason"], why=left)
 
@@ -805,8 +819,10 @@ class Cat:
         said = f"\n{allowed.said}" if allowed.said else ""
         self._tell(SPENDING_STOPPED.format(said=said) if not allowed.ok else SPENDING_RESUMED)
 
-    def _call_meeting(self, made: cycle.Prepared, reason: str, why: str) -> str | None:
-        """cat's own call of a meeting, with its reason from the fixed list.
+    def _call_meeting(self, made: cycle.Prepared, reason: str, why: str, wait: bool = False) -> str | None:
+        """cat's own call for a report, with its reason from the fixed list.
+        It holds cat only with `wait`, where cat said it cannot go on
+        without a person's answer.
         Calling one is a change of cat's own state, which nothing else needs
         to know: it is kept by cat and said in the group's channel, where
         the people who do need to know are.
@@ -814,13 +830,15 @@ class Cat:
         None when no stretch was under way to call a meeting of. Otherwise
         what cat said of its reason that still has to reach the thread:
         empty where this said it, because there is a wait to explain."""
-        state = mode_of.call_meeting(self._state(), at=self.now(), reason=reason)
+        state = mode_of.call_meeting(self._state(), at=self.now(), reason=reason, wait=wait)
         if state.mode != "meeting":
             self.log.write("meeting not called", reason=f"mode {state.mode}")
             return None
         self._keep_state(state)
         made.mode, made.reason = "meeting", reason
-        out = made.drawn.out
+        # Only a report that holds waits for the runs that are out. One that
+        # holds nothing up is written now and says what is still running.
+        out = made.drawn.out if mode_of.after_report(state) == "holds" else 0
         # Said only when there is a wait to explain. With no run out the
         # report is written in this same pass, and announcing the meeting
         # first made two messages of procedure around one of substance
@@ -838,7 +856,7 @@ class Cat:
         """A meeting is called: nothing is started, cat's own runs that are
         out are waited for, and then the report is written. `why` is what cat
         said of its own reason, where announcing the meeting did not say it."""
-        if made.drawn.out:
+        if made.drawn.out and mode_of.after_report(self._state()) == "holds":
             self.log.write("meeting waits", runs_out=made.drawn.out)
             return
         self._report("meeting", made, item, documents, None, reason or made.reason, why=why)
@@ -857,11 +875,12 @@ class Cat:
         because that is where the person who asked it reads."""
         says = kind == "status" and place is not None
         now = self.now()
+        after = mode_of.after_report(self._state()) if kind == "meeting" else ""
         address = f"https://github.com/{self.ledger}/issues"
         thread = self.store.thread(CYCLE, "", "")
         if not any(one.id == item.key for one in thread.history):
             thread.history.append(Entry(kind="event", id=item.key, at=now.isoformat(), text=json.dumps(
-                cycle.report_shown(made, now, address, kind), default=str)))
+                cycle.report_shown(made, now, address, kind, after), default=str)))
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
                             on_write=self._asked, alone=True, reporting=True, mode=self._state)
@@ -870,7 +889,8 @@ class Cat:
         said = ctx.reported or {"found": out.text or
                                 f"cat's own account was not written ({out.stopped or 'the model said nothing'})."}
         intent = documents.get("INTENT")
-        text = cycle.report_text(made, self.now(), address, kind, said, reason, getattr(intent, "version", "") or "")
+        text = cycle.report_text(made, self.now(), address, kind, said, reason,
+                                 getattr(intent, "version", "") or "", after=after or "holds")
         short = tools.plain(str(said.get("in_short") or ""), 600)
         thread.history.append(Entry(kind="cat", text=short or "A report was written.", at=self.now().isoformat()))
         self.store.save(thread)
@@ -890,8 +910,8 @@ class Cat:
         except Exception as err:  # noqa: BLE001 -- said in the log; a meeting's report is tried again at the next cycle
             self.log.write("report not written", error_class=type(err).__name__)
         if kind == "meeting":
-            # The stretch ends whether or not the issue was opened: cat has
-            # stopped either way, and a person tells it to carry on.
+            # The stretch closes whether or not the issue was opened. What
+            # follows is `after`: a hold, or another stretch at once.
             self._keep_state(mode_of.reported(self._state(), at=now, number=number))
         elif owed is not None:
             # A report somebody was owed, written while the work goes on: it
@@ -903,13 +923,17 @@ class Cat:
                 text = OWED_REPORT.format(address=at_address, short=short, whose=owed[0], who=owed[1])
             elif kind == "meeting":
                 mine = f"\n{tools.plain(why, 600)}" if why else ""
-                text = MEETING_REPORTED.format(address=at_address, short=f"{short}{mine}",
-                                               why=cycle.REASONS.get(reason) or "A meeting was called")
+                because = cycle.REASONS.get(reason) or "A meeting was called"
+                if after == "holds":
+                    text = MEETING_REPORTED.format(address=at_address, short=f"{short}{mine}", why=because)
+                else:
+                    text = (REPORT_RESTS if after == "rests" else REPORT_CARRIES_ON).format(
+                        address=at_address, short=f"{short}{mine}", why=because[:1].upper() + because[1:])
             else:
                 text = STATUS_REPORTED.format(address=at_address, short=short)
             self._tell(text.replace("\n\n", "\n"), place, listen=kind == "meeting")
-        self.log.write("report", report=kind, recorded=number is not None, at=number, stopped=out.stopped,
-                       steps=out.steps, seconds=out.seconds,
+        self.log.write("report", report=kind, recorded=number is not None, at=number, after=after or None,
+                       stopped=out.stopped, steps=out.steps, seconds=out.seconds,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
 
