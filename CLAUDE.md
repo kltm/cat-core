@@ -125,9 +125,19 @@ section for a part before changing that part.
   first ten, cat worked about ten hours and was held about a hundred and
   seventy-five. **The hold had been doing a second job by accident, which
   was keeping cat from saying the same thing twice**, so that is now said
-  outright: after reporting that it has nothing to take up, cat is
-  `resting`, the clock alone does not ask the model again, and
-  `must_report` is quiet until cat writes something or a person speaks. A
+  outright: once it has nothing to take up cat is `resting`, the clock
+  alone does not ask the model again, and `must_report` is quiet until cat
+  writes something or a person speaks. **Having nothing to take up is not a
+  report at all** (`v1.0.0-rc16`): code counts cat's idle cycles, and at
+  enough of them cat says one line in the group's channel, with what it
+  last decided, and rests. Two of four reports in one day had said only
+  that, and each had held cat until a person cleared it. **A rule that
+  changes what holds cat releases what the old rule was holding**
+  (`mode.released`): a kept state that holds for cat's own report and says
+  nothing of why is from before this rule, and is released at the next
+  tick, said in the channel, with a cycle woken at once. `rc13` had left
+  such a hold standing on the first installation, and the person who spoke
+  to cat that evening was told it was still waiting to be cleared. A
   person's word while cat works by itself (`clear_meeting` outside a hold)
   begins a stretch under it, because a direction given in answer to a
   report that held nothing would otherwise reach nobody. **What bounds work
@@ -150,6 +160,20 @@ section for a part before changing that part.
   client itself, for an agent framework that takes one. `tokens_cached` on
   a step, a turn, and a cycle's log line is how much of what was sent the
   service had kept from an earlier call.
+- **A caller of the blackboard keeps its picture of the ledger between
+  readings** (`blackboard/client.py` `records`). A record is read again
+  only when the ledger's stamp of its last change is not the one it was
+  read at. Before `v1.0.0-rc16` cat read every open record and every one
+  changed in thirty days, with all its comments, at each cycle and each
+  tick of its clock; measured on the first installation's ledger of 152
+  records, 229 seconds, and 6 with the picture kept. Three things keep it
+  honest: a reading made within `SETTLED_S` of a record's last change is
+  not kept, since the ledger stamps to the second; every record is read
+  whatever its stamp says each `CHECK_EVERY_S`, and one found changed under
+  an unchanged stamp is logged as `picture differed`, which is a fault to
+  look into; and an open record with no stamp in the span is read each
+  time. The picture holds nothing the ledger does not and is thrown away
+  with the process, so it is not a second record of the work.
 - **A turn runs in LangChain's agent, which is the loop DeepAgents is built
   on and the one the runners' agents run in** (`cat/.../turn.py`,
   `model/.../chat.py`). cat's own hand-written loop is gone: every cat and

@@ -81,6 +81,16 @@ REPORT_HOLDS_UNANSWERED = ("*A report from me.* {why}.\n{short}\n_With this one,
                            "unanswered as RESOURCES allows, so I am holding: I start nothing by myself until "
                            "any one of you tells me to carry on - a go-ahead, or what to do differently. The "
                            "whole of it is <{address}|on the ledger>._")
+#: Said once when cat has nothing to take up. It is not a report: nothing is
+#: written on the ledger for it and nothing is to be answered (kltm,
+#: 2026-12-21, of two reports in a day that said only this and each held cat
+#: until he cleared it: "cat is calling for unnecessary reports").
+RESTING = ("*I have nothing to take up just now.*{last}\n_I start again when something happens: a result, a "
+           "request, or a word from any one of you on what is next. Nothing is held up, and this needs no answer._")
+#: Said once when a hold an earlier release made is released by this one.
+RELEASED = ("_My last report was holding me under a rule that has changed: a report of mine no longer holds me "
+            "unless I say I must wait, or one of you called the meeting. I am carrying on with what it said is "
+            "next.{report} Any one of you may tell me to hold, or what to do differently._")
 REPORT_RESTS = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this. I have nothing to take up just "
                 "now, so I start again when something happens: a result, a request, or a word from any one of "
                 "you on what is next. The whole of it is <{address}|on the ledger>._")
@@ -250,6 +260,7 @@ class Cat:
         if looked and (now - datetime.fromisoformat(looked)).total_seconds() < every:
             return False
         self.store.note("cycle-looked", now.isoformat())
+        self._releases(now)
         self._mode = self._state().mode
         self._indexes()
         self._delivers()
@@ -644,6 +655,12 @@ class Cat:
                                  spending_path=self.spending_path, report_every_s=self.report_every_s)
             made.drafts = self._drafts()
             self._mode = made.mode
+            # The picture of the ledger is kept between readings, and every
+            # so often all of it is read to see that it has not drifted. A
+            # record found changed under an unchanged stamp is a fault.
+            reading = getattr(self.client, "picture", None) or {}
+            if reading.get("differed"):
+                self.log.write("picture differed", records=reading["differed"])
             if made.mode == "meeting" and made.began is not None:
                 self.store.note("cycle-at", now.isoformat())
                 self._meeting(made, item, documents)
@@ -680,11 +697,11 @@ class Cat:
             # that still does is a bound on cat's own repetition, and it
             # counts cat's judgements rather than making one.
             seen = cycle.noticed(made, self.store.waiting())
-            due = cycle.must_report(made)
-            if due is not None:
+            if cycle.must_report(made) is not None:
+                # Cycle after cycle cat found nothing to take up. That is
+                # said once, in a line, and cat rests: it is not a report.
                 self.store.note("cycle-at", now.isoformat())
-                if self._call_meeting(made, due, "") is not None:
-                    self._meeting(made, item, documents, reason=due)
+                self._rests(made)
                 return
             quiet = not made.events and woke_on == "the clock"
             if quiet and made.resting:
@@ -744,7 +761,7 @@ class Cat:
                     self.log.write("choice not recorded", line=lead.get("line"),
                                    error_class=type(err).__name__)
             self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
-                           seconds=out.seconds,
+                           seconds=out.seconds, picture=reading or None,
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                            read=ctx.reads, wrote=ctx.writes,
                            decided=bool(ctx.decided), recorded=recorded, decision=record,
@@ -767,6 +784,33 @@ class Cat:
         """cat's own state: whether it works by itself, and what the stretch
         under way holds. Nothing on the ledger says any of it."""
         return mode_of.read(self.store)
+
+    def _releases(self, now: datetime) -> None:
+        """Release a hold an earlier release made (`mode.released`), say so
+        in the group's channel, and wake for a cycle."""
+        state = mode_of.released(self._state(), at=now)
+        if state is None:
+            return
+        self._keep_state(state)
+        self.log.write("mode", was="awaiting-clearance", now=state.mode, by="a release")
+        address = f"https://github.com/{self.ledger}/issues"
+        report = f" The report is <{address}/{state.reports[-1]}|on the ledger>." if state.reports else ""
+        self._tell(RELEASED.format(report=report))
+        # A cycle now, and not at the clock's next quiet look: cat said what
+        # it would do next, and it has waited long enough to do it.
+        self.wakes("a release")
+
+    def _rests(self, made: cycle.Prepared) -> None:
+        """cat has nothing to take up: it says so once in the group's
+        channel, with what it last decided, and rests. Nothing is written
+        on the ledger and nothing is held."""
+        state = mode_of.rests(self._state())
+        if not state.resting:
+            return
+        self._keep_state(state)
+        last = tools.plain(made.last, 600)
+        self._tell(RESTING.format(last=f" {last}" if last else ""))
+        self.log.write("resting", cycle=made.cycle, idle=made.idle)
 
     def told_mode(self, state: mode_of.State) -> None:
         """A person changed cat's own state in a thread: it is kept, said in

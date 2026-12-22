@@ -414,6 +414,11 @@ def test_a_cold_ledger_is_shown_to_cat_and_does_not_end_the_stretch_by_itself() 
     assert reports(world) == [], "nothing reported: cat did not ask for a meeting"
 
     # When cat does agree, it ends the stretch itself and the reason is its own.
+    # (Its two cycles so far wrote nothing, which by itself would now be said
+    # in a line and rested on; the count is put back so that cat is asked.)
+    idle = mode_of.read(world.cat.store)
+    idle.idle = 0
+    mode_of.keep(world.cat.store, idle)
     world.ledger.later(3700)   # past the quiet gap, so the next cycle wakes
     world.model.steps += [
         calls("ask_for_a_meeting", reason="all-lines-cold", why="I have read every line and none has work left in it."),
@@ -426,33 +431,33 @@ def test_a_cold_ledger_is_shown_to_cat_and_does_not_end_the_stretch_by_itself() 
     assert (rested.mode, rested.resting) == ("autonomous", True) and len(reports(world)) == 1
 
 
-def test_a_report_of_cats_own_holds_nothing_up_and_is_said_once() -> None:
+def test_having_nothing_to_take_up_is_said_once_in_a_line_and_is_not_a_report() -> None:
     """Across its first ten reports cat worked about ten hours and was held
-    about a hundred and seventy-five, because every report stopped it until
-    a person spoke. A report is where people and cat take stock, not an end
-    (kltm, 2026-12-21), so cat's own holds nothing up. What the hold had
-    been doing by accident was keeping cat from saying the same thing again,
-    so that is now said outright: having reported that it has nothing to
-    take up, cat rests until something happens."""
+    about a hundred and seventy-five. Two of four in one day said only that
+    cat had found nothing to take up, cycle after cycle, and each held it
+    until a person cleared it (kltm, 2026-12-21: "cat is calling for
+    unnecessary reports and keeps needing to be cleared ... this is not a
+    tractable workflow"). That is now a line in the group's channel and a
+    rest: nothing is written on the ledger, nothing is to be answered, and
+    cat starts again when something happens."""
     from catcore.cat.cycle import IDLE_CYCLES
 
-    world, _ = began(calls("decide", summary="Nothing to start."))
+    world, _ = began(calls("decide", summary="Nothing to start: every line waits on its person."))
     state = mode_of.read(world.cat.store)
     state.idle = IDLE_CYCLES
     mode_of.keep(world.cat.store, state)
-    posts = len(world.slack.posts)
+    posts, asked = len(world.slack.posts), len(world.model.stepped)
 
-    # Code calls for the report, since cat did nothing cycle after cycle.
     world.ledger.later(3700)
-    world.model.steps += [REPORT]
     world.cycles()
     rested = mode_of.read(world.cat.store)
-    assert (rested.mode, rested.resting, rested.cycles) == ("autonomous", True, {})
-    assert len(reports(world)) == 1 and rested.reports == reports(world)
+    assert (rested.mode, rested.resting, sorted(rested.cycles)) == ("autonomous", True, [1])
+    # No report, and the model was not asked to write one.
+    assert reports(world) == [] and len(world.model.stepped) == asked
     said = world.slack.posts[-1][2]
-    assert len(world.slack.posts) == posts + 1 and said.startswith("*A report from me.* Cycle after cycle")
-    assert "Nothing is held up by this" in said and "nothing to take up just now" in said
-    assert report_text(world).startswith("# cat's report") and "holds nothing up" in report_text(world)
+    assert len(world.slack.posts) == posts + 1 and said.startswith("*I have nothing to take up just now.*")
+    assert "every line waits on its person" in said, "with what cat last decided, which is its reason"
+    assert "Nothing is held up, and this needs no answer" in said
 
     # The clock alone does not ask it again: the model is not called.
     world.ledger.later(7200)
@@ -460,19 +465,50 @@ def test_a_report_of_cats_own_holds_nothing_up_and_is_said_once() -> None:
     world.cat.wakes("the clock")
     while world.cat.works():
         pass
-    assert len(world.model.steps) == 1 and len(reports(world)) == 1
+    assert len(world.model.steps) == 1 and len(world.slack.posts) == posts + 1
 
     # Something happening does ask it, and cat is told it was resting. Doing
-    # nothing again is not reported again.
+    # nothing again is not said again.
     for turn in range(IDLE_CYCLES + 1):
         world.ledger.later(60)
         world.cat.wakes("an event", f"cycle:news-{turn}")
         while world.cat.works():
             pass
         world.model.steps += [calls("decide", summary="Nothing in it for me.")]
-    given = shown(world)
-    assert "you_are_resting" in given and given["your_reports_nobody_has_answered"]["how_many"] == 1
-    assert len(reports(world)) == 1 and mode(world) == "autonomous"
+    assert "you_are_resting" in shown(world)
+    assert reports(world) == [] and len(world.slack.posts) == posts + 1 and mode(world) == "autonomous"
+
+
+def test_a_hold_an_earlier_release_made_is_released_by_this_one() -> None:
+    """`v1.0.0-rc13` changed what holds cat and left standing a hold the old
+    rule had made five hours before. The person who then spoke to cat was
+    told it was still waiting to be cleared."""
+    world, _ = began(calls("decide", summary="Read the state."))
+    before = mode_of.read(world.cat.store)
+    # As a release before that one left it: cat's own report written, and holding.
+    mode_of.keep(world.cat.store, mode_of.State(mode="awaiting-clearance", since=before.since, began=before.began,
+                                                reason="intent-unclear", reports=[151], cycles=before.cycles))
+    posts = len(world.slack.posts)
+    world.ledger.later(1000)
+    world.model.steps += [calls("decide", summary="Carrying on with what the report said is next.")]
+    world.cat.ticks()
+    while world.cat.works():
+        pass
+    now = mode_of.read(world.cat.store)
+    assert (now.mode, now.reports, sorted(now.cycles)) == ("autonomous", [151], [1])
+    assert not world.model.steps, "and a cycle ran at once, not at the clock's next quiet look"
+    said = world.slack.posts[posts][2]
+    assert "a rule that has changed" in said and "/issues/151|on the ledger" in said
+    assert given_unanswered(world) == 1
+    # Said once: the next tick finds nothing to release.
+    count = len(world.slack.posts)
+    world.ledger.later(1000)
+    world.cat.ticks()
+    assert len([text for _, _, text in world.slack.posts[count:] if "a rule that has changed" in text]) == 0
+
+
+def given_unanswered(world: World) -> int:
+    return shown(world)["your_reports_nobody_has_answered"]["how_many"]
 
 
 def test_cat_holds_after_its_own_report_only_where_it_said_it_must_wait() -> None:

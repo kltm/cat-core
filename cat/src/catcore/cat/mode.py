@@ -96,10 +96,15 @@ class State:
     #: In a meeting cat called itself: cat said it cannot go on without a
     #: person's answer, so its report holds as a person's meeting does.
     wait: bool = False
-    #: cat reported that it had nothing to take up, and has written nothing
-    #: since. It starts no cycle on the clock alone and does not report the
+    #: cat said that it had nothing to take up, and has written nothing
+    #: since. It starts no cycle on the clock alone and does not say the
     #: same again; an event, or a person's word, is what brings it back.
     resting: bool = False
+    #: Why cat holds, where it does: `holds` for a person's meeting or cat's
+    #: own wait, `holds-unanswered` for the group's bound on reports nobody
+    #: has answered. Empty on a hold an earlier release made, when every
+    #: report held (`released`).
+    hold: str = ""
 
     @property
     def under_way(self) -> bool:
@@ -125,7 +130,7 @@ class State:
             whose = f"{self.by} called the meeting." if self.by else "I called the meeting myself."
             said = f"{whose} {said}"
         if self.mode == "autonomous" and self.resting and said:
-            said = (f"{said} Just now I have nothing to take up, and said so in a report: I start again when "
+            said = (f"{said} Just now I have nothing to take up, and have said so: I start again when "
                     "something happens, or when one of you tells me what is next.")
         if self.owed_to and said:
             said = f"{said} {self.owed_to} is still owed a report, and it is written whatever else I do."
@@ -170,6 +175,7 @@ def read(store: Store) -> State:
         idle=int(data.get("idle") or 0),
         owed_to=str(data.get("owed_to") or ""),
         wait=bool(data.get("wait")), resting=bool(data.get("resting")),
+        hold=str(data.get("hold") or ""),
     )
 
 
@@ -188,6 +194,7 @@ def keep(store: Store, state: State) -> None:
         "owed_to": state.owed_to,
         "wait": state.wait,
         "resting": state.resting,
+        "hold": state.hold,
     }))
 
 
@@ -253,10 +260,38 @@ def reported(state: State, *, at: datetime, number: int | None = None,
         return state
     what = after_report(state, most_unanswered)
     if what.startswith("holds"):
-        state.reports, state.mode, state.since = reports, "awaiting-clearance", at
+        state.reports, state.mode, state.since, state.hold = reports, "awaiting-clearance", at, what
         return state
     return State(mode="autonomous", since=at, began=at, reports=reports, owed_to=state.owed_to,
                  resting=what == "rests")
+
+
+def released(state: State, *, at: datetime) -> State | None:
+    """The stretch that follows a hold an earlier release made, or None
+    where there is no such hold.
+
+    Until `v1.0.0-rc13` every report held cat until a person spoke. A state
+    kept from then says `awaiting-clearance` for a report cat wrote of its
+    own accord and never said it must wait for, which no report does now.
+    The release that changed the rule left such a hold standing, and the
+    person who came to cat that evening was told it was still waiting to be
+    cleared (2026-12-21: "this is not a tractable workflow"). A rule that
+    changes what holds cat releases what the old rule was holding.
+
+    A person's meeting is not released, nor cat's own wait, nor a hold for
+    the group's bound: each of those says why it holds."""
+    if state.mode != "awaiting-clearance" or state.by or state.wait or state.hold:
+        return None
+    return State(mode="autonomous", since=at, began=at, reports=list(state.reports), owed_to=state.owed_to)
+
+
+def rests(state: State) -> State:
+    """cat has nothing to take up, and says so once: it starts no cycle on
+    the clock alone until it writes something or a person speaks. The
+    stretch goes on, and nothing is held."""
+    if state.mode == "autonomous":
+        state.resting = True
+    return state
 
 
 def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> State:

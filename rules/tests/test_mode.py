@@ -333,3 +333,30 @@ def test_a_group_may_say_how_many_reports_may_stand_unanswered() -> None:
     asked = mode_of.call_meeting(mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez"),
                                  at=AT, by="Ana Lopez")
     assert mode_of.after_report(asked, 5) == "holds"
+
+
+def test_only_a_hold_with_no_reason_of_the_new_rules_is_released() -> None:
+    """A hold an earlier release made is one cat's own report caused with
+    nothing said of why: no person called it, cat did not say it must wait,
+    and no bound of the group's was reached. Each of those is kept."""
+    old = mode_of.State(mode="awaiting-clearance", since=AT, began=AT, reason="intent-unclear", reports=[151])
+    later = AT + timedelta(hours=6)
+    freed = mode_of.released(old, at=later)
+    assert freed is not None
+    assert (freed.mode, freed.began, freed.reports, freed.cycles) == ("autonomous", later, [151], {})
+    for kept in (mode_of.State(mode="awaiting-clearance", by="Ana Lopez"),
+                 mode_of.State(mode="awaiting-clearance", wait=True),
+                 mode_of.State(mode="awaiting-clearance", hold="holds-unanswered"),
+                 mode_of.State(mode="meeting"), mode_of.State(mode="autonomous", began=AT), mode_of.State()):
+        assert mode_of.released(kept, at=later) is None
+    # A hold made now says why, so it is not taken for an old one.
+    state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+    waited = mode_of.reported(mode_of.call_meeting(state, at=AT, reason="intent-unclear", wait=True), at=AT, number=8)
+    bound = mode_of.reported(mode_of.call_meeting(mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez"),
+                                                  at=AT, reason="a-period"), at=AT, number=9, most_unanswered=1)
+    assert (waited.hold, bound.hold) == ("holds", "holds-unanswered")
+    assert mode_of.released(waited, at=later) is None and mode_of.released(bound, at=later) is None
+    # And it survives being written and read.
+    store = Store()
+    mode_of.keep(store, bound)
+    assert mode_of.read(store).hold == "holds-unanswered"

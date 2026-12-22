@@ -154,7 +154,7 @@ def prepare(client: Client, organization: str, now: datetime, state: mode_of.Sta
         made.cycle, made.last, made.idle = state.cycle, plain(state.last, 1500), state.idle
         made.reports_unread, made.resting = list(state.reports), state.resting
 
-    made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS)).items()
+    made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS), now=now).items()
                   if lines_of.is_record(view)}
 
     def view_of(number: int) -> View | None:
@@ -302,10 +302,10 @@ def shown(made: Prepared, now: datetime, address: str,
                     "next. Do not write another that says the same thing. When several in a row have gone "
                     "unanswered, weigh whether to work on or to wait for a person.",
         }} if made.reports_unread else {}),
-        **({"you_are_resting": "You reported that you had nothing to take up, and nothing has been written "
-                               "since. This cycle woke because something happened. If it gives you work, take "
-                               "it up; if not, decide and say so. No further report is needed for the same "
-                               "thing."} if made.resting else {}),
+        **({"you_are_resting": "The group's channel has been told that you have nothing to take up, and "
+                               "nothing has been written since. This cycle woke because something happened. "
+                               "If it gives you work, take it up; if not, decide and say so. Nothing more "
+                               "needs saying of it, and no report."} if made.resting else {}),
         **({"what_code_noticed": {
             "these_are_observations_not_instructions": True,
             "seen": seen,

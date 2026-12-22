@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+import threading
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import yaml
@@ -64,12 +65,43 @@ def _state_label(view: View) -> str | None:
     return said[0] if len(said) == 1 and said[0] in _STATES else None
 
 
+#: How fresh a record's last change may be and a reading of it still not be
+#: kept. The ledger stamps a change to the second, so a reading made in the
+#: second of one change may miss another that shares it.
+SETTLED_S = 5
+#: How long between readings of every record whatever its stamp says, which
+#: is the check that the picture kept has not drifted from the ledger.
+CHECK_EVERY_S = 3600
+
+
+def _settled(stamp: str, at: datetime) -> bool:
+    """Whether a record's last change is old enough for a reading to be kept."""
+    try:
+        changed = datetime.fromisoformat(stamp)
+    except ValueError:
+        return True   # a stamp that is not a time changes with every change
+    if changed.tzinfo is None:
+        changed = changed.replace(tzinfo=UTC)
+    return (at - changed).total_seconds() >= SETTLED_S
+
+
 class Client:
     def __init__(self, ledger: Ledger, *, blackboard: str) -> None:
         #: The ledger, reached as the caller's own account.
         self.ledger = ledger
         #: The account whose replies are the blackboard's.
         self.blackboard = blackboard
+        #: The picture of the ledger this caller keeps between readings: each
+        #: record as it was last read, with the ledger's stamp of its last
+        #: change then. It holds nothing the ledger does not, and is thrown
+        #: away with the process: the ledger is where the records are.
+        self._kept: dict[int, tuple[str, View]] = {}
+        self._checked: datetime | None = None
+        self._reading = threading.Lock()
+        #: What the last `records` did: how many records there were, how
+        #: many it read, whether it was a check, and which kept ones the
+        #: check found changed under a stamp that had not.
+        self.picture: dict[str, Any] = {}
 
     # ------------------------------------------------------------------
     # Asking
@@ -405,11 +437,50 @@ class Client:
         except UnicodeDecodeError:
             return None
 
-    def records(self, since: datetime) -> dict[int, View]:
+    def records(self, since: datetime, *, now: datetime | None = None) -> dict[int, View]:
         """Every open issue, and every issue changed since a time, as the
-        blackboard's replies give each: what the lines of work are reckoned from."""
-        numbers = {*self.ledger.open_issues(), *self.ledger.changed(since)}
-        return {number: self.read(number) for number in sorted(numbers)}
+        blackboard's replies give each: what the lines of work are reckoned from.
+
+        The picture is kept between readings. A record is read again only
+        when the ledger's stamp of its last change is not the one it was
+        read at, so a caller that looks every few minutes reads what
+        changed and not the whole ledger: until 2026-12-21 cat read every
+        open record and every one changed in thirty days, with all its
+        comments, at each cycle and each tick of its clock, about three
+        minutes of an installation with a hundred and fifty records.
+
+        Three things keep a kept picture honest. A reading made within a few
+        seconds of a record's last change is not kept, since another change
+        may share that second. Every record is read whatever its stamp says
+        once in a while, and one found changed under an unchanged stamp is
+        named in `picture`: that is the check for drift, and a difference
+        is a fault to look into. And a record with no stamp, an open one
+        nothing has touched since `since`, is read each time."""
+        at = now or datetime.now(UTC)
+        with self._reading:
+            stamps = self.ledger.changed_at(since)
+            numbers = sorted({*self.ledger.open_issues(), *stamps})
+            check = self._checked is None or (at - self._checked).total_seconds() >= CHECK_EVERY_S
+            out: dict[int, View] = {}
+            read_now, differed = 0, []
+            for number in numbers:
+                stamp, kept = stamps.get(number), self._kept.get(number)
+                if not check and stamp is not None and kept is not None and kept[0] == stamp:
+                    out[number] = kept[1]
+                    continue
+                view = self.read(number)
+                read_now += 1
+                if check and kept is not None and kept[0] == stamp and view != kept[1]:
+                    differed.append(number)
+                if stamp is not None and _settled(stamp, at):
+                    self._kept[number] = (stamp, view)
+                else:
+                    self._kept.pop(number, None)
+                out[number] = view
+            if check:
+                self._checked = at
+            self.picture = {"records": len(numbers), "read": read_now, "checked": check, "differed": differed}
+            return out
 
     def lines(self, since: datetime) -> tuple[list[Line], dict[int, View]]:
         """The lines of work among those records, with the records."""
