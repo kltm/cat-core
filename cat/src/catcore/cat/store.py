@@ -218,6 +218,13 @@ class Store:
             row = self._db.execute("SELECT value FROM facts WHERE name = ?", (name,)).fetchone()
         return row[0] if row else None
 
+    def facts(self, prefix: str) -> dict[str, str]:
+        """Every fact whose name begins with `prefix`, by its name."""
+        with self._lock:
+            rows = self._db.execute("SELECT name, value FROM facts WHERE substr(name, 1, ?) = ?",
+                                    (len(prefix), prefix)).fetchall()
+        return {name: value for name, value in rows}
+
     def note(self, name: str, value: str) -> None:
         with self._lock, self._db:
             self._db.execute(

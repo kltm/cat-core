@@ -170,3 +170,39 @@ def test_a_kitten_is_given_only_what_reads() -> None:
     assert not writes & kittens_of.LOOKS
     assert kittens_of.LOOKS <= set(tools.TOOLS), "each is a tool cat has"
     assert Call(id="c", name="x", arguments={}) and Step()
+
+
+def test_a_kitten_lost_when_the_service_restarts_is_told_to_the_thread_that_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An install restarts cat's service, and a kitten that is out is gone
+    with it. Its answer is the only thing that brings cat back to the
+    thread, so without this the person who asked was left with a line
+    saying cat was looking, and nothing after it."""
+    hold = threading.Event()
+
+    def never(said, tools):  # the kitten is still at its first step when the service stops
+        hold.wait(20)
+        return "too late"
+
+    world = with_kittens(
+        calls("start_async_task", description="Search the ledger for potassium channels.", subagent_type="lookup"),
+        "Looking through the ledger for that now.", kitten=Scripted(steps=[never]), monkeypatch=monkeypatch)
+    message = world.says(ANA, f"<@{world.slack.own_id()}> do we have anything on potassium channels?")
+    out = {name: what for name, what in world.cat.store.facts("kitten-out:").items() if what}
+    assert len(out) == 1 and "potassium channels" in next(iter(out.values()))
+
+    # The service stops and starts: another cat on the same store, and no kitten.
+    again = Cat(world.client, world.slack, world.model, world.cat.store, account=CAT, ledger=LEDGER,
+                classes=("Researcher",), group="Example Lab", answered=world.answered, now=world.ledger.now,
+                log=world.log, kittens_at="http://127.0.0.1:1/kittens")
+    monkeypatch.setattr("deepagents.middleware.async_subagents.get_sync_client", lambda **_: Direct(again.kittens))
+    world.model.steps += ["The lookup was lost when I was restarted, so I have not looked yet. I will look again."]
+    assert again.starts(world.ledger.now()) >= 1
+    while again.works():
+        pass
+    came = next(one for one in again.store.thread(message.key).history if one.kind == "kitten")
+    assert "lost with it" in json.loads(came.text)["it_did_not_finish"]
+    assert world.slack.posts[-1][2].startswith("The lookup was lost when I was restarted")
+    # Said once: the next start finds nothing out.
+    assert not [what for what in again.store.facts("kitten-out:").values() if what]
+    assert again._kittens_lost() == 0
+    hold.set()

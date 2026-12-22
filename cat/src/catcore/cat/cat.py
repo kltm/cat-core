@@ -39,6 +39,8 @@ from .slack import Message, Slack, thread_key, where
 from .store import Entry, Item, Store, Thread
 from .web_search import Search
 
+#: The fact a kitten's task is kept under while it is out: its text, and empty once it is back.
+KITTEN_OUT = "kitten-out:"
 #: The events after which cat holds a mini-meeting in the request's thread.
 MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-result", "outcome-corrected"})
 #: The events cat tells the thread of in fixed words, with no model.
@@ -189,7 +191,8 @@ class Cat:
         self._kitten_tools: tuple[Any, ...] = ()
         if kittens_at:
             self.kittens = kittens_of.Kittens(model=self.model, context=self._kitten_context, group=group,
-                                              directive=directive, done=self._kitten_back, log=self.log)
+                                              directive=directive, done=self._kitten_back,
+                                              out=self._kitten_out, log=self.log)
             self._kitten_tools = (self.kittens.middleware(kittens_at, LOOKUPS),)
 
     def knows(self, classes: Mapping[str, str] | Sequence[str]) -> None:
@@ -481,7 +484,7 @@ class Cat:
     def starts(self, since: datetime) -> int:
         """On start: take up again what was being handled, and take in what
         the blackboard said while cat was not running. How many items."""
-        again = self.store.recover()
+        again = self.store.recover() + self._kittens_lost()
         return again + sum(1 for number, reply in self.client.list_events(since) if self.learns(number, reply))
 
     def works(self) -> bool:
@@ -671,12 +674,33 @@ class Cat:
             if not self.store.fact(f"kitten:{task}"):
                 self.store.note(f"kitten:{task}", key)
 
-    def _kitten_back(self, task: str, status: str, answer: str) -> None:
+    def _kitten_out(self, task: str, what: str) -> None:
+        """A kitten was given a task. What is out is kept, so that a start
+        of this service can say what the stop before it lost."""
+        self.store.note(f"{KITTEN_OUT}{task}", tools.plain(what, 2000) or "a lookup")
+
+    def _kittens_lost(self) -> int:
+        """On start: the kittens that were out when this service stopped
+        are gone with it, and a kitten's answer is the only thing that
+        brings cat back to the thread that asked. Each is told to its
+        thread as a lookup that did not finish, so that cat does the
+        reading or starts it again, and the person who asked is not left
+        with a line saying cat was looking. How many."""
+        lost = [name[len(KITTEN_OUT):] for name, what in self.store.facts(KITTEN_OUT).items() if what]
+        for task in lost:
+            self._kitten_back(task, "lost", "it was out when my service was restarted, and was lost with it",
+                              waits=False)
+        if lost:
+            self.log.write("kittens lost", tasks=len(lost))
+        return len(lost)
+
+    def _kitten_back(self, task: str, status: str, answer: str, *, waits: bool = True) -> None:
         """A kitten has finished. Its answer goes to the thread that
         started it, as an item of that thread's own, so that cat takes a
         turn on it there. Called from the kitten's own thread."""
+        self.store.note(f"{KITTEN_OUT}{task}", "")
         key = None
-        for _ in range(40):
+        for _ in range(40 if waits else 1):
             # The turn that started it notes where it was started as its
             # round of tools ends, which a quick kitten can beat.
             key = self.store.fact(f"kitten:{task}")

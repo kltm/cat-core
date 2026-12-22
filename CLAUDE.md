@@ -246,9 +246,14 @@ section for a part before changing that part.
   middleware in place of its own, which had cat hand a person each task's
   id. A kitten that needs a shell, hours, or a machine is still a run of a
   runner class, asked of the blackboard: the blackboard keeps admission,
-  the record, and acceptance. What is lost when cat's service restarts is
-  the kittens that were out, which cat then finds gone when it asks after
-  them. `tests/live/try_lookup.py` is the trial with a real model.
+  the record, and acceptance. **A kitten that is out when cat's service
+  restarts is gone with it, and is told to the thread that asked**
+  (`_kittens_lost`, `v1.0.0-rc20`): what each kitten was given is kept
+  while it is out, and at start each one still out goes to its thread as a
+  lookup that did not finish, so that cat reads or starts it again. A
+  kitten's answer is the only thing that brings cat back to that thread,
+  and an install restarts the service without waiting for it to be idle.
+  `tests/live/try_lookup.py` is the trial with a real model.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

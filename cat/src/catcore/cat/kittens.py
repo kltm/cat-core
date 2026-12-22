@@ -78,8 +78,12 @@ class Kittens:
 
     def __init__(self, *, model: Model, context: Callable[[], tools.Context], group: str = "", directive: str = "",
                  done: Callable[[str, str, str], None] = lambda _task, _status, _answer: None,
+                 out: Callable[[str, str], None] = lambda _task, _what: None,
                  log: Any = None) -> None:
         self.model, self._context, self._done, self._log = model, context, done, log
+        #: Told each task as it is given to a kitten, so that whoever keeps
+        #: the kittens can say which were out when the process stopped.
+        self._out = out
         self._system = PROMPT.format(group=group or "a research group",
                                      directive=f"\n{directive}" if directive else "")
         self.secret = secrets.token_hex(16)
@@ -122,6 +126,7 @@ class Kittens:
             run = {"run_id": str(uuid.uuid4()), "thread_id": thread_id, "assistant_id": assistant_id or LOOKUP,
                    "status": "pending", "created_at": _now(), "error": None}
             self._runs[run["run_id"]] = run
+        self._out(thread_id, task)
         worker = threading.Thread(target=self._works, args=(thread_id, run["run_id"], task), daemon=True,
                                   name=f"kitten-{run['run_id'][:8]}")
         with self._lock:
