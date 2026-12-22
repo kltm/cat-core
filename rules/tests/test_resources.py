@@ -236,7 +236,7 @@ def test_cat_is_told_that_a_go_ahead_already_given_still_stands() -> None:
     assert "a go-ahead they already gave does not run out" in told.lower()
     assert "on the request, or on any of its parts" in told
     assert "do not report that you are waiting on them" in told
-    assert prompt.PROMPT_VERSION == "32"
+    assert prompt.PROMPT_VERSION == "33"
 
 
 def test_a_persons_go_ahead_on_a_part_reaches_the_whole_it_is_a_part_of() -> None:

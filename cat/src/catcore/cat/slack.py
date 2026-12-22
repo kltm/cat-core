@@ -24,6 +24,17 @@ class Attached:
     size: int = 0
 
 
+@dataclass(frozen=True)
+class Earlier:
+    """A message that stood in a thread before the one cat was given."""
+
+    ts: str
+    #: Who said it, by their Slack id. Another program's id where one did.
+    user: str
+    text: str
+    files: tuple[Attached, ...] = ()
+
+
 def attached(files: Any) -> list[Attached]:
     """The files Slack lists on a message, each with a name."""
     return [Attached(id=str(one["id"]), name=str(one["name"]), kind=str(one.get("mimetype") or ""),
@@ -80,6 +91,11 @@ class Slack(Protocol):
         """A file's content. None when Slack does not give it to cat, or
         it holds more than `most` bytes."""
 
+    def earlier(self, channel: str, root: str, before: str, most: int = 40) -> list[Earlier]:
+        """What was said in a thread before one of its messages, oldest
+        first and at most `most` of them. Empty where Slack does not give
+        it."""
+
 
 def thread_key(channel: str, root: str) -> str:
     return f"slack:{channel}:{root}"
@@ -113,6 +129,9 @@ class Memory:
         #: The files people attached: by message time, and each one's content by its id.
         self._attached: dict[str, list[Attached]] = {}
         self._contents: dict[str, bytes] = {}
+        #: Everything said, by anyone, whether or not cat was given it: the
+        #: channel, the thread's first message, the time, who, and the words.
+        self._said: list[tuple[str, str, Earlier]] = []
 
     def _ts(self) -> str:
         self._count += 1
@@ -130,7 +149,12 @@ class Memory:
         made = Message(channel=channel, ts=ts, user=user, text=text, thread=thread, direct=direct,
                        files=tuple(one.name for one in listed))
         self._threads[made.ts] = thread
+        self._said.append((channel, thread or ts, Earlier(ts=ts, user=user, text=text, files=tuple(listed))))
         return made
+
+    def earlier(self, channel: str, root: str, before: str, most: int = 40) -> list[Earlier]:
+        return [one for at, first, one in self._said
+                if at == channel and first == root and float(one.ts) < float(before)][-most:]
 
     def files(self, channel: str, ts: str, thread: str = "") -> list[Attached]:
         return list(self._attached.get(ts, []))
@@ -149,6 +173,7 @@ class Memory:
         ts = self._ts()
         self._threads[ts] = thread or ""
         self.posts.append((channel, thread, text))
+        self._said.append((channel, thread or ts, Earlier(ts=ts, user=self._own, text=text)))
         return ts
 
     def link(self, channel: str, ts: str) -> str:

@@ -419,17 +419,24 @@ def take_attachment(ctx: Context, file_name: str = "") -> dict[str, Any]:
     if ctx.notebook is None or ctx.message is None:
         raise Refused("attachments-not-set-up")
     message = ctx.message
+    at = message.ts
     listed = ctx.slack.files(message.channel, message.ts, message.thread)
     wanted = [one for one in listed if not file_name or one.name == file_name]
+    if not wanted and message.thread:
+        # Not on the message cat was given: on one that stood above it in the thread.
+        for one in reversed(ctx.slack.earlier(message.channel, message.root, message.ts)):
+            listed += [file for file in one.files if file not in listed]
+            if not wanted and (found := [file for file in one.files if not file_name or file.name == file_name]):
+                wanted, at = found, one.ts
     if len(wanted) != 1:
         raise Refused("name-the-attachment" if wanted else "no-such-attachment",
                       attached=[one.name for one in listed])
     content = ctx.slack.download(wanted[0].id, ATTACHMENT_BYTES)
     if content is None:
         raise Refused("attachment-not-given-by-slack", largest_bytes=ATTACHMENT_BYTES)
-    directory = f"given/{message.channel}-{message.ts.replace('.', '')}"
+    directory = f"given/{message.channel}-{at.replace('.', '')}"
     made = _into_the_notebook(ctx, kept_name(wanted[0].name), content, None, directory,
-                              origin=ctx.slack.link(message.channel, message.ts), version=wanted[0].id,
+                              origin=ctx.slack.link(message.channel, at), version=wanted[0].id,
                               said=f"Given in Slack: {kept_name(wanted[0].name)}")
     ctx.reads.append({"attachment": wanted[0].name, "commit": made["commit"]})
     return made

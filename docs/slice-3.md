@@ -288,6 +288,11 @@ model, and the blackboard's own code answering on the ledger held in memory
   thread it was called into or started itself. It stays out of a message
   that mentions somebody else and of a thread it was told to leave, until a
   mention calls it back. A message left alone is logged with the reason.
+  Before a turn in a thread it reads what was said there that it was not
+  given (`Cat._catches_up`, since `v1.0.0-rc21`): what stood above the
+  message that called it in, and what people said to each other past it
+  since, with the files attached to those messages, which `take_attachment`
+  reaches. It reads that thread and nothing else of the channel.
 - **A turn** has a limit of steps (20), of time (300 seconds), and of steps
   for one question across turns that each stopped (60). At a limit the model
   is asked once more, with no tools, for what it has, and code adds a fixed

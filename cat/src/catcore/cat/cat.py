@@ -58,6 +58,8 @@ QUIET_IN_CYCLES = 4
 INDEX_DAYS = 120
 #: How far back a task watching the ledger looks for a new record.
 TASK_DAYS = 30
+#: How much of one message that stood in a thread before cat was called into it is kept.
+EARLIER_TEXT = 4000
 #: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
 CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context=40_000)
 
@@ -525,6 +527,7 @@ class Cat:
             entry = f"slack:{message.channel}:{message.ts}"
             if _answered(thread, entry):
                 return
+            self._catches_up(thread, message)
             if not any(one.id == entry for one in thread.history):
                 said = self._words(message.text)
                 if message.files:
@@ -532,6 +535,48 @@ class Cat:
                 thread.history.append(Entry(kind="person", id=entry, who=message.user, at=_at(message.ts),
                                             text=said.strip()))
             self._turn(thread, message, None)
+
+    def _catches_up(self, thread: Thread, message: Message) -> None:
+        """Before a turn in a thread, cat reads what was said in it that
+        it was not given: what stood above the message that called it in,
+        and what people said to each other past it since.
+
+        cat is given a thread's messages only from the moment it is called
+        into it, and then only those not addressed to someone else. Asked to
+        "look at the above and start working on this", of a colleague's
+        request that began the thread, it answered that it saw nothing above
+        (2026-12-22). What it reads is this thread and nothing else of the
+        channel, and it is kept with the thread as what those people said."""
+        if not message.thread or message.thread == message.ts:
+            return   # the top of a channel has no thread above it
+        known = {one.id for one in thread.history}
+        first = not thread.history
+        try:
+            before = self.slack.earlier(message.channel, message.root, message.ts)
+        except Exception as err:  # noqa: BLE001 -- cat goes on with what it was given
+            self.log.write("thread not read", error_class=type(err).__name__)
+            return
+        added = 0
+        for one in before:
+            entry = f"slack:{message.channel}:{one.ts}"
+            mine = one.user == self.slack.own_id()
+            if entry in known or (mine and not first):
+                continue   # cat's own words in a thread it has kept are in it already
+            said = tools.plain(gate.MENTION.sub(lambda to: "@" + self._name(to.group(1)), self._words(one.text)),
+                               EARLIER_TEXT)
+            if one.files:
+                said += "\n[files attached to this message: " + ", ".join(file.name for file in one.files) + "]"
+            made = Entry(kind="posted" if mine else "person", id=entry, who="" if mine else one.user,
+                         at=_at(one.ts), text=said.strip())
+            # Before the first thing a later moment began, so that a call
+            # and what it returned are never parted.
+            after = next((at for at, kept in enumerate(thread.history)
+                          if kept.kind in ("person", "event", "kitten") and kept.at and kept.at > made.at),
+                         len(thread.history))
+            thread.history.insert(after, made)
+            added += 1
+        if added:
+            self.log.write("thread read", messages=added)
 
     def _words(self, text: str) -> str:
         """A message as the person typed it, without the mention of cat."""
@@ -1136,7 +1181,10 @@ class Cat:
 
     def _name(self, user: str) -> str:
         if user not in self._names:
-            self._names[user] = self.slack.name(user) or "someone"
+            try:
+                self._names[user] = self.slack.name(user) or "someone"
+            except Exception:  # noqa: BLE001 -- Slack names no such person: another program said it
+                self._names[user] = "someone"
         return self._names[user]
 
     def _lock(self, key: str) -> threading.Lock:

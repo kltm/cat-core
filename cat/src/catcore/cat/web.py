@@ -12,7 +12,7 @@ from typing import Any
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-from .slack import Attached, attached
+from .slack import Attached, Earlier, attached
 
 #: The reaction cat puts on a person's message when it takes it up. kltm,
 #: 2026-12-12, after a two-minute turn read as silence: "I'd use the 'cat'
@@ -36,6 +36,17 @@ class WebSlack:
                                                    inclusive=True, limit=5)
         return [one for message in found.get("messages") or [] if message.get("ts") == ts
                 for one in attached(message.get("files"))]
+
+    def earlier(self, channel: str, root: str, before: str, most: int = 40) -> list[Earlier]:
+        try:
+            found = self._client.conversations_replies(channel=channel, ts=root, latest=before, inclusive=False,
+                                                       limit=200)
+        except Exception:  # noqa: BLE001 -- Slack refused: cat goes on with what it was given
+            return []
+        said = [Earlier(ts=str(one["ts"]), user=str(one.get("user") or one.get("bot_id") or ""),
+                        text=str(one.get("text") or ""), files=tuple(attached(one.get("files"))))
+                for one in found.get("messages") or [] if one.get("ts")]
+        return [one for one in said if float(one.ts) < float(before) and (one.text.strip() or one.files)][-most:]
 
     def download(self, file_id: str, most: int) -> bytes | None:
         try:

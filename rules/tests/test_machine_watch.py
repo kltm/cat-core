@@ -57,4 +57,4 @@ def test_a_refused_request_reaches_cat_as_work_it_never_got() -> None:
     told = prompt.cycle("a group", {})
     assert "`refused` on a record" in told and "never happened at all" in told
     assert "file it again, corrected" in told
-    assert prompt.PROMPT_VERSION == "32"
+    assert prompt.PROMPT_VERSION == "33"
