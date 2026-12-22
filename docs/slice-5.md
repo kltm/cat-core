@@ -250,6 +250,12 @@ Built 2026-12-10, not yet released or shown live.
   may go to lines cat itself started and no person has taken up. Left out,
   those lines may have what the people's lines leave, which is then cat's
   to plan. The blackboard refuses past it by name.
+- **RESOURCES gains `reports_unanswered`** (`v1.0.0-rc14`): how many of
+  cat's own reports may stand with no person having answered. Since
+  `v1.0.0-rc13` a report of cat's own holds nothing up, so this is what a
+  group declares to bound work nobody is reading; the report that reaches
+  that many holds cat until a person tells it to carry on. cat reads it;
+  the blackboard does not.
 - **cat** has `read_lines`, `mark`, `record_known`, and `stand_on_known`,
   each of the last three for a person who said so; reading a request shows
   what it came from and its marks.

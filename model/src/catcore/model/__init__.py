@@ -34,6 +34,8 @@ class Answer:
     model: str
     tokens_in: int = 0
     tokens_out: int = 0
+    #: How much of `tokens_in` the service had kept from an earlier call.
+    tokens_cached: int = 0
 
 
 class ModelError(Exception):
@@ -85,6 +87,8 @@ class Step:
     model: str = ""
     tokens_in: int = 0
     tokens_out: int = 0
+    #: How much of `tokens_in` the service had kept from an earlier call.
+    tokens_cached: int = 0
 
 
 class Model(Protocol):
@@ -144,6 +148,11 @@ class Counted:
 def make(settings: contracts.ModelSettings, key: str, *, timeout_s: float = 420, retries: int = 2) -> Model:
     """The model an installation's settings name."""
     if settings.provider == "azure-openai":
+        api = getattr(settings, "api", None)
+        if str(getattr(api, "value", api) or "") == "responses":
+            from .responses import ResponsesModel
+
+            return ResponsesModel(settings, key, timeout_s=timeout_s, retries=retries)
         from .azure import AzureOpenAIModel
 
         return AzureOpenAIModel(settings, key, timeout_s=timeout_s, retries=retries)

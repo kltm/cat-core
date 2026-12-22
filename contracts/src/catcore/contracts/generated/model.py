@@ -612,6 +612,20 @@ class ModelProvider(str, Enum):
     azure_openai = "azure-openai"
 
 
+class ModelApi(str, Enum):
+    """
+    Which of a provider's request forms a model is asked by.
+    """
+    chat_completions = "chat-completions"
+    """
+    The chat-completions request. What is asked where the settings name none.
+    """
+    responses = "responses"
+    """
+    The Responses request. Some deployments take tools by no other: they refuse a function tool on chat-completions.
+    """
+
+
 class Service(str, Enum):
     """
     Who wrote a log entry.
@@ -2084,6 +2098,7 @@ class ModelSettings(ConfiguredBaseModel):
     small: Optional[str] = Field(default=None, description="""A cheaper deployment, for the checks that do not need the model that does the work: whether a receipt's quotation bears out its claim. Absent where the installation has none, and that check is then not made.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     embeddings: Optional[str] = Field(default=None, description="""The deployment that turns text into a vector, for cat's index of the records. Absent where the installation has none, and cat then searches the ledger by its words alone.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     api_version: str = Field(default=..., json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
+    api: Optional[ModelApi] = Field(default=None, description="""The request form this model is asked by. Left out, it is chat-completions. A deployment that takes tools only by the Responses request names `responses` here, with an `api_version` that serves it.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings']} })
     key_secret: str = Field(default=..., description="""The organization secret that holds the key for runners' jobs.""", json_schema_extra = { "linkml_meta": {'domain_of': ['ModelSettings', 'WebSearch', 'OutsideService']} })
 
     @field_validator('endpoint')
@@ -3400,6 +3415,7 @@ class Resources(Record):
     classes: list[str] = Field(default=..., description="""The runner classes cat may start by itself.""", min_length=1, json_schema_extra = { "linkml_meta": {'domain_of': ['KitEntry', 'Resources']} })
     repositories: Optional[int] = Field(default=None, description="""How many repositories may be asked for on one record, after its launch. Where it is left out, none may be.""", ge=0, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
     own_lines_share: Optional[float] = Field(default=None, description="""How much of a window's runs may go to lines of work cat started itself and no person has taken up, as a share of `runs_per_window` from 0 to 1. It is what keeps cat's own curiosity from crowding out the work people asked for. Where it is left out, cat's own lines may have whatever the lines people started leave.""", ge=0, le=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
+    reports_unanswered: Optional[int] = Field(default=None, description="""How many of cat's own reports may stand with no person having answered before cat starts nothing more by itself. A report of cat's own holds nothing up, so this is what bounds work nobody is reading: at this many, the report cat writes holds it until a person tells it to carry on. Where it is left out there is no such bound, and the window's counts are what bound cat's own work.""", ge=1, json_schema_extra = { "linkml_meta": {'domain_of': ['Resources']} })
     kind: Literal["Resources"] = Field(default="Resources", description="""The class of this structure.""", json_schema_extra = { "linkml_meta": {'designates_type': True,
          'domain_of': ['Record', 'Artifact', 'RepositoryAsked', 'Made', 'Credential']} })
     contract_version: str = Field(default=..., description="""The version of these contracts the structure was written to.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Record']} })

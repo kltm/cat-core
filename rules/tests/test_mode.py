@@ -306,3 +306,30 @@ def test_cats_reason_for_choosing_a_line_stands_in_the_account_of_that_work() ->
     say(ledger, board, number, "Nothing.\n\n" + ask("record_choice", cycle=5, lead={
         "line": number, "chosen": True, "why": "   "}), author=CAT)
     assert [c.name for c in last(ledger, number).failed_checks] == ["choice.says-nothing"]
+
+
+def test_a_group_may_say_how_many_reports_may_stand_unanswered() -> None:
+    """A report of cat's own holds nothing up, so something else has to
+    bound work nobody is reading. A group may declare it in RESOURCES
+    (`reports_unanswered`), which makes it the group's and not a number in
+    the code: the report that reaches that many holds cat as a person's
+    meeting would."""
+    def begun(reports: list[int]) -> mode_of.State:
+        state = mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez")
+        state.reports = reports
+        return mode_of.call_meeting(state, at=AT, reason="a-period")
+
+    # With none declared, nothing of the kind holds.
+    assert mode_of.after_report(begun([1, 2, 3])) == "carries-on"
+    # Two may stand: the first report carries on, and the second holds.
+    assert mode_of.after_report(begun([]), 2) == "carries-on"
+    assert mode_of.after_report(begun([7]), 2) == "holds-unanswered"
+    held = mode_of.reported(begun([7]), at=AT, number=8, most_unanswered=2)
+    assert (held.mode, held.reports) == ("awaiting-clearance", [7, 8])
+    # A person's word answers them all and begins again.
+    told = mode_of.carry_on(held, at=AT, by="Ben Okafor", said="Go on.")
+    assert (told.mode, told.reports) == ("autonomous", [])
+    # A person's meeting holds for its own reason, whatever the count.
+    asked = mode_of.call_meeting(mode_of.set_mode(mode_of.State(), "autonomous", at=AT, by="Ana Lopez"),
+                                 at=AT, by="Ana Lopez")
+    assert mode_of.after_report(asked, 5) == "holds"

@@ -487,3 +487,40 @@ def test_cat_holds_after_its_own_report_only_where_it_said_it_must_wait() -> Non
     assert "so I am holding" in world.slack.posts[-1][2]
     assert report_text(world).startswith("# The meeting's report")
     assert "cat starts nothing by itself until a person tells it to carry on" in report_text(world)
+
+
+def test_the_group_bounds_how_many_of_cats_reports_may_stand_unanswered() -> None:
+    """What bounds work nobody is reading, now that a report holds nothing
+    up, is the group's own declaration in RESOURCES. With one allowed, the
+    first report cat writes of its own accord holds it."""
+    world, _ = began(calls("decide", summary="Nothing to start."), reports_unanswered=1)
+    world.ledger.later(3700)
+    world.model.steps += [
+        calls("ask_for_a_meeting", reason="a-period", why="I have worked the length I go before reporting."),
+        calls("decide", summary="Reported."), REPORT]
+    world.cycles()
+    # cat was shown the bound before it reported.
+    assert mode(world) == "awaiting-clearance" and len(reports(world)) == 1
+    said = world.slack.posts[-1][2]
+    assert said.startswith("*A report from me.* I have worked as long as I go before reporting.")
+    assert "as many of my reports stand unanswered as RESOURCES allows, so I am holding" in said
+    report = report_text(world)
+    assert report.startswith("# cat's report") and "RESOURCES allows (1)" in report
+    assert "cat starts nothing by itself until a person tells it to carry on" in report
+
+    # Two allowed: the first carries on, is shown to cat with the bound, and the second holds.
+    world, _ = began(calls("decide", summary="Nothing to start."), reports_unanswered=2)
+    world.ledger.later(3700)
+    world.model.steps += [
+        calls("ask_for_a_meeting", reason="a-period", why="The length has run."),
+        calls("decide", summary="Reported."), REPORT]
+    world.cycles()
+    assert mode(world) == "autonomous" and len(reports(world)) == 1
+    world.ledger.later(3700)
+    world.model.steps += [
+        calls("ask_for_a_meeting", reason="a-failure-repeated", why="The same failure, again."),
+        calls("decide", summary="Reported again."), REPORT]
+    world.cycles()
+    given = shown(world)["your_reports_nobody_has_answered"]
+    assert (given["how_many"], given["the_group_allows"]) == (1, 2)
+    assert mode(world) == "awaiting-clearance" and len(reports(world)) == 2

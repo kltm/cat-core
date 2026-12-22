@@ -7,6 +7,10 @@ license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
     "openai>=3",
+    # The client the runners call through, for the Responses request. Named
+    # exactly, with its core, so that a host resolves what was tried.
+    "langchain-openai==1.8.5",
+    "langchain-core==1.9.4",
 ]
 
 [build-system]

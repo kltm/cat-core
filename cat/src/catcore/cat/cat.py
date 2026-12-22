@@ -77,6 +77,10 @@ MEETING_REPORTED = ("*My report for this meeting.* {why}, so I am holding.\n{sho
 REPORT_CARRIES_ON = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this: I am carrying on with "
                      "what it says is next, within what RESOURCES grants. Any one of you may tell me to hold, or "
                      "what to do differently. The whole of it is <{address}|on the ledger>._")
+REPORT_HOLDS_UNANSWERED = ("*A report from me.* {why}.\n{short}\n_With this one, as many of my reports stand "
+                           "unanswered as RESOURCES allows, so I am holding: I start nothing by myself until "
+                           "any one of you tells me to carry on - a go-ahead, or what to do differently. The "
+                           "whole of it is <{address}|on the ledger>._")
 REPORT_RESTS = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this. I have nothing to take up just "
                 "now, so I start again when something happens: a result, a request, or a word from any one of "
                 "you on what is next. The whole of it is <{address}|on the ledger>._")
@@ -600,7 +604,7 @@ class Cat:
                        started_by="a person" if message is not None else "an event",
                        said="something" if out.text else "nothing", reason=out.silent, stopped=out.stopped,
                        steps=out.steps, seconds=out.seconds, asides=out.asides,
-                       tokens_in=out.tokens_in, tokens_out=out.tokens_out,
+                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
 
@@ -741,7 +745,8 @@ class Cat:
                                    error_class=type(err).__name__)
             self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
                            seconds=out.seconds,
-                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads, wrote=ctx.writes,
+                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
+                           read=ctx.reads, wrote=ctx.writes,
                            decided=bool(ctx.decided), recorded=recorded, decision=record,
                            context={name: one.version for name, one in documents.items()},
                            resources=made.granted.version)
@@ -838,7 +843,7 @@ class Cat:
         made.mode, made.reason = "meeting", reason
         # Only a report that holds waits for the runs that are out. One that
         # holds nothing up is written now and says what is still running.
-        out = made.drawn.out if mode_of.after_report(state) == "holds" else 0
+        out = made.drawn.out if self._after(made, state) == "holds" else 0
         # Said only when there is a wait to explain. With no run out the
         # report is written in this same pass, and announcing the meeting
         # first made two messages of procedure around one of substance
@@ -851,12 +856,22 @@ class Cat:
         self.log.write("meeting called", reason=reason, runs_out=out, said=bool(out))
         return "" if out else why
 
+    @staticmethod
+    def _most_unanswered(made: cycle.Prepared) -> int | None:
+        """How many of cat's reports the group lets stand unanswered, where
+        its RESOURCES says."""
+        return getattr(made.granted.record, "reports_unanswered", None)
+
+    def _after(self, made: cycle.Prepared, state: mode_of.State | None = None) -> str:
+        """What follows the report about to be written (`mode.after_report`)."""
+        return mode_of.after_report(state or self._state(), self._most_unanswered(made))
+
     def _meeting(self, made: cycle.Prepared, item: Item, documents: Mapping[str, Any], reason: str = "",
                  why: str = "") -> None:
         """A meeting is called: nothing is started, cat's own runs that are
         out are waited for, and then the report is written. `why` is what cat
         said of its own reason, where announcing the meeting did not say it."""
-        if made.drawn.out and mode_of.after_report(self._state()) == "holds":
+        if made.drawn.out and self._after(made) == "holds":
             self.log.write("meeting waits", runs_out=made.drawn.out)
             return
         self._report("meeting", made, item, documents, None, reason or made.reason, why=why)
@@ -875,7 +890,7 @@ class Cat:
         because that is where the person who asked it reads."""
         says = kind == "status" and place is not None
         now = self.now()
-        after = mode_of.after_report(self._state()) if kind == "meeting" else ""
+        after = self._after(made) if kind == "meeting" else ""
         address = f"https://github.com/{self.ledger}/issues"
         thread = self.store.thread(CYCLE, "", "")
         if not any(one.id == item.key for one in thread.history):
@@ -898,7 +913,8 @@ class Cat:
             self._tell(cycle.status_said(made, address, said), place)
             self.log.write("report", report=kind, recorded=False, said=True, stopped=out.stopped, steps=out.steps,
                            seconds=out.seconds,
-                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
+                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
+                           read=ctx.reads,
                            wrote_its_own=bool(ctx.reported))
             return
         number = None
@@ -912,7 +928,8 @@ class Cat:
         if kind == "meeting":
             # The stretch closes whether or not the issue was opened. What
             # follows is `after`: a hold, or another stretch at once.
-            self._keep_state(mode_of.reported(self._state(), at=now, number=number))
+            self._keep_state(mode_of.reported(self._state(), at=now, number=number,
+                                              most_unanswered=self._most_unanswered(made)))
         elif owed is not None:
             # A report somebody was owed, written while the work goes on: it
             # ends nothing and holds nothing up.
@@ -927,14 +944,16 @@ class Cat:
                 if after == "holds":
                     text = MEETING_REPORTED.format(address=at_address, short=f"{short}{mine}", why=because)
                 else:
-                    text = (REPORT_RESTS if after == "rests" else REPORT_CARRIES_ON).format(
+                    said_as = {"rests": REPORT_RESTS, "holds-unanswered": REPORT_HOLDS_UNANSWERED}
+                    text = said_as.get(after, REPORT_CARRIES_ON).format(
                         address=at_address, short=f"{short}{mine}", why=because[:1].upper() + because[1:])
             else:
                 text = STATUS_REPORTED.format(address=at_address, short=short)
             self._tell(text.replace("\n\n", "\n"), place, listen=kind == "meeting")
         self.log.write("report", report=kind, recorded=number is not None, at=number, after=after or None,
                        stopped=out.stopped, steps=out.steps, seconds=out.seconds,
-                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, read=ctx.reads,
+                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
+                       read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
 
     def _tell(self, text: str, place: tuple[str, str] | None = None, listen: bool = False) -> None:

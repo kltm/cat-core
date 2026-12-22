@@ -6,3 +6,5 @@ runs_at_once: 2
 runs_per_window: 12
 run_time_s: 1800
 classes: [Researcher, Lightweight]
+# How many of cat's own reports may stand with no person having answered.
+reports_unanswered: 3

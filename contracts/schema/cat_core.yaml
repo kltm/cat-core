@@ -424,6 +424,16 @@ enums:
     permissible_values:
       azure-openai:
 
+  ModelApi:
+    description: Which of a provider's request forms a model is asked by.
+    permissible_values:
+      chat-completions:
+        description: The chat-completions request. What is asked where the settings name none.
+      responses:
+        description: >-
+          The Responses request. Some deployments take tools by no other:
+          they refuse a function tool on chat-completions.
+
   Service:
     description: Who wrote a log entry.
     permissible_values:
@@ -1085,6 +1095,13 @@ classes:
           searches the ledger by its words alone.
         pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?!\\n)$"
       api_version: {required: true, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\\n)$"}
+      api:
+        description: >-
+          The request form this model is asked by. Left out, it is
+          chat-completions. A deployment that takes tools only by the
+          Responses request names `responses` here, with an `api_version`
+          that serves it.
+        range: ModelApi
       key_secret:
         description: The organization secret that holds the key for runners' jobs.
         required: true
@@ -1863,6 +1880,16 @@ classes:
         range: float
         minimum_value: 0
         maximum_value: 1
+      reports_unanswered:
+        description: >-
+          How many of cat's own reports may stand with no person having
+          answered before cat starts nothing more by itself. A report of
+          cat's own holds nothing up, so this is what bounds work nobody is
+          reading: at this many, the report cat writes holds it until a
+          person tells it to carry on. Where it is left out there is no such
+          bound, and the window's counts are what bound cat's own work.
+        range: integer
+        minimum_value: 1
 
   Spending:
     is_a: Record

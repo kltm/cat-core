@@ -130,10 +130,26 @@ section for a part before changing that part.
   `must_report` is quiet until cat writes something or a person speaks. A
   person's word while cat works by itself (`clear_meeting` outside a hold)
   begins a stretch under it, because a direction given in answer to a
-  report that held nothing would otherwise reach nobody. What bounds work
-  nobody is reading is the grant, and cat's own judgement of how many
-  reports have gone unanswered; a number a group can declare for it is not
-  built.
+  report that held nothing would otherwise reach nobody. **What bounds work
+  nobody is reading is the group's own declaration**: `reports_unanswered`
+  in RESOURCES is how many of cat's reports may stand with no person having
+  answered, and the report that reaches that many holds cat
+  (`holds-unanswered`). It is read by cat and not by the blackboard, which
+  knows nothing of cat's reports; left out, the grant's window is the bound.
+- **A model is asked by the request its settings name** (`ModelSettings.api`,
+  `model/.../responses.py`). Left out it is chat-completions, as it always
+  was. `responses` is the Responses request, through `langchain-openai`,
+  which is the client the runners call through, so this is also the
+  system's one model client reaching cat. It exists because some
+  deployments refuse a function tool on chat-completions and take one by no
+  other request, which kept cat on the one deployment every run shares: a
+  run's tokens then refused a person's message. `cat.model` in the settings
+  is what gives cat a deployment of its own. The conversation is rebuilt
+  from plain parts at each step, with none of the service's item ids,
+  because the thread is cat's and not the service's. `model.chat` is the
+  client itself, for an agent framework that takes one. `tokens_cached` on
+  a step, a turn, and a cycle's log line is how much of what was sent the
+  service had kept from an earlier call.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

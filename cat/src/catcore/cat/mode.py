@@ -220,16 +220,22 @@ def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", 
     return state
 
 
-def after_report(state: State) -> str:
+def after_report(state: State, most_unanswered: int | None = None) -> str:
     """What follows the report that closes this stretch: `holds`, where a
-    person called the meeting or cat said it must wait; `rests`, where cat's
-    own reason was that it had nothing to take up; `carries-on` otherwise."""
+    person called the meeting or cat said it must wait; `holds-unanswered`,
+    where this report makes as many unanswered as the group allows
+    (`reports_unanswered` in RESOURCES, given here as `most_unanswered`);
+    `rests`, where cat's own reason was that it had nothing to take up;
+    `carries-on` otherwise."""
     if state.mode == "meeting" and (state.by or state.wait):
         return "holds"
+    if most_unanswered is not None and len(state.reports) + 1 >= most_unanswered:
+        return "holds-unanswered"
     return "rests" if state.reason in RESTS else "carries-on"
 
 
-def reported(state: State, *, at: datetime, number: int | None = None) -> State:
+def reported(state: State, *, at: datetime, number: int | None = None,
+             most_unanswered: int | None = None) -> State:
     """The report that closes a stretch is written.
 
     A person's meeting, and cat's own where it said it must wait, hold: cat
@@ -237,13 +243,16 @@ def reported(state: State, *, at: datetime, number: int | None = None) -> State:
     report of cat's own holds nothing up. Another stretch begins where this
     one closed, so that the next report covers what follows it, and the
     reports nobody has answered go with it: they are what a person's next
-    word closes, and how many there are is shown to cat."""
+    word closes, and how many there are is shown to cat. A group may say how
+    many may stand unanswered (`most_unanswered`); the report that reaches
+    that many holds cat as a person's meeting would, which is what bounds
+    work nobody is reading."""
     reports = [*state.reports, number] if number is not None else list(state.reports)
     if state.mode not in ("autonomous", "meeting"):
         state.reports = reports
         return state
-    what = after_report(state)
-    if what == "holds":
+    what = after_report(state, most_unanswered)
+    if what.startswith("holds"):
         state.reports, state.mode, state.since = reports, "awaiting-clearance", at
         return state
     return State(mode="autonomous", since=at, began=at, reports=reports, owed_to=state.owed_to,

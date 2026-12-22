@@ -216,12 +216,16 @@ version = "1.0.0"
 source = { editable = "model" }
 dependencies = [
     { name = "cat-core-contracts" },
+    { name = "langchain-core" },
+    { name = "langchain-openai" },
     { name = "openai" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "cat-core-contracts", editable = "contracts" },
+    { name = "langchain-core", specifier = "==1.9.4" },
+    { name = "langchain-openai", specifier = "==1.8.5" },
     { name = "openai", specifier = ">=3" },
 ]
 

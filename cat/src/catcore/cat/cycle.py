@@ -295,6 +295,9 @@ def shown(made: Prepared, now: datetime, address: str,
         "your_last_decision": made.last or None,
         **({"your_reports_nobody_has_answered": {
             "how_many": len(made.reports_unread), "their_issues": made.reports_unread,
+            **({"the_group_allows": grant.reports_unanswered,
+                "at_that_many": "the report you write holds you until a person tells you to carry on"}
+               if grant is not None and grant.reports_unanswered is not None else {}),
             "note": "A report of your own holds nothing up: carry on with what the newest one said you would do "
                     "next. Do not write another that says the same thing. When several in a row have gone "
                     "unanswered, weigh whether to work on or to wait for a person.",
@@ -534,6 +537,8 @@ AFTER = {
                   "a plan you will act on.",
     "rests": "Nothing is held up, and you have nothing to take up: you start again when something happens. Say "
              "what would give you work.",
+    "holds-unanswered": "You hold after this report: with it, as many of your reports stand unanswered as the "
+                        "group allows. Say plainly what a person should read first, and what you would do next.",
 }
 
 
@@ -601,6 +606,7 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
 
     grant = made.granted.record
     held = after == "holds"
+    unanswered = after == "holds-unanswered"
     head = ("The meeting's report" if held else "cat's report") if kind == "meeting" else "A status report"
     out = [f"# {head}", ""]
     about = []
@@ -640,7 +646,15 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
             + [f"- {link(one['number'])} {one['title']}: its result is disputed by {one['by']}"
                for one in given["disputed"]])
     out += ["## For a person to answer", "", *(asks or ["Nothing."]), ""]
-    if kind == "meeting" and not held:
+    if kind == "meeting" and unanswered:
+        most = grant.reports_unanswered if grant is not None else None
+        out += [(f"With this one, as many of cat's reports stand unanswered as the group's RESOURCES allows"
+                 f"{f' ({most})' if most else ''}, so cat starts nothing by itself until a person tells it to "
+                 "carry on. Tell cat so in a channel thread, in your own words: a go-ahead, or what to do "
+                 "differently, which cat takes as its direction for the stretch that follows. Telling cat to "
+                 "stop working by itself ends it instead. Nothing need be said here: this report is a record, "
+                 "and cat does not read it back."), ""]
+    elif kind == "meeting" and not held:
         what = ("cat has nothing to take up just now, and starts again when something happens: a result, a "
                 "request, or a person's word on what is next." if after == "rests" else
                 "cat carries on with what it proposes above, within what RESOURCES grants.")

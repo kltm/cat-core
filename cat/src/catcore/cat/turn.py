@@ -53,6 +53,8 @@ class Outcome:
     steps: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
+    #: How much of `tokens_in` the service had kept from an earlier call.
+    tokens_cached: int = 0
     #: `steps`, `seconds`, `question`, or `model:<cause>`, when the turn did not end by itself.
     stopped: str | None = None
     #: How long the turn took, in seconds. Kept because "fast and tactile"
@@ -148,6 +150,7 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
         made = model.step(system, shown(thread.history, names, zone, limits.context) + extra, offered)
         out.tokens_in += made.tokens_in
         out.tokens_out += made.tokens_out
+        out.tokens_cached += getattr(made, "tokens_cached", 0)
         return made
 
     try:

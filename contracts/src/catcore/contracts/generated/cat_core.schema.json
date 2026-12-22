@@ -3229,6 +3229,15 @@
             "title": "ModeState",
             "type": "string"
         },
+        "ModelApi": {
+            "description": "Which of a provider's request forms a model is asked by.",
+            "enum": [
+                "chat-completions",
+                "responses"
+            ],
+            "title": "ModelApi",
+            "type": "string"
+        },
         "ModelProvider": {
             "description": "",
             "enum": [
@@ -3241,6 +3250,17 @@
             "additionalProperties": false,
             "description": "The model an installation's blackboard and runners call. No key is here: the blackboard reads its own from a file on its host, and a runner's job is given the organization secret named below.",
             "properties": {
+                "api": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/ModelApi"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "The request form this model is asked by. Left out, it is chat-completions. A deployment that takes tools only by the Responses request names `responses` here, with an `api_version` that serves it."
+                },
                 "api_version": {
                     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,31}(?!\\n)$",
                     "type": "string"
@@ -4844,6 +4864,14 @@
                     "minimum": 0,
                     "type": [
                         "number",
+                        "null"
+                    ]
+                },
+                "reports_unanswered": {
+                    "description": "How many of cat's own reports may stand with no person having answered before cat starts nothing more by itself. A report of cat's own holds nothing up, so this is what bounds work nobody is reading: at this many, the report cat writes holds it until a person tells it to carry on. Where it is left out there is no such bound, and the window's counts are what bound cat's own work.",
+                    "minimum": 1,
+                    "type": [
+                        "integer",
                         "null"
                     ]
                 },
