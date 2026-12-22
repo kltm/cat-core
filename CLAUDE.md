@@ -150,6 +150,32 @@ section for a part before changing that part.
   client itself, for an agent framework that takes one. `tokens_cached` on
   a step, a turn, and a cycle's log line is how much of what was sent the
   service had kept from an earlier call.
+- **A turn runs in LangChain's agent, which is the loop DeepAgents is built
+  on and the one the runners' agents run in** (`cat/.../turn.py`,
+  `model/.../chat.py`). cat's own hand-written loop is gone: every cat and
+  crow this system comes from ran on that framework, the runners carried it
+  across the rewrite, and cat's was dropped without anybody deciding to.
+  What is this system's own is around the loop and not in it. **The thread
+  is cat's and cat keeps it**: each turn gives the agent the thread as kept
+  (`shown`) and writes back each call before it is made and each result as
+  it comes, so a turn the service stopped mid-way goes on from what it had
+  done. The limits, the asides, the silence a tool can ask for, and the
+  fixed line that says a turn stopped are in `run`. `Chat` is any
+  `catcore.model.Model` as the chat model a framework takes, which is how
+  the installation's client and the tests' scripted one drive the same
+  loop. Four things the framework would do otherwise are said outright:
+  **a round's tools are called one at a time, in the order the model asked**
+  (`max_concurrency`), because they write to a ledger and to cat's state;
+  **every tool cat has is known to the agent and only the offered ones are
+  shown**, so that a call for one not offered is refused in the tool's own
+  words; **the oldest turns are left out as a turn grows**, by the rule
+  `shown` holds a thread to; and **the log's trace id is kept in a context**
+  (`contracts/log.py`), because the framework calls tools from a thread of
+  its own and carries the turn's context into it. `create_deep_agent` is
+  not used for cat: it fixes two pieces of scaffolding, its file tools and a
+  general-purpose subagent, that describe tools cat must not have.
+  DeepAgents' middleware is made to be put on this agent one piece at a
+  time, which is how it is to come to cat, each piece measured.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

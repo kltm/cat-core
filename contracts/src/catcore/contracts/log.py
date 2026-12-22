@@ -14,6 +14,7 @@ import json
 import os
 import threading
 import uuid
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,15 @@ def entry(
 REMOVED = {"removed": True}
 
 
+#: The id each log's steps belong to, where they are being written. Each
+#: thread has its own, since a service may handle two inputs at once, and a
+#: thread starts with none. It is kept in a context and not in the thread
+#: itself because an agent framework calls a turn's tools from a thread of
+#: its own, into which it carries the context of the turn that asked: the
+#: steps of one turn then share an id whichever thread wrote them.
+_TRACES: ContextVar[dict[object, str]] = ContextVar("catcore-log-traces", default={})  # noqa: B039 -- never changed in place
+
+
 class Log:
     """The log of one of the three services, written a line at a time to a
     file on its host. `service` says which: cat, blackboard, or runner."""
@@ -66,9 +76,9 @@ class Log:
         self._path = path
         self._service = service
         self._lock = threading.Lock()
-        #: The id the steps being written belong to: one input, or one round.
-        #: Each thread has its own, since a service may handle two at once.
-        self._steps = threading.local()
+        #: This log's place among the ids the steps being written belong to
+        #: (`_TRACES`): one input, or one round.
+        self._key = object()
         #: The issues and comments whose input was removed. GitHub sends an
         #: event for the removal itself (a comment deleted, an issue's text
         #: replaced), and that event carries the text that was removed.
@@ -78,14 +88,15 @@ class Log:
 
     @property
     def trace(self) -> str:
-        found = getattr(self._steps, "trace", None)
+        found = _TRACES.get().get(self._key)
         if found is None:
-            found = self._steps.trace = trace_id()
-        return str(found)
+            found = trace_id()
+            _TRACES.set({**_TRACES.get(), self._key: found})
+        return found
 
     def begin(self, trace: str = "") -> None:
         """Start the steps of a new input, in the thread that handles it."""
-        self._steps.trace = trace or trace_id()
+        _TRACES.set({**_TRACES.get(), self._key: trace or trace_id()})
 
     def write(self, step: str, *, request: dict[str, Any] | None = None, run_id: str | None = None,
               **fields: Any) -> dict[str, Any]:

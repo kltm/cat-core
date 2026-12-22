@@ -1,6 +1,13 @@
 """One turn: the model reads the thread, calls tools, and ends with what to
 post, or with nothing.
 
+The loop is LangChain's agent, which is the one DeepAgents is built on and
+the one the runners' agents run in: the model is asked, the tools it calls
+are called, and it is asked again. What is this system's own is around it.
+The thread is cat's and is kept by cat, so each turn gives the agent the
+thread as kept and writes back each call and each result as it happens; the
+limits, the asides, and the line that says a turn stopped are here.
+
 A turn is a function of the thread as kept and of what it is given to work
 with. It has a limit of steps and a limit of time, which cat never extends
 itself; a turn stopped at a limit ends with what the model has so far and
@@ -11,12 +18,19 @@ ceiling for one question.
 from __future__ import annotations
 
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from catcore.model import Call, Model, ModelError, Said
+from catcore.model.chat import Chat, message, text_of
+from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.tools import StructuredTool
 
 from . import tools
 from .prompt import LAST_STEP
@@ -129,12 +143,43 @@ def _time(at: str, zone: str) -> str:
         return "time not known"
 
 
+class _Shown(AgentMiddleware):
+    """What the model is shown at each step, which is this system's to say.
+
+    The thread stays within its budget as a turn grows: the oldest turns are
+    left out, a whole turn at a time, by the rule `shown` holds a thread to
+    when the turn begins. And the tools it is offered are the ones this turn
+    may call. Every tool cat has is known to the agent, so that a call for
+    one that is not offered is refused by the tool's own rules, in the words
+    the model was told to expect, and not by the framework's."""
+
+    def __init__(self, budget: int, offered: frozenset[str]) -> None:
+        super().__init__()
+        self.budget, self.offered = budget, offered
+
+    def wrap_model_call(self, request: Any, handler: Callable[[Any], Any]) -> Any:
+        return handler(request.override(
+            messages=_windowed(list(request.messages), self.budget),
+            tools=[one for one in request.tools if getattr(one, "name", None) in self.offered]))
+
+
+def _windowed(messages: list[Any], budget: int) -> list[Any]:
+    turns: list[list[Any]] = []
+    for one in messages:
+        if isinstance(one, HumanMessage) or not turns:
+            turns.append([])
+        turns[-1].append(one)
+    while len(turns) > 1 and sum(len(text_of(one.content)) for turn in turns for one in turn) > budget:
+        turns.pop(0)
+    return [one for turn in turns for one in turn]
+
+
 def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, *,
         names: Callable[[str], str], zone: str = "America/Los_Angeles",
         clock: Callable[[], float] = time.monotonic, keep: Callable[[], None] = lambda: None,
         say: Callable[[str], None] = lambda _text: None) -> Outcome:
     """Run one turn on a thread whose newest entry is what the turn answers.
-    `keep` is called after each round of tools, so that a turn the service
+    `keep` is called after each tool is called, so that a turn the service
     stopped in the middle of goes on from what it had done.
 
     `say` posts what the model wrote beside a round of tool calls, before
@@ -146,56 +191,124 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
     allowed = max(0, min(limits.steps, limits.question_steps - thread.question_steps))
     started = clock()
 
-    def step(offered: list, extra: list[Said]):
-        made = model.step(system, shown(thread.history, names, zone, limits.context) + extra, offered)
-        out.tokens_in += made.tokens_in
-        out.tokens_out += made.tokens_out
-        out.tokens_cached += getattr(made, "tokens_cached", 0)
-        return made
+    def over() -> str | None:
+        """Which limit the turn is at, before the model is asked again."""
+        if out.steps >= allowed:
+            return "question" if thread.question_steps + out.steps >= limits.question_steps else "steps"
+        if clock() - started > limits.seconds:
+            return "seconds"
+        return None
+
+    def spent(tokens_in: int, tokens_out: int, cached: int) -> None:
+        out.tokens_in += tokens_in
+        out.tokens_out += tokens_out
+        out.tokens_cached += cached
 
     try:
-        while True:
-            if out.steps >= allowed:
-                out.stopped = "question" if thread.question_steps + out.steps >= limits.question_steps else "steps"
-            elif clock() - started > limits.seconds:
-                out.stopped = "seconds"
-            if out.stopped:
-                last = step([], [Said(role="person", text=LAST_STEP)])
-                thread.question_steps += out.steps
-                used = thread.question_steps
-                if out.stopped == "question":
-                    thread.question_steps = 0
-                out.text = (last.text.strip() + "\n\n" + limit_line(out.stopped, limits, used)).strip()
-                return out
-            out.steps += 1
-            made = step(tools.offered(ctx), [])
-            if not made.calls:
+        out.stopped = over()
+        if out.stopped is None:
+            _works(thread, system, model, ctx, limits, out, over=over, spent=spent, names=names, zone=zone,
+                   keep=keep, say=say)
+        if out.stopped:
+            last = model.step(system, [*shown(thread.history, names, zone, limits.context),
+                                       Said(role="person", text=LAST_STEP)], [])
+            spent(last.tokens_in, last.tokens_out, getattr(last, "tokens_cached", 0))
+            thread.question_steps += out.steps
+            used = thread.question_steps
+            if out.stopped == "question":
                 thread.question_steps = 0
-                out.text = made.text.strip()
-                if not out.text:
-                    out.silent = "the model said nothing"
-                return out
-            now = ctx.now().isoformat()
-            thread.history.append(Entry(kind="call", text=made.text, at=now, calls=[
-                {"id": call.id, "name": call.name, "arguments": call.arguments} for call in made.calls]))
-            aside = made.text.strip()
-            if aside and out.asides < MOST_ASIDES:
-                out.asides += 1
-                try:
-                    say(aside)
-                except Exception:  # noqa: BLE001 -- the work matters; the aside does not
-                    out.asides -= 1
-            for call in made.calls:
-                thread.history.append(Entry(kind="result", call_id=call.id, name=call.name, at=now,
-                                            text=tools.call(ctx, call.name, call.arguments)))
-                keep()
-            if ctx.silent is not None:
-                thread.question_steps = 0
-                out.silent = ctx.silent
-                return out
+            out.text = (last.text.strip() + "\n\n" + limit_line(out.stopped, limits, used)).strip()
+        return out
     except ModelError as err:
         out.stopped = f"model:{err.cause}"
         out.text = model_down(err.cause)
         return out
     finally:
         out.seconds = round(clock() - started, 1)
+
+
+def _works(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, out: Outcome, *,
+           over: Callable[[], str | None], spent: Callable[[int, int, int], None],
+           names: Callable[[str], str], zone: str, keep: Callable[[], None], say: Callable[[str], None]) -> None:
+    """The agent's loop, until the model answers, a tool ends the turn, or a
+    limit is reached (`out.stopped`). Each call the model asks for is written
+    to the thread before it is made, and each result as it comes back."""
+    #: The calls of the round under way that have not been made yet, in the
+    #: order the model asked for them. The framework calls one tool at a time
+    #: here (`max_concurrency`), in that order.
+    pending: deque[Call] = deque()
+    at = {"round": ""}
+
+    def result(call: Call, text: str) -> None:
+        thread.history.append(Entry(kind="result", call_id=call.id, name=call.name, at=at["round"], text=text))
+        keep()
+
+    def calls(name: str) -> Callable[..., str]:
+        def call(**given: Any) -> str:
+            # The arguments are the model's own, as it wrote them: a tool
+            # says what it lacks, and nothing between checks them for it.
+            made = pending.popleft() if pending and pending[0].name == name else None
+            text = tools.call(ctx, name, made.arguments if made is not None else given)
+            if made is not None:
+                result(made, text)
+            return text
+        return call
+
+    agent = create_agent(
+        Chat(model=model),
+        [StructuredTool.from_function(func=calls(tool.name), name=tool.name, description=tool.description,
+                                      args_schema=tool.parameters, infer_schema=False)
+         for tool, _ in tools.TOOLS.values()],
+        system_prompt=system,
+        middleware=[_Shown(limits.context, frozenset(tool.name for tool in tools.offered(ctx)))])
+    given = [message(one) for one in shown(thread.history, names, zone, limits.context)]
+    stream = agent.stream({"messages": given}, {"recursion_limit": 4 * max(1, limits.steps) + 20, "max_concurrency": 1},
+                          stream_mode="updates")
+    try:
+        for update in stream:
+            answered = False
+            for made in (one for part in update.values() if isinstance(part, dict)
+                         for one in part.get("messages") or []):
+                if isinstance(made, AIMessage):
+                    out.steps += 1
+                    usage = made.usage_metadata or {}
+                    spent(int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0),
+                          int((usage.get("input_token_details") or {}).get("cache_read") or 0))
+                    text = text_of(made.content)
+                    if not made.tool_calls:
+                        thread.question_steps = 0
+                        out.text = text.strip()
+                        if not out.text:
+                            out.silent = "the model said nothing"
+                        return
+                    at["round"] = ctx.now().isoformat()
+                    asked = [Call(id=str(call.get("id") or ""), name=call["name"], arguments=dict(call.get("args") or {}))
+                             for call in made.tool_calls]
+                    thread.history.append(Entry(kind="call", text=text, at=at["round"], calls=[
+                        {"id": call.id, "name": call.name, "arguments": call.arguments} for call in asked]))
+                    pending.extend(asked)
+                    aside = text.strip()
+                    if aside and out.asides < MOST_ASIDES:
+                        out.asides += 1
+                        try:
+                            say(aside)
+                        except Exception:  # noqa: BLE001 -- the work matters; the aside does not
+                            out.asides -= 1
+                elif isinstance(made, ToolMessage):
+                    answered = True
+                    # A call the framework answered itself, such as one for
+                    # a tool that is not offered: its answer is the result.
+                    left = next((call for call in pending if call.id == made.tool_call_id), None)
+                    if left is not None:
+                        pending.remove(left)
+                        result(left, text_of(made.content))
+            if answered:
+                if ctx.silent is not None:
+                    thread.question_steps = 0
+                    out.silent = ctx.silent
+                    return
+                out.stopped = over()
+                if out.stopped:
+                    return
+    finally:
+        stream.close()
