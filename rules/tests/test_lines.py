@@ -111,7 +111,7 @@ def test_a_person_marks_a_line_with_a_command_and_the_reason_in_the_same_comment
     say(ledger, board, root, "Two runs reached this from different sources.\n\n/hotter")
     reply = last(ledger, root)
     assert (reply.event.event_kind, reply.mark.mark, reply.mark.heat, reply.mark.whole_line) == ("mark-set", "heat", 2, True)
-    assert "Heat raised by 2" in ledger.issue(root).comments[-1].body
+    assert "Heat judged to be 2" in ledger.issue(root).comments[-1].body
     say(ledger, board, root, "/keep")
     marks = view(ledger, root).marks
     assert (marks["heat"].heat, marks["decision"].mark) == (2, "keep") and marks["heat"].a_persons

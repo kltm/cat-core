@@ -4,7 +4,8 @@ decision record it leaves at the end.
 A cycle is a turn no person started. Before the model is asked anything,
 code reads the ledger and prepares what the turn is given: the mode and the
 stretch, what RESOURCES grants and how much of it cat has drawn, the lines
-of work with the heat of each and the rules that gave it, what happened
+of work with the heat each was judged to have, what code noticed of it, and
+how long it has gone untouched, what happened
 since the last cycle, and what the person who cleared the last meeting said
 is next. The model judges; it does not gather.
 
@@ -98,6 +99,8 @@ class Prepared:
     #: cat's own draft kits, each as its notebook's index gives it.
     drafts: list[dict[str, Any]] = field(default_factory=list)
     unknown_rules: tuple[str, ...] = ()
+    #: How far back what code notices of a line looks, in hours.
+    window_h: int = heat_of.WINDOW_H
 
     @property
     def cycles_so_far(self) -> int:
@@ -167,7 +170,7 @@ def prepare(client: Client, organization: str, now: datetime, state: mode_of.Sta
 
     made.lines = lines_of.lines(made.views)
     given = heat_of.weights(intent)
-    made.unknown_rules = given.unknown
+    made.unknown_rules, made.window_h = given.unknown, given.window_h
     made.heats = {line.root: heat_of.of(line, made.views, now, given) for line in made.lines}
     if made.began is None:
         return made
@@ -280,8 +283,12 @@ def shown(made: Prepared, now: datetime, address: str,
                 "records": [record(number) for number in held[-RECORDS:]],
                 **({"older_records_not_shown": len(held) - RECORDS} if len(held) > RECORDS else {})}
 
+    # People's lines first, then by the heat each was judged to have, and
+    # among those of one heat (the ones nobody has judged among them) the
+    # one most lately touched.
     ordered = sorted(made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
-                                                  -made.heats[one.root].total, one.root))
+                                                  -made.heats[one.root].total, _untouched(made.heats[one.root]),
+                                                  one.root))
     ends = (made.began + timedelta(seconds=made.report_every_s)
             if made.report_every_s is not None and made.began is not None else None)
     # Only the warmest lines are shown. A cycle's cost is what it is shown,
@@ -326,6 +333,29 @@ def shown(made: Prepared, now: datetime, address: str,
     }
 
 
+def _live(heat: heat_of.Heat, window_h: int) -> bool:
+    """Whether a line draws attention now, which is what a notice about
+    the whole of the work goes by: somebody judged it worth some, or marked
+    it to keep, or work on it is out, or something happened on it in the
+    time looked at. A line judged cold is not, whatever happened on it.
+    This is about the state of the work and is no line's heat: a line long
+    untouched and never judged is quiet, and not cold."""
+    if heat.cold:
+        return False
+    return (heat.total > 0 or heat.decision == "keep" or any(one.rule == "work-is-out" for one in heat.applied)
+            or (heat.untouched_h is not None and heat.untouched_h < window_h))
+
+
+def _untouched(heat: heat_of.Heat) -> float:
+    """How long a line has gone untouched, for ordering: one nothing ever happened on is last."""
+    return heat.untouched_h if heat.untouched_h is not None else float("inf")
+
+
+def _heat_said(heat: heat_of.Heat) -> str:
+    """A line's heat in a sentence: the judgement, or that there is none yet."""
+    return f"heat {heat.judged}" if heat.judged is not None else "not judged yet"
+
+
 def decision(made: Prepared, now: datetime, *, woke_on: str, leads: list[dict[str, Any]] | None, summary: str,
              read: list[int], wrote: list[dict[str, Any]], drawn: lines_of.Drawn | None = None,
              intent_version: str = "") -> dict[str, Any]:
@@ -339,7 +369,8 @@ def decision(made: Prepared, now: datetime, *, woke_on: str, leads: list[dict[st
         if not isinstance(root, int) or root not in known or not why or any(root == had["line"] for had in said):
             continue
         heat = made.heats[root]
-        said.append({"line": root, "heat": heat.total, "rules": [rule.rule for rule in heat.applied],
+        said.append({"line": root, **({"heat": heat.judged} if heat.judged is not None else {}),
+                     "rules": [rule.rule for rule in heat.applied],
                      "chosen": bool(one.get("chosen")), "why": why})
     after = drawn or made.drawn
     grant = made.granted.record
@@ -364,9 +395,10 @@ def choice_words(lead: Mapping[str, Any], cycle: int) -> str:
     """Why a cycle chose a line, as the comment that carries it reads. The
     sentence itself is cat's and the account is where it is placed; this
     says no more than which cycle it was."""
-    rules = ", ".join(lead.get("rules") or []) or "no rule applied"
+    noticed = ", ".join(lead.get("rules") or []) or "nothing"
+    heat = f"judged {lead['heat']}" if lead.get("heat") is not None else "not judged yet"
     return (f"**Cycle {cycle}**: I gave this line my attention. "
-            f"(Heat {lead.get('heat')}: {rules}.)\n\n{lead['why']}")
+            f"(Heat {heat}; code noticed: {noticed}.)\n\n{lead['why']}")
 
 
 # ----------------------------------------------------------------------
@@ -452,7 +484,7 @@ def noticed(made: Prepared, waiting: int = 0) -> list[dict[str, str]]:
         say("overwhelmed")
     if made.cycle <= 1 or not made.lines or made.drawn.out or any(line.running for line in made.lines):
         return seen   # a stretch that has only begun, or with work out, is not quiet yet
-    warm = [line for line in made.lines if not made.heats[line.root].cold]
+    warm = [line for line in made.lines if _live(made.heats[line.root], made.window_h)]
     if not warm:
         say("all-lines-cold")
     elif all(line.cats_own for line in warm):
@@ -681,22 +713,23 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     # real lines were lost in it (kltm, 2026-12-11: "the 'From the records'
     # section it already pretty unreadable and should probably be reduced or
     # folded away").
-    warm = [one for one in made.lines if not made.heats[one.root].cold]
-    hottest = sorted(warm, key=lambda one: (-made.heats[one.root].total, one.root))[:WARMEST]
+    warm = [one for one in made.lines if _live(made.heats[one.root], made.window_h)]
+    hottest = sorted(warm, key=lambda one: (-made.heats[one.root].total, _untouched(made.heats[one.root]),
+                                            one.root))[:WARMEST]
     if hottest:
         out += listed("The warmest lines of work now", [
-            f"- {link(one.root)} {made.views[one.root].issue.title[:90]}: heat "
-            f"{made.heats[one.root].total}, {'cat' if one.cats_own else 'a person'} started it"
+            f"- {link(one.root)} {made.views[one.root].issue.title[:90]}: "
+            f"{_heat_said(made.heats[one.root])}, {'cat' if one.cats_own else 'a person'} started it"
             for one in hottest])
     out += ["", (f"Of {len(made.lines)} line{'s' if len(made.lines) != 1 else ''} of work, {len(warm)} "
-                 f"{'is' if len(warm) == 1 else 'are'} warm. Every line, with the rules that gave it its heat, "
+                 f"{'is' if len(warm) == 1 else 'are'} warm. Every line "
                  f"is on the dashboard: {dashboard}."), ""]
     out += listed("What cat started by itself in this stretch", [
         f"- {link(one['number'])} {one['title']}: {one['outcome'] or one['state']}"
         + (f"; cat's own assessment: {one['cats_assessment']}" if one["cats_assessment"] else "")
         for one in given["started_by_cat"]], "Nothing.")
     out += listed("Marks people set in this stretch", [
-        f"- {link(one['number'])} {one['title']}: {one['mark']}" + (f" ({one['heat']:+d})" if one["heat"] else "")
+        f"- {link(one['number'])} {one['title']}: {one['mark']}" + (f" (judged {one['heat']})" if one["heat"] is not None else "")
         for one in given["marks_people_set"]])
     out += listed("Draft kits cat wrote", [
         f"- `{one['name']}`: {str(one.get('description') or '')[:200]} — in cat's notebook at "

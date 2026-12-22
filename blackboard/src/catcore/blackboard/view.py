@@ -47,7 +47,7 @@ class MarkFact:
 
     #: `heat`, `keep`, or `avoid`.
     mark: str
-    #: For heat: how far the line's heat is moved.
+    #: For heat: what the line's heat is judged to be.
     heat: int | None
     #: On the record and all that descends from it.
     whole_line: bool

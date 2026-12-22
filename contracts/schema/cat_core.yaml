@@ -1712,10 +1712,12 @@ classes:
         range: integer
         required: true
       heat:
-        description: The line's heat as code reckoned it for this cycle. Written by code.
+        description: >-
+          The heat the line was judged to have when this cycle ran: the mark
+          standing on it. Absent where nobody had judged it. Written by code.
         range: integer
       rules:
-        description: The heat rules that applied to it. Written by code.
+        description: What code noticed of it in the time looked at. Written by code.
         multivalued: true
       chosen:
         description: Whether cat gave it attention in this cycle.

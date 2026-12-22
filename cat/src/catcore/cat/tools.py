@@ -1149,7 +1149,7 @@ def mark(ctx: Context, number: int, mark: str, reason: str = "", heat: int = 0,
          this_record_only: bool = False) -> dict[str, Any]:
     person = ctx.asker()
     who = person["person"] if person else "cat, by itself,"
-    words = {"heat": f"{who} moved the heat here", "keep": f"{who} marked this to keep",
+    words = {"heat": f"{who} judged the heat here to be {int(heat)}", "keep": f"{who} marked this to keep",
              "avoid": f"{who} marked this to avoid", "clear": f"{who} took the marks here off"}.get(mark, "A mark")
     text = (f"{words}{', through cat in Slack' if person else ''}."
             + (f"\n\nThe reason{', as cat took it' if person else ''}: {plain(reason, 600)}" if reason.strip() else ""))
@@ -1764,12 +1764,14 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           most={"type": "integer", "minimum": 1, "maximum": 20}),
     _tool(read_lines, "Read the lines of work on the ledger: each line's first record and what descends from it, "
           "whose the line is, the marks on it with their reasons, and what is known not to be so in it.", []),
-    _tool(mark, "Carry the person's mark on a record, and on what descends from it: heat (how far to raise or "
-          "lower it, with the reason), keep (it must not go without attention), avoid (give it nothing, with the "
-          "reason), or clear (take the marks off). Only when they said so.", ["number", "mark"], number=_NUMBER,
+    _tool(mark, "Set a mark on a record, and on what descends from it: heat (how interesting the line is judged "
+          "to be, with the reason), keep (it must not go without attention), avoid (give it nothing, with the "
+          "reason), or clear (take the marks off). A person's mark only when they said so; the heat of a line no "
+          "person has judged is yours to give.", ["number", "mark"], number=_NUMBER,
           mark={"type": "string", "enum": ["heat", "keep", "avoid", "clear"]}, reason=_TEXT,
           heat={"type": "integer", "minimum": -3, "maximum": 3,
-                "description": "For heat: how far to move it. Above zero raises it."},
+                "description": "For heat: the line's heat itself, from -3 (not worth pursuing) to 3 (the most "
+                               "promising thing on the ledger). Nought is neither."},
           this_record_only={"type": "boolean"}),
     _tool(record_known, "Record, for the person, what the group now knows not to be so: a claim refuted, a line "
           "of work attempted, something to avoid for now, or something looked for and not found. It needs "

@@ -167,7 +167,7 @@ REFUSALS = {
     "mark.a-persons-stands": "A person's mark stands here. cat's own never replaces it.",
     "mark.nothing-to-take-off": "There is no mark here to take off.",
     "mark.kind-missing": "The mark does not say what it is: heat, keep, or avoid.",
-    "mark.heat-missing": "A mark of heat says how far it moves the heat, up or down.",
+    "mark.heat-missing": "A mark of heat says what the heat is judged to be, from -3 to 3.",
     "mark.no-rationale": "A mark of heat or of avoid gives its reason: write it in the same comment.",
     "state.no-evidence": "A record of what is known not to be so needs its evidence, as a finding does: a wrong one "
                          "stops good work.",
@@ -648,8 +648,7 @@ def text(reply: model.Reply, *, summary: str | None = None, acceptance: model.Ac
             parts.append("**The marks here were taken off.**" if not _alone(reply)
                          else "**cat took its own marks off.** A person's stay.")
         elif mark == "heat":
-            way = "raised" if (note.heat or 0) > 0 else "lowered"
-            parts.append(f"**Heat {way} by {abs(note.heat or 0)}** on {where}. {whose}; the reason is in the comment "
+            parts.append(f"**Heat judged to be {note.heat or 0}** on {where}. {whose}; the reason is in the comment "
                          "this answers.")
         elif mark == "keep":
             parts.append(f"**Marked to keep:** {where} is not to go without attention. {whose}.")

@@ -1,25 +1,33 @@
-"""The heat of a line of work, reckoned by code from the ledger's records.
+"""The heat of a line of work: a judgement, written down as a mark.
 
-Attention is how what cat is granted is divided among lines of work, and
-heat is the weight a line carries in that division. A line's heat has two
-parts, kept apart so that a person can see which did the work:
+Heat is an agent's evaluation of how interesting or valuable a line is, a
+person's or cat's, against what the group is and is after and the work so
+far (kltm, 2026-12-21). It is what stands on the line as a mark, with the
+reason in the input that set it. A line nobody has judged has no heat: it is
+not cold, it is not judged yet.
 
-- **What the rules give.** Each rule is a fact about the line that code
-  reads from the blackboard's replies; each has a weight. Which rules
-  applied, and the records that made them apply, are stated, so the number
-  can be made again. The weights are the group's to tune: `INTENT.md` may
-  give them in its front matter, and what it leaves out has the weight here.
-- **A mark.** A person, or cat, moves a line's heat by a mark with its
-  reason. A person's stands until a person changes it.
+Three things are kept apart here that were once one number:
+
+- **The heat**, which is the mark. Nothing reckons it. A person's stands
+  until a person changes it.
+- **What code noticed** about the line in the time looked at: that a person
+  spoke on it, that a result nobody has read came back, that a run failed.
+  Each is a fact code reads from the blackboard's replies, with the records
+  that made it so. They are for the judge to weigh and carry no weight of
+  their own. Until 2026-12-21 they did, and summed to the heat: seven of the
+  eight read who had touched the line and when, so that heat measured recent
+  attention and fell to nothing whenever people were quiet.
+- **How long the line has gone untouched.** Time since something happened
+  may hint at whether to pursue a line, and it is not how interesting the
+  line is, so it does not move the heat. It is said beside it.
 
 Heat says what is interesting. It does not say what is true: a hot claim
-with thin support is a reason to test it. Heat never reads what cat itself
-wrote, so that cat's own work does not raise it.
+with thin support is a reason to test it.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -27,78 +35,74 @@ from .documents import front_matter
 from .lines import Line
 from .view import MarkFact, View, by_a_person
 
-#: Each rule, with what it means and its weight where INTENT gives none.
-RULES: dict[str, tuple[str, int]] = {
-    "a-person-spoke": ("a person asked, answered, assessed, or marked something on the line", 3),
-    "a-result-to-read": ("a run returned a result that nothing has followed and nobody has assessed", 2),
-    "a-person-accepted": ("a person accepted a result on the line", 1),
-    "a-person-disputed": ("a person disputed a result on the line", 2),
-    "work-is-out": ("a run on the line is in progress", 1),
-    "a-run-failed": ("a run on the line ended without a result, and nothing has followed it", 1),
-    "refuted": ("something on the line was recorded as refuted", -1),
-    "nothing-new": ("nothing has happened on the line in the time looked at", -2),
+#: Each thing code notices about a line, with what it means.
+RULES: dict[str, str] = {
+    "a-person-spoke": "a person asked, answered, assessed, or marked something on the line",
+    "a-result-to-read": "a run returned a result that nothing has followed and nobody has assessed",
+    "a-person-accepted": "a person accepted a result on the line",
+    "a-person-disputed": "a person disputed a result on the line",
+    "work-is-out": "a run on the line is in progress",
+    "a-run-failed": "a run on the line ended without a result, and nothing has followed it",
+    "refuted": "something on the line was recorded as refuted",
 }
-#: How far back the rules look, in hours, where INTENT does not say.
+#: How far back what is noticed looks, in hours, where INTENT does not say.
 WINDOW_H = 72
 _ENDED_BADLY = frozenset({"failed", "timed-out"})
 
 
 @dataclass(frozen=True)
 class Weights:
-    """The weights in force, and how far back the rules look."""
+    """How far back what is noticed looks, as a group's INTENT gives it."""
 
-    weights: Mapping[str, int] = field(default_factory=lambda: {name: one[1] for name, one in RULES.items()})
     window_h: int = WINDOW_H
-    #: Rules INTENT names that are not rules here: said, and not used.
+    #: What INTENT's front matter says of heat that is used no longer, or
+    #: never was: weights for what is noticed, and names that are no rule's.
     unknown: tuple[str, ...] = ()
 
 
 def weights(intent: str | None) -> Weights:
-    """The weights a group gives in the front matter of its INTENT, under
-    `heat`: `weights` by rule, and `window_h`. What it leaves out has the
-    weight given here."""
+    """What a group gives of heat in the front matter of its INTENT, under
+    `heat`: `window_h`, how far back what is noticed looks. Weights for
+    what is noticed were once given here too; they are read and named as
+    unused, since nothing is summed any more."""
     given = ((front_matter(intent or "") or {}).get("heat") or {}) if intent else {}
     if not isinstance(given, dict):
         return Weights()
     stated = given.get("weights") if isinstance(given.get("weights"), dict) else {}
-    out = {name: one[1] for name, one in RULES.items()}
-    unknown: list[str] = []
-    for name, value in stated.items():
-        if name in RULES and isinstance(value, int) and not isinstance(value, bool) and -10 <= value <= 10:
-            out[name] = value
-        else:
-            unknown.append(str(name))
     window = given.get("window_h")
     hours = window if isinstance(window, int) and not isinstance(window, bool) and 1 <= window <= 24 * 60 else WINDOW_H
-    return Weights(weights=out, window_h=hours, unknown=tuple(sorted(unknown)))
+    return Weights(window_h=hours, unknown=tuple(sorted(str(name) for name in stated)))
 
 
 @dataclass(frozen=True)
 class Applied:
-    """One rule that applied to a line, and the records that made it apply."""
+    """One thing code noticed about a line, and the records that made it so."""
 
     rule: str
-    weight: int
     because: tuple[int, ...]
 
 
 @dataclass(frozen=True)
 class Heat:
-    """A line's heat, with its parts."""
+    """A line's heat, and what is said beside it."""
 
     line: int
-    #: What the rules give: the sum of the weights of those that applied.
-    from_rules: int
+    #: What code noticed about the line in the time looked at.
     applied: tuple[Applied, ...]
-    #: What a mark adds or takes away, and whose it is.
-    from_mark: int = 0
+    #: The heat the line was judged to have: the mark standing on it. None
+    #: where nobody has judged it.
+    judged: int | None = None
     mark: MarkFact | None = None
     #: A decision that stands on the line: `keep`, or `avoid`.
     decision: str | None = None
+    #: How many hours since anything happened on the line. None where
+    #: nothing ever has.
+    untouched_h: float | None = None
 
     @property
     def total(self) -> int:
-        return self.from_rules + self.from_mark
+        """The heat as a number to order lines by: nought where not judged."""
+        return self.judged or 0
 
     @property
     def avoided(self) -> bool:
@@ -106,40 +110,45 @@ class Heat:
 
     @property
     def cold(self) -> bool:
-        """Nothing draws attention to it: its heat is nought or less, it is
-        not marked to keep, and no work on it is out. A line marked to
-        avoid is cold, on purpose."""
+        """Somebody judged it not worth attention: its heat is nought or
+        less, it is not marked to keep, and no work on it is out. A line
+        marked to avoid is cold, on purpose. A line nobody has judged is
+        not cold: nothing has been said of it."""
         if self.avoided:
             return True
-        return self.total <= 0 and self.decision != "keep" and not any(one.rule == "work-is-out" for one in self.applied)
+        return (self.judged is not None and self.judged <= 0 and self.decision != "keep"
+                and not any(one.rule == "work-is-out" for one in self.applied))
 
     def said(self) -> dict[str, Any]:
         """As data, for cat and for a report."""
-        return {"heat": self.total, "from_rules": self.from_rules,
-                "rules": [{"rule": one.rule, "weight": one.weight, "because_of": list(one.because)}
-                          for one in self.applied],
-                "from_a_mark": self.from_mark or None,
-                "mark_by": ("a person" if self.mark.a_persons else "cat") if self.mark is not None else None,
+        return {"heat": self.judged if self.judged is not None else "not judged yet",
+                "judged_by": ("a person" if self.mark.a_persons else "you") if self.mark is not None else None,
+                "what_code_noticed": [{"noticed": one.rule, "means": RULES.get(one.rule, one.rule),
+                                       "because_of": list(one.because)} for one in self.applied],
+                "untouched_for_h": None if self.untouched_h is None else round(self.untouched_h, 1),
                 "decision": self.decision, "cold": self.cold}
 
 
 def of(line: Line, views: Mapping[int, View], now: datetime, given: Weights | None = None) -> Heat:
-    """The heat of one line, from its records as the blackboard's replies give them."""
+    """One line's heat, what code noticed of it, and how long it has gone
+    untouched, from its records as the blackboard's replies give them."""
     given = given or Weights()
     cutoff = now - timedelta(hours=given.window_h)
     members = [views[number] for number in line.members if number in views and not views[number].withdrawn]
     followed = {parent for view in members for parent in view.parents}
     found: dict[str, list[int]] = {}
+    newest: datetime | None = None
 
     def applies(rule: str, number: int) -> None:
         found.setdefault(rule, [])
         if number not in found[rule]:
             found[rule].append(number)
 
-    anything = False
     for view in members:
+        for _, reply in view.replies:
+            if reply.enacted and (newest is None or reply.event.time > newest):
+                newest = reply.event.time
         recent = [reply for _, reply in view.replies if reply.enacted and reply.event.time >= cutoff]
-        anything = anything or bool(recent)
         if any(by_a_person(reply.event.asked_by) for reply in recent):
             applies("a-person-spoke", view.number)
         for reply in recent:
@@ -158,13 +167,11 @@ def of(line: Line, views: Mapping[int, View], now: datetime, given: Weights | No
                 applies("a-run-failed", view.number)
         if view.known == "refuted":
             applies("refuted", view.number)
-    if not anything:
-        found["nothing-new"] = []
 
-    applied = tuple(Applied(rule=rule, weight=given.weights.get(rule, 0), because=tuple(sorted(found[rule])))
-                    for rule in RULES if rule in found)
+    applied = tuple(Applied(rule=rule, because=tuple(sorted(found[rule]))) for rule in RULES if rule in found)
     mark = line.marks.get("heat")
     decision = line.marks.get("decision")
-    return Heat(line=line.root, from_rules=sum(one.weight for one in applied), applied=applied,
-                from_mark=(mark.heat or 0) if mark is not None else 0, mark=mark,
-                decision=decision.mark if decision is not None else None)
+    return Heat(line=line.root, applied=applied,
+                judged=mark.heat if mark is not None and mark.heat is not None else None, mark=mark,
+                decision=decision.mark if decision is not None else None,
+                untouched_h=None if newest is None else max(0.0, (now - newest).total_seconds() / 3600))

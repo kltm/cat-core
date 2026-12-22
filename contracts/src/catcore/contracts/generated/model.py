@@ -3286,8 +3286,8 @@ class Lead(ConfiguredBaseModel):
     linkml_meta: ClassVar[LinkMLMeta] = LinkMLMeta({'from_schema': 'https://berkeleybop.github.io/cat-core/contracts'})
 
     line: int = Field(default=..., description="""The line, by the number of its first record.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
-    heat: Optional[int] = Field(default=None, description="""The line's heat as code reckoned it for this cycle. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead', 'MarkNote', 'Ask']} })
-    rules: Optional[list[str]] = Field(default=None, description="""The heat rules that applied to it. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
+    heat: Optional[int] = Field(default=None, description="""The heat the line was judged to have when this cycle ran: the mark standing on it. Absent where nobody had judged it. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead', 'MarkNote', 'Ask']} })
+    rules: Optional[list[str]] = Field(default=None, description="""What code noticed of it in the time looked at. Written by code.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
     chosen: bool = Field(default=..., description="""Whether cat gave it attention in this cycle.""", json_schema_extra = { "linkml_meta": {'domain_of': ['Lead']} })
     why: str = Field(default=..., description="""One line of why it was chosen, or left.""", json_schema_extra = { "linkml_meta": {'domain_of': ['CouldNot',
                        'SupportOfOne',

@@ -228,8 +228,10 @@ Built 2026-12-10, not yet released or shown live.
   every line the record is in by itself and no person's mark holds for it;
   otherwise it is a person's. Nothing is stored: the graph is made from the
   records when it is asked for.
-- **Marks** (`set_mark`): heat, as a number from -3 to 3 by which the line's
-  heat is moved, with the reason; keep; avoid, with the reason; and clear.
+- **Marks** (`set_mark`): heat, as a number from -3 to 3 that is the line's
+  heat as a person or cat judged it (since `v1.0.0-rc19`; before that, an
+  amount by which a computed heat was moved), with the reason; keep; avoid,
+  with the reason; and clear.
   One mark of heat and one of keep or avoid stand on a record at a time, on
   the record alone or (as a rule) on all that descends from it; for a record
   the nearest counts. A person sets one with a command on a line by itself
@@ -259,9 +261,11 @@ Built 2026-12-10, not yet released or shown live.
 - **cat** has `read_lines`, `mark`, `record_known`, and `stand_on_known`,
   each of the last three for a person who said so; reading a request shows
   what it came from and its marks.
-- **Choices made here:** heat on a mark is a movement and not a level, so
-  that the part code computes from rules (stage D) and a person's or cat's
-  adjustment stay apart, as the design asks. `record_state` on a record
+- **Choices made here:** heat on a mark was a movement and not a level, so
+  that the part code computed from rules (stage D) and a person's or cat's
+  adjustment stayed apart. **Since `v1.0.0-rc19` it is the level, and code
+  computes none**: heat is a judgement, what code notices is shown beside
+  it without weight, and time does not move it. `record_state` on a record
   that exists carries a `standing` (confirmed or withdrawn); the plan
   names no operation for those.
 - **Not in this stage:** the heat a line has (computed from rules, in stage

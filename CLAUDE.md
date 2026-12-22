@@ -89,6 +89,29 @@ section for a part before changing that part.
   the plan cat had just written. **The heat rules are an aid to cat's
   judgement and never a gate** (kltm, same day); a heuristic standing
   between cat and a judgement is the defect, not the weights.
+- **Heat is a judgement, written down as a mark** (`blackboard/heat.py`,
+  `v1.0.0-rc19`). It is an agent's evaluation of how interesting or
+  valuable a line of work is, a person's or cat's, against what the group
+  is and is after and the work so far (kltm, 2026-12-21). The mark on a
+  line is its heat, from -3 to 3, and nothing reckons it; a line with none
+  is `not judged yet`, which is not cold. Until then heat was a sum of
+  eight weighted rules over a window of hours, seven of which read who had
+  touched the line and when, so it measured recent attention and fell to
+  nothing whenever people were quiet. Three things are now kept apart. The
+  heat is the mark. **What code noticed** of a line (the same facts, with
+  the records that made each so) is shown to the judge with no weight. And
+  **how long a line has gone untouched** is said beside the heat and does
+  not move it: time may hint at whether to pursue a line and is not how
+  interesting it is. cat judges what a line has come to when it has read
+  it, and never that it asked: filing a request earns a line nothing. A
+  person's mark stands until a person changes it. **A mark used to be an
+  amount added to the sum and is now the heat itself**; no heat mark stood
+  on the first installation's ledger when the meaning changed. The notices
+  about the whole of the work (`cycle._live`) go by whether a line was
+  judged worth attention or something happened on it lately, which is
+  about the state of the work and is no line's heat. INTENT's front matter
+  still gives `heat.window_h`, how far back what is noticed looks; weights
+  given there are read and named as unused.
 - **The one thing code still ends a stretch for is cat's own repetition**
   (`cycle.must_report`, `nothing-to-take-up`). It makes no judgement about
   the work: it counts cat's. A cycle that starts and writes nothing is

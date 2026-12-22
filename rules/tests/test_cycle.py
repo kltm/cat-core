@@ -73,19 +73,21 @@ def test_cat_follows_up_a_persons_idea_by_itself_and_every_decision_is_on_the_le
     assert launched.resources_version and launched.event.asked_by.person is None
     # Nothing was posted to anyone.
     assert len(world.slack.posts) == posts
-    # What it was shown was prepared by code: the grant, the line, and its heat with the rules that gave it.
+    # What it was shown was prepared by code: the grant, the line, its heat as judged, and what code noticed of it.
     given = shown(world)
     assert given["what_you_are_granted"]["left"] == 3 and given["stretch"]["cycle"] == 1
     line = given["lines"][0]
     assert (line["starts_at"], line["whose"]) == (first, "a person's")
-    assert {one["rule"] for one in line["rules"]} >= {"a-person-spoke", "a-result-to-read"}
+    assert {one["noticed"] for one in line["what_code_noticed"]} >= {"a-person-spoke", "a-result-to-read"}
+    assert line["heat"] == "not judged yet" and line["untouched_for_h"] is not None
     # The decision record: the model's lines and reasons; what was read, written, and drawn from what the turn did.
     record = decisions(world)[1]
     assert (record["woke_on"], record["read"], record["drawn"]) == ("a person", [first], {"started": 1, "out": 1, "granted": 3})
     assert [(one["record"], one["operation"]) for one in record["wrote"]] == [
         (follow, "submit_request"), (follow, "file_brief"), (follow, "approve_launch")]
     assert [one["line"] for one in record["leads"]] == [first]          # a line that is not one is left out
-    assert record["leads"][0]["heat"] == line["heat"] and "a-result-to-read" in record["leads"][0]["rules"]
+    assert "heat" not in record["leads"][0], "nobody had judged it, and the record does not say otherwise"
+    assert "a-result-to-read" in record["leads"][0]["rules"]
     assert record["resources_version"] == launched.resources_version
     # The reason it chose the line is on the record of that line, not on a record of the cycle.
     assert "in cycle 1" in world.ledger.issue(first).comments[-1].body
@@ -209,11 +211,12 @@ def test_only_the_warmest_lines_are_shown_and_the_rest_are_counted() -> None:
     left = state["colder_lines_not_shown"]
     assert left["how_many"] == len(made.lines) - LINES
     assert "search_ledger" in left["note"] and "read_request" in left["note"]
-    # The warmest are the ones kept: nothing shown is colder than anything left out.
+    # The ones judged hottest are the ones kept, and among those of one heat the most lately touched:
+    # nothing shown was judged colder than anything left out.
     kept = [one["starts_at"] for one in state["lines"]]
     assert kept == [one.root for one in sorted(
-        made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own,
-                                     -made.heats[one.root].total, one.root))][:LINES]
+        made.lines, key=lambda one: (made.heats[one.root].avoided, one.cats_own, -made.heats[one.root].total,
+                                     made.heats[one.root].untouched_h, one.root))][:LINES]
     assert RECORDS >= 1
 
 
