@@ -79,6 +79,8 @@ def _serve(args: argparse.Namespace) -> int:
     kittens_at = (f"http://127.0.0.1:{args.port}{KITTENS}" if args.host in ("127.0.0.1", "localhost", "::1")
                   else None)
 
+    from .activity import directory as activity_dir
+
     def factory() -> Cat:
         ledger = GitHubLedger(app_id=cfg.app_id, private_key=cfg.private_key, organization=organization,
                               ledger=settings.ledger)
@@ -99,7 +101,8 @@ def _serve(args: argparse.Namespace) -> int:
                   index_path=str(cfg.state.parent / "index.json"),
                   corpus=cfg.corpus,
                   tasks=bool(getattr(settings.cat, "tasks", False)),
-                  kittens_at=kittens_at, activity_dir=str(cfg.state.parent / "dashboard"))
+                  kittens_at=kittens_at,
+                  activity_dir=activity_dir(cfg.state.parent, bool(getattr(settings.cat, "dashboard", False))))
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))

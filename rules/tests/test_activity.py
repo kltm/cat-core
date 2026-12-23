@@ -166,3 +166,35 @@ def test_one_file_of_the_page_carries_its_data_and_the_page_asks_nothing_of_anyw
     assert "innerHTML" not in page and "<script src" not in page and "<link" not in page and "@import" not in page
     assert page.count("fetch(") == 1 and 'fetch("activity.json"' in page
     assert "http://" not in page.replace("http://www.w3.org/2000/svg", "") and "https://" not in page
+
+
+def test_the_page_is_an_option_of_the_installations_settings_and_off_where_they_leave_it_out(tmp_path) -> None:
+    """kltm, 2026-12-22: "This should be an 'optional' feature in our
+    ecosystem, but I would expect it to be useful to anybody who was using
+    runners/kittens." Turned off, what an earlier setting left is taken
+    away, so that a page nobody keeps up is not read as current."""
+    from pathlib import Path
+
+    from catcore.contracts import parse, validate
+
+    settings = Path(__file__).resolve().parents[2] / "contracts/examples/valid/settings.yaml"
+    plain = parse(settings.read_text(), "Settings")
+    assert plain.cat.dashboard is None, "left out, it is off"
+    on = settings.read_text().replace('cat: {account: "example-cat[bot]"}', 'cat: {account: "example-cat[bot]", dashboard: true}')
+    assert parse(on, "Settings").cat.dashboard is True
+    assert not validate({**plain.model_dump(mode="json", exclude_none=True),
+                         "cat": {"account": "example-cat[bot]", "dashboard": "sometimes"}}, kind="Settings").ok
+
+    assert activity.directory(tmp_path, True) == str(tmp_path / "dashboard")
+    assert not (tmp_path / "dashboard").exists(), "nothing is made until there is a page to write"
+    activity.write(tmp_path / "dashboard", {"made_at": AT.isoformat()})
+    (tmp_path / "dashboard" / "kept-by-someone-else.txt").write_text("not cat's")
+    assert activity.directory(tmp_path, False) is None
+    assert sorted(one.name for one in (tmp_path / "dashboard").iterdir()) == ["kept-by-someone-else.txt"]
+    assert activity.directory(tmp_path / "never-there", False) is None
+
+    # With none kept, cat's clock writes none.
+    world, _ = returned()
+    assert world.cat.activity_dir is None
+    world.cat.ticks()
+    assert not list(tmp_path.glob("**/activity.json"))

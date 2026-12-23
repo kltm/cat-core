@@ -15,12 +15,15 @@ one up can be improved from it. Nothing here is specific to a group.
 
 ## Seeing what cat has been doing
 
-cat's service writes a page and its data every few minutes into
+Where an installation's settings say `dashboard: true` under `cat`, cat's
+service writes a page and its data every few minutes into
 `/var/lib/cat-cat/dashboard/` on the host (`index.html`, `activity.json`):
 cat's state over time, its cycles and turns, the runs by runner class, what
 was written on the ledger and for whom, and the lines of work. It is
-read-only. Until an installation serves it to its people behind their
-sign-in, an operator takes a copy that opens by itself:
+read-only, and an option: left out of the settings, nothing is written, and
+turned off, what was written is taken away at the next start. It is worth
+having wherever runs are started. Until an installation serves it to its
+people behind their sign-in, an operator takes a copy that opens by itself:
 
     ssh HOST 'sudo cat /var/lib/cat-cat/dashboard/activity.json' > activity.json
     uv run cat-cat dashboard --data activity.json --to cat-activity.html

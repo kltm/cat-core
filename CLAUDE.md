@@ -279,7 +279,12 @@ section for a part before changing that part.
   reasonable each is alone. `tests/live/try_one_mind.py` is the trial.
 - **There is a page of what cat has been doing, and it is read-only**
   (`v1.0.0-rc24`; kltm, 2026-12-22: "a read-only interface to understand
-  what cat is doing"). `blackboard/.../activity.py` renders the ledger's
+  what cat is doing"). **It is an option** (`cat.dashboard` in the
+  settings, `v1.0.0-rc26`; kltm: "This should be an 'optional' feature in
+  our ecosystem, but I would expect it to be useful to anybody who was
+  using runners/kittens"): off where the settings leave it out, and turned
+  off, what was written is taken away (`activity.directory`). Serving it is
+  a second choice, made on the host. `blackboard/.../activity.py` renders the ledger's
   records a second time, as data: each run with its class, when it started
   and ended, and the first sentence of what it said of itself; each reply
   of the blackboard's as one act, with who it was for; each record with

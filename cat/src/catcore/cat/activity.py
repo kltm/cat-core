@@ -196,6 +196,23 @@ def standing(state: Any) -> str:
             "awaiting-clearance": "holding until a person tells it to carry on"}.get(mode, mode or "not known")
 
 
+def directory(beside: Path, on: bool) -> str | None:
+    """Where the page and its data are written: a directory beside cat's
+    store, where the installation's settings turn the page on. It is an
+    option, and off where the settings leave it out. Where it is off, what
+    an earlier setting left there is taken away: a page nobody keeps up
+    would be read, or served, as if it were current."""
+    place = beside / "dashboard"
+    if on:
+        return str(place)
+    for name in ("index.html", "activity.json", "activity.json.part"):
+        try:
+            (place / name).unlink()
+        except OSError:
+            continue
+    return None
+
+
 def write(directory: Path, data: Mapping[str, Any]) -> None:
     """Put the page and its data in a directory. The data is written beside
     its place and moved into it, so that a reader never has half of it."""

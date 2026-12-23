@@ -2806,6 +2806,15 @@ classes:
           settings leave it out: a task is a promise to a person, and a group
           chooses to be promised to.
         range: boolean
+      dashboard:
+        description: >-
+          Whether cat keeps a page of what it has been doing for the group's
+          people to read: its state over time, its cycles, the runs by
+          runner class, what was written on the ledger, and the lines of
+          work. Off where the settings leave it out. The page is read-only
+          and is written beside cat's store; serving it to the group behind
+          their sign-in is a step of its own on the host.
+        range: boolean
       channel:
         description: >-
           The Slack channel cat reports to in autonomous mode, by its id:

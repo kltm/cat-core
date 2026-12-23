@@ -853,6 +853,13 @@
                         "null"
                     ]
                 },
+                "dashboard": {
+                    "description": "Whether cat keeps a page of what it has been doing for the group's people to read: its state over time, its cycles, the runs by runner class, what was written on the ledger, and the lines of work. Off where the settings leave it out. The page is read-only and is written beside cat's store; serving it to the group behind their sign-in is a step of its own on the host.",
+                    "type": [
+                        "boolean",
+                        "null"
+                    ]
+                },
                 "drive_folder": {
                     "description": "The one Google Drive folder cat may put a file in, by its id (a shared drive's own id names its top level). Left out, cat writes nothing to Drive, which is the off-switch: reading is unaffected. Writing there is how cat hands a group something in the place the group already works, and cat marks every file it writes so that it does not later read its own writing back as a source.",
                     "pattern": "^[A-Za-z0-9_-]{10,200}(?!\\n)$",
