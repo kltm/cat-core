@@ -212,6 +212,30 @@ def redrawn(client: Client, made: Prepared, wrote: list[dict[str, Any]]) -> line
     return lines_of.drawn(sorted(set(made.views) | written), view_of, made.window_from or made.began)
 
 
+#: What a cycle is told of what woke it, by the word the wake was given.
+WOKE = {
+    "a kitten": "A lookup you started has come back. Its answer is in the message just before this one: it is "
+                "not outstanding. Take it up now.",
+    "an event": "Something happened on the ledger: it is in since_your_last_cycle.",
+    "a person": "A person told you to work by yourself, or to carry on.",
+    "operations": "The installation's operator woke you. An operator is a person of the group's, acting on the "
+                  "host, and what they say here is a person's word on what is next.",
+}
+
+
+def woke(on: str, said: str = "", by: str = "") -> dict[str, Any]:
+    """What woke a cycle, as the cycle is shown it. A cycle that is not told
+    cannot tell a lookup's return from the clock coming round."""
+    told: dict[str, Any] = {"what": on}
+    if on in WOKE:
+        told["note"] = WOKE[on]
+    if said:
+        told["said"] = plain(said, 2000)
+    if by:
+        told["by"] = by
+    return told
+
+
 def shown(made: Prepared, now: datetime, address: str,
           seen: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """What the turn is given, as data. `seen` is what code noticed
@@ -618,10 +642,19 @@ def status_said(made: Prepared, address: str, said: dict[str, Any]) -> str:
     return "\n\n".join(out)
 
 
+def because(reason: str, why: str = "") -> str:
+    """Why a report was written, as a person reads it. Where cat gave its
+    reason in its own words those are what is said: a sentence of code's
+    for a reason from the list is true only where code saw it, and cat may
+    name one for something code never looked at."""
+    return plain(why, 600).rstrip(". ") or REASONS.get(reason, reason)
+
+
 def report_text(made: Prepared, now: datetime, address: str, kind: str, said: dict[str, Any],
-                reason: str = "", intent_version: str = "", after: str = "holds") -> str:
+                reason: str = "", intent_version: str = "", after: str = "holds", why: str = "") -> str:
     """A report as it is recorded: what cat says, in its sections, and what
-    code adds from the records. The two are kept apart, and said to be."""
+    code adds from the records. The two are kept apart, and said to be.
+    `why` is cat's own reason for it, where cat called for it."""
     def link(number: int) -> str:
         return f"[#{number}]({address}/{number})"
 
@@ -652,9 +685,12 @@ def report_text(made: Prepared, now: datetime, address: str, kind: str, said: di
     else:
         about.append(f"Written {now.strftime('%Y-%m-%d %H:%M')} UTC. No stretch of autonomous mode is under way "
                      f"(the mode is `{made.mode}`).")
-    if reason:
+    if reason and plain(why, 600):
+        about.append(f"{'cat called the meeting' if held else 'cat wrote this report'}, and gave its reason "
+                     f"as: {because(reason, why)}.")
+    elif reason:
         about.append(f"{'The meeting was called' if held else 'cat wrote this report'} because "
-                     f"{REASONS.get(reason, reason)}.")
+                     f"{because(reason)}.")
     if grant is not None and made.began is not None:
         about.append(f"cat started {made.drawn.started} of the {grant.runs_per_window} runs RESOURCES grants in "
                      f"a window (read at `{made.granted.version[:7]}`); {made.drawn.out} are out.")

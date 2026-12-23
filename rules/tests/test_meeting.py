@@ -538,7 +538,9 @@ def test_the_group_bounds_how_many_of_cats_reports_may_stand_unanswered() -> Non
     # cat was shown the bound before it reported.
     assert mode(world) == "awaiting-clearance" and len(reports(world)) == 1
     said = world.slack.posts[-1][2]
-    assert said.startswith("*A report from me.* I have worked as long as I go before reporting.")
+    # No length is set for a stretch in this world, so code did not see one
+    # run out: the reason a person reads is in cat's words, not in code's.
+    assert said.startswith("*A report from me.* I have worked the length I go before reporting.\n")
     assert "as many of my reports stand unanswered as RESOURCES allows, so I am holding" in said
     report = report_text(world)
     assert report.startswith("# cat's report") and "RESOURCES allows (1)" in report

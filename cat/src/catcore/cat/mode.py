@@ -100,6 +100,11 @@ class State:
     #: since. It starts no cycle on the clock alone and does not say the
     #: same again; an event, or a person's word, is what brings it back.
     resting: bool = False
+    #: In a meeting cat called itself: cat's own words for its reason, where
+    #: they are what a person reads. Kept only where code's sentence for the
+    #: reason would not be true: cat named one of the things code looks for,
+    #: for something code did not see.
+    why: str = ""
     #: Why cat holds, where it does: `holds` for a person's meeting or cat's
     #: own wait, `holds-unanswered` for the group's bound on reports nobody
     #: has answered. Empty on a hold an earlier release made, when every
@@ -175,7 +180,7 @@ def read(store: Store) -> State:
         idle=int(data.get("idle") or 0),
         owed_to=str(data.get("owed_to") or ""),
         wait=bool(data.get("wait")), resting=bool(data.get("resting")),
-        hold=str(data.get("hold") or ""),
+        hold=str(data.get("hold") or ""), why=str(data.get("why") or ""),
     )
 
 
@@ -195,6 +200,7 @@ def keep(store: Store, state: State) -> None:
         "wait": state.wait,
         "resting": state.resting,
         "hold": state.hold,
+        "why": state.why,
     }))
 
 
@@ -214,7 +220,8 @@ def set_mode(state: State, mode: str, *, at: datetime, by: str = "", said: str =
     return State(mode=mode, since=at, by=by)
 
 
-def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", wait: bool = False) -> State:
+def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", wait: bool = False,
+                 why: str = "") -> State:
     """A report is called for. A person's call carries no reason and is a
     meeting: cat starts nothing more by itself, finishes what is out, and
     writes the report. cat's own names a reason from the fixed list, and
@@ -224,6 +231,7 @@ def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", 
         return state
     state.mode, state.since, state.by, state.reason = "meeting", at, by, reason
     state.wait = bool(wait) and not by
+    state.why = "" if by else why
     return state
 
 

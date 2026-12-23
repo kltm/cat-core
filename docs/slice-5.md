@@ -950,3 +950,45 @@ mode issue was the one place on the ledger where a person could ask cat for a
 report or tell it to carry on, and there is no longer any such place. That
 follows from the correction — the control of cat is for cat and the people
 talking to it — and it is worth stating rather than discovering.
+
+## What an idle night changed (2026-12-22, `v1.0.0-rc22`)
+
+cat answered a person's request well in a thread and then did nothing for
+eleven hours, in autonomous mode with nothing running. Five things were
+found in reading that night back, and each is a rule now.
+
+**A cycle is told what woke it, and keeps what it was woken for.** The
+answer of a lookup the cycle had started came back and woke a cycle; three
+reads later the answer was out of what the cycle was shown, and its decision
+said the lookup was still outstanding. What a turn is shown is in
+`slice-3.md` ("What a turn is shown"). `this_cycle_woke_on` now says which
+of the clock, the ledger, a lookup, a person, or the operator began it.
+
+**A cycle leaves a request to the conversation that has it.** The turn in
+the thread filed the request; the filing woke a cycle; both wrote a Brief,
+and the run was launched on the cycle's. A request a turn under way has
+written to, or one a turn wrote to after the cycle read the ledger, is
+refused to the cycle's writing tools (`Cat._in_hand`).
+
+**A report's first line is true.** `ask_for_a_meeting` lets cat name one of
+the things code looks for (`waiting-on-people`, `all-lines-cold`, ...) so
+that it can agree with what code noticed. cat named one for an incident,
+which code had not noticed and the sentence did not describe. Code's
+sentence for a reason is now said only where code saw the thing in that
+cycle, or the reason is one of cat's own three; otherwise the words a person
+reads are cat's (`State.why`, `cycle.because`).
+
+**The directive's reader says why it matched** (`reading.Held`, the log's
+`directive-held`). The incident that night was a false match, and nothing
+said what the reader had taken the text for. `tests/live/try_directive.py`
+asks it directly; the answer was a request's number beside "the person's",
+read as a study identifier tied to a person, eight times in eight.
+
+**The operator can clear whatever holds cat** (`cat-cat operate`,
+`operations/README.md`, "When something is stuck"). Until now the mode had
+one door, a person's message in a thread.
+
+Not changed, and for a person to settle: a result that returns is taken up
+twice, by the thread it belongs to and by a cycle, and the two may take
+different stances on what is next (that night the thread asked whether to
+start a follow-up while the cycle started one).

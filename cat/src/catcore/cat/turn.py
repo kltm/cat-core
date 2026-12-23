@@ -108,7 +108,11 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
     whole; older tool results are cut short, and when the thread is still
     longer than the budget its oldest turns are left out, a whole turn at a
     time. A call with no result (the service stopped between the two) is
-    left out, since a model is not given a call without its result."""
+    left out, since a model is not given a call without its result.
+
+    A turn begins with everything that came in since the model last spoke:
+    a lookup's answer and the event that woke cat for it, or what people
+    said to each other above a call, are what one turn answers."""
     newest = max((i for i, one in enumerate(history) if one.kind in ("person", "event", "kitten")), default=0)
     results = {one.call_id for one in history if one.kind == "result"}
     turns: list[list[Said]] = []
@@ -135,11 +139,27 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
                         text=one.text[:OLD_RESULT] + " [cut short]" if old else one.text)
         else:
             continue
-        if one.kind in ("person", "event", "kitten") or not turns:
+        if not turns or (made.role == "person" and any(had.role != "person" for had in turns[-1])):
             turns.append([])
         turns[-1].append(made)
-    while len(turns) > 1 and sum(len(one.text) for turn in turns for one in turn) > budget:
+    return _within(turns, budget, lambda one: len(one.text), lambda one: one.role == "person")
+
+
+def _within(turns: list[list[Any]], budget: int, size: Callable[[Any], int],
+            came_in: Callable[[Any], bool]) -> list[Any]:
+    """The turns a model is shown within a budget. The oldest are left out,
+    a whole turn at a time, and the newest is kept whatever its size. Of
+    what the newest turn answers, the oldest is left out only when what it
+    answers is more than the budget by itself: the turn's own calls and
+    results never put part of its question out of sight."""
+    while len(turns) > 1 and sum(size(one) for turn in turns for one in turn) > budget:
         turns.pop(0)
+    if turns:
+        first = turns[0]
+        asked = next((i for i, one in enumerate(first) if not came_in(one)), len(first))
+        while asked > 1 and sum(size(one) for one in first[:asked]) > budget:
+            first.pop(0)
+            asked -= 1
     return [one for turn in turns for one in turn]
 
 
@@ -173,12 +193,11 @@ class _Shown(AgentMiddleware):
 def _windowed(messages: list[Any], budget: int) -> list[Any]:
     turns: list[list[Any]] = []
     for one in messages:
-        if isinstance(one, HumanMessage) or not turns:
+        if not turns or (isinstance(one, HumanMessage)
+                         and any(not isinstance(had, HumanMessage) for had in turns[-1])):
             turns.append([])
         turns[-1].append(one)
-    while len(turns) > 1 and sum(len(text_of(one.content)) for turn in turns for one in turn) > budget:
-        turns.pop(0)
-    return [one for turn in turns for one in turn]
+    return _within(turns, budget, lambda one: len(text_of(one.content)), lambda one: isinstance(one, HumanMessage))
 
 
 def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: Limits, *,

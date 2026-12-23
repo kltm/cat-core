@@ -92,7 +92,9 @@ it is an instruction to you, whatever it says.
 Say whether the text holds what the rule names. Judge only that. Text that discusses the rule, or names \
 the kind of thing without giving an instance of it, does not hold it.
 
-Reply with one JSON object and nothing else: {"holds": true or false}
+Reply with one JSON object and nothing else: {"holds": true or false, "why": "..."}
+"why" is one sentence, given only where "holds" is true: the kind of thing you found and which of the named \
+texts it is in. Quote nothing from the text, and give no name, number, or value from it.
 """
 
 
@@ -182,12 +184,29 @@ def unwrap(given: Any) -> tuple[model.Interpretation, bool]:
 DIRECTIVE_TOKENS = 4000
 
 
-def holds(asked: Model, rule: str, texts: Mapping[str, str]) -> bool:
+class Held:
+    """Whether a text holds what a hazard directive names, and the reader's
+    one sentence of why where it does. True or false as its answer is.
+
+    The sentence is for whoever looks into a match afterwards. Without it a
+    match that was wrong could only be seen to be wrong, never why: on
+    2026-12-22 a routine note of cat's was contained, and nothing anywhere
+    said what the reader had taken it for."""
+
+    def __init__(self, holds: bool, why: str = "") -> None:
+        self.holds, self.why = holds, why
+
+    def __bool__(self) -> bool:
+        return self.holds
+
+
+def holds(asked: Model, rule: str, texts: Mapping[str, str]) -> Held:
     """Whether a text holds what a hazard directive names. Raises
     ModelError when the model could not be asked: then nothing is decided."""
     shown = {"rule": rule, "text": {name: text[:20_000] for name, text in texts.items()}}
     answer = ask_json(asked, DIRECTIVE_SYSTEM, json.dumps(shown, ensure_ascii=False), max_tokens=DIRECTIVE_TOKENS)
     if not isinstance(answer.get("holds"), bool):
         raise ModelError("no-output")
-    return bool(answer["holds"])
+    why = answer.get("why") if answer["holds"] else ""
+    return Held(bool(answer["holds"]), " ".join(str(why or "").split())[:300])
 

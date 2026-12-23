@@ -86,7 +86,20 @@ frequencies"). In order of cost:
    the code holds, and only this shows what the instructions get a model to
    do. The first trial found cat starting a person's request that was
    waiting for that person's go-ahead, which no unit test had asked about.
-8. **One run through the whole system at the end of a stage**: a real
+8. **`try_directive.py SETTINGS MODEL_KEY_FILE DIRECTIVE [--times N] [TEXT_FILE ...]`**,
+   when the reading of a hazard directive changes (`rules/reading.py`), or
+   an installation's directive is written or changed: texts read against
+   the directive by the installation's real model, as the checkpoint reads
+   one, each with the reader's sentence of why where it matched. With no
+   file it reads an instance, a discussion of the rule, and a routine note.
+   Give it the text of anything the checkpoint contained that should not
+   have been, and read why. On 2026-12-22 it showed in a minute what an
+   incident had left unknown for eleven hours: a note of cat's saying "the
+   person's ... request #156" matched eight times in eight as "a study
+   identifier tied to a person". **A directive's wording for the blackboard
+   has to say that the ledger's own numbers and the group's own people are
+   not what it names.**
+9. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An

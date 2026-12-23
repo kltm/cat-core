@@ -209,6 +209,15 @@ class Store:
         with self._lock:
             return self._db.execute("SELECT COUNT(*) FROM items WHERE state != 'done'").fetchone()[0]
 
+    def queue(self) -> list[dict[str, Any]]:
+        """What waits or is being handled, the oldest first, each without
+        what it carries: for a person looking at what cat has before it."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT key, thread, people, state, at FROM items WHERE state != 'done' ORDER BY id ASC").fetchall()
+        return [{"key": key, "thread": thread, "from_a_person": bool(people), "state": state, "since": at}
+                for key, thread, people, state, at in rows]
+
     # ------------------------------------------------------------------
     # Single facts
     # ------------------------------------------------------------------

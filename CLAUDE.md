@@ -254,6 +254,27 @@ section for a part before changing that part.
   kitten's answer is the only thing that brings cat back to that thread,
   and an install restarts the service without waiting for it to be idle.
   `tests/live/try_lookup.py` is the trial with a real model.
+- **cat is one mind in two places, and the conversation has the request**
+  (`Cat._in_hand`, `v1.0.0-rc22`). A cycle and a turn in a thread run at the
+  same time. A request that a turn under way has written to, or that a turn
+  wrote to after the cycle read the ledger, is refused to the cycle's
+  writing tools by name (`in-hand-in-a-conversation`) and listed in what
+  the cycle is shown. It is a guard on cat's own two hands and no judgement
+  of the work: the next cycle has read what the conversation left. A cycle
+  is also told what woke it (`cycle.woke`, `this_cycle_woke_on`), since a
+  lookup coming back and the clock coming round otherwise look the same.
+- **The operator has a hand on cat's own state, on the host**
+  (`cat-cat operate`, `Cat._operated`, `v1.0.0-rc22`; kltm, 2026-12-22:
+  "operations should always be able to unjam or fix state"). A person
+  changes cat's state by telling cat in a thread, and that was the only
+  way. `operate state` prints it, with the queue and the lookups that are
+  out; `wake`, `carry-on`, and `mode` put an item in cat's queue on the
+  cycle's own thread, so it is taken between two cycles, and each is the
+  act a person has, by `mode.py`'s own rules. A change of mode or a
+  carry-on is said in the group's channel. **Anything that only a named
+  person can clear is a defect**: when a new kind of hold is added, the
+  operator's way out of it is added with it, and `operations/README.md`
+  lists them.
 - **Whether cat works by itself is cat's own state, and so is a stretch**
   (kltm, 2026-12-13; the `operations` plan's section 24 quotes him). Nothing
   in the blackboard knows the mode or what a stretch is. It lives in

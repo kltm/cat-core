@@ -152,7 +152,14 @@ class Plain:
         if self.directive is None or self.directive_holds is None:
             return False
         try:
-            return self.directive_holds(self.directive.for_blackboard, texts)
+            found = self.directive_holds(self.directive.for_blackboard, texts)
+            if found:
+                # Said in the log and nowhere on the ledger: which texts were
+                # read, and the reader's sentence of why, which quotes nothing.
+                self.note("directive-held", request={"repository": self.ledger_name, "number": view.number},
+                          directive=self.directive.name, texts=sorted(texts),
+                          why=str(getattr(found, "why", "") or "") or None)
+            return bool(found)
         except ModelError as err:
             self._waiting = True
             self.note("directive-not-read", request={"repository": self.ledger_name, "number": view.number},

@@ -293,6 +293,18 @@ model, and the blackboard's own code answering on the ledger held in memory
   message that called it in, and what people said to each other past it
   since, with the files attached to those messages, which `take_attachment`
   reaches. It reads that thread and nothing else of the channel.
+- **What a turn is shown.** A thread is shown within a budget of
+  characters: its oldest turns are left out, a whole turn at a time, and the
+  newest is kept whatever its size. A turn begins with everything that came
+  in since the model last spoke (`turn.shown`, `turn._within`, since
+  `v1.0.0-rc22`): a lookup's answer and the event that woke cat for it, or
+  what people said to each other above a call, are what one turn answers,
+  and the turn's own calls and results never put part of that out of sight.
+  Before that each message that came in was a turn by itself, and on
+  2026-12-22 a cycle woken by its own lookup lost the lookup's answer after
+  three reads, recorded the lookup as still outstanding, and rested for
+  eleven hours waiting for it. Of what a turn answers, the oldest is left
+  out only when that alone is more than the budget.
 - **A turn** has a limit of steps (20), of time (300 seconds), and of steps
   for one question across turns that each stopped (60). At a limit the model
   is asked once more, with no tools, for what it has, and code adds a fixed

@@ -2,6 +2,7 @@
 
     cat-cat serve          # listen for Slack and for the blackboard, and work the queue
     cat-cat copy-store     # a copy of what cat keeps, taken before a release is switched
+    cat-cat operate ...    # on the host: see cat's own state, or change it as its operator
 """
 from __future__ import annotations
 
@@ -138,6 +139,56 @@ def _copy_store(args: argparse.Namespace) -> int:
     return 0
 
 
+def _operate(args: argparse.Namespace) -> int:
+    """The operator's hand on cat's own state, on the host. It reads no
+    credential and no settings: only cat's store, which the service reads
+    too. What changes anything is put in cat's queue, and the service takes
+    it within seconds, between two cycles."""
+    import os
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from . import mode as mode_of
+    from .cat import CYCLE, KITTEN_OUT
+    from .config import DEFAULT_STATE
+    from .store import Store
+
+    source = Path(args.store or os.environ.get("CAT_STATE") or DEFAULT_STATE)
+    if not source.is_file():
+        print(f"cat-cat: no store at {source}", file=sys.stderr)
+        return 1
+    store = Store(source)
+    if args.act != "state":
+        at = datetime.now(UTC).isoformat()
+        asked = {"operate": args.act, "by": args.by, "said": args.say or "", "at": at,
+                 **({"mode": args.mode} if args.act == "mode" else {})}
+        store.put(f"operate:{args.act}:{at}", CYCLE, False, asked)
+        print(f"cat-cat: asked ({args.act}). The service takes it when the cycle under way, if any, has ended.")
+    state = mode_of.read(store)
+    out = [f"mode: {state.mode}" + (f" since {state.since:%Y-%m-%d %H:%M} UTC" if state.since else "")
+           + (f", set by {state.by}" if state.by else "")]
+    if state.began is not None:
+        out.append(f"stretch: began {state.began:%Y-%m-%d %H:%M} UTC, next cycle {state.cycle}, "
+                   f"resting {'yes' if state.resting else 'no'}, hold {state.hold or 'none'}, "
+                   f"waits for a person {'yes' if state.wait else 'no'}, reports {state.reports or 'none'}"
+                   + (f", a report is owed to {state.owed_to}" if state.owed_to else ""))
+    if state.direction:
+        out.append(f"told to do next: {state.direction[:400]}")
+    if state.last:
+        out.append(f"last decision: {state.last[:600]}")
+    out.append(f"last cycle began: {store.fact('cycle-at') or 'never'}; the clock was last read: "
+               f"{store.fact('cycle-looked') or 'never'}")
+    queue = store.queue()
+    out.append(f"queue: {len(queue)}")
+    out += [f"  {one['state']} since {one['since']}: {one['key'][:100]} (thread {one['thread'][:60]})"
+            for one in queue[:40]]
+    lookups = {name[len(KITTEN_OUT):]: given for name, given in store.facts(KITTEN_OUT).items() if given}
+    out.append(f"lookups out: {len(lookups)}")
+    out += [f"  {task[:8]}: {' '.join(given.split())[:160]}" for task, given in list(lookups.items())[:20]]
+    print("\n".join(out))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cat-cat", description=__doc__.splitlines()[0])
     parser.add_argument("--config", help="the directory of cat's settings and credentials")
@@ -146,6 +197,19 @@ def main(argv: list[str] | None = None) -> int:
     copied.add_argument("--to", required=True, help="the directory the copy is written into")
     copied.add_argument("--label", default="copy", help="a word for the copy's name, such as the release it precedes")
     copied.add_argument("--store", help="the store to copy (default: CAT_STATE, or cat's usual place)")
+    operate = sub.add_parser("operate", help="on the host: see cat's own state, or change it as its operator")
+    acts = operate.add_subparsers(dest="act", required=True)
+    for name, says in (("state", "what cat's own state is, what waits in its queue, and which lookups are out"),
+                       ("wake", "a cycle now, whatever cat is resting from"),
+                       ("carry-on", "lift a hold, or begin a stretch again under what is said"),
+                       ("mode", "turn cat's working by itself on or off")):
+        act = acts.add_parser(name, help=says)
+        act.add_argument("--store", help="cat's store (default: CAT_STATE, or cat's usual place)")
+        if name == "mode":
+            act.add_argument("mode", choices=("autonomous", "event-driven"))
+        if name != "state":
+            act.add_argument("--say", help="words for cat: what is next, or why it was woken")
+            act.add_argument("--by", default="the operator", help="who is acting, as the group reads it")
     serve = sub.add_parser("serve", help="run the service")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8792)
@@ -153,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "copy-store":
         return _copy_store(args)
+    if args.command == "operate":
+        return _operate(args)
     try:
         return _serve(args)
     except config_module.ConfigError as err:

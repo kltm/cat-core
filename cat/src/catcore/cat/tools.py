@@ -138,6 +138,9 @@ class Context:
     #: Nothing on the ledger holds it, so these reach cat's own store.
     mode: Callable[[], Any] | None = None
     on_mode: Callable[[Any], Any] | None = None
+    #: In a cycle: why a request is not this cycle's to write to, when a
+    #: turn of cat's with a person has it in hand. None: it is free.
+    in_hand: Callable[[int], str | None] | None = None
 
     def written(self, number: int, operation: str, node_id: str | None) -> None:
         """One input cat wrote on the ledger. `node_id` is the id of what
@@ -1915,6 +1918,9 @@ IN_A_CYCLE = frozenset({
     "stand_on_known",
     "record_synthesis", "record_reading", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
 })
+#: The tools of a cycle that only read.
+READS_IN_A_CYCLE = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "find_kits",
+                              "web_search"})
 #: The tools of a turn that writes a report: it reads, and writes its sections.
 FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})
 #: The tools no turn a person or an event started is offered.
@@ -1963,6 +1969,15 @@ def call(ctx: Context, name: str, arguments: dict[str, Any]) -> str:
     if ctx.alone and name not in _allowed(ctx):
         return json.dumps({"refused": "a-persons-to-ask", "note": "This is done for a person who asked, in a thread."}
                           if name not in NOT_IN_A_THREAD and name not in IN_A_CYCLE else {"refused": "not-in-this-turn"})
+    if (ctx.alone and not ctx.reporting and ctx.in_hand is not None and name not in READS_IN_A_CYCLE
+            and isinstance(arguments.get("number"), int)):
+        # cat is one mind in two places at once: a cycle and a turn with a
+        # person may reach for the same request. The conversation has it.
+        why = ctx.in_hand(arguments["number"])
+        if why:
+            return json.dumps({"refused": "in-hand-in-a-conversation",
+                               "note": f"{why[:1].upper()}{why[1:]}. It is that conversation's work: write "
+                                       "nothing to it in this cycle, and say in your decision that you left it."})
     tool, function = found
     known = tool.parameters["properties"]
     missing = [one for one in tool.parameters["required"] if one not in arguments]

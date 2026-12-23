@@ -194,7 +194,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         forget: Callable[[str], int] | None = None,
         reads: Callable[..., Any] | None = None,
         directive: model.HazardDirective | None = None,
-        directive_holds: Callable[[str, Mapping[str, str]], bool] | None = None,
+        directive_holds: Callable[[str, Mapping[str, str]], Any] | None = None,
         settled: Settled | None = None,
         trail: Trail | None = None,
         spending_path: Path | str | None = None,
