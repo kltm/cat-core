@@ -263,6 +263,20 @@ section for a part before changing that part.
   of the work: the next cycle has read what the conversation left. A cycle
   is also told what woke it (`cycle.woke`, `this_cycle_woke_on`), since a
   lookup coming back and the clock coming round otherwise look the same.
+- **cat is one mind: one memory and one stance, in its threads and in its
+  cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
+  no?"). What cat says in a thread is shown to its next cycle
+  (`Cat._remembers`, `what_you_said_in_threads`); what a cycle did on the
+  work of a thread is put in front of cat's next turn there (`Cat._did`,
+  `Cat._recalls`, an entry of kind `own`); a turn in a thread is told
+  whether cat is working by itself (`prompt.right_now`), which settles
+  whether it asks what is next or says what it will do; and a cycle begins
+  only when no turn in a thread waits or is under way
+  (`Store.take(last)`). **Any new place cat acts or speaks from is given
+  both halves of that memory**, and an instruction about what comes next is
+  written once for both, by the mode. Two sets of instructions that tell
+  one model to do different things with the same event are a fault, however
+  reasonable each is alone. `tests/live/try_one_mind.py` is the trial.
 - **The operator has a hand on cat's own state, on the host**
   (`cat-cat operate`, `Cat._operated`, `v1.0.0-rc22`; kltm, 2026-12-22:
   "operations should always be able to unjam or fix state"). A person

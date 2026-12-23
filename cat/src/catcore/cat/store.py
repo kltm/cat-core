@@ -25,8 +25,10 @@ KEEP_DAYS = 7
 class Entry:
     """One thing in a thread's conversation. `kind` is `person` (a message),
     `cat` (what cat posted), `call` (tools the model asked for), `result`
-    (what one of them returned), `event` (something the blackboard said), or
-    `posted` (words that code posted, not the model)."""
+    (what one of them returned), `event` (something the blackboard said),
+    `kitten` (a lookup's answer), `own` (what cat did by itself, in its
+    cycles, on the work of this thread), or `posted` (words that code
+    posted, not the model)."""
 
     kind: str
     text: str = ""
@@ -180,13 +182,17 @@ class Store:
                 (key, thread, int(people), json.dumps(payload), "waiting", _now()))
             return added.rowcount == 1
 
-    def take(self) -> Item | None:
+    def take(self, last: str = "") -> Item | None:
         """The next item to handle: a person's before an event, the oldest
-        first, and none from a thread that has an item being handled."""
+        first, and none from a thread that has an item being handled. An
+        item of the thread `last` is taken only when nothing of any other
+        thread waits or is being handled."""
         with self._lock, self._db:
             row = self._db.execute(
                 "SELECT id, key, thread, people, payload FROM items WHERE state = 'waiting' AND thread NOT IN "
-                "(SELECT thread FROM items WHERE state = 'working') ORDER BY people DESC, id ASC LIMIT 1"
+                "(SELECT thread FROM items WHERE state = 'working') AND NOT (thread = ? AND EXISTS "
+                "(SELECT 1 FROM items WHERE state IN ('waiting', 'working') AND thread != ?)) "
+                "ORDER BY people DESC, id ASC LIMIT 1", (last, last)
             ).fetchone()
             if row is None:
                 return None

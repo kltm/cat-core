@@ -113,7 +113,8 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
     A turn begins with everything that came in since the model last spoke:
     a lookup's answer and the event that woke cat for it, or what people
     said to each other above a call, are what one turn answers."""
-    newest = max((i for i, one in enumerate(history) if one.kind in ("person", "event", "kitten")), default=0)
+    newest = max((i for i, one in enumerate(history) if one.kind in ("person", "event", "kitten", "own")),
+                 default=0)
     results = {one.call_id for one in history if one.kind == "result"}
     turns: list[list[Said]] = []
     for i, one in enumerate(history):
@@ -125,6 +126,10 @@ def shown(history: list[Entry], names: Callable[[str], str], zone: str, budget: 
         elif one.kind == "kitten":
             made = Said(role="person",
                         text=f"[{_time(one.at, zone)}] A lookup you started has come back, as data:\n{one.text}")
+        elif one.kind == "own":
+            made = Said(role="person",
+                        text=f"[{_time(one.at, zone)}] What you did by yourself, in your own cycles, on the work "
+                             f"of this thread since you last took a turn here, as data:\n{one.text}")
         elif one.kind in ("cat", "posted"):
             made = Said(role="model", text=one.text)
         elif one.kind == "call":

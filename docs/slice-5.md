@@ -988,7 +988,48 @@ read as a study identifier tied to a person, eight times in eight.
 `operations/README.md`, "When something is stuck"). Until now the mode had
 one door, a person's message in a thread.
 
-Not changed, and for a person to settle: a result that returns is taken up
-twice, by the thread it belongs to and by a cycle, and the two may take
-different stances on what is next (that night the thread asked whether to
-start a follow-up while the cycle started one).
+## cat is one mind (2026-12-22, `v1.0.0-rc23`)
+
+A result that returned was taken up twice, by the thread it belonged to and
+by a cycle, and the two took different stances: the thread asked whether to
+start a follow-up while the cycle started one. That was first written here
+as something for a person to settle. kltm: "how is this not a bug that we
+need to fix? cat should have unitary mind, no?" It was a fault, and it was
+built in: the thread's instructions said to end with a question when a
+result returned, the cycle's said to act, and neither was shown what the
+other had said or done.
+
+One mind is one memory and one stance, and a cycle that begins after the
+thread has heard.
+
+- **What cat says in a thread is shown to its next cycle**
+  (`Cat._remembers`, the store's fact `said-in-threads`,
+  `what_you_said_in_threads`): its words, what it wrote there, and the
+  requests it was about. Nothing said in a direct message is kept, since a
+  cycle's work is the whole group's to read.
+- **What a cycle did on the work of a thread is put in front of cat's next
+  turn there** (`Cat._did`, the facts `own-work:<thread>`, `Cat._recalls`,
+  an entry of kind `own`): each line it gave its attention, with its
+  reason, what it wrote on it, and its decision's summary. A request cat
+  filed in the cycle is of the line of what it came from. It is shown once.
+- **A turn in a thread is told whether cat is working by itself**
+  (`prompt.right_now`, the last lines of its instructions), and that
+  settles how it ends when a result returns: working by itself, it says
+  what it will take up next and that it will be on the ledger; not, it ends
+  with a question. It asks a person only for what is theirs to give.
+- **A cycle begins only when no turn in a thread waits or is under way**
+  (`Store.take(last)`), so the thread an event belongs to hears first and
+  the cycle knows all that was said. A person is still answered while a
+  cycle runs: nothing holds a thread, and `Cat._in_hand` covers that case.
+
+`tests/live/try_one_mind.py` runs it with a real model in both modes. With
+C-BRAIN's, working by itself: the thread said "I'll take up a
+source-grounded replacement in my autonomous work"; the cycle's decision
+began "Carried out the replacement promised in the conversation"; and asked
+in the thread where things stood, cat answered from what the cycle had
+done. Not working by itself, it ended "Shall I make that revision and rerun
+it?" and no cycle ran.
+
+Not built: a cycle cannot speak in a thread. What it did reaches the thread
+at cat's next turn there, when a person speaks or something happens on a
+request of that thread.

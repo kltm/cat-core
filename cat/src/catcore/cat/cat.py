@@ -16,6 +16,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from catcore.blackboard import lines as lines_of
 from catcore.blackboard import spending
 from catcore.blackboard.client import Client
 from catcore.blackboard.view import by_cat_alone, starts_again
@@ -32,7 +33,7 @@ from . import mode as mode_of
 from . import pages as pages_of
 from . import tasks as tasks_of
 from .notebook import REPOSITORY as NOTEBOOK
-from .prompt import LOOKUPS, system
+from .prompt import LOOKUPS, right_now, system
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
 from .slack import Message, Slack, thread_key, where
@@ -47,6 +48,12 @@ MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-re
 TOLD = frozenset({"incident-opened", "run-cancelled"})
 #: The queue's name for the cycles of autonomous mode: one at a time, and after people's messages.
 CYCLE = "cycle"
+#: cat is one mind in its threads and in its cycles, and these two facts of
+#: its store are what makes it so. What cat said and wrote in threads is
+#: kept for its next cycle; what its cycles did on the work of a thread is
+#: kept for its next turn in that thread. How many of each are kept.
+SAID, SAID_KEPT, SAID_SHOWN = "said-in-threads", 20, 8
+OWN, OWN_KEPT = "own-work:", 6
 #: How long cat goes without a cycle, in autonomous mode, when no event wakes it.
 CYCLE_EVERY_S = 900
 #: With nothing new on the ledger, how long cat leaves between two looks, as
@@ -506,7 +513,10 @@ class Cat:
 
     def works(self) -> bool:
         """Handle the next item of the queue. False when there is none."""
-        item = self.store.take()
+        # A cycle begins only when no turn in a thread waits or is under
+        # way: the thread an event belongs to hears of it first, and the
+        # cycle then knows everything cat said there.
+        item = self.store.take(CYCLE)
         if item is None:
             return False
         self.log.begin()
@@ -545,6 +555,7 @@ class Cat:
             if _answered(thread, entry):
                 return
             self._catches_up(thread, message)
+            self._recalls(thread)
             if not any(one.id == entry for one in thread.history):
                 said = self._words(message.text)
                 if message.files:
@@ -632,6 +643,7 @@ class Cat:
                 self.store.save(thread)
                 self.log.write("told the thread", request=request, run_id=reply.run_id, event=kind)
                 return
+            self._recalls(thread)
             if not any(one.id == item.key for one in thread.history):
                 thread.history.append(Entry(kind="event", id=item.key, at=self.now().isoformat(), text=json.dumps({
                     "request": number, "address": f"https://github.com/{self.ledger}/issues/{number}",
@@ -703,6 +715,9 @@ class Cat:
                             on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
+        # Whether cat is working by itself is said last, so that the rest is
+        # the same text from turn to turn whatever the mode.
+        system_now += right_now(self._state().mode, cycling=self._lock(CYCLE).locked())
         self._turning[thread.key] = self.now()
         try:
             out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
@@ -730,6 +745,101 @@ class Cat:
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
+        self._remembers(thread, request, ctx, out.text, asked=message is not None)
+
+    # ------------------------------------------------------------------
+    # One mind: what a thread and a cycle each know of the other
+    # ------------------------------------------------------------------
+
+    def _notes(self, name: str) -> list[dict[str, Any]]:
+        try:
+            kept = json.loads(self.store.fact(name) or "[]")
+        except ValueError:
+            return []
+        return [one for one in kept if isinstance(one, dict)] if isinstance(kept, list) else []
+
+    def _remembers(self, thread: Thread, request: dict[str, Any] | None, ctx: tools.Context, said: str,
+                   asked: bool) -> None:
+        """Keep what a turn in a thread said and wrote, for cat's next cycle.
+
+        A cycle knew nothing of what cat had told a person, and a thread
+        nothing of what a cycle had done. On 2026-12-22 a result came back:
+        in the thread cat asked whether to start a follow-up, and seconds
+        later a cycle started one (kltm: "cat should have unitary mind,
+        no?"). Nothing said in a direct message is kept: it was said to one
+        person, and a cycle's work is the whole group's to read."""
+        wrote = [{"request": one["request"], "operation": one["operation"]} for one in ctx.writes
+                 if isinstance(one.get("request"), int) and one["request"]]
+        if not (said or wrote) or thread.channel.startswith("D") or (ctx.message is not None and ctx.message.direct):
+            return
+        about = {one["request"] for one in wrote} | ({int(request["number"])} if request else set())
+        about |= {named for one in ctx.reads for key in ("request", "result", "whole")
+                  if isinstance(named := one.get(key), int)}
+        note = {"at": self.now().isoformat(), "thread": thread.key,
+                "after": "a person's message" if asked else "something that happened on the ledger",
+                "about_requests": sorted(about), "you_said": tools.plain(said, 1200) or None,
+                "you_wrote": wrote or None}
+        with self._guard:
+            self.store.note(SAID, json.dumps([*self._notes(SAID), note][-SAID_KEPT:]))
+
+    def _said_since(self, last: str | None) -> list[dict[str, Any]]:
+        """What cat said and wrote in threads since a cycle last ran, as a cycle is shown it."""
+        return [{name: value for name, value in one.items() if name != "thread" and value is not None}
+                for one in self._notes(SAID) if not last or str(one.get("at") or "") > last][-SAID_SHOWN:]
+
+    def _did(self, made: cycle.Prepared, record: Mapping[str, Any], wrote: list[dict[str, Any]],
+             summary: str) -> None:
+        """Keep what a cycle did on each line of work that came from a
+        thread, for cat's next turn in that thread (`_recalls`): the lines
+        it gave its attention, with its reason, and what it wrote on them."""
+        lines = {number: line for line in made.lines for number in line.members}
+        touched: dict[int, dict[str, Any]] = {}
+        for lead in record.get("leads") or []:
+            if lead.get("chosen") and lead.get("line") in lines:
+                touched.setdefault(lines[lead["line"]].root, {"did": []})["why"] = tools.plain(
+                    str(lead.get("why") or ""), 400)
+        for one in wrote:
+            number = one.get("request")
+            if not isinstance(number, int) or not number:
+                continue
+            line = lines.get(number)
+            if line is None:
+                # Filed in this cycle: it is of the line of what it came from.
+                try:
+                    came_from = lines_of.parents_of(self.client.read(number))
+                except Exception:  # noqa: BLE001 -- the cycle's work stands; this thread hears of it later
+                    came_from = []
+                line = next((lines[parent] for parent in came_from if parent in lines), None)
+            if line is not None:
+                touched.setdefault(line.root, {"did": []})["did"].append(
+                    {"request": number, "operation": one.get("operation")})
+        at = self.now().isoformat()
+        for root, what in touched.items():
+            places = {self._place(view.issue) for member in lines[root].members
+                      if (view := made.views.get(member)) is not None}
+            note = {"at": at, "cycle": made.cycle, "on_the_line_that_starts_at": root,
+                    "why_you_took_it_up": what.get("why") or None, "what_you_wrote": what["did"] or None,
+                    "what_you_decided": tools.plain(summary, 1000)}
+            for place in places - {None}:
+                key = OWN + thread_key(*place)
+                with self._guard:
+                    self.store.note(key, json.dumps([*self._notes(key), note][-OWN_KEPT:]))
+
+    def _recalls(self, thread: Thread) -> None:
+        """Put in front of a turn in a thread what cat's cycles did on that
+        thread's work since cat last took a turn there. It is kept in the
+        thread as cat's own, and shown once."""
+        notes = self._notes(OWN + thread.key)
+        if not notes:
+            return
+        entry = f"own:{notes[-1].get('at')}"
+        if not any(one.id == entry for one in thread.history):
+            shown = [{name: value for name, value in one.items() if value is not None} for one in notes]
+            thread.history.append(Entry(kind="own", id=entry, at=self.now().isoformat(), text=json.dumps(shown)))
+            self.store.save(thread)
+        with self._guard:
+            kept = [one for one in self._notes(OWN + thread.key) if one not in notes]
+            self.store.note(OWN + thread.key, json.dumps(kept))
 
     # ------------------------------------------------------------------
     # cat's own kittens
@@ -820,6 +930,7 @@ class Cat:
             thread = self.store.thread(item.thread)
             if _answered(thread, item.key):
                 return
+            self._recalls(thread)
             if not any(one.id == item.key for one in thread.history):
                 thread.history.append(Entry(kind="kitten", id=item.key, at=self.now().isoformat(), text=json.dumps(
                     _found(item.payload["kitten"], item.payload.get("status", ""), item.payload.get("answer", "")))))
@@ -923,8 +1034,14 @@ class Cat:
             if not any(one.id == item.key for one in thread.history):
                 shown = cycle.shown(made, now, f"https://github.com/{self.ledger}/issues", seen)
                 busy = sorted(number for number in self._hands if self._in_hand(number, now))
+                said = self._said_since(last)
                 shown = {"this_cycle_woke_on": cycle.woke(woke_on, str(item.payload.get("said") or ""),
                                                           str(item.payload.get("by") or "")),
+                         **({"what_you_said_in_threads": {
+                             "since_your_last_cycle": said,
+                             "note": "Your own words to people in Slack, and what you wrote for them there. You "
+                                     "are one mind: do what you said you would, and leave to a person's answer "
+                                     "what you asked them to decide."}} if said else {}),
                          **({"in_hand_in_a_conversation": {
                              "requests": busy,
                              "note": "A turn of yours in a thread with a person is working on these right now, "
@@ -985,6 +1102,7 @@ class Cat:
                            decided=bool(ctx.decided), recorded=recorded, decision=record,
                            context={name: one.version for name, one in documents.items()},
                            resources=made.granted.version)
+            self._did(made, record, ctx.writes, summary)
             asked = ctx.meeting or {}
             if asked.get("reason") in cycle.CATS_REASONS or asked.get("reason") in cycle.REASONS:
                 # The model asked for a meeting at the end of its cycle. It is
