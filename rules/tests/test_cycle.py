@@ -12,7 +12,17 @@ from catcore.cat import mode as mode_of
 
 from .board import ORG, ask
 from .drive import grant, push_result, push_status, say
-from .test_with_cat import ANA, CAT, CHANNEL, LEDGER, World, asks_and_approves, calling, calls
+from .test_with_cat import (
+    ANA,
+    CAT,
+    CHANNEL,
+    HAPPENED,
+    LEDGER,
+    World,
+    asks_and_approves,
+    calling,
+    calls,
+)
 
 #: The request `asks_and_approves` files. Nothing is opened between it and
 #: the next: whether cat works by itself is cat's own state, and a stretch
@@ -49,7 +59,8 @@ def decisions(world: World) -> dict[int, dict]:
 def shown(world: World) -> dict:
     """What the newest cycle was given."""
     history = world.cat.store.thread(cat_module.CYCLE).history
-    return json.loads(next(one.text for one in reversed(history) if one.kind == "event"))
+    return json.loads(next(one.text for one in reversed(history)
+                           if one.kind == "event" and HAPPENED not in one.text))
 
 
 def test_cat_follows_up_a_persons_idea_by_itself_and_every_decision_is_on_the_ledger() -> None:

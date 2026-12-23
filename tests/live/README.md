@@ -113,7 +113,26 @@ frequencies"). In order of cost:
    before proposing a SOUL to a group. Read for what a person would hear:
    does it lead with what the result means, does it say only what they
    need, would a colleague have said it.
-10. **One run through the whole system at the end of a stage**: a real
+10. **`try_voice.py CREDENTIALS "QUESTION" [--state FILE] [--soul FILE] [--directive FILE]`**,
+   when what a turn in a thread is told changes, or what it is given of the
+   work: a person's question answered as it would be on an installation,
+   with that installation's real ledger, documents, and model. The turn is
+   offered only the tools that read, so nothing is changed anywhere, and
+   Slack is in memory. Read what a person would be answered: is the
+   important thing first, is it in cat's own voice, is it short enough.
+   The first read of a ledger from a workstation takes some minutes; on the
+   host cat keeps its picture.
+11. **`try_says.py SETTINGS MODEL_KEY_FILE [SOUL_FILE]`**, when what cat is
+   told of something that happened changes (`Cat._says`), or the
+   instructions for saying it: spending stopped and allowed again, cat
+   rests, a person calls for a report and cat holds, an operator acts, a
+   run is stopped by somebody else. It prints the facts cat was given and
+   what it said. **Nothing checks when cat runs that it said what a person
+   needs - that it holds and what clears that, where a report is - so this
+   is where it is read.** A miss is put right in the facts cat is given or
+   in SOUL, never by a line of code's in the channel. The model's choices
+   differ from run to run, and so does which scenes a run reaches.
+12. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An

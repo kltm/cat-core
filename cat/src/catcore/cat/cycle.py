@@ -15,6 +15,7 @@ drawn filled in from what the turn in fact did.
 """
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -333,10 +334,10 @@ def shown(made: Prepared, now: datetime, address: str,
             "note": "A report of your own holds nothing up: carry on with what the newest one said you would do "
                     "next. Do not write another that says the same thing.",
         }} if made.reports_unread else {}),
-        **({"you_are_resting": "The group's channel has been told that you have nothing to take up, and "
-                               "nothing has been written since. This cycle woke because something happened. "
-                               "If it gives you work, take it up; if not, decide and say so. Nothing more "
-                               "needs saying of it, and no report."} if made.resting else {}),
+        **({"you_are_resting": "You found nothing to take up, cycle after cycle, and nothing has been written "
+                               "since. This cycle woke because something happened. If it gives you work, take "
+                               "it up; if not, decide and say so. No report is needed for it."}
+           if made.resting else {}),
         **({"what_code_noticed": {
             "these_are_observations_not_instructions": True,
             "seen": seen,
@@ -612,33 +613,26 @@ def report_shown(made: Prepared, now: datetime, address: str, kind: str, after: 
             "what_code_will_add_to_the_report": facts(made)}
 
 
-def status_said(made: Prepared, address: str, said: dict[str, Any]) -> str:
-    """Where the work stands, as cat says it in the thread a person asked
-    in. This is the whole of a status report: nothing is written for it
-    (kltm, 2026-12-12: "when I ask for a status, I'm happy with cat just
-    telling me what is going on in a thread")."""
-    out = []
-    short = plain(str(said.get("in_short") or "").strip(), 600)
-    if short:
-        out.append(short)
-    for head, key in (("", "found"), ("*What has not worked:* ", "failed"), ("*cat proposes:* ", "proposes")):
-        text = plain(str(said.get(key) or "").strip(), 1200)
-        if text:
-            out.append(head + text)
-    if not out:
-        out.append("cat could not say where the work stands.")
-    standing = []
-    if made.began is not None:
-        standing.append(f"The stretch began {made.began.strftime('%Y-%m-%d %H:%M')} UTC")
-        grant = made.granted.record
-        if grant is not None:
-            standing.append(f"{made.drawn.started} of {grant.runs_per_window} runs started, {made.drawn.out} out")
-    else:
-        standing.append(f"No stretch is under way (the mode is `{made.mode}`)")
+def standing(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
+    """The whole of the work as it stands, as data, for the turn a person
+    asked about it (`tools.read_the_work`). It is what a cycle is shown,
+    without what only a cycle acts on, and with what code reads from the
+    records: what waits for a person, what is disputed, what is running.
+    Nothing in it says how to answer."""
+    state = shown(made, now, address)
+    for name in ("since_your_last_cycle", "what_code_noticed", "your_reports_nobody_has_answered",
+                 "you_are_resting", "your_last_decision"):
+        state.pop(name, None)
     dashboard = f"{address.rsplit('/issues', 1)[0]}/blob/main/DASHBOARD.md"
-    out.append(f"_{'; '.join(standing)}. <{dashboard}|The dashboard> has every line. "
-               f"Nothing has stopped, and nothing was written for this._")
-    return "\n\n".join(out)
+    return json.loads(json.dumps({
+        **state,
+        "you_are_resting": True if made.resting else None,
+        "what_you_decided_in_your_cycles_this_stretch": [
+            {"cycle": number, "decided": text} for number, text in sorted(made.decisions.items())] or "nothing yet",
+        "reports_of_yours_nobody_has_answered": [f"{address}/{number}" for number in made.reports_unread] or None,
+        "from_the_records": facts(made),
+        "every_line_is_listed_at": dashboard,
+    }, default=str))
 
 
 def because(reason: str, why: str = "") -> str:

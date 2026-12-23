@@ -38,16 +38,18 @@ from .notebook import REPOSITORY as NOTEBOOK
 from .prompt import LOOKUPS, right_now, system
 from .prompt import cycle as cycle_system
 from .prompt import report as report_system
+from .prompt import say as say_system
 from .slack import Message, Slack, thread_key, where
 from .store import Entry, Item, Store, Thread
 from .web_search import Search
 
 #: The fact a kitten's task is kept under while it is out: its text, and empty once it is back.
 KITTEN_OUT = "kitten-out:"
-#: The events after which cat holds a mini-meeting in the request's thread.
-MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-result", "outcome-corrected"})
-#: The events cat tells the thread of in fixed words, with no model.
-TOLD = frozenset({"incident-opened", "run-cancelled"})
+#: The events a request's thread hears of from cat, in a turn of its own.
+MEETING = frozenset({"result-accepted", "result-rejected", "run-ended-without-result", "outcome-corrected",
+                     "run-cancelled"})
+#: The event cat tells the thread of in fixed words, with no model (`INCIDENT`).
+TOLD = frozenset({"incident-opened"})
 #: The queue's name for the cycles of autonomous mode: one at a time, and after people's messages.
 CYCLE = "cycle"
 #: cat is one mind in its threads and in its cycles, and these two facts of
@@ -74,70 +76,30 @@ EARLIER_TEXT = 4000
 #: A cycle's limits: more steps than a message's, since it reads before it chooses, and no ceiling across cycles.
 CYCLE_LIMITS = turn.Limits(steps=60, seconds=600, question_steps=10_000, context=40_000)
 
-MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by myself; what you ask of me goes on "
-                  "as always.{waits}")
-# The finding leads, and the machinery follows it. The other way round, a
-# reader got two lines of procedure before anything they could use (kltm,
-# 2026-12-20: "the Cat is an active partner in helping to make sure that
-# important information is getting to humans").
-#: A report says what it is on its first line. Without that it reads as
-#: something that came into cat's head, which is worse where a person has
-#: just said they did not want one (kltm, 2026-12-21). The line names the
-#: kind and the reason in one; it is not a second message, which is what the
-#: separate "a meeting is called" used to be.
-#: What the group's channel gets of a report: what it is, on its first line
-#: (kltm, 2026-12-21), then cat's own few lines for people, then what
-#: follows it. Code's sentence for the reason and cat's own reason used to
-#: go in as well, so that the same thing was said three times in one
-#: message; they are in the report itself, for whoever opens it.
-MEETING_REPORTED = ("*My report for this meeting.*\n{said}\n_I am holding: I start nothing by myself until any "
-                    "one of you tells me to carry on - a go-ahead, or what to do differently. The whole of it is "
-                    "<{address}|on the ledger>._")
-#: A report of cat's own, which holds nothing up (kltm, 2026-12-21: meetings
-#: and reports "are not ends unto themselves").
-REPORT_CARRIES_ON = ("*A report from me.*\n{said}\n_Nothing is held up by this: I am carrying on. Any one of you "
-                     "may tell me to hold, or what to do differently. The whole of it is <{address}|on the ledger>._")
-REPORT_HOLDS_UNANSWERED = ("*A report from me.*\n{said}\n_With this one, as many of my reports stand unanswered as "
-                           "RESOURCES allows, so I am holding: I start nothing by myself until any one of you "
-                           "tells me to carry on - a go-ahead, or what to do differently. The whole of it is "
-                           "<{address}|on the ledger>._")
-#: Said once when cat has nothing to take up. It is not a report: nothing is
-#: written on the ledger for it and nothing is to be answered (kltm,
-#: 2026-12-21, of two reports in a day that said only this and each held cat
-#: until he cleared it: "cat is calling for unnecessary reports"). What cat
-#: last decided used to follow it: a cycle's own record of itself, written
-#: for a log, which read in a channel as a list of things not done (kltm,
-#: 2026-12-22: "a bot 'mindlessly' reporting things that were done").
-RESTING = ("*I have nothing to take up just now.*\n_I start again when something happens: a result, a request, or a "
-           "word from any one of you on what is next. Nothing is held up, and this needs no answer._")
-#: Said once when a hold an earlier release made is released by this one.
-RELEASED = ("_My last report was holding me under a rule that has changed: a report of mine no longer holds me "
-            "unless I say I must wait, or one of you called the meeting. I am carrying on with what it said is "
-            "next.{report} Any one of you may tell me to hold, or what to do differently._")
-REPORT_RESTS = ("*A report from me.*\n{said}\n_Nothing is held up by this. I have nothing to take up just now, so "
-                "I start again when something happens: a result, a request, or a word from any one of you on "
-                "what is next. The whole of it is <{address}|on the ledger>._")
-STATUS_REPORTED = ("*A status report, as asked for.*\n{short}\n_Nothing has stopped, and the whole of it is "
-                   "<{address}|on the ledger>._")
-OWED_REPORT = ("*The report {whose} asked for.*\n{short}\n_{who} told me to carry on before it was written, so "
-               "here it is and nothing is held up by it. The whole of it is <{address}|on the ledger>._")
-#: Said in the group's channel when the installation's operator changes
-#: cat's own state on the host: the group reads there what a person would
-#: otherwise have said in a thread.
-OPERATED = {
-    "mode": "_The operator of this installation ({by}) set my mode to `{mode}`, on my host.{said}_",
-    "carry-on": "_The operator of this installation ({by}) told me to carry on, on my host.{said}_",
+#: What follows a report, as a fact cat is given when it tells the group of
+#: one (`mode.after_report`). cat's words about it are its own.
+FOLLOWS = {
+    "holds": "you are holding: you start nothing by yourself until any person tells you to carry on, or what "
+             "to do differently",
+    "carries-on": "nothing is held up by it: you are carrying on with what it proposes",
+    "rests": "nothing is held up by it, and you have nothing to take up: you start again when something "
+             "happens - a result, a request, or a person's word on what is next",
+    "holds-unanswered": "you are holding: with this one, as many of your reports stand unanswered as RESOURCES "
+                        "allows, until any person tells you to carry on, or what to do differently",
 }
-SPENDING_STOPPED = ("What this installation may spend has been stopped by the keeper of its budget on my host, so I "
-                    "am starting nothing by myself until it says otherwise. What you ask of me goes on as always."
-                    "{said}")
-SPENDING_RESUMED = ("The keeper of the budget on my host allows spending again. I am starting work by myself once "
-                    "more, within what RESOURCES grants.")
+#: A turn that says something happened is short: a read or two, and its words.
+SAY_LIMITS = turn.Limits(steps=8, seconds=180, question_steps=10_000, context=40_000)
 
+#: The one thing cat's code says to people in fixed words. cat's tools can
+#: read an item that is under containment (containment "does not hide it
+#: from the group"), so a turn of the model's at the moment an incident
+#: opens could repeat what was set aside. Everything else that code used
+#: to say in sentences of its own is given to cat as facts (`Cat._says`):
+#: a sentence code composes cannot be changed by a group's SOUL (kltm,
+#: 2026-12-23: "why do we want to have these 13 message templates at all?").
 INCIDENT = ("Something on request #{number} was set aside as possibly hazardous, and incident #{incident} "
             "was opened for it. A person answers on that incident's issue, with `/remove` or `/dismiss` on a "
             "line by itself. Until then it stays collapsed, and I will not repeat what it said.")
-CANCELLED = "Run `{run}` of request #{number} was stopped."
 
 
 class Cat:
@@ -285,15 +247,16 @@ class Cat:
                 and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
         return bool(took or woke)
 
-    def _status_asked(self, channel: str, root: str) -> None:
-        """A person asked cat in Slack where the work stands. A turn of its
-        own answers them there, because the answer needs the state of the
-        work that a cycle prepares. Nothing is written on the ledger: a
-        status report is said, not filed."""
-        at = self.now()
-        self.store.put(f"report:{channel}:{root}:{at.isoformat()}", CYCLE, False, {
-            "report": "status", "why": "a person asked", "at": at.isoformat(),
-            "channel": channel, "root": root})
+    def _the_work(self) -> dict[str, Any]:
+        """The whole of the work as it stands, as data, for a turn in a
+        thread that a person asked about it (`tools.read_the_work`). The
+        turn that was asked answers, in its own words."""
+        intent = self.documents.get("INTENT")
+        made = cycle.prepare(self.client, self.ledger.partition("/")[0], self.now(), self._state(),
+                             intent=getattr(intent, "text", None), whatever_the_mode=True,
+                             spending_path=self.spending_path, report_every_s=self.report_every_s)
+        made.drafts = self._drafts()
+        return cycle.standing(made, self.now(), f"https://github.com/{self.ledger}/issues")
 
     def wakes(self, why: str, key: str | None = None) -> bool:
         """Put a cycle of autonomous mode in the queue. It is handled after
@@ -673,12 +636,10 @@ class Cat:
             if _answered(thread, item.key):
                 return
             thread.summoned = True
-            if kind in TOLD:
-                if kind == "run-cancelled" and reply.event.asked_by.account == self.account:
-                    return  # cat carried the stop in this thread, and said so there
-                text = (INCIDENT.format(number=number, incident=reply.incident.issue)
-                        if kind == "incident-opened" and reply.incident is not None
-                        else CANCELLED.format(run=reply.run_id, number=number))
+            if kind == "run-cancelled" and reply.event.asked_by.account == self.account:
+                return  # cat carried the stop in this thread, and said so there
+            if kind in TOLD and reply.incident is not None:
+                text = INCIDENT.format(number=number, incident=reply.incident.issue)
                 self.slack.post(thread.channel, thread.root or None, text)
                 thread.history.append(Entry(kind="posted", id=item.key, text=text, at=self.now().isoformat()))
                 self.store.save(thread)
@@ -753,7 +714,7 @@ class Cat:
                             corpus=self._of_the_corpus if self.corpus.sources else None,
                             tasks=self._of_the_tasks if self.tasks else None,
                             read_page=self._reads_a_page,
-                            on_report=self._status_asked, mode=self._state, on_mode=self.told_mode)
+                            the_work=self._the_work, mode=self._state, on_mode=self.told_mode)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         # Whether cat is working by itself is said last, so that the rest is
@@ -992,17 +953,6 @@ class Cat:
         with self._lock(CYCLE):
             documents = dict(self.documents)
             intent = documents.get("INTENT")
-            if item.payload.get("report") == "status":
-                made = cycle.prepare(self.client, organization, self.now(), self._state(),
-                                     intent=getattr(intent, "text", None),
-                                     whatever_the_mode=True, spending_path=self.spending_path,
-                                     report_every_s=self.report_every_s)
-                made.drafts = self._drafts()
-                channel = str(item.payload.get("channel") or "")
-                place = ((channel, str(item.payload.get("root") or "")) if channel
-                         else where(str(item.payload.get("asked_in") or "")))
-                self._report("status", made, item, documents, place)
-                return
             last = self.store.fact("cycle-at")
             if last and asked_at and last >= asked_at:
                 return  # a cycle that began after this one was asked for has seen what it would see
@@ -1193,8 +1143,13 @@ class Cat:
         self._mode = state.mode
         self.log.write("operated", what=what, by=by, done=True, was=was, now=state.mode, resting=resting,
                        said=bool(said))
-        if what in OPERATED and (state.mode != was or what == "carry-on"):
-            self._tell(OPERATED[what].format(by=by, mode=state.mode, said=f" They said: {said}" if said else ""))
+        if what in ("mode", "carry-on") and (state.mode != was or what == "carry-on"):
+            with self._lock(CYCLE):
+                self._says({"the_operator_of_this_installation_acted_on_your_host": {
+                    "who": by, "what_they_did": (f"set your mode to `{state.mode}`" if what == "mode"
+                                                 else "told you to carry on"),
+                    "they_said": said or None, "your_mode_now": state.mode, "it_was": was,
+                    "where": "on your host, where none of the group's people saw it happen"}})
         if state.mode != "autonomous":
             return None
         return Item(id=item.id, key=item.key, thread=CYCLE, people=False,
@@ -1202,29 +1157,30 @@ class Cat:
                              **({"said": said} if what == "wake" and said else {})})
 
     def _releases(self, now: datetime) -> None:
-        """Release a hold an earlier release made (`mode.released`), say so
-        in the group's channel, and wake for a cycle."""
+        """Release a hold an earlier release made (`mode.released`), and
+        wake for a cycle, which is shown what released it."""
         state = mode_of.released(self._state(), at=now)
         if state is None:
             return
         self._keep_state(state)
         self.log.write("mode", was="awaiting-clearance", now=state.mode, by="a release")
-        address = f"https://github.com/{self.ledger}/issues"
-        report = f" The report is <{address}/{state.reports[-1]}|on the ledger>." if state.reports else ""
-        self._tell(RELEASED.format(report=report))
         # A cycle now, and not at the clock's next quiet look: cat said what
         # it would do next, and it has waited long enough to do it.
         self.wakes("a release")
 
     def _rests(self, made: cycle.Prepared) -> None:
-        """cat has nothing to take up: it says so once in the group's
-        channel, with what it last decided, and rests. Nothing is written
-        on the ledger and nothing is held."""
+        """cat has nothing to take up, and rests. Nothing is written on the
+        ledger and nothing is held. Whether the group's channel hears of it
+        is cat's to judge: it is told that it rests, once."""
         state = mode_of.rests(self._state())
         if not state.resting:
             return
         self._keep_state(state)
-        self._tell(RESTING)
+        self._says({"you_are_resting_now": {
+            "why": "cycle after cycle you found nothing to take up",
+            "cycles_with_nothing_to_take_up": made.idle, "nothing_is_held_up": True,
+            "what_starts_you_again": "a result, a request, or a person's word on what is next",
+            "no_report_is_written_for_this": True}})
         self.log.write("resting", cycle=made.cycle, idle=made.idle)
 
     def told_mode(self, state: mode_of.State) -> None:
@@ -1268,9 +1224,10 @@ class Cat:
             return []
 
     def _spending_changed(self, allowed: spending.Allowed) -> None:
-        """Say it in the group's channel when the host's keeper of the
-        spending starts or stops allowing what cat begins by itself. Said
-        once per change, never per cycle, and never with an amount."""
+        """cat is told when the host's keeper of the spending starts or
+        stops allowing what cat begins by itself, and says of it what it
+        judges the group needs. Once per change, never per cycle, and never
+        with an amount."""
         if not allowed.watched:
             return
         was = self.store.fact("spending")
@@ -1280,8 +1237,12 @@ class Cat:
         self.store.note("spending", now)
         if was is None:
             return   # the first reading is not news
-        said = f"\n{allowed.said}" if allowed.said else ""
-        self._tell(SPENDING_STOPPED.format(said=said) if not allowed.ok else SPENDING_RESUMED)
+        self._says({"what_this_installation_may_spend": {
+            "the_keeper_of_the_budget_on_your_host_says": "stop" if not allowed.ok else "spending is allowed again",
+            "so": ("you start nothing by yourself until it says otherwise" if not allowed.ok else
+                   "you start work by yourself once more, within what RESOURCES grants"),
+            "what_people_ask_of_you": "goes on as always", "the_keeper_said": allowed.said or None,
+            "this_is_not_yours_to_put_right": True if not allowed.ok else None}})
 
     def _call_meeting(self, made: cycle.Prepared, reason: str, why: str, wait: bool = False,
                       own: bool = False) -> str | None:
@@ -1317,10 +1278,11 @@ class Cat:
         # first made two messages of procedure around one of substance
         # (kltm, 2026-12-20, reading a channel that was almost all of them).
         if out:
-            waits = (f" {out} of my runs {'is' if out == 1 else 'are'} still out; my report follows when "
-                     f"{'it is' if out == 1 else 'they are'} back.")
-            said = f"\n\n{tools.plain(why, 600)}" if why and not state.why else ""
-            self._tell(MEETING_CALLED.format(why=cycle.because(reason, state.why), waits=waits) + said)
+            self._says({"you_called_a_meeting": {
+                "your_reason": cycle.because(reason, state.why), "in_your_own_words": tools.plain(why, 600) or None,
+                "runs_of_yours_still_out": out, "your_report_is_written_when_they_are_back": True,
+                "until_then": "you start nothing more by yourself",
+                "what_people_ask_of_you": "goes on as always"}})
         self.log.write("meeting called", reason=reason, runs_out=out, said=bool(out))
         return "" if out else why
 
@@ -1353,10 +1315,9 @@ class Cat:
 
         A report is an artifact cat creates (kltm, 2026-12-13). cat writes
         the body; the blackboard labels the issue and writes nothing in it.
-        A status asked for in Slack is said in that thread and nothing is
-        opened for it; one asked for on the ledger is opened as a report,
-        because that is where the person who asked it reads."""
-        says = kind == "status" and place is not None
+        What the group's channel hears of it is cat's own words, written
+        once the report is open and cat is told where it is and what
+        follows it (`_says`)."""
         now = self.now()
         # cat's own words for its reason, where they stand in place of code's (`_call_meeting`).
         own = self._state().why if kind == "meeting" else ""
@@ -1377,16 +1338,7 @@ class Cat:
         text = cycle.report_text(made, self.now(), address, kind, said, reason,
                                  getattr(intent, "version", "") or "", after=after or "holds", why=own)
         short = tools.plain(str(said.get("in_short") or ""), 600)
-        thread.history.append(Entry(kind="cat", text=short or "A report was written.", at=self.now().isoformat()))
         self.store.save(thread)
-        if says:
-            self._tell(cycle.status_said(made, address, said), place)
-            self.log.write("report", report=kind, recorded=False, said=True, stopped=out.stopped, steps=out.steps,
-                           seconds=out.seconds,
-                           tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
-                           read=ctx.reads,
-                           wrote_its_own=bool(ctx.reported))
-            return
         number = None
         try:
             number = self.client.open_report(
@@ -1405,25 +1357,60 @@ class Cat:
             # ends nothing and holds nothing up.
             self._keep_state(mode_of.report_written(self._state(), number=number))
         if number is not None:
-            at_address = f"{address}/{number}"
+            wrote = {"it_is_at": f"{address}/{number}", "its_first_lines": short or None,
+                     "why_it_was_written": cycle.because(reason, own or why) or None}
             if owed is not None:
-                text = OWED_REPORT.format(address=at_address, short=short, whose=owed[0], who=owed[1])
+                wrote |= {"it_was_owed_to": owed[0], "who_told_you_to_carry_on_before_it_was_written": owed[1],
+                          "what_follows_it": "nothing is held up by it"}
             elif kind == "meeting":
-                # cat's own lines for people; where it wrote none, its
-                # reason in its own words; where it gave none, code's.
-                because = cycle.because(reason, own) or "a meeting was called"
-                heard = short or tools.plain(why, 600) or f"{because[:1].upper()}{because[1:]}."
-                said_as = {"holds": MEETING_REPORTED, "rests": REPORT_RESTS,
-                           "holds-unanswered": REPORT_HOLDS_UNANSWERED}
-                text = said_as.get(after, REPORT_CARRIES_ON).format(address=at_address, said=heard)
-            else:
-                text = STATUS_REPORTED.format(address=at_address, short=short)
-            self._tell(text.replace("\n\n", "\n"), place, listen=kind == "meeting")
+                wrote |= {"what_follows_it": FOLLOWS.get(after, FOLLOWS["carries-on"])}
+            self._says({"you_wrote_a_report": wrote}, place, listen=kind == "meeting")
         self.log.write("report", report=kind, recorded=number is not None, at=number, after=after or None,
                        stopped=out.stopped, steps=out.steps, seconds=out.seconds,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
+
+    def _says(self, happened: Mapping[str, Any], place: tuple[str, str] | None = None,
+              listen: bool = False) -> None:
+        """cat is told of something that happened and says what it judges
+        the group's people need of it, in its own words, or says nothing.
+
+        The facts are code's, because code is what knows them for certain:
+        that cat is holding, where a report is, that spending has stopped.
+        The words are cat's, because how cat speaks is the group's to say
+        in its SOUL, and a sentence composed here is one no SOUL can reach.
+        It is a turn on cat's own thread, so that its cycles know what it
+        told people; whoever calls this holds that thread (a cycle, or an
+        item of the cycle's own). Nothing forces cat to speak."""
+        thread = self.store.thread(CYCLE, "", "")
+        at = self.now().isoformat()
+        thread.history.append(Entry(kind="event", at=at, text=json.dumps(
+            {"something_happened_that_people_may_need_to_hear_of": dict(happened)}, default=str)))
+        ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
+                            ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
+                            on_write=self._asked, alone=True, saying=True, mode=self._state)
+        where_said = "in the thread it was asked in" if place else "in the group's channel"
+        about = next(iter(happened), "")
+        try:
+            out = turn.run(thread, say_system(self._group, where_said, self._directive, dict(self.documents)),
+                           self.model, ctx, SAY_LIMITS, names=self._name, zone=self.zone,
+                           keep=lambda: self.store.save(thread))
+        except Exception as err:  # noqa: BLE001 -- what happened stands, and is in the log
+            self.log.write("not said", about=about, error_class=type(err).__name__)
+            self.store.save(thread)
+            return
+        # A turn that did not end by itself has no words of cat's: what it
+        # holds then is a line of code's for a person waiting in a thread.
+        words = "" if out.stopped else out.text
+        if words:
+            thread.history.append(Entry(kind="cat", text=words, at=self.now().isoformat()))
+            self._tell(words, place, listen=listen)
+        self.store.save(thread)
+        self.log.write("said", about=about, said="something" if words else "nothing", reason=out.silent,
+                       stopped=out.stopped, steps=out.steps, seconds=out.seconds,
+                       tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
+                       read=ctx.reads)
 
     def _tell(self, text: str, place: tuple[str, str] | None = None, listen: bool = False) -> None:
         """Say something in the thread it was asked in, or in the group's

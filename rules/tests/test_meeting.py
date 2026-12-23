@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 
 from catcore.blackboard.view import REPORT_LABEL, report_of
-from catcore.cat import cat as cat_module
 from catcore.cat import cycle
 from catcore.cat import mode as mode_of
 from catcore.contracts import markers
@@ -22,11 +21,13 @@ from catcore.contracts import markers
 from .board import ORG, ask, brief
 from .drive import grant, push_result, push_status, say
 from .test_cycle import FIRST, autonomous, decisions, shown
-from .test_with_cat import ANA, BEN, CAT, CHANNEL, World, calls
+from .test_with_cat import ANA, BEN, CAT, CHANNEL, World, calls, told
 
 FOLLOW = calls("file_request", title="Which of those pathways are in muscle?", ask="Which are in muscle cells?",
                task="Of the pathways found, say which are reported in muscle cells.", runner_class="Researcher",
                builds_on=[FIRST])
+#: What cat says in the group's channel of a report, once it is told where it is.
+SAID = "The potassium-channel pathway rests on one source so far (#2). I am looking for a second before building on it."
 REPORT = calls("report", found="One follow-up ran (#2): it reports the potassium-channel pathway, from one source.",
                failed="Nothing failed.", proposes="Look for a second source before building on it.",
                in_short="One follow-up ran and returned. Its finding rests on one source.")
@@ -84,7 +85,7 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
         calls("ask_for_a_meeting", reason="a-period",
               why="I have worked the length I go before reporting and this line has come to rest."),
         calls("decide", summary="Read the result and wrapped the stretch up."),
-        REPORT,
+        REPORT, SAID,
     ]
     push_status(world.ledger, world.board, follow)
     push_result(world.ledger, world.board, follow)
@@ -95,19 +96,16 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     asked = [one for one in world.model.stepped if "what_code_noticed" in json.dumps(one[1], default=str)]
     assert asked, "cat is shown what code noticed, in the cycle"
     assert mode(world) == "autonomous" and stretch, "cat's own report holds nothing up"
-    # One message. Its first line says what it is and why, because a report
-    # that opens with its finding reads as something that came into cat's
-    # head (kltm, 2026-12-21) - but it is still one message, not the
-    # announcement and then the report, which put two lines of procedure
-    # around one of substance (kltm, 2026-12-20).
-    reported = world.slack.posts[-1][2]
-    lines = reported.split("\n")
-    # (And since 2026-12-22 the reason is in the report and not in the
-    # channel, where it made the same thing be said twice or three times.)
-    assert lines[0] == "*A report from me.*"
+    # One message, and it is cat's own words and nothing else: no label of
+    # code's above them and no footer below (kltm, 2026-12-23: "why do we
+    # want to have these 13 message templates at all?"). What code is sure
+    # of reaches cat as facts, once the report is open.
+    assert world.slack.posts[-1][2] == SAID
+    wrote = told(world)["you_wrote_a_report"]
+    assert wrote["it_is_at"].endswith(f"/issues/{reports(world)[-1]}")
+    assert wrote["its_first_lines"] == "One follow-up ran and returned. Its finding rests on one source."
+    assert wrote["what_follows_it"].startswith("nothing is held up by it: you are carrying on")
     assert "worked as long as I go before reporting" in report_text(world)
-    assert "rests on one source" in lines[1], "the finding is next, not buried"
-    assert "Nothing is held up by this" in reported and "tell me to hold" in reported
     assert not any("A meeting is called" in text for _, _, text in world.slack.posts)
 
     # The report is an issue of its own, which cat opened and wrote.
@@ -211,18 +209,27 @@ def test_a_report_a_person_asks_for_waits_for_the_runs_that_are_out() -> None:
 
 def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
     world, stretch = began(calls("decide", summary="Nothing to start."))
-    world.model.steps += [calls("ask_for_report"), "Where things stand is coming, in this thread.",
-                          calls("report", found="One request of a person's has returned.",
-                                in_short="One result is back.")]
+    answer = "One result is back: the potassium-channel pathway, so far from one source."
+    world.model.steps += [calls("read_the_work"), answer]
+    before = len(world.model.stepped)
     asked = world.says(ANA, f"<@{world.slack.own_id()}> where do things stand?")
     assert mode(world) == "autonomous" and stretch
-    # A status report is said, not filed: nothing of it reaches the ledger, and the person who
-    # asked is answered in their own thread (kltm, 2026-12-12).
+    # Nothing of it reaches the ledger, and the person who asked is answered
+    # in their own thread (kltm, 2026-12-12) - by the turn they asked. A turn
+    # of its own used to write the answer as four fields of a form, without
+    # the person's words in front of it, and code put the fields in a fixed
+    # order under its own labels (kltm, 2026-12-23).
     assert reports(world) == [] and not world.model.steps
+    assert len(world.model.stepped) == before + 2, "one turn: it read the work and answered"
     channel, thread, text = world.slack.posts[-1]
-    assert (channel, thread) == (CHANNEL, asked.ts)
-    assert "One result is back." in text and "One request of a person's has returned." in text
-    assert "nothing was written for this" in text and "DASHBOARD.md" in text
+    assert (channel, thread) == (CHANNEL, asked.ts) and text == answer, "cat's words, and nothing of code's"
+    assert "where do things stand?" in json.dumps([one.text for one in world.model.stepped[-1][1]])
+    # What it read is the state of the work, as data.
+    read = [one for one in world.cat.store.thread(asked.key).history if one.kind == "result"][-1]
+    work = json.loads(read.text)
+    assert work["mode"] == "autonomous" and work["lines"] != "none yet" and "from_the_records" in work
+    assert work["every_line_is_listed_at"].endswith("DASHBOARD.md")
+    assert "what_code_noticed" not in work and "since_your_last_cycle" not in work
 
 
 def test_what_code_notices_is_read_from_the_state_of_the_work() -> None:
@@ -260,16 +267,17 @@ def test_what_code_notices_is_read_from_the_state_of_the_work() -> None:
 
     # And the model asks for one itself, with a reason from its own short list: the cycle ends, and code calls it.
     world.model.steps += [calls("ask_for_a_meeting", reason="intent-unclear", why="The INTENT does not say whether plant toxins count.", wait=True),
-                          calls("decide", summary="Asked for a meeting."), REPORT]
+                          calls("decide", summary="Asked for a meeting."), REPORT, SAID]
     assert world.cat.wakes("an event", "cycle:asks") and world.cat.works()
     # It is called and reported in the same pass: calling one writes nothing
     # on the ledger, so nothing would bring cat back to write the report.
-    # The channel gets cat's own few lines; its reason is in the report.
-    assert world.slack.posts[-1][2].split("\n")[1] == "One follow-up ran and returned. Its finding rests on one source."
+    # The channel gets cat's own words; its reason is in the report.
+    assert world.slack.posts[-1][2] == SAID
+    assert told(world)["you_wrote_a_report"]["what_follows_it"].startswith("you are holding")
     assert "does not speak to" in report_text(world)
     assert mode(world) == "awaiting-clearance" and json.dumps(decisions(world)[2])
     assert len(reports(world)) == 1
-    assert cat_module.MEETING_CALLED and stretch
+    assert stretch
 
 
 def test_a_line_waiting_on_its_person_is_not_work_cat_may_do_so_it_reports() -> None:
@@ -450,18 +458,18 @@ def test_having_nothing_to_take_up_is_said_once_in_a_line_and_is_not_a_report() 
     state.idle = IDLE_CYCLES
     mode_of.keep(world.cat.store, state)
     posts, asked = len(world.slack.posts), len(world.model.stepped)
+    resting = "Nothing for me to take up just now. A result or a word from any of you starts me again."
+    world.model.steps += [resting]
 
     world.ledger.later(3700)
     world.cycles()
     rested = mode_of.read(world.cat.store)
     assert (rested.mode, rested.resting, sorted(rested.cycles)) == ("autonomous", True, [1])
-    # No report, and the model was not asked to write one.
-    assert reports(world) == [] and len(world.model.stepped) == asked
-    said = world.slack.posts[-1][2]
-    assert len(world.slack.posts) == posts + 1 and said.startswith("*I have nothing to take up just now.*")
-    # What cat last decided is not pasted after it: that is a cycle's record of itself, written for a log.
-    assert "every line waits on its person" not in said and len(said.split("\n")) == 2
-    assert "Nothing is held up, and this needs no answer" in said
+    # No report. cat is told that it rests, as facts, and what it says of it is its own.
+    assert reports(world) == [] and len(world.model.stepped) == asked + 1
+    facts = told(world)["you_are_resting_now"]
+    assert facts["nothing_is_held_up"] is True and facts["no_report_is_written_for_this"] is True
+    assert len(world.slack.posts) == posts + 1 and world.slack.posts[-1][2] == resting
 
     # The clock alone does not ask it again: the model is not called.
     world.ledger.later(7200)
@@ -483,6 +491,42 @@ def test_having_nothing_to_take_up_is_said_once_in_a_line_and_is_not_a_report() 
     assert reports(world) == [] and len(world.slack.posts) == posts + 1 and mode(world) == "autonomous"
 
 
+def _about_to_rest(*steps: object) -> tuple[World, int]:
+    from catcore.cat.cycle import IDLE_CYCLES
+
+    world, _ = began(calls("decide", summary="Nothing to start: every line waits on its person."))
+    state = mode_of.read(world.cat.store)
+    state.idle = IDLE_CYCLES
+    mode_of.keep(world.cat.store, state)
+    world.model.steps += list(steps)
+    posts = len(world.slack.posts)
+    world.ledger.later(3700)
+    world.cycles()
+    assert mode_of.read(world.cat.store).resting
+    return world, posts
+
+
+def test_nothing_makes_cat_speak_of_something_that_happened() -> None:
+    """cat is told what happened and judges whether the group needs to hear
+    of it. There is no check after it that it said so, and no line of
+    code's in its place (kltm, 2026-12-23: a hook is "a
+    mechanism-of-last-resort when we need to force behavior")."""
+    world, posts = _about_to_rest(calls("stay_silent", reason="nobody needs to hear that I am idle"))
+    assert len(world.slack.posts) == posts and not world.model.steps
+    line = next(one for one in reversed(world.log.lines) if one.get("body") == "said")
+    assert (line["attributes"]["about"], line["attributes"]["said"]) == ("you_are_resting_now", "nothing")
+
+
+def test_a_turn_that_fails_while_telling_the_group_posts_no_line_of_codes() -> None:
+    """A turn the model fails in ends with a line of code's, written for a
+    person waiting in a thread: "send the message again". Nobody sent one
+    here, so nothing is posted, and the log says what was not said."""
+    world, posts = _about_to_rest()   # the model has nothing to answer with
+    assert len(world.slack.posts) == posts
+    line = next(one for one in reversed(world.log.lines) if one.get("body") == "said")
+    assert line["attributes"]["said"] == "nothing" and str(line["attributes"]["stopped"]).startswith("model:")
+
+
 def test_a_hold_an_earlier_release_made_is_released_by_this_one() -> None:
     """`v1.0.0-rc13` changed what holds cat and left standing a hold the old
     rule had made five hours before. The person who then spoke to cat was
@@ -501,14 +545,14 @@ def test_a_hold_an_earlier_release_made_is_released_by_this_one() -> None:
     now = mode_of.read(world.cat.store)
     assert (now.mode, now.reports, sorted(now.cycles)) == ("autonomous", [151], [1])
     assert not world.model.steps, "and a cycle ran at once, not at the clock's next quiet look"
-    said = world.slack.posts[posts][2]
-    assert "a rule that has changed" in said and "/issues/151|on the ledger" in said
     assert given_unanswered(world) == 1
-    # Said once: the next tick finds nothing to release.
-    count = len(world.slack.posts)
+    # Code says nothing of it in the channel: the cycle it wakes is cat's.
+    assert len(world.slack.posts) == posts
+    # Once: the next tick finds nothing to release.
     world.ledger.later(1000)
+    asked = len(world.model.stepped)
     world.cat.ticks()
-    assert len([text for _, _, text in world.slack.posts[count:] if "a rule that has changed" in text]) == 0
+    assert mode_of.read(world.cat.store).mode == "autonomous" and len(world.model.stepped) == asked
 
 
 def given_unanswered(world: World) -> int:
@@ -520,11 +564,13 @@ def test_cat_holds_after_its_own_report_only_where_it_said_it_must_wait() -> Non
     world.ledger.later(3700)
     world.model.steps += [
         calls("ask_for_a_meeting", reason="intent-unclear", why="Whether plant toxins count is yours to say.", wait=True),
-        calls("decide", summary="Asked, and waiting for the answer."), REPORT]
+        calls("decide", summary="Asked, and waiting for the answer."), REPORT,
+        "Whether plant toxins count is yours to say. I am holding until one of you tells me."]
     world.cycles()
     assert mode(world) == "awaiting-clearance"
-    assert world.slack.posts[-1][2].startswith("*My report for this meeting.*")
-    assert "_I am holding: I start nothing by myself until" in world.slack.posts[-1][2]
+    assert world.slack.posts[-1][2] == "Whether plant toxins count is yours to say. I am holding until one of you tells me."
+    assert told(world)["you_wrote_a_report"]["what_follows_it"].startswith(
+        "you are holding: you start nothing by yourself until any person tells you to carry on")
     assert report_text(world).startswith("# The meeting's report")
     assert "cat starts nothing by itself until a person tells it to carry on" in report_text(world)
 
@@ -537,15 +583,14 @@ def test_the_group_bounds_how_many_of_cats_reports_may_stand_unanswered() -> Non
     world.ledger.later(3700)
     world.model.steps += [
         calls("ask_for_a_meeting", reason="a-period", why="I have worked the length I go before reporting."),
-        calls("decide", summary="Reported."), REPORT]
+        calls("decide", summary="Reported."), REPORT, SAID]
     world.cycles()
     # cat was shown the bound before it reported.
     assert mode(world) == "awaiting-clearance" and len(reports(world)) == 1
-    said = world.slack.posts[-1][2]
-    # No length is set for a stretch in this world, so code did not see one
-    # run out: the reason a person reads is in cat's words, not in code's.
-    assert said.startswith("*A report from me.*\nOne follow-up ran and returned.")
-    assert "as many of my reports stand unanswered as RESOURCES allows, so I am holding" in said
+    # What the channel hears is cat's own; that it now holds, and why, is a fact it was given.
+    assert world.slack.posts[-1][2] == SAID
+    assert "as many of your reports stand unanswered as RESOURCES allows" in (
+        told(world)["you_wrote_a_report"]["what_follows_it"])
     report = report_text(world)
     assert report.startswith("# cat's report") and "RESOURCES allows (1)" in report
     assert "cat starts nothing by itself until a person tells it to carry on" in report

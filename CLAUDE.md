@@ -284,6 +284,33 @@ section for a part before changing that part.
   from two sources. **A stance is tried before it is proposed**:
   `tests/live/try_one_mind.py SETTINGS KEY MODE SOUL_FILE` with the SOUL a
   group has and the one proposed, read side by side.
+- **What cat says to people is cat's own words; code gives it facts and
+  composes no sentence** (kltm, 2026-12-23, reading a status answer code had
+  assembled from four fields of a form: "I'm worried that we still pinning
+  things to code that could be addressed in SOUL", and of the fixed
+  messages in `cat.py`, "why do we want to have these 13 message templates
+  at all?"). A sentence code composes is one no group's SOUL can change.
+  So: a person who asks about the work as a whole is answered by the turn
+  they asked, which reads the state of the work as data
+  (`tools.read_the_work`, `cycle.standing`); and when something happens that
+  people may need to hear of - a report was written, cat holds, cat rests,
+  spending stopped, an operator acted - cat is told the facts and says what
+  it judges they need, or nothing (`Cat._says`, the instructions `SAY`).
+  **Nothing checks afterwards that cat said them, and nothing is to be
+  added that does**: a hook is "a mechanism-of-last-resort when we need to
+  force behavior" (kltm, the same day). The order of resort for a miss is
+  the facts cat is given, then SOUL, then a trial; a hook only after a miss
+  has been seen and those have failed, for one named fact whose omission
+  costs something nothing else catches. Every safeguard here is enforced
+  elsewhere whatever cat says. **Two kinds of fixed words remain, each
+  because the model cannot or must not speak**: the notice that an incident
+  was opened (`INCIDENT`: cat's tools can read an item under containment,
+  so no turn of the model's runs at that moment), and the lines of a turn
+  that failed or reached its limit (`turn.py`). The headings of a report's
+  issue are code's too, as a document's form. Try it before a release with
+  `tests/live/try_voice.py` (a question, against an installation's real
+  ledger, reading only) and `tests/live/try_says.py` (each thing cat is
+  told of).
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle
@@ -368,8 +395,8 @@ section for a part before changing that part.
   it; the blackboard labels it `kind:report` (`repair.py` `_cohere_report`)
   and does nothing else — no account, no reply, no closing. A person reads it
   and tells cat what is next; nothing said on a report issue asks the
-  blackboard for anything. A status report a person asks for in a thread is
-  said there and written nowhere.
+  blackboard for anything. A person who asks in a thread where the work
+  stands is answered there by that turn, and nothing is written for it.
 - **What a runner's code decides about what it will accept belongs on its
   class definition**, where the blackboard can refuse a Brief it cannot
   carry out and cat can read the limit before writing one. Every run spent

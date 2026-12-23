@@ -21,6 +21,26 @@ ANA, BEN = "U0000000ANA", "U0000000BEN"
 CHANNEL = "C0000000001"
 
 
+#: The name code gives what it tells cat has happened (`Cat._says`).
+HAPPENED = "something_happened_that_people_may_need_to_hear_of"
+
+
+def told(world: World, back: int = 1) -> dict:
+    """The facts code gave cat when it told it something had happened, the
+    newest by default. They are what cat's words are written from: no
+    sentence of code's reaches the group's people."""
+    seen = 0
+    for _, said, _offered in reversed(world.model.stepped):
+        text = (getattr(said[-1], "text", "") or "") if said else ""
+        at = text.find('{"' + HAPPENED)
+        if at < 0:
+            continue
+        seen += 1
+        if seen == back:
+            return json.JSONDecoder().raw_decode(text[at:])[0][HAPPENED]
+    raise AssertionError("cat was told of nothing")
+
+
 def calls(name: str, **arguments: object) -> Step:
     return calling(name, arguments)
 
@@ -450,19 +470,27 @@ def test_cat_says_so_when_the_model_cannot_be_asked_and_says_nothing_when_it_cho
     assert len(world.slack.posts) == 1
 
 
-def test_the_thread_hears_of_an_incident_in_fixed_words_and_of_a_stop_made_elsewhere() -> None:
+def test_the_thread_hears_of_an_incident_in_fixed_words_and_of_a_stop_made_elsewhere_in_cats_own() -> None:
+    """An incident is the one thing code says in fixed words: cat's tools
+    can read what was set aside, so no turn of the model's is run at the
+    moment it is. A run somebody else stopped is cat's to speak of, or not."""
     world, number, _ = asks_and_approves()
     planted = world.ledger.says(number, "The participant's date of birth: 1901-01-01.", "a-researcher")
     world.board.input(number, planted.node_id)
     world.events(number)
-    told = world.posted()[-1]
-    assert told.startswith(f"Something on request #{number} was set aside") and "1901" not in told
+    heard = world.posted()[-1]
+    assert heard.startswith(f"Something on request #{number} was set aside") and "1901" not in heard
     assert not world.model.steps  # no model was asked
 
     stopped = world.ledger.says(number, "/stop", "a-researcher")
     world.board.input(number, stopped.node_id)
+    asked = len(world.model.stepped)
+    world.model.steps += ["That run was stopped before it returned anything, so the question is still open."]
     world.events(number)
-    assert world.posted()[-1] == f"Run `r-0001-01` of request #{number} was stopped."
+    assert world.posted()[-1] == "That run was stopped before it returned anything, so the question is still open."
+    # It was a turn of cat's in the request's thread, shown the event as the blackboard said it.
+    shown = json.dumps([one.text for one in world.model.stepped[asked][1]])
+    assert "run-cancelled" in shown and "r-0001-01" in shown
 
 
 def test_an_event_told_before_the_service_stopped_is_not_told_again() -> None:

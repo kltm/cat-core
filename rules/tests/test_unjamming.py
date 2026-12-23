@@ -28,7 +28,7 @@ from .test_cycle import shown
 from .test_meeting import REPORT, began, mode, report_text, reports
 from .test_plain import make as make_board
 from .test_plain import request_with_directive
-from .test_with_cat import calling, calls
+from .test_with_cat import calling, calls, told
 
 
 def works(world) -> None:
@@ -170,15 +170,16 @@ def test_a_report_for_something_code_did_not_see_gives_cats_own_reason_and_not_c
     world.ledger.later(3700)
     why = "A note of mine on #1 was set aside as possibly hazardous, and a person has to answer the incident"
     world.model.steps += [calls("ask_for_a_meeting", reason="waiting-on-people", why=f"{why}."),
-                          calls("decide", summary="Reported the incident."), REPORT]
+                          calls("decide", summary="Reported the incident."), REPORT,
+                          "An incident on #1 needs one of you to answer it; the rest of the work goes on."]
     world.cycles()
     noticed = [one["noticed"] for one in (shown(world).get("what_code_noticed") or {}).get("seen", [])]
     assert "waiting-on-people" not in noticed, "code saw no such thing in this cycle"
     said = world.slack.posts[-1][2]
-    # The channel gets what the report is and cat's own few lines for people; its reason is in the report.
-    assert said.split("\n")[:2] == ["*A report from me.*", "One follow-up ran and returned. Its finding rests on one source."]
-    assert why not in said
-    assert "every warm line" not in said.lower() and "every warm line" not in report_text(world).lower()
+    # The channel gets cat's own words. The reason cat is given for the report is the one it gave, not code's sentence.
+    assert said == "An incident on #1 needs one of you to answer it; the rest of the work goes on."
+    assert told(world)["you_wrote_a_report"]["why_it_was_written"] == why
+    assert "every warm line" not in str(told(world)).lower() and "every warm line" not in report_text(world).lower()
     assert f"gave its reason as: {why}." in report_text(world)
     assert len(reports(world)) == 1 and mode_of.read(world.cat.store).why == ""
 
@@ -226,29 +227,38 @@ def test_the_operator_lifts_a_hold_and_turns_the_mode_off_and_on_and_the_group_i
     world.model.steps += [
         calls("ask_for_a_meeting", reason="intent-unclear", why="Whether plant toxins count is yours to say.",
               wait=True),
-        calls("decide", summary="Asked, and waiting for the answer."), REPORT]
+        calls("decide", summary="Asked, and waiting for the answer."), REPORT, "I am holding for your answer."]
     world.cycles()
     assert mode(world) == "awaiting-clearance"
 
     asked = len(world.model.stepped)
     world.ledger.later(60)
-    world.model.steps += [calls("decide", summary="Carrying on with plant toxins left out.")]
+    carried = "Sam, who runs this installation, told me to carry on and to leave plant toxins out."
+    world.model.steps += [carried, calls("decide", summary="Carrying on with plant toxins left out.")]
     operate(world, "carry-on", said="Leave plant toxins out.")
     state = mode_of.read(world.cat.store)
     assert (state.mode, state.direction, state.by) == ("autonomous", "Leave plant toxins out.", "Sam, the operator")
-    assert len(world.model.stepped) == asked + 1, "and a cycle ran on it at once"
-    assert shown(world)["said_at_the_last_clearance"] == "Leave plant toxins out."
-    told = world.slack.posts[-1][2]
-    assert "Sam, the operator" in told and "told me to carry on" in told and "Leave plant toxins out." in told
+    assert len(world.model.stepped) == asked + 2, "cat was told of it, and a cycle ran on it at once"
+    assert world.slack.posts[-1][2] == carried, "what the group reads of it is cat's own words"
+    act = told(world)["the_operator_of_this_installation_acted_on_your_host"]
+    assert (act["who"], act["what_they_did"], act["they_said"]) == (
+        "Sam, the operator", "told you to carry on", "Leave plant toxins out.")
 
+    # cat may judge that nothing needs saying, and then nothing is said.
+    posts = len(world.slack.posts)
+    world.model.steps += [calls("stay_silent", reason="the operator's own business")]
     operate(world, "mode", mode="event-driven")
-    assert mode(world) == "event-driven" and len(world.model.stepped) == asked + 1
-    assert "set my mode to `event-driven`" in world.slack.posts[-1][2]
+    assert mode(world) == "event-driven" and len(world.model.stepped) == asked + 3
+    assert told(world)["the_operator_of_this_installation_acted_on_your_host"]["what_they_did"] == (
+        "set your mode to `event-driven`")
+    assert len(world.slack.posts) == posts
 
     world.ledger.later(60)
-    world.model.steps += [calls("decide", summary="Began again.")]
+    world.model.steps += ["I am working by myself again, on the operator's word.",
+                          calls("decide", summary="Began again.")]
     operate(world, "mode", mode="autonomous")
-    assert mode(world) == "autonomous" and len(world.model.stepped) == asked + 2
+    assert mode(world) == "autonomous" and len(world.model.stepped) == asked + 5
+    assert world.slack.posts[-1][2] == "I am working by myself again, on the operator's word."
 
     posts = len(world.slack.posts)
     operate(world, "something-else")

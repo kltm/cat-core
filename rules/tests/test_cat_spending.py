@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .test_cycle import autonomous
 from .test_spending import written
-from .test_with_cat import CHANNEL, World, calls
+from .test_with_cat import CHANNEL, World, calls, told
 
 
 def steps(world: World) -> int:
@@ -16,8 +16,11 @@ def steps(world: World) -> int:
 
 def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_once(tmp_path: Path) -> None:
     at = tmp_path / "spending.yaml"
+    stopped_words = "The budget's keeper has stopped spending here, so I start nothing by myself for now."
     world, _, _ = autonomous(
         calls("decide", summary="Nothing to start: one result is back and read."),
+        stopped_words, "Spending is allowed again, and I am back to working by myself.",
+        calls("decide", summary="Nothing to start."),
     )
     world.cat.channel = CHANNEL
     world.cat.spending_path = str(at)
@@ -29,8 +32,9 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
     assert ran > 0
     posts = len(world.slack.posts)
 
-    # Spending is stopped. The cycle asks the model nothing at all, and cat
-    # says so in the group's channel, once.
+    # Spending is stopped. The cycle itself asks the model nothing; cat is
+    # told once, as facts, and what the group's channel hears is cat's own
+    # words with nothing of code's around them.
     written(at, "stopped", now=world.ledger.now(), reason="The month's budget is spent.")
     # The clock moves on. A cycle that chose no line writes nothing to the
     # ledger, so nothing else moves this test's clock, and a wake at the very
@@ -39,27 +43,31 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
     world.cat.wakes("stopped")
     while world.cat.works():
         pass
-    assert steps(world) == ran, "a cycle that can start nothing should cost no model call"
-    assert len(world.slack.posts) == posts + 1
-    said = world.slack.posts[-1][2]
-    assert "starting nothing by myself" in said and "The month's budget is spent." in said
-    assert "goes on as always" in said
-    # No amount of money, and no number, reaches cat's words.
-    assert "$" not in said
+    assert steps(world) == ran + 1, "the cycle that can start nothing asks the model nothing; cat is told once"
+    assert len(world.slack.posts) == posts + 1 and world.slack.posts[-1][2] == stopped_words
+    facts = told(world)["what_this_installation_may_spend"]
+    assert facts["the_keeper_of_the_budget_on_your_host_says"] == "stop"
+    assert facts["the_keeper_said"] == "The month's budget is spent." and "goes on as always" in str(facts)
+    # No amount of money reaches what cat is told.
+    assert "$" not in str(facts)
+    # The turn may read and may say nothing: it is offered nothing that writes.
+    assert set(world.model.stepped[-1][2]) <= {"search_ledger", "read_request", "read_result", "read_whole",
+                                               "stay_silent"}
 
     # It stays stopped: nothing more is said, and still no model call.
     world.cat.wakes("still stopped")
     while world.cat.works():
         pass
-    assert (steps(world), len(world.slack.posts)) == (ran, posts + 1)
+    assert (steps(world), len(world.slack.posts)) == (ran + 1, posts + 1)
 
     # It allows spending again: cat says that too, once.
     written(at, now=world.ledger.now())
     world.cat.wakes("allowed again")
     while world.cat.works():
         pass
-    assert len(world.slack.posts) == posts + 2
-    assert "allows spending again" in world.slack.posts[-1][2]
+    assert world.slack.posts[posts + 1][2] == "Spending is allowed again, and I am back to working by myself."
+    assert told(world)["what_this_installation_may_spend"]["the_keeper_of_the_budget_on_your_host_says"] == (
+        "spending is allowed again")
 
 
 def test_an_installation_with_no_keeper_is_not_watched_and_says_nothing(tmp_path: Path) -> None:

@@ -404,12 +404,16 @@ in an organization.
   disputed result); the marks people set; incidents; what is still running.
   It names the stretch's record, the versions of INTENT and RESOURCES, and
   how much of the grant was drawn.
-- **A status report** is the same thing with nothing stopped: asked for on
+- **A status report** was the same thing with nothing stopped: asked for on
   the ledger (`/report`) or through cat (`ask_for_report`), in any mode, and
-  told in the thread it was asked in.
+  told in the thread it was asked in. *(Since 2026-12-23 there is none: a
+  person who asks about the work is answered by the turn they asked, which
+  reads the state of the work as data with `read_the_work`.)*
 - **Telling the group.** `settings.cat.channel` names the Slack channel cat
-  reports to. There cat says, in fixed words, that a meeting is called and
+  reports to. There cat said, in fixed words, that a meeting is called and
   why, and that a report is recorded, with a few lines of the model's own.
+  *(Since 2026-12-23 the words are cat's own: code tells cat what happened,
+  as facts, and cat says what it judges people need.)*
   A reply in the thread of a meeting's report reaches cat with no mention
   needed, and cat carries a clearance from it (`clear_meeting`). With no
   channel, everything is on the ledger alone.

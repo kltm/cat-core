@@ -131,9 +131,12 @@ class Context:
     #: A turn that writes a report, and what the model wrote for it.
     reporting: bool = False
     reported: dict[str, Any] | None = None
-    #: Told where a person asked for a status, so a turn of its own answers
-    #: them there. A status is said, not written: nothing of it is filed.
-    on_report: Callable[[str, str], None] | None = None
+    #: The whole of the work as it stands, as data, for a turn a person
+    #: asked about it. The turn that was asked is the one that answers.
+    the_work: Callable[[], dict[str, Any]] | None = None
+    #: A turn in which cat is told of something that happened and says what
+    #: it judges the group's people need of it, or nothing.
+    saying: bool = False
     #: cat's own state - whether it works by itself - as read and as kept.
     #: Nothing on the ledger holds it, so these reach cat's own store.
     mode: Callable[[], Any] | None = None
@@ -1292,16 +1295,20 @@ def ask_for_a_repository(ctx: Context, number: int, kind: str, purpose: str,
         number, asked, f"A repository for this record, asked for by cat{'' if ctx.alone else ' for a person'}."))
 
 
-def ask_for_report(ctx: Context) -> dict[str, Any]:
-    """A person asked where the work stands. A turn of its own answers them
-    in this thread, and nothing of it is filed: a status report is cat
-    saying what is going on, not a document on the ledger."""
-    if ctx.message is None or ctx.on_report is None:
-        raise Refused("no-person-asked")
-    ctx.on_report(ctx.message.channel, ctx.message.root)
-    return {"coming": True, "note": "Where the work stands is said in a turn of its own, in this thread, and "
-                                    "nothing is written on the ledger for it. Say that it is coming; do not "
-                                    "write one here."}
+def read_the_work(ctx: Context) -> dict[str, Any]:
+    """The whole of the work as it stands, as data. The turn that was asked
+    about it reads this and answers: there is no turn of its own for it,
+    and nothing in what comes back says how to answer.
+
+    A separate turn used to write the answer as four fields of a form, from
+    a queue item that held "status" and not the person's words, and code
+    put the fields in a fixed order under its own labels (kltm, 2026-12-23,
+    of an answer to "anything interesting?": "cat is talking in the third
+    person", and "I'm worried that we still pinning things to code that
+    could be addressed in SOUL")."""
+    if ctx.the_work is None:
+        raise Refused("not-in-this-turn")
+    return ctx.the_work()
 
 
 def decide(ctx: Context, summary: str, leads: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -1896,10 +1903,11 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER, why=_TEXT,
           points={"type": "array", "items": {"type": "string"}},
           relevance={"type": "array", "items": {"type": "string"}}),
-    _tool(ask_for_report, "The person asked for a report on the whole of the work: everything that is going on, "
-          "across every line. A turn of its own answers them in this thread; nothing is written on the ledger "
-          "for it. Not for a question about one piece of work, which you answer yourself from what you are "
-          "shown and what you read.", []),
+    _tool(read_the_work, "The whole of the work as it stands, as data: every line of work with where it stands, "
+          "what is running, what waits for a person, what you decided in your own cycles, and whether you are "
+          "working by yourself. Read it when a person asks about the work as a whole, and then answer them "
+          "yourself, from it and from the results you read. A question about one piece of work needs only "
+          "that piece.", []),
     _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "
           "left, with one line of why for each, and a few lines of what you did. Call it last, once.",
           ["summary"], summary=_TEXT,
@@ -1925,6 +1933,9 @@ READS_IN_A_CYCLE = frozenset({"search_ledger", "read_request", "read_result", "r
                               "web_search"})
 #: The tools of a turn that writes a report: it reads, and writes its sections.
 FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})
+#: The tools of a turn in which cat says what it judges people need of
+#: something that happened: it may read first, and may say nothing.
+FOR_A_WORD = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "stay_silent"})
 #: The tools no turn a person or an event started is offered.
 NOT_IN_A_THREAD = frozenset({"decide", "ask_for_a_meeting", "report"})
 
@@ -1959,6 +1970,8 @@ def offered(ctx: Context | None = None) -> list[Tool]:
 
 
 def _allowed(ctx: Context | None) -> frozenset[str]:
+    if ctx is not None and ctx.saying:
+        return FOR_A_WORD
     return FOR_A_REPORT if ctx is not None and ctx.reporting else IN_A_CYCLE
 
 
