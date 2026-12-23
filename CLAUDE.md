@@ -277,6 +277,30 @@ section for a part before changing that part.
   written once for both, by the mode. Two sets of instructions that tell
   one model to do different things with the same event are a fault, however
   reasonable each is alone. `tests/live/try_one_mind.py` is the trial.
+- **There is a page of what cat has been doing, and it is read-only**
+  (`v1.0.0-rc24`; kltm, 2026-12-22: "a read-only interface to understand
+  what cat is doing"). `blackboard/.../activity.py` renders the ledger's
+  records a second time, as data: each run with its class, when it started
+  and ended, and the first sentence of what it said of itself; each reply
+  of the blackboard's as one act, with who it was for; each record with
+  what it came from. `cat/.../activity.py` adds cat's own half from its
+  log: its state over time, each cycle, each turn, its lookups. cat's
+  service writes both with the page into `dashboard/` beside its store on
+  its clock (`Cat._shows_activity`), from the picture of the ledger it
+  already keeps, so it costs no reading of its own. **Nothing reads the
+  data back, and nothing on the page changes anything**: control stays a
+  person's word in a thread and `cat-cat operate`. **Nothing on it is
+  written with an intent**: a run's two sentences are the request's title
+  and the run's own summary as the blackboard quoted it, both already
+  through the hazard checkpoint; a title is withheld where its record is
+  contained or it matches the identity guard, and so are cat's own words
+  about a cycle. **The page (`cat/.../dashboard/index.html`) loads nothing
+  from anywhere**: no library, no font, no address but the ledger's links
+  and its own data, and every word from the ledger goes in as text. Keep
+  it so: it is to be served to a group's people behind their sign-in.
+  `cat-cat dashboard --data ... --to ...` makes one file that carries its
+  data. After changing the page, render it and look (`operations/README.md`
+  has the commands).
 - **The operator has a hand on cat's own state, on the host**
   (`cat-cat operate`, `Cat._operated`, `v1.0.0-rc22`; kltm, 2026-12-22:
   "operations should always be able to unjam or fix state"). A person

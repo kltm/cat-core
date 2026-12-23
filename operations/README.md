@@ -10,6 +10,27 @@ one up can be improved from it. Nothing here is specific to a group.
   cloud; without `--apply` it shows what is trusted and what would be
   added, and changes nothing.
 
+## Seeing what cat has been doing
+
+cat's service writes a page and its data every few minutes into
+`/var/lib/cat-cat/dashboard/` on the host (`index.html`, `activity.json`):
+cat's state over time, its cycles and turns, the runs by runner class, what
+was written on the ledger and for whom, and the lines of work. It is
+read-only. Until an installation serves it to its people behind their
+sign-in, an operator takes a copy that opens by itself:
+
+    ssh HOST 'sudo cat /var/lib/cat-cat/dashboard/activity.json' > activity.json
+    uv run cat-cat dashboard --data activity.json --to cat-activity.html
+
+The page keeps what is selected in its address (`#days=1&lines=159`), so a
+view can be passed on, and rendered without a person:
+
+    google-chrome --headless=new --hide-scrollbars --window-size=1240,2400 \
+        --virtual-time-budget=4000 --screenshot=page.png "file://$PWD/cat-activity.html#days=7"
+
+Render it and look after any change to the page: nothing else checks what
+it draws.
+
 ## When something is stuck
 
 Whoever runs an installation can always clear what is holding it (kltm,

@@ -14,6 +14,7 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from catcore.blackboard import lines as lines_of
@@ -25,6 +26,7 @@ from catcore.contracts import model as contracts
 from catcore.contracts.log import Log
 from catcore.model import Model
 
+from . import activity as activity_of
 from . import corpus as corpus_of
 from . import cycle, gate, tools, turn
 from . import index as index_of
@@ -53,6 +55,8 @@ CYCLE = "cycle"
 #: kept for its next cycle; what its cycles did on the work of a thread is
 #: kept for its next turn in that thread. How many of each are kept.
 SAID, SAID_KEPT, SAID_SHOWN = "said-in-threads", 20, 8
+#: How often the data of the page people read of cat's activity is written.
+ACTIVITY_EVERY_S = 300
 OWN, OWN_KEPT = "own-work:", 6
 #: How long cat goes without a cycle, in autonomous mode, when no event wakes it.
 CYCLE_EVERY_S = 900
@@ -141,7 +145,8 @@ class Cat:
                  channel: str = "", spending_path: str | None = None,
                  cycle_every_s: int | None = None, report_every_s: int | None = None,
                  index_path: str | None = None, corpus: Sequence[Any] = (),
-                 tasks: bool = False, kittens_at: str | None = None) -> None:
+                 tasks: bool = False, kittens_at: str | None = None,
+                 activity_dir: str | None = None) -> None:
         #: How long cat leaves between two cycles. The group's, from the
         #: settings; with none, the figure here.
         self.cycle_every_s = cycle_every_s or CYCLE_EVERY_S
@@ -200,6 +205,10 @@ class Cat:
         self._mode: str | None = mode_of.read(self.store).mode
         self._locks: dict[str, threading.Lock] = {}
         self._guard = threading.Lock()
+        #: Where the page of cat's activity and its data are written, for
+        #: the group's people to read (`activity.py`). None: none is kept.
+        self.activity_dir = activity_dir
+        self._activity_at: datetime | None = None
         #: The requests a turn in a thread has written to, by number: the
         #: thread it was in, and when. And the turns under way, each by its
         #: thread and when it began. A cycle leaves alone a request that a
@@ -301,10 +310,35 @@ class Cat:
         self._mode = self._state().mode
         self._indexes()
         self._delivers()
+        self._shows_activity(now)
         last = self.store.fact("cycle-at")
         if last and (now - datetime.fromisoformat(last)).total_seconds() < self.cycle_every_s:
             return False
         return self.wakes("the clock")
+
+    def _shows_activity(self, now: datetime) -> None:
+        """Write the page of what cat has been doing, and its data, where
+        the installation keeps one: the ledger's records as cat's kept
+        picture has them, and cat's own log. Read-only for whoever opens it,
+        and nothing of cat's reads it back. It is left for the next look
+        when a cycle is reading the ledger: two readings at once would each
+        read what the other had."""
+        if self.activity_dir is None or (
+                self._activity_at is not None and (now - self._activity_at).total_seconds() < ACTIVITY_EVERY_S):
+            return
+        lock = self._lock(CYCLE)
+        if not lock.acquire(blocking=False):
+            return
+        try:
+            self._activity_at = now
+            views = self.client.records(now - timedelta(days=activity_of.LEDGER_DAYS), now=now)
+            lines = activity_of.lines_of(self.log.kept_in(), now - timedelta(days=activity_of.LOG_DAYS))
+            activity_of.write(Path(self.activity_dir), activity_of.whole(
+                views, lines, now=now, zone=self.zone, ledger=self.ledger, cat=self.account, state=self._state()))
+        except Exception as err:  # noqa: BLE001 -- a page that was not written is written at the next look
+            self.log.write("activity not shown", error_class=type(err).__name__)
+        finally:
+            lock.release()
 
     def _near(self, about: str, most: int) -> list[dict[str, Any]]:
         """The records nearest a question, from the index as it stands. The

@@ -3,6 +3,7 @@
     cat-cat serve          # listen for Slack and for the blackboard, and work the queue
     cat-cat copy-store     # a copy of what cat keeps, taken before a release is switched
     cat-cat operate ...    # on the host: see cat's own state, or change it as its operator
+    cat-cat dashboard ...  # one file of the page of cat's activity, with its data inside it
 """
 from __future__ import annotations
 
@@ -98,7 +99,7 @@ def _serve(args: argparse.Namespace) -> int:
                   index_path=str(cfg.state.parent / "index.json"),
                   corpus=cfg.corpus,
                   tasks=bool(getattr(settings.cat, "tasks", False)),
-                  kittens_at=kittens_at)
+                  kittens_at=kittens_at, activity_dir=str(cfg.state.parent / "dashboard"))
         cat.knows(_classes(cat, organization, services, machines))
         try:
             cat.reads(client.documents(organization))
@@ -197,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     copied.add_argument("--to", required=True, help="the directory the copy is written into")
     copied.add_argument("--label", default="copy", help="a word for the copy's name, such as the release it precedes")
     copied.add_argument("--store", help="the store to copy (default: CAT_STATE, or cat's usual place)")
+    page = sub.add_parser("dashboard", help="one file of the page of cat's activity, with its data inside it")
+    page.add_argument("--data", required=True, help="the data cat's service wrote (activity.json)")
+    page.add_argument("--to", required=True, help="the file to write, which opens by itself in a browser")
     operate = sub.add_parser("operate", help="on the host: see cat's own state, or change it as its operator")
     acts = operate.add_subparsers(dest="act", required=True)
     for name, says in (("state", "what cat's own state is, what waits in its queue, and which lookups are out"),
@@ -219,6 +223,15 @@ def main(argv: list[str] | None = None) -> int:
         return _copy_store(args)
     if args.command == "operate":
         return _operate(args)
+    if args.command == "dashboard":
+        import json
+        from pathlib import Path
+
+        from .activity import snapshot
+
+        Path(args.to).write_text(snapshot(json.loads(Path(args.data).read_text(encoding="utf-8"))), encoding="utf-8")
+        print(f"cat-cat: wrote {args.to}")
+        return 0
     try:
         return _serve(args)
     except config_module.ConfigError as err:

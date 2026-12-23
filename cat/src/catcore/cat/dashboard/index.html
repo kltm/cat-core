@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>What cat has been doing</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f4f3f0; --surface: #fcfcfb; --line: #e3e2dd; --text: #0b0b0b; --text-2: #52514e; --text-3: #7b7a75;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6;
+  --s8: #e34948; --other: #8f8e88; --awake: #9ec5f4; --rest: #cfcec8; --off: #a9a8a2;
+  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #111110; --surface: #1a1a19; --line: #33332f; --text: #f0efec; --text-2: #c3c2b7; --text-3: #8f8e85;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #0ca30c; --s7: #9085e9;
+    --s8: #e66767; --other: #77766f; --awake: #184f95; --rest: #4a4a45; --off: #6b6a64;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+h2 { font-size: 15px; margin: 0; }
+p.sub { margin: 2px 0 0; color: var(--text-2); }
+a { color: inherit; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 14px 0 6px; }
+.bar button { font: inherit; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  color: var(--text-2); cursor: pointer; }
+.bar button[aria-pressed="true"] { color: var(--text); border-color: var(--text-2); font-weight: 600; }
+.now { color: var(--text-2); margin-left: auto; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 12px; margin-top: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; color: var(--text-2); font-size: 13px; }
+.legend button { font: inherit; color: inherit; background: none; border: 0; padding: 2px 0; cursor: pointer; display: inline-flex;
+  align-items: center; gap: 6px; }
+.legend button[aria-pressed="false"] { opacity: .4; text-decoration: line-through; }
+.legend span.key { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-2); font-size: 11px; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .hit { fill: transparent; cursor: pointer; }
+svg .mark { cursor: pointer; }
+svg .picked { stroke: var(--text); stroke-width: 2; }
+.scroll { overflow-x: auto; }
+.pick { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.pick h3 { font-size: 13px; margin: 0 0 6px; color: var(--text-2); font-weight: 600; }
+.pick ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pick li { display: grid; grid-template-columns: 14px 1fr; gap: 2px 8px; align-items: start; }
+.pick li .sw { margin-top: 4px; }
+.pick .head { font-weight: 600; }
+.pick .meta { color: var(--text-2); font-size: 13px; }
+.pick .said { grid-column: 2; }
+.pick .none { color: var(--text-3); }
+details { margin-top: 8px; color: var(--text-2); font-size: 13px; }
+table { border-collapse: collapse; margin-top: 6px; }
+th, td { text-align: right; padding: 2px 10px 2px 0; font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+#tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); padding: 6px 9px; border-radius: 6px;
+  font-size: 12px; max-width: 320px; z-index: 5; white-space: pre-line; }
+#tip b { font-weight: 700; }
+#failed { color: var(--critical); }
+label.check { color: var(--text-2); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>What cat has been doing</h1>
+  <p class="sub" id="about"></p>
+  <p id="failed" hidden></p>
+  <div class="bar" id="filters" role="group" aria-label="The time shown">
+    <button data-range="1">24 hours</button><button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="0">Everything</button>
+    <span class="now" id="now"></span>
+  </div>
+
+  <section aria-labelledby="h-state">
+    <h2 id="h-state">cat by itself, and with people</h2>
+    <p class="sub">The state cat was in, each cycle of its own work as a dot, and each turn it took in a thread below. Select a dot for what that cycle decided.</p>
+    <div class="legend" id="state-legend"></div>
+    <div class="scroll"><svg id="state" role="img" aria-labelledby="h-state"></svg></div>
+    <div class="pick" id="state-pick" hidden></div>
+  </section>
+
+  <section aria-labelledby="h-runs">
+    <h2 id="h-runs">Runs started, by runner class, and lookups</h2>
+    <p class="sub">Each run is counted when it was launched. Lookups are the light ones cat hands to a kitten in its own process. Select a column for the runs in it.</p>
+    <div class="legend" id="runs-legend"></div>
+    <div class="scroll"><svg id="runs" role="img" aria-labelledby="h-runs"></svg></div>
+    <div class="pick" id="runs-pick" hidden></div>
+    <details><summary>As a table</summary><div id="runs-table"></div></details>
+  </section>
+
+  <section aria-labelledby="h-traffic">
+    <h2 id="h-traffic">What was written on the ledger, by who asked for it</h2>
+    <p class="sub">Each reply of the blackboard's is one act on a record. Select a column for the acts in it.</p>
+    <div class="legend" id="traffic-legend"></div>
+    <div class="scroll"><svg id="traffic" role="img" aria-labelledby="h-traffic"></svg></div>
+    <div class="pick" id="traffic-pick" hidden></div>
+    <details><summary>As a table</summary><div id="traffic-table"></div></details>
+  </section>
+
+  <section aria-labelledby="h-lines">
+    <h2 id="h-lines">Lines of work</h2>
+    <p class="sub">Each row is a line: a first record and what came from it, placed by when each was filed. A larger mark was judged hotter. Select a mark for the record.</p>
+    <div class="legend" id="lines-legend"></div>
+    <label class="check"><input type="checkbox" id="singles"> also lines of a single record</label>
+    <div class="scroll"><svg id="lines" role="img" aria-labelledby="h-lines"></svg></div>
+    <div class="pick" id="lines-pick" hidden></div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script id="data" type="application/json">null</script>
+<script>
+"use strict";
+// Read-only: this page draws what it is given and asks nothing of anything.
+// Every word that came from the ledger or from cat's log is put on the page
+// as text, never as markup.
+const NS = "http://www.w3.org/2000/svg";
+const CLASSES = ["Researcher", "Lightweight", "Antagonist", "Explorer", "Builder", "OpenScientist"];
+const WHO = ["a person", "cat, for a person", "cat, by itself", "the blackboard", "a runner", "another program"];
+const SLOTS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8"];
+const LOOKUPS = "lookups (in cat's own process)";
+const STATES = [
+  ["working", "--s1", "in a cycle of its own work"],
+  ["awake", "--awake", "awake between cycles"],
+  ["resting", "--rest", "resting: nothing to take up"],
+  ["holding", "--warning", "holding for a person"],
+  ["not working by itself", "--off", "not working by itself"],
+  ["may start nothing", "--serious", "may start nothing (no grant, or spending stopped)"],
+];
+const STANDING = [
+  ["in progress", "--s1", "ring"], ["done", "--good", "dot"], ["ended with no result", "--critical", "cross"],
+  ["waiting on a person", "--warning", "diamond"], ["recorded", "--other", "square"],
+];
+let D = null, zone = "UTC", days = 7, off = { runs: new Set(), traffic: new Set() }, picked = {};
+
+const el = (tag, attrs = {}, text) => {
+  const made = tag === "svg" || ["g", "rect", "line", "path", "circle", "text", "title"].includes(tag)
+    ? document.createElementNS(NS, tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs)) made.setAttribute(name, value);
+  if (text !== undefined) made.textContent = text;
+  return made;
+};
+const css = name => `var(${name})`;
+const clear = node => { while (node.firstChild) node.removeChild(node.firstChild); return node; };
+const part = (date, options) => new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(date);
+const when = iso => part(new Date(iso), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZoneName: "short" });
+const dayKey = date => part(date, { year: "numeric", month: "2-digit", day: "2-digit" });
+const hourKey = date => dayKey(date) + " " + part(date, { hour: "2-digit", hour12: false });
+const issue = number => `${D.ledger}/issues/${number}`;
+const titleOf = number => (D.records.find(one => one.number === number) || {}).title || "";
+
+function span() {
+  const to = new Date(D.made_at);
+  const first = [...D.traffic.map(one => one.at), ...D.cat.states.map(one => one.from)].sort()[0];
+  const from = days ? new Date(to - days * 864e5) : new Date(first || to - 7 * 864e5);
+  return { from, to };
+}
+function bins({ from, to }) {
+  const hourly = to - from <= 2 * 864e5 + 1;
+  const key = hourly ? hourKey : dayKey, keys = [], label = new Map();
+  for (let at = new Date(from); at <= to; at = new Date(+at + 36e5)) {
+    const made = key(at);
+    if (!label.has(made)) {
+      keys.push(made);
+      label.set(made, hourly ? part(at, { hour: "2-digit", hour12: false }) + ":00" : part(at, { month: "short", day: "numeric" }));
+    }
+  }
+  const last = key(to);
+  if (!label.has(last)) { keys.push(last); label.set(last, last); }
+  const day = new Map();
+  for (let at = new Date(from); at <= to; at = new Date(+at + 36e5)) if (!day.has(key(at))) day.set(key(at), part(at, { month: "short", day: "numeric" }));
+  return { hourly, key, keys, label, heading: made => hourly ? `${day.get(made) || made.slice(0, 10)}, ${label.get(made)}` : label.get(made) };
+}
+const within = (iso, { from, to }) => { const at = new Date(iso); return at >= from && at <= to; };
+function ticks(most) {
+  const rough = Math.max(1, most) / 4, power = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].map(one => one * power).find(one => one >= rough));
+  const out = [];
+  for (let at = 0; at <= most + step - 1e-9; at += step) out.push(at);
+  return out;
+}
+
+const tip = document.getElementById("tip");
+function hint(node, lines) {
+  const show = event => {
+    clear(tip);
+    lines().forEach(([strong, rest], at) => {
+      if (at) tip.append("\n");
+      tip.append(el("b", {}, strong), rest ? " " + rest : "");
+    });
+    tip.hidden = false;
+    const box = node.getBoundingClientRect();
+    const x = event.clientX ?? box.left + box.width / 2, y = event.clientY ?? box.top;
+    tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, x + 12)) + "px";
+    tip.style.top = Math.max(8, y - tip.offsetHeight - 10) + "px";
+  };
+  node.addEventListener("pointermove", show);
+  node.addEventListener("focus", show);
+  node.addEventListener("pointerleave", () => { tip.hidden = true; });
+  node.addEventListener("blur", () => { tip.hidden = true; });
+}
+function pickable(node, name, value, label) {
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-label", label);
+  const choose = () => { picked[name] = value; remember(); draw(); };
+  node.addEventListener("click", choose);
+  node.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(); } });
+}
+function remember() {
+  const kept = new URLSearchParams({ days: String(days) });
+  for (const [name, value] of Object.entries(picked)) if (value !== undefined && value !== null) kept.set(name, value);
+  history.replaceState(null, "", "#" + kept);
+}
+function recall() {
+  const kept = new URLSearchParams(location.hash.slice(1));
+  if (kept.has("days")) days = Number(kept.get("days")) || 0;
+  for (const name of ["state", "runs", "traffic", "lines"]) if (kept.has(name)) picked[name] = kept.get(name);
+}
+function legend(host, entries, name) {
+  clear(host);
+  for (const [label, color, note] of entries) {
+    const key = el(name ? "button" : "span", name ? { "aria-pressed": String(!off[name].has(label)), type: "button" } : { class: "key" });
+    const swatch = el("span", { class: "sw", style: color.startsWith("hollow:")
+      ? `border:2px solid ${css(color.slice(7))}` : color.startsWith("dot:")
+      ? `background:${css(color.slice(4))};border-radius:50%` : `background:${css(color)}` });
+    key.append(swatch, note || label);
+    if (name) key.addEventListener("click", () => { off[name].has(label) ? off[name].delete(label) : off[name].add(label); draw(); });
+    host.append(key);
+  }
+}
+function listed(host, heading, rows) {
+  host.hidden = false;
+  clear(host).append(el("h3", {}, heading));
+  if (!rows.length) { host.append(el("p", { class: "none" }, "Nothing here.")); return; }
+  const list = el("ol");
+  for (const row of rows) {
+    const item = el("li");
+    item.append(el("span", { class: "sw", style: `background:${css((row.color || "--other").replace("hollow:", ""))}` }));
+    const head = el("div"), top = el("span", { class: "head" });
+    if (row.link) top.append(el("a", { href: row.link, rel: "noreferrer", target: "_blank" }, row.head)); else top.textContent = row.head;
+    head.append(top, el("span", { class: "meta" }, row.meta ? "  " + row.meta : ""));
+    item.append(head);
+    for (const said of row.said || []) if (said) item.append(el("div", { class: "said" }, said));
+    list.append(item);
+  }
+  host.append(list);
+}
+
+// A stacked column chart of counts: one column a bin, one colour a series.
+function columns(svg, { made, series, colour, count, name, picks, table }) {
+  const shown = series.filter(one => !off[name].has(one));
+  const most = Math.max(1, ...made.keys.map(key => shown.reduce((sum, one) => sum + count(key, one), 0)));
+  const marks = ticks(most), top = marks[marks.length - 1];
+  const band = Math.max(18, Math.min(46, Math.floor(1060 / made.keys.length)));
+  const left = 36, height = 190, base = height - 26, width = left + band * made.keys.length + 8;
+  svg.setAttribute("viewBox", `0 0 ${Math.max(width, 400)} ${height}`);
+  svg.style.minWidth = Math.min(width, 1100) + "px";
+  clear(svg);
+  const y = value => base - (value / top) * (base - 10);
+  for (const mark of marks) {
+    svg.append(el("line", { class: "grid", x1: left, x2: width, y1: y(mark), y2: y(mark) }));
+    svg.append(el("text", { x: left - 6, y: y(mark) + 4, "text-anchor": "end" }, String(mark)));
+  }
+  const every = Math.ceil(made.keys.length / Math.max(1, Math.floor((width - left) / 58)));
+  made.keys.forEach((key, at) => {
+    const x = left + at * band, thick = Math.min(24, band - 6), cx = x + band / 2;
+    let stood = 0;
+    const live = shown.filter(one => count(key, one) > 0);
+    live.forEach((one, order) => {
+      const value = count(key, one), y1 = y(stood + value), tall = y(stood) - y1 - (order ? 2 : 0), last = order === live.length - 1;
+      const r = last ? Math.min(4, tall / 2) : 0, x0 = cx - thick / 2, bottom = y1 + Math.max(1, tall);
+      const hollow = colour(one).startsWith("hollow:"), ink = css(colour(one).replace("hollow:", "")), inset = hollow ? 1 : 0;
+      svg.append(el("path", { fill: hollow ? "none" : ink, stroke: hollow ? ink : "none", "stroke-width": 2, d:
+        `M${x0 + inset},${bottom - inset} V${y1 + r + inset} Q${x0 + inset},${y1 + inset} ${x0 + r + inset},${y1 + inset} H${x0 + thick - r - inset} ` +
+        `Q${x0 + thick - inset},${y1 + inset} ${x0 + thick - inset},${y1 + r + inset} V${bottom - inset} Z` }));
+      stood += value;
+    });
+    if (at % every === 0) svg.append(el("text", { x: cx, y: height - 8, "text-anchor": "middle" }, made.label.get(key)));
+    const hit = el("rect", { class: "hit" + (picked[name] === key ? " picked" : ""), x: x + 1, y: 4, width: band - 2, height: base - 2, rx: 4 });
+    hint(hit, () => [[made.heading(key), ""], ...live.map(one => [String(count(key, one)), one]), ...(live.length ? [] : [["0", "nothing"]])]);
+    pickable(hit, name, key, `${made.heading(key)}: ${stood}`);
+    svg.append(hit);
+  });
+  svg.append(el("line", { class: "grid", x1: left, x2: width, y1: base, y2: base }));
+  if (picked[name] && made.keys.includes(picked[name])) picks(picked[name]);
+  const grid = el("table"), head = el("tr");
+  head.append(el("th", {}, made.hourly ? "Hour" : "Day"), ...series.map(one => el("th", {}, one)));
+  grid.append(head);
+  for (const key of made.keys) {
+    if (!series.some(one => count(key, one))) continue;
+    const row = el("tr");
+    row.append(el("td", {}, made.heading(key)), ...series.map(one => el("td", {}, String(count(key, one)))));
+    grid.append(row);
+  }
+  clear(table).append(grid);
+}
+
+function drawRuns(range, made) {
+  const runs = D.runs.filter(run => within(run.started, range));
+  const lookups = D.cat.lookups.filter(one => within(one.at, range));
+  const named = [...new Set(runs.map(run => run.class || "no class named"))];
+  const classes = [...CLASSES.filter(one => named.includes(one)), ...named.filter(one => !CLASSES.includes(one)).sort()];
+  const kept = classes.slice(0, 7), folded = classes.slice(7);
+  const seriesOf = run => kept.includes(run.class || "no class named") ? (run.class || "no class named") : "other classes";
+  const series = [...kept, ...(folded.length ? ["other classes"] : []), LOOKUPS];
+  const colour = one => one === LOOKUPS ? "hollow:--text-3" : one === "other classes" ? "--other"
+    : SLOTS[Math.max(0, CLASSES.indexOf(one) >= 0 ? CLASSES.indexOf(one) : kept.indexOf(one))];
+  const tally = new Map();
+  const add = (key, one) => tally.set(key + "|" + one, (tally.get(key + "|" + one) || 0) + 1);
+  runs.forEach(run => add(made.key(new Date(run.started)), seriesOf(run)));
+  lookups.forEach(one => add(made.key(new Date(one.at)), LOOKUPS));
+  legend(document.getElementById("runs-legend"), series.map(one => [one, colour(one)]), "runs");
+  columns(document.getElementById("runs"), {
+    made, series, colour, name: "runs", count: (key, one) => tally.get(key + "|" + one) || 0, table: document.getElementById("runs-table"),
+    picks: key => {
+      const here = runs.filter(run => made.key(new Date(run.started)) === key && !off.runs.has(seriesOf(run)));
+      const looked = lookups.filter(one => made.key(new Date(one.at)) === key);
+      const rows = here.map(run => ({
+        color: colour(seriesOf(run)), head: `#${run.record} ${titleOf(run.record)}`, link: issue(run.record),
+        meta: [run.class || "no class named", `run ${run.id}`, `started by ${run.by || "nobody named"}${run.again ? " (started again by the blackboard)" : ""}`,
+               when(run.started), run.outcome === "done" ? "done" : run.outcome ? `ended ${run.outcome}${run.cause ? ": " + run.cause : ""}` : "still out"].join(" · "),
+        said: [run.said || (run.outcome === "done" ? "Its result quotes no summary." : "")] }));
+      if (looked.length && !off.runs.has(LOOKUPS)) rows.push({ color: "--text-3", head: `${looked.length} lookup${looked.length === 1 ? "" : "s"} by cat's own kittens`,
+        meta: `${looked.filter(one => one.outcome === "success").length} came back with an answer`,
+        said: ["A lookup reads and changes nothing. It has no Brief and no record on the ledger; what it found is in the cycle or the thread that asked."] });
+      listed(document.getElementById("runs-pick"), `Launched ${made.hourly ? "in the hour from" : "on"} ${made.heading(key)}`, rows);
+    } });
+}
+
+function drawTraffic(range, made) {
+  const acts = D.traffic.filter(one => within(one.at, range));
+  const series = WHO.filter(one => acts.some(act => act.who === one));
+  const colour = one => SLOTS[WHO.indexOf(one)] || "--other";
+  const tally = new Map();
+  acts.forEach(act => { const key = made.key(new Date(act.at)) + "|" + act.who; tally.set(key, (tally.get(key) || 0) + 1); });
+  legend(document.getElementById("traffic-legend"), series.map(one => [one, colour(one)]), "traffic");
+  columns(document.getElementById("traffic"), {
+    made, series, colour, name: "traffic", count: (key, one) => tally.get(key + "|" + one) || 0, table: document.getElementById("traffic-table"),
+    picks: key => {
+      const here = acts.filter(act => made.key(new Date(act.at)) === key && !off.traffic.has(act.who));
+      const by = new Map();
+      here.forEach(act => { const of = by.get(act.record) || []; of.push(act); by.set(act.record, of); });
+      const rows = [...by.entries()].sort((one, other) => other[1].length - one[1].length).map(([record, of]) => ({
+        color: colour(of[0].who), head: `#${record} ${titleOf(record)}`, link: issue(record),
+        meta: `${of.length} act${of.length === 1 ? "" : "s"}`,
+        said: [of.map(act => `${when(act.at).split(", ").pop()} ${act.what}${act.enacted ? "" : " (refused)"} — ${act.who}`).join("; ")] }));
+      listed(document.getElementById("traffic-pick"),
+        `Written on the ledger ${made.hourly ? "in the hour from" : "on"} ${made.heading(key)}: ${here.length} acts on ${by.size} records`, rows);
+    } });
+}
+
+function timeAxis(svg, range, made, left, width, y) {
+  const x = at => left + (new Date(at) - range.from) / (range.to - range.from) * (width - left - 10);
+  const seen = new Set(), every = Math.ceil(made.keys.length / Math.max(1, Math.floor((width - left) / 70)));
+  let order = 0;
+  for (let at = new Date(range.from); at <= range.to; at = new Date(+at + 36e5)) {
+    const key = made.key(at);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (order++ % every || x(at) < left) continue;
+    svg.append(el("line", { class: "grid", x1: x(at), x2: x(at), y1: 6, y2: y }));
+    if (x(at) < width - 52) svg.append(el("text", { x: x(at) + 3, y: y + 13 }, made.label.get(key)));
+  }
+  return x;
+}
+
+function drawState(range, made) {
+  const svg = clear(document.getElementById("state")), width = 1100, left = 96, rowA = 30, rowB = 78, base = 104;
+  svg.setAttribute("viewBox", `0 0 ${width} ${base + 20}`);
+  svg.style.minWidth = "760px";
+  const x = timeAxis(svg, range, made, left, width, base);
+  svg.append(el("text", { x: 0, y: rowA + 4 }, "by itself"), el("text", { x: 0, y: rowB + 4 }, "with people"));
+  legend(document.getElementById("state-legend"), [...STATES.map(([name, color, note]) => [name, color, note]),
+    ["nothing logged", "hollow:--line", "nothing logged: not known, or not running"], ["cycle", "dot:--text", "a cycle"],
+    ["person", "--s2", "a turn for a person's message"], ["event", "--s3", "a turn for something on the ledger"]]);
+  const colour = Object.fromEntries(STATES.map(([name, color]) => [name, color]));
+  for (const one of D.cat.states) {
+    const from = Math.max(+new Date(one.from), +range.from), to = Math.min(+new Date(one.to), +range.to);
+    if (to <= from) continue;
+    const known = one.state !== "nothing logged", wide = Math.max(1, x(to) - x(from));
+    const bar = el("rect", { class: "mark", x: x(from), y: rowA - 9, width: wide, height: 18, rx: 3,
+      fill: known ? css(colour[one.state] || "--other") : "none", stroke: known ? "none" : css("--line") });
+    const hours = (new Date(one.to) - new Date(one.from)) / 36e5;
+    hint(bar, () => [[one.state, ""], [hours >= 1 ? hours.toFixed(1) + " hours" : Math.round(hours * 60) + " minutes", `from ${when(one.from)}`]]);
+    svg.append(bar);
+  }
+  const cycles = D.cat.cycles.filter(one => within(one.at, range));
+  cycles.forEach((cycle, at) => {
+    const dot = el("circle", { class: "mark" + (picked.state === cycle.at ? " picked" : ""), cx: x(cycle.at), cy: rowA, r: 5,
+      fill: css("--text"), stroke: css("--surface"), "stroke-width": 2 });
+    const hit = el("circle", { class: "hit", cx: x(cycle.at), cy: rowA, r: 12 });
+    hint(hit, () => [[`cycle ${cycle.cycle ?? ""}`, when(cycle.at)], ["woke on", cycle.woke_on || "the clock"], [String(cycle.steps ?? 0), `steps in ${Math.round(cycle.seconds)} s`]]);
+    pickable(hit, "state", cycle.at, `Cycle at ${when(cycle.at)}`);
+    svg.append(dot, hit);
+  });
+  for (const turn of D.cat.turns.filter(one => within(one.at, range))) {
+    const wide = Math.max(3, x(turn.at) - x(new Date(+new Date(turn.at) - turn.seconds * 1000)));
+    const bar = el("rect", { class: "mark", x: x(turn.at) - wide, y: rowB - 7, width: wide, height: 14, rx: 2,
+      fill: css(turn.for === "a person" ? "--s2" : "--s3") });
+    hint(bar, () => [[turn.for === "a person" ? "a turn for a person's message" : "a turn for something on the ledger", when(turn.at)],
+      [String(turn.steps ?? 0), `steps in ${Math.round(turn.seconds)} s`], ...(turn.record ? [[`#${turn.record}`, titleOf(turn.record)]] : [])]);
+    svg.append(bar);
+  }
+  for (const mark of D.cat.marks.filter(one => within(one.at, range))) {
+    const flag = el("path", { class: "mark", fill: css("--text-2"), d: `M${x(mark.at)},${rowA - 20} l5,-7 l-10,0 Z` });
+    hint(flag, () => [[mark.what, when(mark.at)], ...(mark.note ? [[mark.note, ""]] : [])]);
+    svg.append(flag);
+  }
+  const host = document.getElementById("state-pick"), chosen = cycles.find(one => one.at === picked.state);
+  if (!chosen) { host.hidden = true; return; }
+  listed(host, `Cycle ${chosen.cycle ?? ""} of cat's own work, ${when(chosen.at)}`, [{
+    color: "--s1", head: `Woke on ${chosen.woke_on || "the clock"}`,
+    meta: [`${chosen.steps ?? 0} steps`, `${Math.round(chosen.seconds)} s`, `${chosen.tokens_in.toLocaleString()} tokens in, ${chosen.tokens_cached.toLocaleString()} of them from the cache`,
+           `${chosen.tokens_out.toLocaleString()} out`].join(" · "),
+    said: [chosen.decided] },
+    ...chosen.chose.map(line => ({ color: "--s1", head: `Gave its attention to the line at #${line} ${titleOf(line)}`, link: issue(line) })),
+    ...chosen.wrote.map(made => ({ color: "--other", head: `#${made.record} ${titleOf(made.record)}`, link: issue(made.record), meta: made.what }))]);
+}
+
+function shape(kind, x, y, r) {
+  if (kind === "diamond") return `M${x},${y - r - 1} L${x + r + 1},${y} L${x},${y + r + 1} L${x - r - 1},${y} Z`;
+  if (kind === "square") return `M${x - r + 1},${y - r + 1} h${2 * r - 2} v${2 * r - 2} h${-(2 * r - 2)} Z`;
+  if (kind === "cross") { const a = r, b = r / 2.6; return `M${x - a},${y - a + b} L${x - a + b},${y - a} L${x},${y - b} L${x + a - b},${y - a} L${x + a},${y - a + b} L${x + b},${y} L${x + a},${y + a - b} L${x + a - b},${y + a} L${x},${y + b} L${x - a + b},${y + a} L${x - a},${y + a - b} L${x - b},${y} Z`; }
+  return `M${x - r},${y} a${r},${r} 0 1,0 ${2 * r},0 a${r},${r} 0 1,0 ${-2 * r},0 Z`;
+}
+function drawLines(range, made) {
+  const svg = clear(document.getElementById("lines")), singles = document.getElementById("singles").checked;
+  legend(document.getElementById("lines-legend"), STANDING.map(([name, color]) => [name, color]));
+  const by = new Map();
+  for (const record of D.records) { const of = by.get(record.line) || []; of.push(record); by.set(record.line, of); }
+  const rows = [...by.entries()].map(([line, of]) => ({ line, of, touched: of.map(one => one.touched).sort().pop() }))
+    .filter(row => within(row.touched, range) && (singles || row.of.length > 1))
+    .sort((one, other) => other.touched.localeCompare(one.touched));
+  const shown = rows.slice(0, 40), width = 1100, left = 300, lane = 15, early = left + 34;
+  const scale = at => early + 10 + (new Date(at) - range.from) / (range.to - range.from) * (width - early - 26);
+  const at = new Map(), drawn = [], labels = [];
+  let top = 12;
+  for (const row of shown) {
+    // A record filed before the time shown is not placed: the row says how many there are.
+    const before = row.of.filter(one => new Date(one.created) < range.from), ends = [];
+    const inside = row.of.filter(one => new Date(one.created) >= range.from).sort((one, other) => one.created.localeCompare(other.created));
+    for (const record of inside) {
+      const px = scale(record.created);
+      let lanes = ends.findIndex(end => end + 13 <= px);
+      if (lanes < 0) { lanes = ends.length; ends.push(0); }
+      ends[lanes] = px;
+      drawn.push([record, px, lanes, top]);
+    }
+    const tall = Math.max(1, ends.length) * lane + 12, middle = top + tall / 2;
+    for (const entry of drawn) if (entry[3] === top) at.set(entry[0].number, [entry[1], top + 6 + entry[2] * lane + lane / 2]);
+    for (const record of before) at.set(record.number, [early, middle]);
+    labels.push([row, before.length, top, tall, middle]);
+    top += tall;
+  }
+  const base = top + 4;
+  svg.setAttribute("viewBox", `0 0 ${width} ${base + 22}`);
+  svg.style.minWidth = "860px";
+  if (!shown.length) { svg.append(el("text", { x: 0, y: 16 }, "No line of work was touched in this time.")); document.getElementById("lines-pick").hidden = true; return; }
+  timeAxis(svg, { from: range.from, to: range.to }, made, early + 10, width - 6, base);
+  for (const [row, earlier, from, tall, middle] of labels) {
+    const first = row.of.find(one => one.number === row.line) || row.of[0], label = `#${row.line} ${first.title}`;
+    const text = el("text", { x: 0, y: middle + 4 }, label.length > 44 ? label.slice(0, 43) + "…" : label);
+    text.append(el("title", {}, label));
+    svg.append(text, el("line", { class: "grid", x1: 0, x2: width - 10, y1: from + tall, y2: from + tall }));
+    if (earlier) svg.append(el("text", { x: early - 4, y: middle + 4, "text-anchor": "end" }, `${earlier} earlier`));
+  }
+  for (const row of shown) for (const record of row.of) for (const parent of record.came_from) {
+    if (!at.has(parent) || !at.has(record.number)) continue;
+    const [x1, y1] = at.get(parent), [x2, y2] = at.get(record.number), mid = (x1 + x2) / 2;
+    svg.append(el("path", { fill: "none", stroke: css("--text-3"), "stroke-width": 1, opacity: y1 === y2 ? 0.9 : 0.45,
+      d: y1 === y2 ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}` }));
+  }
+  const look = Object.fromEntries(STANDING.map(([name, color, kind]) => [name, [color, kind]]));
+  for (const [record] of drawn) {
+    const [px, py] = at.get(record.number), [color, kind] = look[record.standing] || look.recorded;
+    const r = 5 + Math.max(-1.5, Math.min(3, (record.heat ?? 0)));
+    const mark = el("path", { class: "mark" + (String(picked.lines) === String(record.number) ? " picked" : ""), d: shape(kind === "ring" ? "dot" : kind, px, py, r),
+      fill: kind === "ring" ? css("--surface") : css(color), stroke: kind === "ring" ? css(color) : css("--surface"), "stroke-width": kind === "ring" ? 3 : 2 });
+    const hit = el("circle", { class: "hit", cx: px, cy: py, r: 12 });
+    hint(hit, () => [[`#${record.number}`, record.title], [record.standing, record.kind + (record.class ? `, ${record.class}` : "")],
+      ...(record.heat === null || record.heat === undefined ? [] : [[`heat ${record.heat}`, ""]])]);
+    pickable(hit, "lines", record.number, `Record ${record.number}: ${record.title}`);
+    svg.append(mark, hit);
+  }
+  if (rows.length > shown.length) svg.append(el("text", { x: 0, y: base + 18 }, `${rows.length - shown.length} more lines touched in this time are not drawn.`));
+  const host = document.getElementById("lines-pick"), chosen = D.records.find(one => String(one.number) === String(picked.lines));
+  if (!chosen) { host.hidden = true; return; }
+  const ran = D.runs.filter(run => run.record === chosen.number);
+  listed(host, `Record #${chosen.number}`, [{
+    color: (look[chosen.standing] || look.recorded)[0], head: `#${chosen.number} ${chosen.title}`, link: issue(chosen.number),
+    meta: [chosen.kind, chosen.standing + (chosen.state ? ` (${chosen.state})` : ""), chosen.class, chosen.filed_by ? `filed by ${chosen.filed_by}` : "",
+           chosen.heat === null || chosen.heat === undefined ? "heat not judged yet" : `heat ${chosen.heat}`, chosen.decision ? `marked to ${chosen.decision}` : "",
+           `filed ${when(chosen.created)}`].filter(Boolean).join(" · "),
+    said: [chosen.came_from.length ? "Came from " + chosen.came_from.map(one => "#" + one).join(", ") + "." : "",
+           ...ran.filter(run => run.said).slice(-1).map(run => `Run ${run.id} said of itself: ${run.said}`)] }]);
+}
+
+function draw() {
+  const range = span(), made = bins(range);
+  for (const button of document.querySelectorAll("#filters button")) button.setAttribute("aria-pressed", String(Number(button.dataset.range) === days));
+  drawState(range, made); drawRuns(range, made); drawTraffic(range, made); drawLines(range, made);
+}
+function begin(data) {
+  D = data; zone = data.zone || "UTC";
+  D.cat = { cycles: [], turns: [], lookups: [], marks: [], states: [], ...(data.cat || {}) };
+  document.getElementById("about").textContent =
+    `Read-only, from the ledger's records and cat's own log as of ${when(data.made_at)}. Times are in ${zone}.`;
+  const now = data.now || {}, says = document.getElementById("now");
+  says.textContent = now.mode ? `Now: ${now.says || now.mode}` : "";
+  recall();
+  for (const button of document.querySelectorAll("#filters button"))
+    button.addEventListener("click", () => { days = Number(button.dataset.range); picked = {}; remember(); draw(); });
+  document.getElementById("singles").addEventListener("change", draw);
+  draw();
+}
+function failed(why) { const says = document.getElementById("failed"); says.hidden = false; says.textContent = why; }
+const carried = JSON.parse(document.getElementById("data").textContent);
+if (carried) begin(carried);
+else fetch("activity.json", { cache: "no-store" }).then(got => got.ok ? got.json() : Promise.reject(got.status)).then(begin)
+  .catch(() => failed("The data for this page could not be read. It is written by cat's service every few minutes."));
+</script>
+</body>
+</html>
