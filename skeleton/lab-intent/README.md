@@ -7,11 +7,15 @@ What this group has written about itself, for cat to read.
   values and weighs in getting there.
 - `SOUL.md` is cat's stance: how it is to work with people and with other
   agents. It is short, and it is the one of the three that is about cat
-  rather than about the group.
+  rather than about the group. How cat speaks, what it takes up by itself,
+  and what it waits for are this file's to say. Where the group has written
+  none, cat works by the stance the system ships (`cat/src/catcore/cat/soul.md`
+  in `cat-core`): copy that here and change it to say how you want to be
+  worked with.
 
 All three are at the top of this repository, and the group writes and edits
 them. cat is given them at the start of every turn, as context. None is a
-task, and cat starts no work because of one. A piece of work is asked of cat
+list of tasks, and nothing in one is ever finished. A piece of work is asked of cat
 in a conversation, and is kept as a request on the ledger.
 
 None of the three is required. cat reads them again about every ten minutes, at

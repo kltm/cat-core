@@ -102,7 +102,10 @@ def test_a_stretch_ends_in_a_report_a_person_tells_cat_to_carry_on_from() -> Non
     # around one of substance (kltm, 2026-12-20).
     reported = world.slack.posts[-1][2]
     lines = reported.split("\n")
-    assert lines[0] == "*A report from me.* I have worked as long as I go before reporting."
+    # (And since 2026-12-22 the reason is in the report and not in the
+    # channel, where it made the same thing be said twice or three times.)
+    assert lines[0] == "*A report from me.*"
+    assert "worked as long as I go before reporting" in report_text(world)
     assert "rests on one source" in lines[1], "the finding is next, not buried"
     assert "Nothing is held up by this" in reported and "tell me to hold" in reported
     assert not any("A meeting is called" in text for _, _, text in world.slack.posts)
@@ -261,9 +264,9 @@ def test_what_code_notices_is_read_from_the_state_of_the_work() -> None:
     assert world.cat.wakes("an event", "cycle:asks") and world.cat.works()
     # It is called and reported in the same pass: calling one writes nothing
     # on the ledger, so nothing would bring cat back to write the report.
-    # cat's own reason reaches the thread with the report, since with no run
-    # out nothing announced the meeting separately.
-    assert "does not speak to" in world.slack.posts[-1][2]
+    # The channel gets cat's own few lines; its reason is in the report.
+    assert world.slack.posts[-1][2].split("\n")[1] == "One follow-up ran and returned. Its finding rests on one source."
+    assert "does not speak to" in report_text(world)
     assert mode(world) == "awaiting-clearance" and json.dumps(decisions(world)[2])
     assert len(reports(world)) == 1
     assert cat_module.MEETING_CALLED and stretch
@@ -456,7 +459,8 @@ def test_having_nothing_to_take_up_is_said_once_in_a_line_and_is_not_a_report() 
     assert reports(world) == [] and len(world.model.stepped) == asked
     said = world.slack.posts[-1][2]
     assert len(world.slack.posts) == posts + 1 and said.startswith("*I have nothing to take up just now.*")
-    assert "every line waits on its person" in said, "with what cat last decided, which is its reason"
+    # What cat last decided is not pasted after it: that is a cycle's record of itself, written for a log.
+    assert "every line waits on its person" not in said and len(said.split("\n")) == 2
     assert "Nothing is held up, and this needs no answer" in said
 
     # The clock alone does not ask it again: the model is not called.
@@ -520,7 +524,7 @@ def test_cat_holds_after_its_own_report_only_where_it_said_it_must_wait() -> Non
     world.cycles()
     assert mode(world) == "awaiting-clearance"
     assert world.slack.posts[-1][2].startswith("*My report for this meeting.*")
-    assert "so I am holding" in world.slack.posts[-1][2]
+    assert "_I am holding: I start nothing by myself until" in world.slack.posts[-1][2]
     assert report_text(world).startswith("# The meeting's report")
     assert "cat starts nothing by itself until a person tells it to carry on" in report_text(world)
 
@@ -540,7 +544,7 @@ def test_the_group_bounds_how_many_of_cats_reports_may_stand_unanswered() -> Non
     said = world.slack.posts[-1][2]
     # No length is set for a stretch in this world, so code did not see one
     # run out: the reason a person reads is in cat's words, not in code's.
-    assert said.startswith("*A report from me.* I have worked the length I go before reporting.\n")
+    assert said.startswith("*A report from me.*\nOne follow-up ran and returned.")
     assert "as many of my reports stand unanswered as RESOURCES allows, so I am holding" in said
     report = report_text(world)
     assert report.startswith("# cat's report") and "RESOURCES allows (1)" in report

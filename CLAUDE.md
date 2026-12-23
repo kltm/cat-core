@@ -263,6 +263,27 @@ section for a part before changing that part.
   of the work: the next cycle has read what the conversation left. A cycle
   is also told what woke it (`cycle.woke`, `this_cycle_woke_on`), since a
   lookup coming back and the clock coming round otherwise look the same.
+- **How cat speaks is SOUL's, and SOUL is a document** (`v1.0.0-rc27`;
+  kltm, 2026-12-22, of a day of cat's messages: "it does not sound like I'm
+  working with a lab group member on research, but just a bot 'mindlessly'
+  reporting things that were done in a formulaic manner", and "there is too
+  much code and not enough SOUL"). The cause was in the instructions: they
+  opened "You are cat, the assistant ... Research itself is done by
+  runners" and gave a list of what to say whenever a result returned, so
+  cat spoke that list. Now the instructions say who cat is (a member of the
+  group, working on its research, keeping the whole of it in view) and how
+  things are done here, and say that on how cat speaks, what it takes up by
+  itself, and what it waits for, SOUL is what it follows. A group's
+  `SOUL.md` replaces, whole, the one the system ships
+  (`cat/.../soul.md`, given as a document where a group has none). **A rule
+  about voice or stance is a line of `soul.md`, never a line of
+  `prompt.py`**: what a group may want different without a release does not
+  belong in the instructions. **What code composes for a channel is the
+  least it can be**: what the message is, cat's own lines for people, and
+  what follows; never a cycle's record of itself, and never the same thing
+  from two sources. **A stance is tried before it is proposed**:
+  `tests/live/try_one_mind.py SETTINGS KEY MODE SOUL_FILE` with the SOUL a
+  group has and the one proposed, read side by side.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

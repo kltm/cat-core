@@ -1,7 +1,7 @@
 """A result returns to a thread while cat works by itself, or while it does
 not, with an installation's real model, on a ledger held in memory.
 
-    python tests/live/try_one_mind.py SETTINGS MODEL_KEY_FILE [autonomous|event-driven]
+    python tests/live/try_one_mind.py SETTINGS MODEL_KEY_FILE [autonomous|event-driven] [SOUL_FILE]
 
 Nothing outside this process is touched but the model: the ledger, the
 blackboard, and Slack are the tests' own, in memory. A person asks cat in a
@@ -24,6 +24,11 @@ that they agree:
 Read it before a release that changes a thread's or a cycle's instructions
 on what comes next, or what either is shown of the other. The key is read
 from its file and printed nowhere.
+
+With a SOUL_FILE the group's SOUL is that file, which is how a stance is
+tried before a group is asked to take it: run it with the SOUL the group
+has and with the one proposed, and read the two side by side. How cat
+speaks is the group's to say, and only this shows what their words get.
 """
 from __future__ import annotations
 
@@ -56,6 +61,7 @@ def calls_since(history: list, start: int) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
+    soul = Path(argv.pop(3)).read_text() if len(argv) > 3 else None
     if len(argv) < 2 or (len(argv) > 2 and argv[2] not in mode_of.SETTABLE):
         print(__doc__, file=sys.stderr)
         return 2
@@ -67,7 +73,7 @@ def main(argv: list[str]) -> int:
     world.cat.channel = "C0000000001"
     ledger, board = world.ledger, world.board
     ledger.create_repository("lab-intent")
-    ledger._commit(f"{ORG}/lab-intent", {"LAB.md": LAB, "INTENT.md": INTENT})
+    ledger._commit(f"{ORG}/lab-intent", {"LAB.md": LAB, "INTENT.md": INTENT, **({"SOUL.md": soul} if soul else {})})
     grant(ledger, runs_per_window=4, runs_at_once=2, own_lines_share=0.5)
     world.cat.reads(documents.load(ledger, ORG))
     board.tick()

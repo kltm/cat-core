@@ -85,31 +85,38 @@ MEETING_CALLED = ("A meeting is called: {why}. I am starting nothing more by mys
 #: just said they did not want one (kltm, 2026-12-21). The line names the
 #: kind and the reason in one; it is not a second message, which is what the
 #: separate "a meeting is called" used to be.
-MEETING_REPORTED = ("*My report for this meeting.* {why}, so I am holding.\n{short}\n_I start nothing by myself "
-                    "until any one of you tells me to carry on — a go-ahead, or what to do differently. The "
-                    "whole of it is <{address}|on the ledger>._")
+#: What the group's channel gets of a report: what it is, on its first line
+#: (kltm, 2026-12-21), then cat's own few lines for people, then what
+#: follows it. Code's sentence for the reason and cat's own reason used to
+#: go in as well, so that the same thing was said three times in one
+#: message; they are in the report itself, for whoever opens it.
+MEETING_REPORTED = ("*My report for this meeting.*\n{said}\n_I am holding: I start nothing by myself until any "
+                    "one of you tells me to carry on - a go-ahead, or what to do differently. The whole of it is "
+                    "<{address}|on the ledger>._")
 #: A report of cat's own, which holds nothing up (kltm, 2026-12-21: meetings
 #: and reports "are not ends unto themselves").
-REPORT_CARRIES_ON = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this: I am carrying on with "
-                     "what it says is next, within what RESOURCES grants. Any one of you may tell me to hold, or "
-                     "what to do differently. The whole of it is <{address}|on the ledger>._")
-REPORT_HOLDS_UNANSWERED = ("*A report from me.* {why}.\n{short}\n_With this one, as many of my reports stand "
-                           "unanswered as RESOURCES allows, so I am holding: I start nothing by myself until "
-                           "any one of you tells me to carry on - a go-ahead, or what to do differently. The "
-                           "whole of it is <{address}|on the ledger>._")
+REPORT_CARRIES_ON = ("*A report from me.*\n{said}\n_Nothing is held up by this: I am carrying on. Any one of you "
+                     "may tell me to hold, or what to do differently. The whole of it is <{address}|on the ledger>._")
+REPORT_HOLDS_UNANSWERED = ("*A report from me.*\n{said}\n_With this one, as many of my reports stand unanswered as "
+                           "RESOURCES allows, so I am holding: I start nothing by myself until any one of you "
+                           "tells me to carry on - a go-ahead, or what to do differently. The whole of it is "
+                           "<{address}|on the ledger>._")
 #: Said once when cat has nothing to take up. It is not a report: nothing is
 #: written on the ledger for it and nothing is to be answered (kltm,
 #: 2026-12-21, of two reports in a day that said only this and each held cat
-#: until he cleared it: "cat is calling for unnecessary reports").
-RESTING = ("*I have nothing to take up just now.*{last}\n_I start again when something happens: a result, a "
-           "request, or a word from any one of you on what is next. Nothing is held up, and this needs no answer._")
+#: until he cleared it: "cat is calling for unnecessary reports"). What cat
+#: last decided used to follow it: a cycle's own record of itself, written
+#: for a log, which read in a channel as a list of things not done (kltm,
+#: 2026-12-22: "a bot 'mindlessly' reporting things that were done").
+RESTING = ("*I have nothing to take up just now.*\n_I start again when something happens: a result, a request, or a "
+           "word from any one of you on what is next. Nothing is held up, and this needs no answer._")
 #: Said once when a hold an earlier release made is released by this one.
 RELEASED = ("_My last report was holding me under a rule that has changed: a report of mine no longer holds me "
             "unless I say I must wait, or one of you called the meeting. I am carrying on with what it said is "
             "next.{report} Any one of you may tell me to hold, or what to do differently._")
-REPORT_RESTS = ("*A report from me.* {why}.\n{short}\n_Nothing is held up by this. I have nothing to take up just "
-                "now, so I start again when something happens: a result, a request, or a word from any one of "
-                "you on what is next. The whole of it is <{address}|on the ledger>._")
+REPORT_RESTS = ("*A report from me.*\n{said}\n_Nothing is held up by this. I have nothing to take up just now, so "
+                "I start again when something happens: a result, a request, or a word from any one of you on "
+                "what is next. The whole of it is <{address}|on the ledger>._")
 STATUS_REPORTED = ("*A status report, as asked for.*\n{short}\n_Nothing has stopped, and the whole of it is "
                    "<{address}|on the ledger>._")
 OWED_REPORT = ("*The report {whose} asked for.*\n{short}\n_{who} told me to carry on before it was written, so "
@@ -1217,8 +1224,7 @@ class Cat:
         if not state.resting:
             return
         self._keep_state(state)
-        last = tools.plain(made.last, 600)
-        self._tell(RESTING.format(last=f" {last}" if last else ""))
+        self._tell(RESTING)
         self.log.write("resting", cycle=made.cycle, idle=made.idle)
 
     def told_mode(self, state: mode_of.State) -> None:
@@ -1403,14 +1409,13 @@ class Cat:
             if owed is not None:
                 text = OWED_REPORT.format(address=at_address, short=short, whose=owed[0], who=owed[1])
             elif kind == "meeting":
-                mine = f"\n{tools.plain(why, 600)}" if why and not own else ""
-                because = cycle.because(reason, own) or "A meeting was called"
-                if after == "holds":
-                    text = MEETING_REPORTED.format(address=at_address, short=f"{short}{mine}", why=because)
-                else:
-                    said_as = {"rests": REPORT_RESTS, "holds-unanswered": REPORT_HOLDS_UNANSWERED}
-                    text = said_as.get(after, REPORT_CARRIES_ON).format(
-                        address=at_address, short=f"{short}{mine}", why=because[:1].upper() + because[1:])
+                # cat's own lines for people; where it wrote none, its
+                # reason in its own words; where it gave none, code's.
+                because = cycle.because(reason, own) or "a meeting was called"
+                heard = short or tools.plain(why, 600) or f"{because[:1].upper()}{because[1:]}."
+                said_as = {"holds": MEETING_REPORTED, "rests": REPORT_RESTS,
+                           "holds-unanswered": REPORT_HOLDS_UNANSWERED}
+                text = said_as.get(after, REPORT_CARRIES_ON).format(address=at_address, said=heard)
             else:
                 text = STATUS_REPORTED.format(address=at_address, short=short)
             self._tell(text.replace("\n\n", "\n"), place, listen=kind == "meeting")

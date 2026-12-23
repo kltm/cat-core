@@ -1896,8 +1896,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER, why=_TEXT,
           points={"type": "array", "items": {"type": "string"}},
           relevance={"type": "array", "items": {"type": "string"}}),
-    _tool(ask_for_report, "The person asked where the work stands. A turn of its own answers them in this "
-          "thread; nothing is written on the ledger for it. Only when they asked.", []),
+    _tool(ask_for_report, "The person asked for a report on the whole of the work: everything that is going on, "
+          "across every line. A turn of its own answers them in this thread; nothing is written on the ledger "
+          "for it. Not for a question about one piece of work, which you answer yourself from what you are "
+          "shown and what you read.", []),
     _tool(decide, "End the cycle: say which lines of work you considered, which you gave attention and which you "
           "left, with one line of why for each, and a few lines of what you did. Call it last, once.",
           ["summary"], summary=_TEXT,

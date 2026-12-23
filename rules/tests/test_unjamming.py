@@ -175,8 +175,9 @@ def test_a_report_for_something_code_did_not_see_gives_cats_own_reason_and_not_c
     noticed = [one["noticed"] for one in (shown(world).get("what_code_noticed") or {}).get("seen", [])]
     assert "waiting-on-people" not in noticed, "code saw no such thing in this cycle"
     said = world.slack.posts[-1][2]
-    assert said.split("\n")[0] == f"*A report from me.* {why}."
-    assert said.count(why) == 1, "and it is said once"
+    # The channel gets what the report is and cat's own few lines for people; its reason is in the report.
+    assert said.split("\n")[:2] == ["*A report from me.*", "One follow-up ran and returned. Its finding rests on one source."]
+    assert why not in said
     assert "every warm line" not in said.lower() and "every warm line" not in report_text(world).lower()
     assert f"gave its reason as: {why}." in report_text(world)
     assert len(reports(world)) == 1 and mode_of.read(world.cat.store).why == ""

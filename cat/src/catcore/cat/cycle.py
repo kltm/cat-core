@@ -331,8 +331,7 @@ def shown(made: Prepared, now: datetime, address: str,
                 "at_that_many": "the report you write holds you until a person tells you to carry on"}
                if grant is not None and grant.reports_unanswered is not None else {}),
             "note": "A report of your own holds nothing up: carry on with what the newest one said you would do "
-                    "next. Do not write another that says the same thing. When several in a row have gone "
-                    "unanswered, weigh whether to work on or to wait for a person.",
+                    "next. Do not write another that says the same thing.",
         }} if made.reports_unread else {}),
         **({"you_are_resting": "The group's channel has been told that you have nothing to take up, and "
                                "nothing has been written since. This cycle woke because something happened. "

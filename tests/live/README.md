@@ -99,7 +99,7 @@ frequencies"). In order of cost:
    identifier tied to a person". **A directive's wording for the blackboard
    has to say that the ledger's own numbers and the group's own people are
    not what it names.**
-9. **`try_one_mind.py SETTINGS MODEL_KEY_FILE [autonomous|event-driven]`**,
+9. **`try_one_mind.py SETTINGS MODEL_KEY_FILE [autonomous|event-driven] [SOUL_FILE]`**,
    when a thread's or a cycle's instructions on what comes next change, or
    what either is shown of the other: a person asks for work in a thread,
    the result returns, the cycle it wakes runs, and the person asks where
@@ -107,7 +107,12 @@ frequencies"). In order of cost:
    and read that the three agree: what cat told the thread, what the cycle
    then did, and what cat said in the thread afterwards. Before
    `v1.0.0-rc23` the thread asked whether to start a follow-up and the
-   cycle started one.
+   cycle started one. **It is also how a stance is tried**: give it a
+   SOUL_FILE, once the SOUL a group has and once the one proposed, and read
+   what cat says in each. Do this before a change to `cat/.../soul.md`, and
+   before proposing a SOUL to a group. Read for what a person would hear:
+   does it lead with what the result means, does it say only what they
+   need, would a colleague have said it.
 10. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with

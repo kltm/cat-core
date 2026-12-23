@@ -220,7 +220,7 @@ def test_cat_carries_the_groups_lab_and_intent_as_context_at_a_known_version() -
     assert f"[LAB, as of version {first[:12]}]\n# Lab: Example Lab" in given and "Set {x} is ours." in given
     assert "[end of INTENT]" in given and "Not one of the two." not in given
     # The INTENT is context and never a task, and what the group left open is not cat's to fill.
-    assert "An INTENT is context and never a task." in given and "[@Name: fill in]" in given
+    assert "An INTENT is what the group is after and never a list to complete." in given and "[@Name: fill in]" in given
     assert given.index("has written about itself") < given.index("What you never do")
     # What the turn was given is in its line of the log.
     assert world.log.lines[-1]["attributes"]["context"] == {"LAB": first, "INTENT": first}
