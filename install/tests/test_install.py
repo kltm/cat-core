@@ -1145,3 +1145,34 @@ def test_the_host_script_rotates_each_services_log_without_compressing_it() -> N
         assert f"su {user} {user}" in stanza and f"create 0640 {user} {user}" in stanza
         # Rotated by renaming, which the log allows because it opens its file for each line.
         assert "copytruncate" not in stanza
+
+
+def test_the_dashboards_files_serve_one_directory_to_the_organizations_members_and_nothing_else() -> None:
+    """The page of what cat has been doing is read-only and for the group's
+    people: a sign-in with GitHub that only a member of the installation's
+    organization passes, in front of the one directory cat's service writes
+    the page into. Nothing is proxied to, so nothing behind it can be asked
+    to do anything."""
+    files = host.render_dashboard(SETTINGS)
+    assert set(files) == {"cat-dashboard.service", "oauth2-proxy.cfg", "Caddyfile.dashboard.lines", "install-dashboard.sh"}
+    config = files["oauth2-proxy.cfg"]
+    assert f'github_org = "{SETTINGS.organization}"' in config and 'provider = "github"' in config
+    assert f'redirect_url = "https://{SETTINGS.host.address}/dashboard/oauth2/callback"' in config
+    assert 'upstreams = ["file:///srv/cat-dashboard/#/dashboard/"]' in config and "http://" not in config
+    assert 'http_address = "127.0.0.1:8793"' in config and 'cookie_path = "/dashboard"' in config
+    # No secret is in a file the operator's machine writes: the id is put in on the host, the rest are read from files.
+    assert 'client_id = "@CLIENT_ID@"' in config and "client_secret_file" in config and "cookie_secret_file" in config
+    unit = files["cat-dashboard.service"]
+    assert "User=cat-dashboard" in unit and "BindReadOnlyPaths=/var/lib/cat-cat/dashboard:/srv/cat-dashboard" in unit
+    assert "ProtectSystem=strict" in unit and "ReadWritePaths" not in unit, "it writes nowhere"
+    assert "handle /dashboard/*" in files["Caddyfile.dashboard.lines"] and "127.0.0.1:8793" in files["Caddyfile.dashboard.lines"]
+    script = files["install-dashboard.sh"]
+    # The program is taken at one release, and only where the file is the one that release published.
+    assert f"releases/download/{host.OAUTH2_PROXY}/" in script
+    assert f'echo "{host.OAUTH2_PROXY_SHA256}  $fetched/o.tar.gz" | sha256sum --check --quiet' in script
+    assert script.index("sha256sum --check") < script.index("tar -xzf"), "checked before it is opened"
+    assert 'rm -f -- "$here/dashboard-client-id" "$here/dashboard-client-secret"' in script
+    assert "cat-cat.service" not in script and "cat-blackboard" not in script, "it restarts nothing but itself"
+    assert "systemctl restart cat-dashboard.service" in script
+    # It is asked for by name, and is no part of an ordinary update.
+    assert not set(files) & (set(host.render(SETTINGS)) | set(host.render_cat(SETTINGS)))

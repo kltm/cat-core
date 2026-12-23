@@ -348,6 +348,171 @@ systemctl is-active cat-cat.service
 """
 
 
+DASH_USER = "cat-dashboard"
+DASH_PORT = 8793
+DASH_CONFIG = "/etc/cat-dashboard"
+DASH_PATH = "/dashboard"
+#: Where cat's service writes the page of its activity and the page's data,
+#: and where the service that asks for the sign-in sees them: that one
+#: directory and nothing else of cat's.
+DASH_SITE = f"{CAT_STATE}/dashboard"
+DASH_SEEN = "/srv/cat-dashboard"
+#: What the sign-in is asked with: the id and the secret of an OAuth app the
+#: group's organization owns. Without both, no page is served.
+DASH_SECRETS = ("dashboard-client-id", "dashboard-client-secret")
+#: The program that asks for the sign-in, at one release of it, with that
+#: release's own checksum of the file taken.
+OAUTH2_PROXY = "v7.15.6"
+OAUTH2_PROXY_SHA256 = "91b3e86d9c2de679a516e6696704e3fd1acf67e8b8f7be77b618f086f72fb1f0"
+
+
+def dashboard_config(settings: model.Settings) -> str:
+    """oauth2-proxy's settings: a sign-in with GitHub that only a member of
+    the installation's organization passes, in front of one directory of
+    files. It proxies to nothing: the page is read-only because nothing
+    behind it takes anything."""
+    address = settings.host.address  # type: ignore[union-attr]
+    return f"""\
+provider = "github"
+github_org = "{settings.organization}"
+email_domains = ["*"]
+http_address = "127.0.0.1:{DASH_PORT}"
+reverse_proxy = true
+redirect_url = "https://{address}{DASH_PATH}/oauth2/callback"
+proxy_prefix = "{DASH_PATH}/oauth2"
+upstreams = ["file://{DASH_SEEN}/#{DASH_PATH}/"]
+client_id = "@CLIENT_ID@"
+client_secret_file = "{DASH_CONFIG}/client-secret"
+cookie_secret_file = "{DASH_CONFIG}/cookie-secret"
+cookie_name = "_cat_dashboard"
+cookie_path = "{DASH_PATH}"
+cookie_secure = true
+skip_provider_button = true
+"""
+
+
+def dashboard_unit() -> str:
+    return f"""\
+[Unit]
+Description=The CAT System's page of what cat has been doing, behind the group's sign-in
+After=network-online.target cat-cat.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={DASH_USER}
+Group={DASH_USER}
+ExecStart=/opt/cat-core/dashboard/oauth2-proxy --config={DASH_CONFIG}/oauth2-proxy.cfg
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+BindReadOnlyPaths={DASH_SITE}:{DASH_SEEN}
+ReadOnlyPaths={DASH_CONFIG}
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def dashboard_caddy() -> str:
+    """The lines for the host's Caddyfile, inside the site's block."""
+    return f"""\
+    redir {DASH_PATH} {DASH_PATH}/
+    handle {DASH_PATH}/* {{
+        reverse_proxy 127.0.0.1:{DASH_PORT}
+    }}
+"""
+
+
+def dashboard_install_script(settings: model.Settings) -> str:
+    """Run as root on the host, from a directory holding
+    cat-dashboard.service, oauth2-proxy.cfg, and, the first time, the id and
+    the secret of the organization's OAuth app. Safe to run twice."""
+    name = f"oauth2-proxy-{OAUTH2_PROXY}.linux-amd64"
+    source = f"https://github.com/oauth2-proxy/oauth2-proxy/releases/download/{OAUTH2_PROXY}/{name}.tar.gz"
+    return f"""\
+#!/usr/bin/env bash
+# Serves the page of what cat has been doing to members of the organization
+# {settings.organization}, behind a sign-in with GitHub. Creates the user
+# {DASH_USER}, writes under /opt/cat-core/dashboard and {DASH_CONFIG}, installs a
+# systemd unit, and (re)starts cat-dashboard. It removes the OAuth app's id
+# and secret from this directory once they are installed. It changes nothing
+# else: not cat's service, not the blackboard's, and not the web server,
+# whose lines are added by a person (Caddyfile.dashboard.lines).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+for f in cat-dashboard.service oauth2-proxy.cfg; do
+  [ -s "$here/$f" ] || {{ echo "missing: $f" >&2; exit 1; }}
+done
+# On a second run the id and the secret are already installed and no longer here.
+[ -s "$here/dashboard-client-id" ] || [ -s {DASH_CONFIG}/client-id ] || {{ echo "missing: dashboard-client-id" >&2; exit 1; }}
+[ -s "$here/dashboard-client-secret" ] || [ -s {DASH_CONFIG}/client-secret ] || {{ echo "missing: dashboard-client-secret" >&2; exit 1; }}
+id -u {DASH_USER} >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin {DASH_USER}
+install -d -m 0750 -o root -g {DASH_USER} {DASH_CONFIG}
+# What the page is served from: cat's service writes it, and this service
+# sees that directory and nothing else of cat's.
+install -d -m 0755 -o {CAT_USER} -g {CAT_USER} {DASH_SITE}
+install -d -m 0755 -o root -g root {DASH_SEEN}
+umask 027
+if [ -s "$here/dashboard-client-id" ]; then
+  tr -d '[:space:]' < "$here/dashboard-client-id" > {DASH_CONFIG}/client-id
+fi
+if [ -s "$here/dashboard-client-secret" ]; then
+  # The file must hold the secret only, with no newline after it.
+  tr -d '[:space:]' < "$here/dashboard-client-secret" > {DASH_CONFIG}/client-secret
+fi
+# What the sign-in's cookie is sealed with: made here once, and kept.
+[ -s {DASH_CONFIG}/cookie-secret ] || head -c 32 /dev/urandom > {DASH_CONFIG}/cookie-secret
+id="$(cat {DASH_CONFIG}/client-id)"
+case "$id" in *[!A-Za-z0-9._-]*|"") echo "the OAuth app's id is not one" >&2; exit 1;; esac
+sed "s/@CLIENT_ID@/$id/" "$here/oauth2-proxy.cfg" > {DASH_CONFIG}/oauth2-proxy.cfg
+chown root:{DASH_USER} {DASH_CONFIG}/client-id {DASH_CONFIG}/client-secret {DASH_CONFIG}/cookie-secret {DASH_CONFIG}/oauth2-proxy.cfg
+chmod 0640 {DASH_CONFIG}/client-id {DASH_CONFIG}/client-secret {DASH_CONFIG}/cookie-secret {DASH_CONFIG}/oauth2-proxy.cfg
+rm -f -- "$here/dashboard-client-id" "$here/dashboard-client-secret"
+umask 022
+install -d -m 0755 /opt/cat-core/dashboard
+if [ ! -x /opt/cat-core/dashboard/oauth2-proxy-{OAUTH2_PROXY} ]; then
+  fetched="$(mktemp -d)"
+  curl -fsSL -o "$fetched/o.tar.gz" "{source}"
+  echo "{OAUTH2_PROXY_SHA256}  $fetched/o.tar.gz" | sha256sum --check --quiet
+  tar -xzf "$fetched/o.tar.gz" -C "$fetched"
+  install -m 0755 "$fetched/{name}/oauth2-proxy" /opt/cat-core/dashboard/oauth2-proxy-{OAUTH2_PROXY}
+  rm -rf -- "$fetched"
+fi
+ln -sfn /opt/cat-core/dashboard/oauth2-proxy-{OAUTH2_PROXY} /opt/cat-core/dashboard/oauth2-proxy
+install -m 0644 "$here/cat-dashboard.service" /etc/systemd/system/cat-dashboard.service
+systemctl daemon-reload
+systemctl enable cat-dashboard.service
+systemctl restart cat-dashboard.service
+sleep 2
+systemctl is-active cat-dashboard.service
+curl -fsS -o /dev/null http://127.0.0.1:{DASH_PORT}/ping
+"""
+
+
+def render_dashboard(settings: model.Settings) -> dict[str, str]:
+    """The files the host needs to serve the page of cat's activity to the
+    organization's members, behind their sign-in."""
+    if settings.host is None:
+        raise ValueError("the settings name no host")
+    return {
+        "cat-dashboard.service": dashboard_unit(),
+        "oauth2-proxy.cfg": dashboard_config(settings),
+        "Caddyfile.dashboard.lines": dashboard_caddy(),
+        "install-dashboard.sh": dashboard_install_script(settings),
+    }
+
+
 def render_cat(settings: model.Settings) -> dict[str, str]:
     """The files the host needs to run cat, beside the blackboard and under
     another user."""

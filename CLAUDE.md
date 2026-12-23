@@ -300,7 +300,14 @@ section for a part before changing that part.
   it so: it is to be served to a group's people behind their sign-in.
   `cat-cat dashboard --data ... --to ...` makes one file that carries its
   data. After changing the page, render it and look (`operations/README.md`
-  has the commands).
+  has the commands). **Serving it is a service of its own**
+  (`install/.../host.py`, `render_dashboard`; `cat-install host --role
+  dashboard`): `oauth2-proxy` at one release, checked against that
+  release's checksum, asking for a GitHub sign-in that only a member of the
+  installation's organization passes, in front of that one directory, which
+  it is given read-only by the unit and sees nothing else of cat's. It
+  proxies to nothing. It is no part of an ordinary update, and
+  `cat-install check` does not look at it yet.
 - **The operator has a hand on cat's own state, on the host**
   (`cat-cat operate`, `Cat._operated`, `v1.0.0-rc22`; kltm, 2026-12-22:
   "operations should always be able to unjam or fix state"). A person

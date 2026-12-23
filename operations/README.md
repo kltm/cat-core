@@ -31,6 +31,38 @@ view can be passed on, and rendered without a person:
 Render it and look after any change to the page: nothing else checks what
 it draws.
 
+### Serving it to the group's people
+
+The page is served from the host behind a sign-in with GitHub that only a
+member of the installation's organization passes (`oauth2-proxy`, at one
+release and checked against that release's checksum, in front of the one
+directory cat's service writes the page into; it proxies to nothing).
+GitHub Pages cannot do this for a private page below its Enterprise plan.
+
+1. An owner of the organization registers an OAuth app that the
+   **organization** owns (its settings, Developer settings, OAuth Apps):
+   homepage `https://HOST/dashboard/`, callback
+   `https://HOST/dashboard/oauth2/callback`. An app the organization owns is
+   given access to its membership without a further approval; one owned by
+   a person is not, where the organization restricts OAuth apps, which is
+   the default. The app's id and one client secret go into two files beside
+   the installation's other credentials, `dashboard-client-id` and
+   `dashboard-client-secret`. The secret is shown once.
+2. `cat-install host --settings SETTINGS --role dashboard --out DIR` writes
+   four files. Copy them and the two credential files to a directory on the
+   host and run `sudo bash install-dashboard.sh` there: it creates the user
+   `cat-dashboard`, installs the unit, starts it, and removes the two
+   credential files from that directory. It restarts nothing else.
+3. Add `Caddyfile.dashboard.lines` inside the site's block of the host's
+   Caddyfile, then `sudo caddy validate --config /etc/caddy/Caddyfile` and
+   `sudo systemctl reload caddy`.
+4. Open `https://HOST/dashboard/` signed in as a member, and once in a
+   private window as nobody: the second must end at GitHub's sign-in.
+
+`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/ping` on the
+host says whether the service is up. `cat-install check` does not look at
+it yet.
+
 ## When something is stuck
 
 Whoever runs an installation can always clear what is holding it (kltm,

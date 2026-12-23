@@ -257,9 +257,10 @@ function columns(svg, { made, series, colour, count, name, picks, table }) {
   const shown = series.filter(one => !off[name].has(one));
   const most = Math.max(1, ...made.keys.map(key => shown.reduce((sum, one) => sum + count(key, one), 0)));
   const marks = ticks(most), top = marks[marks.length - 1];
-  const band = Math.max(18, Math.min(46, Math.floor(1060 / made.keys.length)));
-  const left = 36, height = 190, base = height - 26, width = left + band * made.keys.length + 8;
-  svg.setAttribute("viewBox", `0 0 ${Math.max(width, 400)} ${height}`);
+  // The chart is as wide as the page whatever the number of columns, so that nothing is drawn larger than it is.
+  const left = 36, height = 190, base = height - 26, band = Math.max(18, Math.floor(1056 / made.keys.length));
+  const width = left + band * made.keys.length + 8;
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.style.minWidth = Math.min(width, 1100) + "px";
   clear(svg);
   const y = value => base - (value / top) * (base - 10);
@@ -358,14 +359,14 @@ function drawTraffic(range, made) {
 function timeAxis(svg, range, made, left, width, y) {
   const x = at => left + (new Date(at) - range.from) / (range.to - range.from) * (width - left - 10);
   const seen = new Set(), every = Math.ceil(made.keys.length / Math.max(1, Math.floor((width - left) / 70)));
-  let order = 0;
+  let order = 0, labelled = -100;
   for (let at = new Date(range.from); at <= range.to; at = new Date(+at + 36e5)) {
     const key = made.key(at);
     if (seen.has(key)) continue;
     seen.add(key);
     if (order++ % every || x(at) < left) continue;
     svg.append(el("line", { class: "grid", x1: x(at), x2: x(at), y1: 6, y2: y }));
-    if (x(at) < width - 52) svg.append(el("text", { x: x(at) + 3, y: y + 13 }, made.label.get(key)));
+    if (x(at) < width - 52 && x(at) - labelled > 56) { svg.append(el("text", { x: x(at) + 3, y: y + 13 }, made.label.get(key))); labelled = x(at); }
   }
   return x;
 }
@@ -446,11 +447,12 @@ function drawLines(range, made) {
     const before = row.of.filter(one => new Date(one.created) < range.from), ends = [];
     const inside = row.of.filter(one => new Date(one.created) >= range.from).sort((one, other) => one.created.localeCompare(other.created));
     for (const record of inside) {
-      const px = scale(record.created);
-      let lanes = ends.findIndex(end => end + 13 <= px);
+      // Records filed together take a lane each, six deep; past that they are set to the right of the others.
+      let px = scale(record.created), lanes = ends.findIndex(end => end + 13 <= px);
+      while (lanes < 0 && ends.length >= 6) { px += 13; lanes = ends.findIndex(end => end + 13 <= px); }
       if (lanes < 0) { lanes = ends.length; ends.push(0); }
       ends[lanes] = px;
-      drawn.push([record, px, lanes, top]);
+      drawn.push([record, Math.min(px, width - 12), lanes, top]);
     }
     const tall = Math.max(1, ends.length) * lane + 12, middle = top + tall / 2;
     for (const entry of drawn) if (entry[3] === top) at.set(entry[0].number, [entry[1], top + 6 + entry[2] * lane + lane / 2]);

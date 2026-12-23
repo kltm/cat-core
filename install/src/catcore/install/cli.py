@@ -139,12 +139,12 @@ def slack_manifest(
 def host(
     settings: SettingsFile,
     out: Annotated[Path, typer.Option(help="Where to write the files.")],
-    role: Annotated[str, typer.Option(help="Whose files: the blackboard's, or cat's.")] = "blackboard",
+    role: Annotated[str, typer.Option(help="Whose files: the blackboard's, cat's, or the dashboard's.")] = "blackboard",
 ) -> None:
     """Write the files the host needs: the unit, the web server's lines, and
     the script that installs the service. Nothing is sent anywhere."""
     out.mkdir(parents=True, exist_ok=True)
-    render = host_module.render_cat if role == "cat" else host_module.render
+    render = {"cat": host_module.render_cat, "dashboard": host_module.render_dashboard}.get(role, host_module.render)
     for name, content in render(_settings(settings)).items():
         path = out / name
         path.write_text(content)
