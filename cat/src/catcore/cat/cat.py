@@ -254,7 +254,8 @@ class Cat:
         intent = self.documents.get("INTENT")
         made = cycle.prepare(self.client, self.ledger.partition("/")[0], self.now(), self._state(),
                              intent=getattr(intent, "text", None), whatever_the_mode=True,
-                             spending_path=self.spending_path, report_every_s=self.report_every_s)
+                             spending_path=self.spending_path, report_every_s=self.report_every_s,
+                             for_a_person=True)
         made.drafts = self._drafts()
         return cycle.standing(made, self.now(), f"https://github.com/{self.ledger}/issues")
 

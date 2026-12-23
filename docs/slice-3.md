@@ -348,9 +348,9 @@ model, and the blackboard's own code answering on the ledger held in memory
   threads.
 - **After a result, a mini-meeting:** the event is put into the thread's
   conversation as data, with what the blackboard said of the result, and a
-  turn runs. For an incident, and for a run stopped by someone else, code
-  posts fixed words and no model is asked; the incident's content is never
-  repeated.
+  turn runs, as it does for a run stopped by someone else. For an incident
+  code posts fixed words and no model is asked; the incident's content is
+  never repeated.
 - **cat's log** is the shared one. A turn writes one line: what started it,
   whether it said something, its steps and tokens, and what it read and
   wrote, by request.

@@ -437,7 +437,8 @@ class Client:
         except UnicodeDecodeError:
             return None
 
-    def records(self, since: datetime, *, now: datetime | None = None) -> dict[int, View]:
+    def records(self, since: datetime, *, now: datetime | None = None,
+                may_check: bool = True) -> dict[int, View]:
         """Every open issue, and every issue changed since a time, as the
         blackboard's replies give each: what the lines of work are reckoned from.
 
@@ -455,12 +456,19 @@ class Client:
         once in a while, and one found changed under an unchanged stamp is
         named in `picture`: that is the check for drift, and a difference
         is a fault to look into. And a record with no stamp, an open one
-        nothing has touched since `since`, is read each time."""
+        nothing has touched since `since`, is read each time.
+
+        `may_check` is whether this reading may be the one that reads every
+        record again. A reading made for a person who is waiting passes
+        False: the check takes minutes on a ledger of any size, and it is
+        the clock's to pay for, not theirs. A picture nothing has been kept
+        in yet is read in full whoever asks, and that reading is the check."""
         at = now or datetime.now(UTC)
         with self._reading:
             stamps = self.ledger.changed_at(since)
             numbers = sorted({*self.ledger.open_issues(), *stamps})
-            check = self._checked is None or (at - self._checked).total_seconds() >= CHECK_EVERY_S
+            check = self._checked is None or (may_check
+                                              and (at - self._checked).total_seconds() >= CHECK_EVERY_S)
             out: dict[int, View] = {}
             read_now, differed = 0, []
             for number in numbers:

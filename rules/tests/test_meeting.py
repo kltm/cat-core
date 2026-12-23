@@ -230,6 +230,7 @@ def test_a_person_asks_cat_for_a_status_and_nothing_is_filed() -> None:
     assert work["mode"] == "autonomous" and work["lines"] != "none yet" and "from_the_records" in work
     assert work["every_line_is_listed_at"].endswith("DASHBOARD.md")
     assert "what_code_noticed" not in work and "since_your_last_cycle" not in work
+    assert None not in work.values(), "what is not so is left out, not given as nothing"
 
 
 def test_what_code_notices_is_read_from_the_state_of_the_work() -> None:

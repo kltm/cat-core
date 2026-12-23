@@ -131,13 +131,15 @@ class Prepared:
 
 def prepare(client: Client, organization: str, now: datetime, state: mode_of.State, *,
             intent: str | None = None, since: datetime | None = None, whatever_the_mode: bool = False,
-            spending_path: str | None = None, report_every_s: int | None = None) -> Prepared:
+            spending_path: str | None = None, report_every_s: int | None = None,
+            for_a_person: bool = False) -> Prepared:
     """Read the ledger, and reckon what a cycle is given. `state` is cat's
     own state, which says whether cat is working by itself and what the
     stretch under way holds; nothing on the ledger says any of it. `since`
     is when the last cycle was prepared; with none, the stretch's start.
     Outside a stretch nothing is read, unless a report asks for the lines
-    whatever the mode."""
+    whatever the mode. `for_a_person` is a reading a person waits for,
+    which never starts the hourly reading of every record."""
     made = Prepared(_now=now, report_every_s=report_every_s)
     made.mode, made.reason = state.mode, state.reason
     if not state.under_way and not whatever_the_mode:
@@ -158,7 +160,8 @@ def prepare(client: Client, organization: str, now: datetime, state: mode_of.Sta
         made.cycle, made.last, made.idle = state.cycle, plain(state.last, 1500), state.idle
         made.reports_unread, made.resting = list(state.reports), state.resting
 
-    made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS), now=now).items()
+    made.views = {number: view for number, view in client.records(now - timedelta(days=LINES_DAYS), now=now,
+                                                                  may_check=not for_a_person).items()
                   if lines_of.is_record(view)}
 
     def view_of(number: int) -> View | None:
@@ -624,15 +627,18 @@ def standing(made: Prepared, now: datetime, address: str) -> dict[str, Any]:
                  "you_are_resting", "your_last_decision"):
         state.pop(name, None)
     dashboard = f"{address.rsplit('/issues', 1)[0]}/blob/main/DASHBOARD.md"
-    return json.loads(json.dumps({
+    given = {
         **state,
-        "you_are_resting": True if made.resting else None,
+        **({"you_are_resting": True} if made.resting else {}),
         "what_you_decided_in_your_cycles_this_stretch": [
             {"cycle": number, "decided": text} for number, text in sorted(made.decisions.items())] or "nothing yet",
-        "reports_of_yours_nobody_has_answered": [f"{address}/{number}" for number in made.reports_unread] or None,
+        **({"reports_of_yours_nobody_has_answered": [f"{address}/{number}" for number in made.reports_unread]}
+           if made.reports_unread else {}),
         "from_the_records": facts(made),
         "every_line_is_listed_at": dashboard,
-    }, default=str))
+    }
+    # What is not so is left out, not given as nothing.
+    return json.loads(json.dumps({name: value for name, value in given.items() if value is not None}, default=str))
 
 
 def because(reason: str, why: str = "") -> str:

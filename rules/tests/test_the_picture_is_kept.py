@@ -111,6 +111,28 @@ def test_every_record_is_read_once_in_a_while_and_a_drift_is_named() -> None:
     assert ledger.read == []
 
 
+def test_a_reading_a_person_waits_for_never_starts_the_reading_of_every_record() -> None:
+    """Reading every record again takes minutes on a ledger of any size:
+    239 seconds for C-BRAIN's hundred and sixty, measured 2026-12-23,
+    against 7.6 with the picture kept. A person who asks cat about the work
+    is answered from the picture; the clock's next reading pays for the
+    check."""
+    ledger, client, _, numbers = world()
+    ledger.stamps = dict.fromkeys(numbers, (AT - timedelta(hours=1)).isoformat())
+    client.records(LONG_AGO, now=AT)
+    due = AT + timedelta(seconds=client_module.CHECK_EVERY_S + 1)
+    ledger.read.clear()
+    client.records(LONG_AGO, now=due, may_check=False)
+    assert ledger.read == [] and client.picture["checked"] is False
+    # The check was not spent by it: the next reading that may make it does.
+    client.records(LONG_AGO, now=due + timedelta(seconds=30))
+    assert sorted(ledger.read) == numbers and client.picture["checked"] is True
+    # A picture nothing has been kept in is read in full whoever asks, and that reading is the check.
+    _, cold, _, more = world()
+    cold.records(LONG_AGO, now=AT, may_check=False)
+    assert cold.picture["read"] == len(more) and cold.picture["checked"] is True
+
+
 def test_an_open_record_nothing_has_touched_in_the_span_is_read_each_time() -> None:
     ledger, client, _, numbers = world()
     stamp = (AT - timedelta(hours=1)).isoformat()
