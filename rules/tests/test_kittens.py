@@ -62,8 +62,17 @@ def with_kittens(*steps: object, kitten: Scripted, monkeypatch: pytest.MonkeyPat
 
 
 def test_cat_hands_a_lookup_to_a_kitten_and_is_not_held_by_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The kitten is held until what cat said first has been looked at. A kitten
+    # that came back while `says` was still working its queue was answered
+    # there, with no step scripted for it, and the test failed one time in six.
+    go = threading.Event()
+
+    def held(_said: object, _tools: object) -> object:
+        go.wait(20)
+        return calls("search_ledger", query="potassium channels")
+
     kitten = Scripted(steps=[
-        calls("search_ledger", query="potassium channels"),
+        held,
         "Nothing on the ledger names potassium channels. I searched for 'potassium channels'."])
     world = with_kittens(
         calls("start_async_task", description="Search the ledger for anything on potassium channels and say what is there.",
@@ -79,6 +88,7 @@ def test_cat_hands_a_lookup_to_a_kitten_and_is_not_held_by_it(monkeypatch: pytes
     assert "Lookups, which do not hold you" in world.model.stepped[0][0]
 
     # The kitten works by itself, with tools that only read.
+    go.set()
     world.cat.kittens.join()
     system, _, given = kitten.stepped[0]
     assert "You are a kitten of cat" in system and "Example Lab" in system
@@ -102,11 +112,18 @@ def test_cat_hands_a_lookup_to_a_kitten_and_is_not_held_by_it(monkeypatch: pytes
 
 
 def test_a_kitten_that_fails_says_so_and_cat_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    kitten = Scripted(steps=[ModelError("rate-limit")])
+    go = threading.Event()   # held until cat's turn is over, as in the test above
+
+    def held(_said: object, _tools: object) -> object:
+        go.wait(20)
+        return ModelError("rate-limit")
+
+    kitten = Scripted(steps=[held])
     world = with_kittens(
         calls("start_async_task", description="Read request 1 and say what it asks.", subagent_type="lookup"),
         "Reading it now.", kitten=kitten, monkeypatch=monkeypatch)
     message = world.says(ANA, f"<@{world.slack.own_id()}> what does request 1 ask?")
+    go.set()
     world.cat.kittens.join()
     world.model.steps += ["The lookup did not finish, so I have not read it yet."]
     while world.cat.works():
