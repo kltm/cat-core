@@ -16,8 +16,9 @@ one up can be improved from it. Nothing here is specific to a group.
 ## Seeing what cat has been doing
 
 Where an installation's settings say `dashboard: true` under `cat`, cat's
-service writes a page and its data every few minutes into
-`/var/lib/cat-cat/dashboard/` on the host (`index.html`, `activity.json`):
+service writes a page and its data into `/var/lib/cat-cat/dashboard/` on the
+host (`index.html`, `activity.json`) at each look at its clock, which is
+`cat.cycle_every_s` apart (fifteen minutes where the settings leave it out):
 cat's state over time, its cycles and turns, the runs by runner class, what
 was written on the ledger and for whom, and the lines of work. It is
 read-only, and an option: left out of the settings, nothing is written, and
