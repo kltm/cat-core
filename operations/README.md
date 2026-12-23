@@ -5,6 +5,9 @@ one up can be improved from it. Nothing here is specific to a group.
 
 - `setup-findings.md`: what was mistaken, and what was done by hand at need,
   in setting up and updating the first installation.
+- `clip-to-credential.sh`: saves what is on the clipboard as one of an
+  installation's credential files, readable by its owner alone, and prints
+  its length and the start of its checksum, never the value.
 - `cloud-trust-azure.sh`: tells the cloud's directory to trust an
   installation's machines workflow. Run by a person signed in to the
   cloud; without `--apply` it shows what is trusted and what would be
@@ -47,7 +50,9 @@ GitHub Pages cannot do this for a private page below its Enterprise plan.
    a person is not, where the organization restricts OAuth apps, which is
    the default. The app's id and one client secret go into two files beside
    the installation's other credentials, `dashboard-client-id` and
-   `dashboard-client-secret`. The secret is shown once.
+   `dashboard-client-secret`. The secret is shown once:
+   `bash operations/clip-to-credential.sh DIRECTORY NAME` saves what was
+   just copied to such a file without showing it.
 2. `cat-install host --settings SETTINGS --role dashboard --out DIR` writes
    four files. Copy them and the two credential files to a directory on the
    host and run `sudo bash install-dashboard.sh` there: it creates the user
