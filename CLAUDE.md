@@ -356,7 +356,24 @@ section for a part before changing that part.
   not applied to what is kept: that would be a model's reading of every
   message in a channel. An operator sees how much is kept with
   `cat-cat operate state` and clears it with `cat-cat operate forget`.
-  Try it with `tests/live/try_memory.py`.
+  Try it with `tests/live/try_memory.py`. **cat's own notes are entries of
+  this record, and not a file** (`keep_note`, `drop_note`; kltm asked "why a
+  file and not some other memory device", and no reason for a file stood):
+  a note carries where it was learned, so the crossing rule holds for it
+  unchanged, two calls at once cannot write over each other, and one note
+  can be let go. A note is in front of every call that may see it until it
+  is dropped; none is kept from a direct message.
+- **cat's store is SQLite kept as a write-ahead log, and that is enough
+  for one cat on one host** (kltm asked whether SQLite is right and whether
+  it allows writes from several threads, 2026-12-23). Any number of threads
+  may write and one write happens at a time: every thread of cat's process
+  goes through one connection and one lock, and what is slow (a model call,
+  a reading of the ledger) is done outside it. As a write-ahead log a
+  reader in another process does not block a write, which the default form
+  did (`clock not read`, twice, 2026-12-22). **The store is three files
+  while the service runs (`cat.db`, `cat.db-wal`, `cat.db-shm`): it is
+  copied with `cat-cat copy-store`, never with `cp` of the one file.** It
+  stops being right when more than one process or host writes to it.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

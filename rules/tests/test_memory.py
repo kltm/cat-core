@@ -232,3 +232,51 @@ def test_the_operator_can_see_how_much_is_kept_and_let_go_of_it() -> None:
     assert world.cat.store.kept() == {"cat-did": 1}, "what cat did on the ledger is on the ledger, and stays"
     line = next(one for one in reversed(world.log.lines) if one.get("body") == "operated")
     assert line["attributes"]["what"] == "forget" and line["attributes"]["forgot"] == 1
+
+
+def test_a_note_of_cats_own_stays_in_front_of_it_everywhere_until_it_is_dropped() -> None:
+    """Notes are entries of the same record, and not a file: a note has to
+    carry where it was learned, so that what may cross between places holds
+    for it, and two calls at once must not write over each other (kltm,
+    2026-12-23: "why a file and not some other memory device")."""
+    world, _, _ = autonomous(calls("decide", summary="Nothing to start."),
+                             calls("keep_note", text="Ana wants the short answer first and the caveats after."),
+                             "Noted: short answer first.", "Short answer: not yet.",
+                             calls("decide", summary="Nothing to start."))
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    world.cycles()
+    one = world.says(ANA, f"<@{world.slack.own_id()}> from now on give me the short answer first, caveats after")
+    (number, *_), = world.cat.store.notes()
+    # In another thread, and in a cycle, it is in front of cat; and it does not fade.
+    world.says(BEN, f"<@{world.slack.own_id()}> is the Kv1.3 claim citable?")
+    assert f"[note {number}," in given(world) and "Ana wants the short answer first" in given(world)
+    world.ledger.later(45 * 86400)
+    world.cycles()
+    assert "Ana wants the short answer first" in given(world), "a note stays where a thing said would have gone"
+    assert "keep_note" in world.model.stepped[-1][2] and "drop_note" in world.model.stepped[-1][2]
+    # Dropped, it is gone from every call.
+    world.model.steps += [calls("drop_note", number=number), "Forgotten."]
+    world.says(ANA, "forget that preference", thread=one.ts)
+    assert world.cat.store.notes() == [] and "Ana wants the short answer first" not in world.cat._lately()
+
+
+def test_a_note_carries_where_it_was_learned_and_none_is_kept_from_a_direct_message() -> None:
+    world = world_of(calls("keep_note", text="This channel's renewal draft is due on the 14th."), "Noted.",
+                     calls("keep_note", text="Ana may leave the torpor project."), "I will keep that to this conversation.",
+                     calls("keep_note", text="The participant's date of birth is 1901-01-01, passport X1234567."), "No.")
+    said_in(world, PRIVATE, ANA, f"<@{world.slack.own_id()}> remember the renewal draft is due on the 14th")
+    (number, *_), = world.cat.store.notes()
+    private = world.cat.store.thread(f"slack:{PRIVATE}:x", PRIVATE, "x")
+    public = world.cat.store.thread(f"slack:{CHANNEL}:x", CHANNEL, "x")
+    assert "due on the 14th" in world.cat._lately(private)
+    assert "due on the 14th" not in world.cat._lately(public) and "due on the 14th" not in world.cat._lately()
+    # A call that may not see a note cannot drop it.
+    assert world.cat._own_notes(public)[1](number) is False and world.cat._own_notes(private)[1](number + 99) is False
+    # Nothing of a direct message is kept, a note of it included: the tool says so, and cat goes on.
+    said_in(world, DIRECT, ANA, "between us: I may leave the torpor project. Remember that for me.")
+    refused = [json.loads(one.text) for one in world.cat.store.thread(f"slack:{DIRECT}:").history if one.kind == "result"][-1]
+    assert refused["refused"] == "nothing-of-a-direct-message-is-kept" and len(world.cat.store.notes()) == 1
+    # Nor a note that may hold a person's identity data.
+    world.says(BEN, f"<@{world.slack.own_id()}> note the participant's details")
+    assert len(world.cat.store.notes()) == 1
+    assert world.cat._own_notes(private)[1](number) is True and world.cat.store.notes() == []

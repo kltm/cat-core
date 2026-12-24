@@ -139,6 +139,9 @@ class Context:
     saying: bool = False
     #: What cat has kept of what it said, did, and read, searched by its words (`journal.found`).
     recall: Callable[[str], list[dict[str, Any]]] | None = None
+    #: cat's own notes: keep one (its number, or why not), and let one go by its number (`journal.note`).
+    note: Callable[[str], tuple[int | None, str]] | None = None
+    unnote: Callable[[int], bool] | None = None
     #: cat's own state - whether it works by itself - as read and as kept.
     #: Nothing on the ledger holds it, so these reach cat's own store.
     mode: Callable[[], Any] | None = None
@@ -1306,6 +1309,29 @@ def recall(ctx: Context, query: str) -> dict[str, Any]:
                                                                "words, or other ones, may find it."}
 
 
+def keep_note(ctx: Context, text: str) -> dict[str, Any]:
+    """Keep a note of cat's own, which is then in front of it at every turn."""
+    if ctx.note is None:
+        raise Refused("not-in-this-turn")
+    number, why = ctx.note(plain(text, 400))
+    if number is None:
+        raise Refused(why, note={
+            "nothing-of-a-direct-message-is-kept": "Nothing said in a direct message is kept, a note of it "
+                                                   "included. What this person told you stays in this conversation.",
+            "it-may-hold-identity-data": "A note does not hold a person's identity data.",
+        }.get(why, ""))
+    return {"kept": True, "note": number}
+
+
+def drop_note(ctx: Context, number: int) -> dict[str, Any]:
+    """Let go of one of cat's own notes, by its number."""
+    if ctx.unnote is None:
+        raise Refused("not-in-this-turn")
+    if not ctx.unnote(int(number)):
+        raise Refused("no-such-note", note="No note of that number is in front of this turn.")
+    return {"dropped": True, "note": int(number)}
+
+
 def read_the_work(ctx: Context) -> dict[str, Any]:
     """The whole of the work as it stands, as data. The turn that was asked
     about it reads this and answers: there is no turn of its own for it,
@@ -1927,6 +1953,13 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           "you are in: every thing kept that holds all of the words you give, the newest first, each with where "
           "it was said. For what is not in front of you: something from more than a few days ago, or the whole "
           "of something you have only a line of.", ["query"], query=_TEXT),
+    _tool(keep_note, "Keep a note for yourself, in a sentence or two. It is in front of you at every later turn, "
+          "in whichever thread or cycle, until you drop it: what you promised and to whom, how a person asked to "
+          "be worked with, something the group settled. What the ledger records, and what was said in the last "
+          "few days, is in front of you already.", ["text"], text=_TEXT),
+    _tool(drop_note, "Let go of one of your notes, by its number: it is done, it is no longer so, or a person "
+          "asked you to forget it.", ["number"],
+          number={"type": "integer", "description": "The note's number, as it is shown beside the note."}),
     _tool(read_the_work, "The whole of the work as it stands, as data: every line of work with where it stands, "
           "what is running, what waits for a person, what you decided in your own cycles, and whether you are "
           "working by yourself. Read it when a person asks about the work as a whole, and then answer them "
@@ -1948,6 +1981,7 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 #: carries nobody's word there, takes no file, and speaks in no thread.
 IN_A_CYCLE = frozenset({
     "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search", "recall",
+    "keep_note", "drop_note",
     "file_request", "prepare_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known",
     "stand_on_known",
     "record_synthesis", "record_reading", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
@@ -1990,6 +2024,7 @@ def offered(ctx: Context | None = None) -> list[Tool]:
                  or (ctx is not None and ctx.drive is not None and bool(ctx.drive_folder)))
             and (tool.name != "find_kits" or has_kits)
             and (tool.name != "recall" or (ctx is not None and ctx.recall is not None))
+            and (tool.name not in ("keep_note", "drop_note") or (ctx is not None and ctx.note is not None))
             and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
 

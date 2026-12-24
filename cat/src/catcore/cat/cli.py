@@ -189,8 +189,9 @@ def _operate(args: argparse.Namespace) -> int:
             for one in queue[:40]]
     kept = store.kept()
     out.append(f"kept of what was said and done: {kept.get('said', 0)} things people said in cat's channels, "
-               f"{kept.get('cat-said', 0)} cat said, {kept.get('cat-did', 0) + kept.get('cat-decided', 0)} cat did "
-               "(`operate forget` lets go of what was said)")
+               f"{kept.get('cat-said', 0)} cat said, {kept.get('cat-did', 0) + kept.get('cat-decided', 0)} cat did, "
+               f"{kept.get('cat-noted', 0)} notes of cat's own (`operate forget` lets go of what was said, and "
+               "of the notes made where it was said)")
     lookups = {name[len(KITTEN_OUT):]: given for name, given in store.facts(KITTEN_OUT).items() if given}
     out.append(f"lookups out: {len(lookups)}")
     out += [f"  {task[:8]}: {' '.join(given.split())[:160]}" for task, given in list(lookups.items())[:20]]

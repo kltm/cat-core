@@ -83,6 +83,8 @@ MIGRATIONS: tuple[str, ...] = ("", """
     CREATE INDEX IF NOT EXISTS journal_at ON journal (at);
 """)
 TABLES = ("threads", "items", "facts", "journal")
+#: How long a write waits, in seconds, for another process that has the store open.
+BUSY_S = 15.0
 
 
 class StoreIsNewer(Exception):
@@ -125,7 +127,8 @@ class Store:
     def __init__(self, path: Path | None = None) -> None:
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(str(path) if path is not None else ":memory:", check_same_thread=False)
+        self._db = sqlite3.connect(str(path) if path is not None else ":memory:", check_same_thread=False,
+                                   timeout=BUSY_S)
         self._lock = threading.Lock()
         found = self._db.execute("PRAGMA user_version").fetchone()[0]
         if found > SCHEMA:
@@ -150,6 +153,15 @@ class Store:
                 if step:
                     self._db.executescript(step)
             self._db.execute(f"PRAGMA user_version = {SCHEMA}")
+        if path is not None:
+            # Kept as a write-ahead log, so that a reader in another process
+            # (the operator's command, a copy being taken, somebody looking)
+            # does not hold up this one's writes, nor it theirs. In SQLite's
+            # default form a read elsewhere blocks a write here: cat's clock
+            # failed to write twice on 2026-12-22 while the store was open in
+            # a second process. Every thread of this process still writes in
+            # turn, through one connection and one lock.
+            self._db.execute("PRAGMA journal_mode=WAL")
 
     # ------------------------------------------------------------------
     # Threads
@@ -312,6 +324,24 @@ class Store:
         """How many things are kept, by what each is."""
         with self._lock:
             return dict(self._db.execute("SELECT what, COUNT(*) FROM journal GROUP BY what").fetchall())
+
+    def keep_note(self, *, at: str, place: str, channel: str = "", root: str = "", text: str = "") -> int:
+        """Keep a note of cat's own. Its number, by which it is let go."""
+        with self._lock, self._db:
+            return int(self._db.execute(
+                f"INSERT INTO journal (key, {self._JOURNAL}) VALUES (NULL, ?, 'cat-noted', ?, ?, ?, '', '', ?, '')",
+                (at, place, channel, root, text)).lastrowid or 0)
+
+    def notes(self) -> list[tuple[Any, ...]]:
+        """cat's own notes, the oldest first, each with its number."""
+        with self._lock:
+            return self._db.execute(
+                f"SELECT id, {self._JOURNAL} FROM journal WHERE what = 'cat-noted' ORDER BY at, id").fetchall()
+
+    def drop_note(self, number: int) -> bool:
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM journal WHERE id = ? AND what = 'cat-noted'",
+                                    (number,)).rowcount == 1
 
     def forget(self, before: str, whats: Sequence[str]) -> int:
         """Let go of what is older than a time, of some kinds. How many."""

@@ -91,6 +91,15 @@ full and a line for each thing back to thirty days.
   as long as the store is.
 - A message somebody deletes or edits in Slack is deleted or changed in
   what cat keeps.
+- cat also keeps notes of its own, in the same place: a sentence or two it
+  wants in front of it at every turn (what it promised, how a person asked
+  to be worked with), until it drops one or a person tells it to. A note
+  carries where it was learned and is shown by the same rules.
+- The store is three files while the service runs: `cat.db`, `cat.db-wal`,
+  and `cat.db-shm`. Copy it with `cat-cat copy-store`, which takes the
+  whole as of one moment; a `cp` of `cat.db` alone may miss what was
+  written last. To put a copy back, stop the service, remove all three,
+  and put the copy in as `cat.db`.
 - `cat-cat operate state` says how much is kept. `cat-cat operate forget`
   lets go of everything kept from every channel, and
   `cat-cat operate forget --channel C0123456789` of one channel's. What

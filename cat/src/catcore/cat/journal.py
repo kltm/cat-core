@@ -42,6 +42,12 @@ KEPT_DAYS = 30
 FULL_CHARS, EACH, POINTERS, LINE = 14000, 1200, 60, 140
 #: What a thing is: a person's words in a channel, cat's own words, what cat wrote on the ledger, what a cycle decided.
 SAID, CAT_SAID, CAT_DID, CAT_DECIDED = "said", "cat-said", "cat-did", "cat-decided"
+#: A note cat keeps for itself: in front of it at every turn until it is dropped. Not a file: a
+#: note has to carry where it was learned, so that what may cross between places holds for it,
+#: and two calls at once must not write over each other (kltm asked why a file, 2026-12-23).
+CAT_NOTED = "cat-noted"
+#: How long a note may be, and how many are put in front of a call.
+NOTE, NOTES = 400, 40
 OTHERS = (SAID,)
 #: Where: a channel anybody in the workspace may read, one only its members may, or the ledger.
 PUBLIC, PRIVATE, LEDGER = "channel", "private", "ledger"
@@ -103,6 +109,32 @@ def keep(store: Store, *, at: datetime, what: str, channel: str = "", root: str 
                           key=key_of(channel, ts) if what == SAID and ts else None)
 
 
+def note(store: Store, *, at: datetime, text: str, channel: str = "", root: str = "") -> tuple[int | None, str]:
+    """Keep a note of cat's own, under where it was learned: (its number,
+    ""), or (None, why not). One made in a thread is shown where that
+    channel's talk may be; one made in a cycle of cat's own, which reads
+    only what the whole group may, is shown everywhere. None is kept from
+    a direct message, as nothing of one is, and none that may hold a
+    person's identity data."""
+    words = " ".join((text or "").split())[:NOTE]
+    if not words:
+        return None, "nothing-to-note"
+    if find_identity_data(words):
+        return None, "it-may-hold-identity-data"
+    where = place_of(store, channel) if channel else LEDGER
+    if where is None:
+        return None, "nothing-of-a-direct-message-is-kept"
+    return store.keep_note(at=at.isoformat(), place=where, channel=channel, root=root, text=words), ""
+
+
+def drop(store: Store, number: int, *, channel: str | None) -> bool:
+    """Let go of a note, by its number, where the asking call may see it."""
+    for found, *row in store.notes():
+        if found == number and may_see(_noted(tuple(row)), channel):
+            return store.drop_note(number)
+    return False
+
+
 def changed(store: Store, channel: str, ts: str, text: str | None) -> bool:
     """A person changed what they said, or took it back (None): what is
     kept follows. A message somebody deletes is gone from here too, which
@@ -148,8 +180,10 @@ def lately(store: Store, now: datetime, *, channel: str | None = None, thread: t
     about. Whatever does not fit in full is given as a pointer."""
     related = set(about)
     seen = [one for one in map(_noted, store.remembered((now - timedelta(days=POINTER_DAYS)).isoformat()))
-            if may_see(one, channel) and (thread is None or one.thread != thread)]
-    if not seen:
+            if one.what != CAT_NOTED and may_see(one, channel) and (thread is None or one.thread != thread)]
+    noted = [(number, one) for number, one in ((row[0], _noted(tuple(row[1:]))) for row in store.notes())
+             if may_see(one, channel)]
+    if not seen and not noted:
         return ""
     edge = now - timedelta(days=FULL_DAYS)
     recent = [one for one in seen if one.at >= edge]
@@ -188,6 +222,12 @@ def lately(store: Store, now: datetime, *, channel: str | None = None, thread: t
            ("- Another turn of yours may be under way as you read this. What it says will be here at your next "
            "turn: two turns at once do not see each other, and that is expected."),
            f"- It is now {now.astimezone(local).strftime('%b %d %H:%M')}; the times below are in {zone}."]
+    if noted:
+        out.append("- What you noted for yourself, which stays here until you drop it (keep_note, and drop_note "
+                   "with a note's number):")
+        out += [f"  [note {number}, {when(one)}] {one.text}" for number, one in noted[-NOTES:]]
+        if len(noted) > NOTES:
+            out.append(f"  ({len(noted) - NOTES} older notes are not shown; recall finds them.)")
     if full:
         out.append(f"- The last {FULL_DAYS} days, oldest first:")
         out += [f"  [{when(one)}, {where(one)}] {did(one)}: {_line(one.text, EACH) if one.what != SAID else one.text[:EACH]}"
@@ -211,7 +251,8 @@ def found(store: Store, query: str, *, channel: str | None, link: Callable[[str,
             continue
         out.append({"at": one.at.isoformat(), "who": "you" if one.what != SAID else one.who,
                     "what": {SAID: "said in a channel", CAT_SAID: "you said", CAT_DID: "you did, on the ledger",
-                             CAT_DECIDED: "you decided, in a cycle"}.get(one.what, one.what),
+                             CAT_DECIDED: "you decided, in a cycle",
+                             CAT_NOTED: "a note you kept for yourself"}.get(one.what, one.what),
                     "where": link(one.channel, one.root or one.ts) if one.channel and (one.root or one.ts) else "the ledger",
                     "about_requests": list(one.about) or None, "text": one.text[:EACH]})
         if len(out) >= most:

@@ -96,3 +96,27 @@ def test_the_command_copies_the_store_and_fails_when_it_cannot(tmp_path: Path, m
     (tmp_path / "broken.db").write_bytes(b"not a database, whatever its name says" * 100)
     assert cli.main(["copy-store", "--to", str(tmp_path / "copies"), "--store", str(tmp_path / "broken.db")]) == 1
     assert "could not be copied" in capsys.readouterr().err
+
+
+def test_a_reader_in_another_process_does_not_hold_up_a_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In SQLite's default form a read elsewhere blocks a write here, and
+    the write fails once it has waited long enough: cat's clock failed to
+    write twice on 2026-12-22 while its store was open in a second process.
+    Kept as a write-ahead log, a reader and the writer do not wait for each
+    other. Every thread of cat's own process still writes in turn."""
+    monkeypatch.setattr(store, "BUSY_S", 0.3)
+    path = tmp_path / "cat.db"
+    live = Store(path)
+    live.note("seen", "1")
+    assert sqlite3.connect(path).execute("PRAGMA journal_mode").fetchone() == ("wal",)
+    # Somebody else is in the middle of reading it.
+    other = sqlite3.connect(path, isolation_level=None)
+    other.execute("BEGIN")
+    assert other.execute("SELECT value FROM facts WHERE name = 'seen'").fetchone() == ("1",)
+    live.note("seen", "2")
+    assert live.fact("seen") == "2", "the write went through while the read was open"
+    assert other.execute("SELECT value FROM facts WHERE name = 'seen'").fetchone() == ("1",), "and the reader saw one moment"
+    other.execute("COMMIT")
+    other.close()
+    # A store held in memory has no other process to share with, and is left as it is.
+    assert Store().fact("seen") is None

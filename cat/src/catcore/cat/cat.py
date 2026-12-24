@@ -236,6 +236,21 @@ class Cat:
                               thread=(thread.channel, thread.root) if thread is not None else None,
                               about=about, link=self.slack.link, zone=self.zone)
 
+    def _own_notes(self, thread: Thread | None) -> tuple[Callable[[str], tuple[int | None, str]],
+                                                         Callable[[int], bool]]:
+        """A call's two ways with cat's own notes: keep one, under where
+        this call is, and let one go that this call may see."""
+        in_a_dm = thread is not None and journal.place_of(self.store, thread.channel) is None
+        channel = None if thread is None or in_a_dm else thread.channel
+
+        def keep(text: str) -> tuple[int | None, str]:
+            if in_a_dm:
+                return None, "nothing-of-a-direct-message-is-kept"
+            return journal.note(self.store, at=self.now(), text=text, channel=thread.channel if thread else "",
+                                root=thread.root if thread else "")
+
+        return keep, lambda number: journal.drop(self.store, number, channel=channel)
+
     def _recall(self, thread: Thread | None, query: str) -> list[dict[str, Any]]:
         """What cat has kept that holds the words asked for, of what the asking call may see."""
         in_a_dm = thread is not None and journal.place_of(self.store, thread.channel) is None
@@ -755,6 +770,7 @@ class Cat:
                             read_page=self._reads_a_page,
                             the_work=self._the_work, mode=self._state, on_mode=self.told_mode,
                             recall=lambda query: self._recall(thread, query))
+        ctx.note, ctx.unnote = self._own_notes(thread)
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         # Whether cat is working by itself is said last, so that the rest is
@@ -1094,6 +1110,7 @@ class Cat:
                                 read_page=self._reads_a_page,
                                 in_hand=lambda number: self._in_hand(number, now),
                                 recall=lambda query: self._recall(None, query))
+            ctx.note, ctx.unnote = self._own_notes(None)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
                                       self._directive, documents, made.granted.text) + self._lately()
