@@ -52,7 +52,7 @@ def test_a_cycle_is_left_alone_while_spending_is_stopped_and_the_group_is_told_o
     assert "$" not in str(facts)
     # The turn may read and may say nothing: it is offered nothing that writes.
     assert set(world.model.stepped[-1][2]) <= {"search_ledger", "read_request", "read_result", "read_whole",
-                                               "stay_silent"}
+                                               "recall", "stay_silent"}
 
     # It stays stopped: nothing more is said, and still no model call.
     world.cat.wakes("still stopped")

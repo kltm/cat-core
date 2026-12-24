@@ -28,7 +28,7 @@ from catcore.model import Model
 
 from . import activity as activity_of
 from . import corpus as corpus_of
-from . import cycle, gate, tools, turn
+from . import cycle, gate, journal, tools, turn
 from . import index as index_of
 from . import kittens as kittens_of
 from . import mode as mode_of
@@ -216,8 +216,31 @@ class Cat:
 
     def hears(self, message: Message) -> bool:
         """A person's message arrived. False when it was already taken."""
+        journal.learn(self.store, message.channel, "im" if message.direct else message.kind)
         return self.store.put(f"slack:{message.channel}:{message.ts}", message.key, True,
                               {"message": asdict(message)})
+
+    def unsaid(self, channel: str, ts: str, text: str | None) -> None:
+        """A person changed a message, or took it back: what cat keeps of
+        what was said in its channels follows (`journal.changed`)."""
+        if journal.changed(self.store, channel, ts, text):
+            self.log.write("kept words changed", taken_back=text is None)
+
+    def _lately(self, thread: Thread | None = None, about: Sequence[int] = ()) -> str:
+        """What a call is given of what cat has lately said, done, and read
+        elsewhere (`journal.lately`): for a turn in a thread, what that
+        thread's channel may be shown; for a call that is in no thread,
+        what the whole group may read."""
+        in_a_dm = thread is not None and journal.place_of(self.store, thread.channel) is None
+        return journal.lately(self.store, self.now(), channel=None if thread is None or in_a_dm else thread.channel,
+                              thread=(thread.channel, thread.root) if thread is not None else None,
+                              about=about, link=self.slack.link, zone=self.zone)
+
+    def _recall(self, thread: Thread | None, query: str) -> list[dict[str, Any]]:
+        """What cat has kept that holds the words asked for, of what the asking call may see."""
+        in_a_dm = thread is not None and journal.place_of(self.store, thread.channel) is None
+        return journal.found(self.store, query, channel=None if thread is None or in_a_dm else thread.channel,
+                             link=self.slack.link)
 
     def _seen(self, message: Message) -> None:
         """React to a person's message, to say it was read where cat is not
@@ -278,6 +301,7 @@ class Cat:
             return False
         self.store.note("cycle-looked", now.isoformat())
         self._releases(now)
+        journal.forget(self.store, now)
         self._mode = self._state().mode
         self._indexes()
         self._delivers()
@@ -549,6 +573,13 @@ class Cat:
     # ------------------------------------------------------------------
 
     def _message(self, message: Message) -> None:
+        # What is said in a channel cat is in is read and remembered, whether
+        # or not it is for cat: a member of the group who reads everything
+        # remembers it (kltm, 2026-12-23). Nothing of a direct message is kept.
+        if not message.direct:
+            journal.keep(self.store, at=self.now(), what=journal.SAID,
+                         channel=message.channel, root=message.root, ts=message.ts, who=self._name(message.user),
+                         text=self._words(message.text))
         with self._lock(message.key):
             thread = self.store.thread(message.key, message.channel, message.root)
             engage, why = gate.decide(message, thread, self.slack.own_id())
@@ -678,6 +709,11 @@ class Cat:
         of the turn that wrote it, where a person's or an event's did."""
         self.log.write("asked", request={"repository": self.ledger, "number": made["request"]},
                        operation=made["operation"], input_id=made["input_id"])
+        if isinstance(made.get("request"), int) and made["request"]:
+            # What cat does on the ledger is the group's to read wherever it was asked for, a direct
+            # message included: it is the act that is kept, and never what was said there.
+            journal.keep(self.store, at=self.now(), what=journal.CAT_DID, place=journal.LEDGER,
+                         text=f"{made['operation']} on request #{made['request']}", about=[made["request"]])
         if by and isinstance(made.get("request"), int) and made["request"]:
             at = self.now()
             self._hands = {number: (key, when) for number, (key, when) in self._hands.items()
@@ -717,12 +753,15 @@ class Cat:
                             corpus=self._of_the_corpus if self.corpus.sources else None,
                             tasks=self._of_the_tasks if self.tasks else None,
                             read_page=self._reads_a_page,
-                            the_work=self._the_work, mode=self._state, on_mode=self.told_mode)
+                            the_work=self._the_work, mode=self._state, on_mode=self.told_mode,
+                            recall=lambda query: self._recall(thread, query))
         # What the turn is given is fixed here: the group may change a document while it runs.
         system_now, documents = self.system, dict(self.documents)
         # Whether cat is working by itself is said last, so that the rest is
         # the same text from turn to turn whatever the mode.
         system_now += right_now(self._state().mode, cycling=self._lock(CYCLE).locked())
+        # And what cat has lately said, done, and read elsewhere: one mind, whichever call this is.
+        system_now += self._lately(thread, about=[int(request["number"])] if request else ())
         self._turning[thread.key] = self.now()
         try:
             out = turn.run(thread, system_now, self.model, ctx, self.limits, names=self._name, zone=self.zone,
@@ -735,6 +774,8 @@ class Cat:
         if out.text:
             self.slack.post(thread.channel, thread.root or None, out.text)
             thread.history.append(Entry(kind="cat", text=out.text, at=self.now().isoformat()))
+            journal.keep(self.store, at=self.now(), what=journal.CAT_SAID, channel=thread.channel, root=thread.root,
+                         text=out.text, about=[int(request["number"])] if request else ())
         elif message is not None:
             # cat read it and is not answering. This is what the reaction is
             # for (kltm, 2026-12-20: "the cat emoji may be better left for
@@ -1051,10 +1092,11 @@ class Cat:
                                 search_index=self._near if self.index is not None else None,
                                 corpus=self._of_the_corpus if self.corpus.sources else None,
                                 read_page=self._reads_a_page,
-                                in_hand=lambda number: self._in_hand(number, now))
+                                in_hand=lambda number: self._in_hand(number, now),
+                                recall=lambda query: self._recall(None, query))
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},
-                                      self._directive, documents, made.granted.text)
+                                      self._directive, documents, made.granted.text) + self._lately()
             out = turn.run(thread, system_now, self.model, ctx, CYCLE_LIMITS,
                            names=self._name, zone=self.zone, keep=lambda: self.store.save(thread),
                            more=self._kitten_tools, carried=self._carried(CYCLE))
@@ -1070,6 +1112,8 @@ class Cat:
                                     intent_version=getattr(intent, "version", "") or "")
             thread.history.append(Entry(kind="cat", text=summary, at=self.now().isoformat()))
             self.store.save(thread)
+            journal.keep(self.store, at=self.now(), what=journal.CAT_DECIDED, place=journal.LEDGER, text=summary,
+                         about=[*read, *(one["request"] for one in ctx.writes if isinstance(one.get("request"), int))])
             # The cycle's own record is cat's to keep: a stretch has none on
             # the ledger. What goes there is the reason it chose each line,
             # on the first record of that line, where a reader of the work
@@ -1140,6 +1184,12 @@ class Cat:
             state = self._keep_state(mode_of.set_mode(state, str(asked["mode"]), at=now, by=by, said=said))
         elif what == "carry-on":
             state = self._keep_state(mode_of.carry_on(state, at=now, by=by, said=said))
+        elif what == "forget":
+            # What cat keeps of what was said in its channels is the operator's to clear, as any of its
+            # state is: for one channel, or for all of them.
+            gone = self.store.unremember_all(str(asked.get("channel") or "") or None)
+            self.log.write("operated", what=what, by=by, done=True, forgot=gone, one_channel=bool(asked.get("channel")))
+            return None
         elif what != "wake":
             self.log.write("operated", what=what, by=by, done=False, reason="not known")
             return None
@@ -1334,9 +1384,11 @@ class Cat:
                 cycle.report_shown(made, now, address, kind, after), default=str)))
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
-                            on_write=self._asked, alone=True, reporting=True, mode=self._state)
-        out = turn.run(thread, report_system(self._group, kind, self._directive, documents), self.model, ctx,
-                       CYCLE_LIMITS, names=self._name, zone=self.zone, keep=lambda: self.store.save(thread))
+                            on_write=self._asked, alone=True, reporting=True, mode=self._state,
+                            recall=lambda query: self._recall(None, query))
+        out = turn.run(thread, report_system(self._group, kind, self._directive, documents) + self._lately(),
+                       self.model, ctx, CYCLE_LIMITS, names=self._name, zone=self.zone,
+                       keep=lambda: self.store.save(thread))
         said = ctx.reported or {"found": out.text or
                                 f"cat's own account was not written ({out.stopped or 'the model said nothing'})."}
         intent = documents.get("INTENT")
@@ -1429,14 +1481,15 @@ class Cat:
             {"something_happened_that_people_may_need_to_hear_of": dict(happened)}, default=str)))
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
-                            on_write=self._asked, alone=True, saying=True, mode=self._state)
+                            on_write=self._asked, alone=True, saying=True, mode=self._state,
+                            recall=lambda query: self._recall(None, query))
         where_said = ("in the thread it was asked in" if place else
                       "in the group's channel: your first paragraph at the top level, where everybody sees it, and "
                       "whatever you write after a blank line beneath it, as a reply for whoever opens it")
         about = next(iter(happened), "")
         try:
-            out = turn.run(thread, say_system(self._group, where_said, self._directive, dict(self.documents)),
-                           self.model, ctx, SAY_LIMITS, names=self._name, zone=self.zone,
+            out = turn.run(thread, say_system(self._group, where_said, self._directive, dict(self.documents))
+                           + self._lately(), self.model, ctx, SAY_LIMITS, names=self._name, zone=self.zone,
                            keep=lambda: self.store.save(thread))
         except Exception as err:  # noqa: BLE001 -- what happened stands, and is in the log
             self.log.write("not said", about=about, error_class=type(err).__name__)
@@ -1476,6 +1529,7 @@ class Cat:
         except Exception as err:  # noqa: BLE001 -- what was to be said is on the ledger
             self.log.write("not told", error_class=type(err).__name__)
             return
+        journal.keep(self.store, at=self.now(), what=journal.CAT_SAID, channel=channel, root=root or at, text=text)
         key = thread_key(channel, root or at)
         with self._lock(key):
             thread = self.store.thread(key, channel, root or at)

@@ -137,6 +137,8 @@ class Context:
     #: A turn in which cat is told of something that happened and says what
     #: it judges the group's people need of it, or nothing.
     saying: bool = False
+    #: What cat has kept of what it said, did, and read, searched by its words (`journal.found`).
+    recall: Callable[[str], list[dict[str, Any]]] | None = None
     #: cat's own state - whether it works by itself - as read and as kept.
     #: Nothing on the ledger holds it, so these reach cat's own store.
     mode: Callable[[], Any] | None = None
@@ -1295,6 +1297,15 @@ def ask_for_a_repository(ctx: Context, number: int, kind: str, purpose: str,
         number, asked, f"A repository for this record, asked for by cat{'' if ctx.alone else ' for a person'}."))
 
 
+def recall(ctx: Context, query: str) -> dict[str, Any]:
+    """Search cat's own record of what it has said, done, and read."""
+    if ctx.recall is None:
+        raise Refused("not-in-this-turn")
+    found = ctx.recall(plain(query, 200))
+    return {"found": found} if found else {"found": [], "note": "Nothing kept holds all of those words. Fewer "
+                                                               "words, or other ones, may find it."}
+
+
 def read_the_work(ctx: Context) -> dict[str, Any]:
     """The whole of the work as it stands, as data. The turn that was asked
     about it reads this and answers: there is no turn of its own for it,
@@ -1912,6 +1923,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           ["number"], number=_NUMBER, why=_TEXT,
           points={"type": "array", "items": {"type": "string"}},
           relevance={"type": "array", "items": {"type": "string"}}),
+    _tool(recall, "Search your own record of what you have said and done, and of what was said in the channels "
+          "you are in: every thing kept that holds all of the words you give, the newest first, each with where "
+          "it was said. For what is not in front of you: something from more than a few days ago, or the whole "
+          "of something you have only a line of.", ["query"], query=_TEXT),
     _tool(read_the_work, "The whole of the work as it stands, as data: every line of work with where it stands, "
           "what is running, what waits for a person, what you decided in your own cycles, and whether you are "
           "working by yourself. Read it when a person asks about the work as a whole, and then answer them "
@@ -1932,19 +1947,19 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
 #: The tools of a cycle of autonomous mode: what cat does by itself. It
 #: carries nobody's word there, takes no file, and speaks in no thread.
 IN_A_CYCLE = frozenset({
-    "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search",
+    "search_ledger", "read_request", "read_result", "read_whole", "find_kits", "web_search", "recall",
     "file_request", "prepare_request", "go_ahead", "run_again", "stop", "assess", "mark", "record_known",
     "stand_on_known",
     "record_synthesis", "record_reading", "ask_for_a_repository", "draft_kit", "ask_for_a_meeting", "decide",
 })
 #: The tools of a cycle that only read.
 READS_IN_A_CYCLE = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "find_kits",
-                              "web_search"})
+                              "web_search", "recall"})
 #: The tools of a turn that writes a report: it reads, and writes its sections.
-FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "report"})
+FOR_A_REPORT = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "recall", "report"})
 #: The tools of a turn in which cat says what it judges people need of
 #: something that happened: it may read first, and may say nothing.
-FOR_A_WORD = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "stay_silent"})
+FOR_A_WORD = frozenset({"search_ledger", "read_request", "read_result", "read_whole", "recall", "stay_silent"})
 #: The tools no turn a person or an event started is offered.
 NOT_IN_A_THREAD = frozenset({"decide", "ask_for_a_meeting", "report"})
 
@@ -1974,6 +1989,7 @@ def offered(ctx: Context | None = None) -> list[Tool]:
             and (tool.name != "file_to_drive"
                  or (ctx is not None and ctx.drive is not None and bool(ctx.drive_folder)))
             and (tool.name != "find_kits" or has_kits)
+            and (tool.name != "recall" or (ctx is not None and ctx.recall is not None))
             and (tool.name != "draft_kit" or has_notebook)
             and (tool.name in _allowed(ctx) if alone else tool.name not in NOT_IN_A_THREAD)]
 

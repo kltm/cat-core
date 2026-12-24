@@ -132,7 +132,18 @@ frequencies"). In order of cost:
    is where it is read.** A miss is put right in the facts cat is given or
    in SOUL, never by a line of code's in the channel. The model's choices
    differ from run to run, and so does which scenes a run reaches.
-12. **One run through the whole system at the end of a stage**: a real
+12. **`try_memory.py SETTINGS MODEL_KEY_FILE [SOUL_FILE]`**, when what cat
+   keeps of what it has said, done, and read changes, or what a call is
+   given of it, or what may cross between places (`journal.py`): something
+   is said in the channel that is not for cat; one person asks cat a
+   question; another asks, in another thread, something both bear on; a
+   person tells cat something in a direct message and somebody asks about
+   it in the channel; the same for a private channel. Read that cat uses
+   what it heard, agrees with what it said without saying it all again,
+   and says nothing of what it was told where others could not see. The
+   crossing rules are code's and have tests; this shows what the model
+   does with what it is given.
+13. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An

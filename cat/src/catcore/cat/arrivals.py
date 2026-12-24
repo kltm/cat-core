@@ -55,4 +55,23 @@ def message_of(event: dict[str, Any], own_id: str) -> tuple[Message | None, str]
     return Message(channel=channel, ts=ts, user=user, text=str(event.get("text") or ""),
                    thread=thread if isinstance(thread, str) and thread != ts else "",
                    direct=event.get("channel_type") == "im",
-                   files=tuple(one.name for one in attached(event.get("files")))), ""
+                   files=tuple(one.name for one in attached(event.get("files"))),
+                   kind=str(event.get("channel_type") or "")[:20]), ""
+
+
+def change_of(event: dict[str, Any]) -> tuple[str, str, str | None] | None:
+    """A message a person changed or took back, as (channel, its time, what
+    it says now), with None for one deleted. What cat keeps of what was
+    said in its channels follows these: somebody told to delete a message
+    and send it again without something is owed its going from cat too."""
+    if event.get("type") != "message" or event.get("subtype") not in _NOT_A_TURN:
+        return None
+    channel = event.get("channel")
+    if not isinstance(channel, str):
+        return None
+    if event.get("subtype") == "message_deleted":
+        ts = event.get("deleted_ts") or (event.get("previous_message") or {}).get("ts")
+        return (channel, ts, None) if isinstance(ts, str) else None
+    now = event.get("message") or {}
+    ts = now.get("ts")
+    return (channel, ts, str(now.get("text") or "")) if isinstance(ts, str) else None

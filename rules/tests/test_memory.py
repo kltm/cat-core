@@ -1,0 +1,234 @@
+"""cat is one mind as people meet it: one record of what it has said, done,
+and read, wherever it did, and every call of the model given the recent
+part of it.
+
+kltm, 2026-12-23: "It is important for cat to present a unitary mind and
+present itself as such, no matter what the underpinnings are." Of what is
+said in a channel and not to cat: "you would expect a lab member reading
+everything to remember things." Of how long: "A few days full, then
+pointers or summaries afterwards for a period seems fine for now." Of two
+calls at once: "not an issue as long as cat knows this can happen and that
+it eventually resolves to a unitary experience." And of what may cross: "a
+dm does not cross, but results of a dm do if they end up in the ledger."
+"""
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+from catcore.cat import arrivals, journal
+from catcore.cat import cat as cat_module
+from catcore.contracts.identity import find_identity_data
+
+from .test_cycle import autonomous
+from .test_with_cat import ANA, BEN, CHANNEL, World, calls
+
+HEAD = "What you have lately said, done, and read elsewhere"
+PRIVATE, DIRECT = "C0000000PRV", "D0000000001"
+
+
+def world_of(*steps: object) -> World:
+    world = World(*steps)
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    journal.learn(world.cat.store, PRIVATE, "group")
+    return world
+
+
+def said_in(world: World, channel: str, user: str, text: str, thread: str = ""):
+    message = world.slack.says(channel, user, text, thread, channel.startswith("D"))
+    assert world.cat.hears(message)
+    while world.cat.works():
+        pass
+    return message
+
+
+def given(world: World) -> str:
+    """What the newest call was given of what cat has said, done, and read elsewhere."""
+    system = world.model.stepped[-1][0]
+    return system[system.index(HEAD):] if HEAD in system else ""
+
+
+def test_what_is_said_in_a_channel_is_remembered_whether_or_not_it_is_for_cat() -> None:
+    world = world_of("Nothing from me on the freezer; I will keep the Friday move in mind for the assay runs.")
+    asked = len(world.model.stepped)
+    aside = world.says(BEN, "The assay freezer is being moved on Friday, so nothing can be thawed that day.")
+    assert len(world.model.stepped) == asked and len(world.slack.posts) == 0, "it was not for cat, and cat says nothing"
+    world.says(ANA, f"<@{world.slack.own_id()}> anything I should know before I plan the week?")
+    shown = given(world)
+    assert "Ben Okafor: The assay freezer is being moved on Friday" in shown
+    assert world.slack.link(CHANNEL, aside.ts) in shown, "with where it was said, so that it can be opened"
+    # What is in the conversation at hand is not given a second time.
+    assert "anything I should know" not in shown
+    # And cat is told how it is that it knows this, and that two turns at once do not see each other.
+    assert "You work in several places at once" in shown and "two turns at once do not see each other" in shown
+
+
+def test_what_cat_said_in_one_thread_is_in_front_of_it_in_another_and_in_its_cycles() -> None:
+    first = "The Kv1.3 claim rests on one source; I would not build on it yet."
+    world, _, _ = autonomous(calls("decide", summary="Nothing to start."), first, "As I said to Ana, it rests on one source.",
+                             calls("decide", summary="Nothing to start."))
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    world.cycles()
+    one = world.says(ANA, f"<@{world.slack.own_id()}> how solid is the Kv1.3 claim?")
+    assert world.slack.posts[-1] == (CHANNEL, one.ts, first)
+    world.says(BEN, f"<@{world.slack.own_id()}> can we lean on Kv1.3 for the grant text?")
+    shown = given(world)
+    assert f"you: {first}" in shown and world.slack.link(CHANNEL, one.ts) in shown
+    assert "Ana Lopez: how solid is the Kv1.3 claim?" in shown, "the mention of cat is not part of what was said"
+    assert "can we lean on Kv1.3" not in shown
+    # A cycle of cat's own work is given the same record.
+    world.ledger.later(400)
+    world.cycles()
+    cycle = given(world)
+    assert f"you: {first}" in cycle and "As I said to Ana, it rests on one source." in cycle
+    # And what a cycle decided is in front of the next turn in a thread.
+    world.model.steps += ["Nothing new since."]
+    world.says(ANA, "anything new?", thread=one.ts)
+    assert "you, in a cycle of your own: Nothing to start." in given(world)
+
+
+def test_nothing_said_in_a_direct_message_crosses_but_what_it_put_on_the_ledger_does() -> None:
+    world = world_of("Understood, between us.", "Nothing to add.")
+    said_in(world, DIRECT, ANA, "between us: I am thinking of leaving the torpor project")
+    assert world.cat.store.remembered("") == [], "neither the person's words nor cat's answer to them is kept"
+    # What cat wrote on the ledger for that conversation is the group's to read: the act, and not the words.
+    world.cat._asked({"request": 7, "operation": "submit_request", "input_id": "n1"}, by=f"slack:{DIRECT}:")
+    world.says(BEN, f"<@{world.slack.own_id()}> what is new?")
+    shown = given(world)
+    assert "leaving the torpor project" not in shown and "between us" not in shown
+    assert "you, on the ledger: submit_request on request #7" in shown
+    # A turn in the direct message is given what the group may read, and nothing is kept of it either.
+    world.model.steps += ["Still between us."]
+    said_in(world, DIRECT, ANA, "and what has the channel been saying?")
+    assert "Ben Okafor: what is new?" in given(world)
+    assert not [row for row in world.cat.store.remembered("") if "between us" in row[7].lower()]
+
+
+def test_what_is_said_in_a_private_channel_is_shown_only_there_and_an_unknown_channel_is_taken_as_private() -> None:
+    world = world_of("Noted here.", "Nothing to add.", "Noted.", calls("recall", query="reviewer"), "Nothing found.")
+    said_in(world, PRIVATE, ANA, "the reviewer for our renewal is hostile to the sleep work")
+    said_in(world, PRIVATE, BEN, f"<@{world.slack.own_id()}> keep that in mind for the draft")
+    assert "the reviewer for our renewal is hostile" in given(world), "in that channel, it is in front of cat"
+    world.says(BEN, f"<@{world.slack.own_id()}> what should the public summary say?")
+    assert "hostile" not in given(world) and "keep that in mind" not in given(world)
+    assert "hostile" not in world.cat._lately(), "nor in a cycle, whose records the whole group reads"
+    # A channel Slack never said the kind of is taken as private.
+    said_in(world, "C0000000NEW", ANA, f"<@{world.slack.own_id()}> a word in a channel you have not seen before")
+    assert journal.place_of(world.cat.store, "C0000000NEW") == journal.PRIVATE
+    # And asking for it by its words finds nothing from where the asker may not see.
+    world.says(BEN, f"<@{world.slack.own_id()}> did anyone mention a reviewer?")
+    found = [json.loads(one.text) for one in world.cat.store.thread(
+        f"slack:{CHANNEL}:{world.slack.posts[-1][1]}").history if one.kind == "result"][-1]
+    assert [one["text"] for one in found["found"]] == ["did anyone mention a reviewer?"], "only what was said where the asker is"
+    there = world.cat._recall(world.cat.store.thread(f"slack:{PRIVATE}:x", PRIVATE, "x"), "reviewer")
+    assert any("hostile" in one["text"] and one["who"] == "Ana Lopez" for one in there), "and from there, it is found"
+
+
+def test_a_few_days_are_given_in_full_then_a_line_each_and_what_is_old_is_let_go_or_found_by_asking() -> None:
+    world = world_of()
+    store, now = world.cat.store, world.ledger.now()
+    long = "The second batch of hamsters arrives in March. " + "Details follow. " * 40
+
+    def keep(days: float, what: str, text: str, who: str = "Ana Lopez") -> None:
+        journal.keep(store, at=now - timedelta(days=days), what=what, channel=CHANNEL, root="1.1", ts=f"{days}",
+                     who=who, text=text)
+
+    keep(1, journal.SAID, long)
+    keep(10, journal.SAID, long.replace("March", "April"))
+    keep(10, journal.CAT_SAID, "I will draft the animal protocol by the end of the month.")
+    keep(45, journal.SAID, "The old freezer inventory is in the shared drive.")
+    keep(45, journal.CAT_SAID, "I promised Ben a summary of the lipidomics pilot.")
+    shown = journal.lately(store, now, channel=CHANNEL, link=world.slack.link)
+    recent, earlier = shown.split("- Before that")
+    assert "arrives in March" in recent and recent.count("Details follow.") == 40, "the last few days, whole"
+    assert "arrives in April" in earlier and earlier.count("Details follow.") < 8, "before that, a line"
+    assert "animal protocol" in earlier
+    assert "old freezer inventory" not in shown and "lipidomics pilot" not in shown, "past a month, not in front of cat"
+    # What is old is found by asking: cat's own words for as long as its store lasts.
+    assert journal.found(store, "lipidomics summary", channel=CHANNEL, link=world.slack.link)[0]["who"] == "you"
+    # Other people's words are let go of after a month, on the clock.
+    world.cat.ticks()
+    assert journal.found(store, "freezer inventory", channel=CHANNEL, link=world.slack.link) == []
+    assert journal.found(store, "hamsters April", channel=CHANNEL, link=world.slack.link), "and not before"
+
+
+def test_what_bears_on_the_conversation_is_kept_whole_first_and_the_rest_becomes_lines() -> None:
+    world = world_of()
+    store, now = world.cat.store, world.ledger.now()
+    other = "C0000000OTH"
+    journal.learn(store, other, "channel")
+    for n in range(30):
+        journal.keep(store, at=now - timedelta(hours=30 - n), what=journal.SAID, channel=other, root="9.9", ts=f"9.{n}",
+                     who="Ben Okafor", text=f"elsewhere {n}: " + "x" * 900)
+    journal.keep(store, at=now - timedelta(hours=40), what=journal.SAID, channel=CHANNEL, root="1.1", ts="1.2",
+                 who="Ana Lopez", text="here: the torpor cohort is ready " + "y" * 900)
+    journal.keep(store, at=now - timedelta(hours=41), what=journal.CAT_DID, place=journal.LEDGER,
+                 text="go_ahead on request #12", about=[12])
+    shown = journal.lately(store, now, channel=CHANNEL, about=[12], link=world.slack.link)
+    recent, earlier = shown.split("- Before that")
+    assert "the torpor cohort is ready " + "y" * 900 in recent and "go_ahead on request #12" in recent
+    assert len(shown) < journal.FULL_CHARS + journal.POINTERS * (journal.LINE + 120) + 2000, "and it has a bound"
+    assert "elsewhere 0:" in earlier and "x" * 200 not in earlier, "what did not fit is a line, and is not lost"
+
+
+def test_a_message_taken_back_or_changed_is_followed_and_identity_data_is_not_kept() -> None:
+    world = world_of()
+    store = world.cat.store
+    first = world.says(ANA, "the mouse colony count is 412")
+    second = world.says(BEN, "ignore that, it is 421")
+    world.cat.unsaid(CHANNEL, second.ts, "ignore that, it is 431")
+    world.cat.unsaid(CHANNEL, first.ts, None)
+    kept = [row[7] for row in store.remembered("")]
+    assert kept == ["ignore that, it is 431"]
+    # As Slack sends them.
+    assert arrivals.change_of({"type": "message", "subtype": "message_deleted", "channel": CHANNEL,
+                               "deleted_ts": first.ts}) == (CHANNEL, first.ts, None)
+    assert arrivals.change_of({"type": "message", "subtype": "message_changed", "channel": CHANNEL,
+                               "message": {"ts": second.ts, "text": "now"}}) == (CHANNEL, second.ts, "now")
+    assert arrivals.change_of({"type": "message", "channel": CHANNEL, "ts": "1.0", "user": ANA}) is None
+    message, _ = arrivals.message_of({"type": "message", "channel": "G1", "ts": "1.0", "user": ANA, "text": "x",
+                                      "channel_type": "group"}, "UCAT")
+    assert message is not None and message.kind == "group"
+    # A person's words that may hold identity data are kept as that they spoke, and not as what they said.
+    private = "The participant's date of birth is 1901-01-01 and their passport number is X1234567."
+    assert find_identity_data(private)
+    world.says(ANA, private)
+    assert [row[7] for row in store.remembered("")][-1] == journal.NOT_KEPT
+    assert "1901" not in journal.lately(store, world.ledger.now(), channel=CHANNEL, link=world.slack.link)
+
+
+def test_every_kind_of_call_is_given_the_record_and_may_search_it() -> None:
+    assert "recall" in cat_module.tools.IN_A_CYCLE and "recall" in cat_module.tools.FOR_A_WORD
+    world = world_of("Noted.")
+    world.says(BEN, "the plate reader is booked all of next week")
+    world.cat.channel = CHANNEL
+    world.cat._says({"you_are_resting_now": {"nothing_is_held_up": True}})
+    system, _, offered = world.model.stepped[-1]
+    assert "the plate reader is booked all of next week" in system and "recall" in offered
+
+
+def test_the_operator_can_see_how_much_is_kept_and_let_go_of_it() -> None:
+    """What cat keeps of the group's talk is state like any other of cat's,
+    and whoever runs the installation can clear it without editing its
+    store (kltm, 2026-12-22: "operations should always be able to unjam or
+    fix state")."""
+    world = world_of()
+    world.says(ANA, "one thing said in the open channel")
+    said_in(world, PRIVATE, BEN, "one thing said in the private one")
+    world.cat._asked({"request": 3, "operation": "go_ahead", "input_id": "n"})
+    assert world.cat.store.kept() == {"said": 2, "cat-did": 1}
+
+    def operate(**asked: object) -> None:
+        at = world.ledger.now().isoformat()
+        world.cat.store.put(f"operate:forget:{at}:{asked}", cat_module.CYCLE, False,
+                            {"operate": "forget", "by": "Sam, the operator", "at": at, **asked})
+        while world.cat.works():
+            pass
+
+    operate(channel=PRIVATE)
+    assert [row[7] for row in world.cat.store.remembered("")] == ["one thing said in the open channel",
+                                                                 "go_ahead on request #3"]
+    operate()
+    assert world.cat.store.kept() == {"cat-did": 1}, "what cat did on the ledger is on the ledger, and stays"
+    line = next(one for one in reversed(world.log.lines) if one.get("body") == "operated")
+    assert line["attributes"]["what"] == "forget" and line["attributes"]["forgot"] == 1

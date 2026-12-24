@@ -328,6 +328,35 @@ section for a part before changing that part.
   posts of its own accord is one paragraph at the top level with the rest
   beneath it as a reply (`Cat._tell`), which cat is told and uses as it
   judges.
+- **cat keeps one record of what it has said, done, and read, and every
+  call is given the recent part of it** (`cat/.../journal.py`; kltm,
+  2026-12-23: "It is important for cat to present a unitary mind and present
+  itself as such, no matter what the underpinnings are"). cat is separate
+  calls of a model, each given one thread's history; what makes them one
+  cat is that each is shown what the others said and did. Code writes the
+  record, because nothing in it is a judgement: what was said in the
+  channels cat is in, whether or not it was for cat ("you would expect a
+  lab member reading everything to remember things"), what cat said, and
+  what cat did on the ledger. The last three days are given in full and a
+  line for each thing back to thirty ("A few days full, then pointers or
+  summaries afterwards for a period seems fine for now"); `recall` finds
+  the rest. **Anything new that cat says or does goes into it
+  (`journal.keep`), and any new kind of call is given it (`Cat._lately`).**
+  cat is told that two calls at once do not see each other, which is
+  expected and resolves at the next turn. **What may cross between places
+  is code's, as a safeguard** (`journal.may_see`, `journal.place_of`):
+  nothing said in a direct message is kept at all, though what cat wrote on
+  the ledger from one is ("a dm does not cross, but results of a dm do if
+  they end up in the ledger"); what is said in a private channel is shown
+  only to a call in that channel; a channel whose kind Slack never said is
+  taken as private. A message a person deletes or changes in Slack is
+  deleted or changed here; a person's words that match the identity guard
+  are kept as that they spoke and not as what they said; other people's
+  words are let go of after thirty days. The group's hazard directive is
+  not applied to what is kept: that would be a model's reading of every
+  message in a channel. An operator sees how much is kept with
+  `cat-cat operate state` and clears it with `cat-cat operate forget`.
+  Try it with `tests/live/try_memory.py`.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

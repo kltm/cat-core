@@ -165,7 +165,8 @@ def _operate(args: argparse.Namespace) -> int:
     if args.act != "state":
         at = datetime.now(UTC).isoformat()
         asked = {"operate": args.act, "by": args.by, "said": args.say or "", "at": at,
-                 **({"mode": args.mode} if args.act == "mode" else {})}
+                 **({"mode": args.mode} if args.act == "mode" else {}),
+                 **({"channel": args.channel or ""} if args.act == "forget" else {})}
         store.put(f"operate:{args.act}:{at}", CYCLE, False, asked)
         print(f"cat-cat: asked ({args.act}). The service takes it when the cycle under way, if any, has ended.")
     state = mode_of.read(store)
@@ -186,6 +187,10 @@ def _operate(args: argparse.Namespace) -> int:
     out.append(f"queue: {len(queue)}")
     out += [f"  {one['state']} since {one['since']}: {one['key'][:100]} (thread {one['thread'][:60]})"
             for one in queue[:40]]
+    kept = store.kept()
+    out.append(f"kept of what was said and done: {kept.get('said', 0)} things people said in cat's channels, "
+               f"{kept.get('cat-said', 0)} cat said, {kept.get('cat-did', 0) + kept.get('cat-decided', 0)} cat did "
+               "(`operate forget` lets go of what was said)")
     lookups = {name[len(KITTEN_OUT):]: given for name, given in store.facts(KITTEN_OUT).items() if given}
     out.append(f"lookups out: {len(lookups)}")
     out += [f"  {task[:8]}: {' '.join(given.split())[:160]}" for task, given in list(lookups.items())[:20]]
@@ -209,11 +214,14 @@ def main(argv: list[str] | None = None) -> int:
     for name, says in (("state", "what cat's own state is, what waits in its queue, and which lookups are out"),
                        ("wake", "a cycle now, whatever cat is resting from"),
                        ("carry-on", "lift a hold, or begin a stretch again under what is said"),
-                       ("mode", "turn cat's working by itself on or off")):
+                       ("mode", "turn cat's working by itself on or off"),
+                       ("forget", "let go of what cat keeps of what was said in its channels, or in one of them")):
         act = acts.add_parser(name, help=says)
         act.add_argument("--store", help="cat's store (default: CAT_STATE, or cat's usual place)")
         if name == "mode":
             act.add_argument("mode", choices=("autonomous", "event-driven"))
+        if name == "forget":
+            act.add_argument("--channel", help="one channel, as Slack names it (C...); left out, every channel")
         if name != "state":
             act.add_argument("--say", help="words for cat: what is next, or why it was woken")
             act.add_argument("--by", default="the operator", help="who is acting, as the group reads it")

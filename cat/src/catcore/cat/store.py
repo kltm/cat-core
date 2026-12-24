@@ -11,6 +11,7 @@ import json
 import re
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -71,11 +72,17 @@ class Item:
 #: The form of the store this code keeps, as the store itself records it
 #: (SQLite's `user_version`). A store made before forms were numbered reads
 #: as 0 and is in form 1 already.
-SCHEMA = 1
+SCHEMA = 2
 #: What brings a store from each form to the next: MIGRATIONS[n] is the
 #: SQL that takes form n to form n + 1. The first is empty: form 0 is form 1.
-MIGRATIONS: tuple[str, ...] = ("",)
-TABLES = ("threads", "items", "facts")
+MIGRATIONS: tuple[str, ...] = ("", """
+    CREATE TABLE IF NOT EXISTS journal (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE, at TEXT NOT NULL, what TEXT NOT NULL,
+        place TEXT NOT NULL, channel TEXT NOT NULL, root TEXT NOT NULL, ts TEXT NOT NULL,
+        who TEXT NOT NULL, text TEXT NOT NULL, about TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS journal_at ON journal (at);
+""")
+TABLES = ("threads", "items", "facts", "journal")
 
 
 class StoreIsNewer(Exception):
@@ -245,6 +252,73 @@ class Store:
             self._db.execute(
                 "INSERT INTO facts (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value",
                 (name, value))
+
+    # ------------------------------------------------------------------
+    # The journal: what cat has said, done, and read (`journal.py`)
+    # ------------------------------------------------------------------
+
+    _JOURNAL = "at, what, place, channel, root, ts, who, text, about"
+
+    def remember(self, *, at: str, what: str, place: str, channel: str = "", root: str = "", ts: str = "",
+                 who: str = "", text: str = "", about: str = "", key: str | None = None) -> bool:
+        """Keep one thing said, done, or read. False when one with this key is kept already."""
+        with self._lock, self._db:
+            made = self._db.execute(
+                f"INSERT OR IGNORE INTO journal (key, {self._JOURNAL}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (key, at, what, place, channel, root, ts, who, text, about))
+            return made.rowcount == 1
+
+    def remembered(self, since: str, until: str | None = None) -> list[tuple[Any, ...]]:
+        """What is kept from a time on, the oldest first."""
+        with self._lock:
+            return self._db.execute(
+                f"SELECT {self._JOURNAL} FROM journal WHERE at >= ? AND at < ? ORDER BY at, id",
+                (since, until or "9999")).fetchall()
+
+    def recalled(self, terms: Sequence[str], most: int = 200) -> list[tuple[Any, ...]]:
+        """What is kept whose words hold every one of some terms, the newest first."""
+        if not terms:
+            return []
+        held = " AND ".join("(text LIKE ? ESCAPE '\\' OR who LIKE ? ESCAPE '\\')" for _ in terms)
+        given: list[str] = []
+        for term in terms:
+            like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            given += [like, like]
+        with self._lock:
+            return self._db.execute(
+                f"SELECT {self._JOURNAL} FROM journal WHERE {held} ORDER BY at DESC, id DESC LIMIT ?",
+                (*given, most)).fetchall()
+
+    def rewrite(self, key: str, text: str) -> bool:
+        """A person changed what they said: what is kept of it is what it says now."""
+        with self._lock, self._db:
+            return self._db.execute("UPDATE journal SET text = ? WHERE key = ?", (text, key)).rowcount == 1
+
+    def unremember(self, key: str) -> bool:
+        """A person took back what they said: nothing is kept of it."""
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM journal WHERE key = ?", (key,)).rowcount == 1
+
+    def unremember_all(self, channel: str | None = None) -> int:
+        """Let go of everything kept from a channel, or from every channel:
+        what was said there and what cat said there. What cat did on the
+        ledger is on the ledger, and stays. How many."""
+        with self._lock, self._db:
+            if channel:
+                return self._db.execute("DELETE FROM journal WHERE channel = ?", (channel,)).rowcount
+            return self._db.execute("DELETE FROM journal WHERE channel != ''").rowcount
+
+    def kept(self) -> dict[str, int]:
+        """How many things are kept, by what each is."""
+        with self._lock:
+            return dict(self._db.execute("SELECT what, COUNT(*) FROM journal GROUP BY what").fetchall())
+
+    def forget(self, before: str, whats: Sequence[str]) -> int:
+        """Let go of what is older than a time, of some kinds. How many."""
+        marks = ", ".join("?" for _ in whats)
+        with self._lock, self._db:
+            return self._db.execute(f"DELETE FROM journal WHERE at < ? AND what IN ({marks})",
+                                    (before, *whats)).rowcount
 
 
 def _now() -> str:

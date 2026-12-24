@@ -54,6 +54,10 @@ class Message:
     direct: bool = False
     #: The names of the files attached to it, as the event that brought it said.
     files: tuple[str, ...] = ()
+    #: What Slack said the channel is, where the event said: `channel` for
+    #: one anybody may read, `group` or `mpim` for one only its members may,
+    #: `im` for a direct message. Empty where the event did not say.
+    kind: str = ""
 
     @property
     def root(self) -> str:

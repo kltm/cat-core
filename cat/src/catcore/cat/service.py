@@ -202,6 +202,9 @@ def create_app(*, cat_factory: Callable[[], Cat], webhook_secret: bytes, signing
         event = payload.get("event")
         if payload.get("type") == "event_callback" and isinstance(event, dict):
             message, why = arrivals.message_of(event, cat.slack.own_id())
+            change = arrivals.change_of(event)
+            if change is not None:
+                cat.unsaid(*change)
             if message is not None:
                 cat.hears(message)
             elif why:

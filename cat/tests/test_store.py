@@ -53,14 +53,15 @@ def test_a_store_a_later_release_kept_is_not_opened_and_not_changed(tmp_path: Pa
 def test_each_step_a_store_has_not_had_is_run_once_and_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "cat.db"
     kept(path)
-    monkeypatch.setattr(store, "SCHEMA", 3)
-    monkeypatch.setattr(store, "MIGRATIONS", ("", "ALTER TABLE facts ADD COLUMN note TEXT;",
+    now = store.SCHEMA
+    monkeypatch.setattr(store, "SCHEMA", now + 2)
+    monkeypatch.setattr(store, "MIGRATIONS", (*store.MIGRATIONS, "ALTER TABLE facts ADD COLUMN note TEXT;",
                                               "UPDATE facts SET note = 'carried';"))
     opened = Store(path)
-    assert (opened.schema_found, opened.schema) == (1, 3)
+    assert (opened.schema_found, opened.schema) == (now, now + 2)
     assert sqlite3.connect(path).execute("SELECT name, value, note FROM facts").fetchall() == [("seen", "42", "carried")]
     # Opened again, no step is run a second time (the second would fail: the column is there).
-    assert Store(path).schema_found == 3
+    assert Store(path).schema_found == now + 2
 
 
 def test_a_copy_is_the_whole_store_as_of_one_moment_and_the_store_is_untouched(tmp_path: Path) -> None:
@@ -68,7 +69,7 @@ def test_a_copy_is_the_whole_store_as_of_one_moment_and_the_store_is_untouched(t
     live = kept(path)
     target, counts = store.copy(path, tmp_path / "copies", "before-v9", "20261210T100000Z")
     assert target == tmp_path / "copies" / "cat.db.before-v9.20261210T100000Z"
-    assert counts == {"threads": 2, "items": 0, "facts": 1} and target.stat().st_mode & 0o777 == 0o600
+    assert counts == {"threads": 2, "items": 0, "facts": 1, "journal": 0} and target.stat().st_mode & 0o777 == 0o600
     # What is written after the copy is in the store and not in the copy.
     live.save(Thread(key="slack:C1:3.0", channel="C1", root="3.0"))
     assert Store(target).thread("slack:C1:3.0").root == "" and Store(path).thread("slack:C1:3.0").root == "3.0"

@@ -102,7 +102,9 @@ def test_a_cycle_is_shown_what_cat_said_in_a_thread_and_the_thread_what_the_cycl
     texts = [one.text for one in given]
     assert texts.index(own[0]) == len(texts) - 2 and texts[-1].endswith("where does this stand?"), \
         "it is part of what this turn answers, just before the person's words"
-    assert system.rstrip().endswith("within what the group grants.") and "Right now\n- You are working by yourself" in system
+    assert "Right now\n- You are working by yourself" in system
+    # What cat has lately said and done elsewhere follows it, last, so that the rest is the same text every turn.
+    assert system.index("Right now\n") < system.index("What you have lately said, done, and read elsewhere")
     assert json.loads(world.cat.store.fact(key) or "[]") == [], "and it is put there once"
 
     # The next cycle is shown what cat then said, and nothing older.

@@ -77,6 +77,25 @@ GitHub Pages cannot do this for a private page below its Enterprise plan.
 host says whether the service is up. `cat-install check` does not look at
 it yet.
 
+## What cat keeps of what is said
+
+cat reads everything said in the channels it is in, whether or not it is
+for cat, and keeps it in its own store on the host (the table `journal` of
+`/var/lib/cat-cat/cat.db`), beside what cat itself said and what it did on
+the ledger. Each call of the model is given the last three days of it in
+full and a line for each thing back to thirty days.
+
+- Nothing said to cat in a direct message is kept. What is said in a
+  private channel is shown only to cat's turns in that channel.
+- Other people's words are let go of after thirty days. cat's own are kept
+  as long as the store is.
+- A message somebody deletes or edits in Slack is deleted or changed in
+  what cat keeps.
+- `cat-cat operate state` says how much is kept. `cat-cat operate forget`
+  lets go of everything kept from every channel, and
+  `cat-cat operate forget --channel C0123456789` of one channel's. What
+  cat did on the ledger stays: it is on the ledger.
+
 ## When something is stuck
 
 Whoever runs an installation can always clear what is holding it (kltm,
