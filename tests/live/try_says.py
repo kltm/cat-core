@@ -11,7 +11,7 @@ prints, for each, the facts cat was given and what it then said:
 
 1. the keeper of the budget stops spending, and allows it again;
 2. cat has found nothing to take up, cycle after cycle, and rests;
-3. a person calls for a report, cat writes it, and holds;
+3. a person calls for a report in a thread, cat writes it, and it is told in that thread;
 4. the installation's operator tells cat to carry on;
 5. a run is stopped by somebody other than cat, in the thread it was asked in.
 
@@ -79,7 +79,8 @@ def scene(name: str, world: object, model: Watched, since: tuple[int, int]) -> t
     print(f"\n=== {name} ===")
     for facts in told(model, steps):
         print("cat was told:\n" + json.dumps(facts, indent=1))
-    said = [text for _, _, text in world.slack.posts[posts:]]  # type: ignore[attr-defined]
+    said = [f"[{'at the top level of the channel' if thread is None else 'in a thread'}]\n{text}"
+            for _, thread, text in world.slack.posts[posts:]]  # type: ignore[attr-defined]
     print("cat said:\n" + ("\n\n".join(said) if said else "(nothing)"))
     return len(model.stepped), len(world.slack.posts)  # type: ignore[attr-defined]
 

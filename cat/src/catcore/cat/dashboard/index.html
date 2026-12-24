@@ -65,6 +65,11 @@ th:first-child, td:first-child { text-align: left; }
 #tip b { font-weight: 700; }
 #failed { color: var(--critical); }
 label.check { color: var(--text-2); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+label.find { color: var(--text-2); font-size: 13px; display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+label.find input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 4px 8px; flex: 1 1 auto; min-width: 0; max-width: 420px; }
+label.find input:focus-visible { outline: 2px solid var(--text-2); outline-offset: 1px; }
+#reports-list .said { white-space: pre-line; color: var(--text); }
 </style>
 </head>
 <body>
@@ -72,9 +77,14 @@ label.check { color: var(--text-2); font-size: 13px; display: inline-flex; gap: 
   <h1>What cat has been doing</h1>
   <p class="sub" id="about"></p>
   <p id="failed" hidden></p>
+  <div class="bar" id="tabs" role="group" aria-label="What is shown">
+    <button data-tab="activity">Activity</button><button data-tab="reports">Reports</button>
+    <span class="now" id="now"></span>
+  </div>
+
+  <div id="tab-activity">
   <div class="bar" id="filters" role="group" aria-label="The time shown">
     <button data-range="1">24 hours</button><button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="0">Everything</button>
-    <span class="now" id="now"></span>
   </div>
 
   <section aria-labelledby="h-state">
@@ -111,6 +121,16 @@ label.check { color: var(--text-2); font-size: 13px; display: inline-flex; gap: 
     <div class="scroll"><svg id="lines" role="img" aria-labelledby="h-lines"></svg></div>
     <div class="pick" id="lines-pick" hidden></div>
   </section>
+  </div>
+
+  <div id="tab-reports" hidden>
+  <section aria-labelledby="h-reports">
+    <h2 id="h-reports">cat's reports</h2>
+    <p class="sub" id="reports-about"></p>
+    <label class="find" for="report-search">Search <input type="search" id="report-search" autocomplete="off" spellcheck="false"></label>
+    <div class="pick" id="reports-list"></div>
+  </section>
+  </div>
 </main>
 <div id="tip" hidden></div>
 <script id="data" type="application/json">null</script>
@@ -137,6 +157,7 @@ const STANDING = [
   ["waiting on a person", "--warning", "diamond"], ["recorded", "--other", "square"],
 ];
 let D = null, zone = "UTC", days = 7, off = { runs: new Set(), traffic: new Set() }, picked = {};
+let tab = "activity", query = "";
 
 const el = (tag, attrs = {}, text) => {
   const made = tag === "svg" || ["g", "rect", "line", "path", "circle", "text", "title"].includes(tag)
@@ -214,12 +235,16 @@ function pickable(node, name, value, label) {
 }
 function remember() {
   const kept = new URLSearchParams({ days: String(days) });
+  if (tab !== "activity") kept.set("tab", tab);
+  if (query) kept.set("q", query);
   for (const [name, value] of Object.entries(picked)) if (value !== undefined && value !== null) kept.set(name, value);
   history.replaceState(null, "", "#" + kept);
 }
 function recall() {
   const kept = new URLSearchParams(location.hash.slice(1));
   if (kept.has("days")) days = Number(kept.get("days")) || 0;
+  if (kept.get("tab") === "reports") tab = "reports";
+  query = kept.get("q") || "";
   for (const name of ["state", "runs", "traffic", "lines"]) if (kept.has(name)) picked[name] = kept.get(name);
 }
 function legend(host, entries, name) {
@@ -503,6 +528,29 @@ function drawLines(range, made) {
            ...ran.filter(run => run.said).slice(-1).map(run => `Run ${run.id} said of itself: ${run.said}`)] }]);
 }
 
+// cat's reports, newest first: when each was written, what called for it, and how it opens.
+function drawReports() {
+  const all = D.reports || [], terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = all.filter(one => {
+    const text = `#${one.number} ${one.title} ${one.opens || ""} ${one.why || ""}`.toLowerCase();
+    return terms.every(term => text.includes(term));
+  }).map(one => ({
+    color: one.open ? "--warning" : "--other", head: `#${one.number}, ${when(one.written)}`, link: issue(one.number),
+    meta: [one.what === "meeting" ? "at the close of a stretch" : "asked for", (one.why || "").replaceAll("-", " "),
+           one.cycles ? `${one.cycles} ${one.cycles === 1 ? "cycle" : "cycles"}` : "", one.open ? "open" : "closed"].filter(Boolean).join(" · "),
+    said: [one.opens || ""],
+  }));
+  document.getElementById("reports-about").textContent =
+    `Each report cat has written that the ledger still shows from the last 90 days, newest first, with the lines it opens with. ` +
+    `${terms.length ? `${rows.length} of ${all.length} match.` : `${all.length} in all.`} A report still open has not been closed by a person's word on what is next.`;
+  listed(document.getElementById("reports-list"), terms.length ? "Matching reports" : "All reports", rows);
+}
+function show() {
+  for (const button of document.querySelectorAll("#tabs button")) button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
+  document.getElementById("tab-activity").hidden = tab !== "activity";
+  document.getElementById("tab-reports").hidden = tab !== "reports";
+  if (tab === "reports") drawReports(); else draw();
+}
 function draw() {
   const range = span(), made = bins(range);
   for (const button of document.querySelectorAll("#filters button")) button.setAttribute("aria-pressed", String(Number(button.dataset.range) === days));
@@ -519,7 +567,12 @@ function begin(data) {
   for (const button of document.querySelectorAll("#filters button"))
     button.addEventListener("click", () => { days = Number(button.dataset.range); picked = {}; remember(); draw(); });
   document.getElementById("singles").addEventListener("change", draw);
-  draw();
+  for (const button of document.querySelectorAll("#tabs button"))
+    button.addEventListener("click", () => { tab = button.dataset.tab; remember(); show(); });
+  const search = document.getElementById("report-search");
+  search.value = query;
+  search.addEventListener("input", () => { query = search.value.trim(); remember(); drawReports(); });
+  show();
 }
 function failed(why) { const says = document.getElementById("failed"); says.hidden = false; says.textContent = why; }
 const carried = JSON.parse(document.getElementById("data").textContent);

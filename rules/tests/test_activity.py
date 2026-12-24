@@ -198,3 +198,33 @@ def test_the_page_is_an_option_of_the_installations_settings_and_off_where_they_
     assert world.cat.activity_dir is None
     world.cat.ticks()
     assert not list(tmp_path.glob("**/activity.json"))
+
+
+def test_cats_reports_are_listed_newest_first_with_how_each_opens() -> None:
+    """kltm, 2026-12-23: the page should have "a tab or something that has a
+    serial (and searchable) listing of reports". The list is a second
+    rendering of what is on the ledger: each report's own first lines, as
+    cat wrote them, and nothing of one that holds an item under containment."""
+    from .test_meeting import REPORT, SAID, began
+
+    world, _ = began(calls("decide", summary="Nothing to start."))
+    for reason in ("a-period", "a-failure-repeated"):
+        world.ledger.later(3700)
+        world.model.steps += [calls("ask_for_a_meeting", reason=reason, why="It is time."),
+                              calls("decide", summary="Reported."), REPORT, SAID]
+        world.cycles()
+    views = world.client.records(world.ledger.now() - timedelta(days=90))
+    data = ledger_activity.of(views, cat=CAT)
+    newest, older = data["reports"]
+    assert newest["written"] > older["written"] and newest["number"] > older["number"]
+    assert (older["what"], older["why"], older["open"]) == ("meeting", "a-period", True)
+    assert older["opens"] == "One follow-up ran and returned. Its finding rests on one source."
+    assert json.dumps(data), "and it is plain data"
+    # A report whose record holds an item under containment is listed without its words.
+    held = dataclasses.replace(views[older["number"]], contained=True)
+    from catcore.blackboard.view import report_of
+    listed = ledger_activity.report(held, report_of(held.issue, CAT))
+    assert listed["opens"] == ledger_activity.NOT_SHOWN and listed["title"] == ledger_activity.NOT_SHOWN
+    # The page lists them, and searches them, with no word of theirs written as markup.
+    page = activity.PAGE.read_text() if hasattr(activity.PAGE, "read_text") else str(activity.PAGE)
+    assert 'id="report-search"' in page and "drawReports" in page and "innerHTML" not in page

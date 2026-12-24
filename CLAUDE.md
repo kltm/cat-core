@@ -311,6 +311,23 @@ section for a part before changing that part.
   `tests/live/try_voice.py` (a question, against an installation's real
   ledger, reading only) and `tests/live/try_says.py` (each thing cat is
   told of).
+- **An answer goes where the question was asked, from the turn that was
+  asked** (kltm, 2026-12-23: "The response to something that's asked for
+  should always be in the same thread as the query--just like a human would
+  expect", and "any unasked for or mistimed repetition is distracting,
+  especially when it is structured text"). A turn cannot wait, so work that
+  outlasts it is done by another pass; what must not happen is that the
+  other pass also does the telling. cat's state keeps the thread a report
+  was asked for in (`State.asked_in`); the written report comes back to that
+  thread as an event, as a run's result does (`Cat._report_returns`), and
+  the thread's own turn says it, with the conversation in front of it. The
+  asking turn is told that this will happen, so it does not answer in full
+  twice. **Anything new that a person asks for in a thread and that
+  finishes later returns the same way; a pass that did not hear the
+  question does not speak the answer.** In the group's channel, what cat
+  posts of its own accord is one paragraph at the top level with the rest
+  beneath it as a reply (`Cat._tell`), which cat is told and uses as it
+  judges.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

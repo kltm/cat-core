@@ -528,6 +528,8 @@ class Cat:
         try:
             if item.people:
                 self._message(Message(**item.payload["message"]))
+            elif "report_written" in item.payload and item.thread != CYCLE:
+                self._report_returns(item)
             elif "kitten" in item.payload and item.thread != CYCLE:
                 self._kitten_returns(item)
             elif item.thread == CYCLE:
@@ -1320,6 +1322,8 @@ class Cat:
         once the report is open and cat is told where it is and what
         follows it (`_says`)."""
         now = self.now()
+        # Where a person asked for it, which is where it is told (`_report_returns`).
+        asked_in = self._state().asked_in
         # cat's own words for its reason, where they stand in place of code's (`_call_meeting`).
         own = self._state().why if kind == "meeting" else ""
         after = self._after(made) if kind == "meeting" else ""
@@ -1365,12 +1369,47 @@ class Cat:
                           "what_follows_it": "nothing is held up by it"}
             elif kind == "meeting":
                 wrote |= {"what_follows_it": FOLLOWS.get(after, FOLLOWS["carries-on"])}
-            self._says({"you_wrote_a_report": wrote}, place, listen=kind == "meeting")
+            if asked_in:
+                # An answer goes where the question was put, and is given by
+                # the turn that was asked: it holds the conversation, so it
+                # knows what it has already said there.
+                self.store.put(f"report-written:{number}", asked_in, False, {"report_written": wrote})
+            else:
+                self._says({"you_wrote_a_report": wrote}, place, listen=kind == "meeting")
         self.log.write("report", report=kind, recorded=number is not None, at=number, after=after or None,
                        stopped=out.stopped, steps=out.steps, seconds=out.seconds,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
+
+    def _report_returns(self, item: Item) -> None:
+        """A report a person asked for in a thread is written, and that
+        thread hears of it from cat's turn there, as it hears of a result.
+
+        The report was said twice: at length by the turn that was asked,
+        and again in the group's channel by a pass that had seen none of
+        that conversation, because cat's state kept who had asked and not
+        where (kltm, 2026-12-23: "The response to something that's asked for
+        should always be in the same thread as the query--just like a human
+        would expect", and "any unasked for or mistimed repetition is
+        distracting")."""
+        facts = dict(item.payload.get("report_written") or {})
+        with self._lock(item.thread):
+            thread = self.store.thread(item.thread)
+            if _answered(thread, item.key):
+                return
+            if thread.channel:
+                self._recalls(thread)
+                if not any(one.id == item.key for one in thread.history):
+                    thread.history.append(Entry(kind="event", id=item.key, at=self.now().isoformat(), text=json.dumps({
+                        "the_report_asked_for_in_this_thread_is_written": {
+                            **facts, "written_by": "a pass of your own, from the records; it had not seen this "
+                                                   "conversation, so it may say again what you said here"}})))
+                self._turn(thread, None, None)
+                return
+        # A thread cat no longer keeps: the group's channel hears of it instead.
+        with self._lock(CYCLE):
+            self._says({"you_wrote_a_report": facts})
 
     def _says(self, happened: Mapping[str, Any], place: tuple[str, str] | None = None,
               listen: bool = False) -> None:
@@ -1391,7 +1430,9 @@ class Cat:
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=(), answered=self.answered, now=self.now,
                             on_write=self._asked, alone=True, saying=True, mode=self._state)
-        where_said = "in the thread it was asked in" if place else "in the group's channel"
+        where_said = ("in the thread it was asked in" if place else
+                      "in the group's channel: your first paragraph at the top level, where everybody sees it, and "
+                      "whatever you write after a blank line beneath it, as a reply for whoever opens it")
         about = next(iter(happened), "")
         try:
             out = turn.run(thread, say_system(self._group, where_said, self._directive, dict(self.documents)),
@@ -1416,12 +1457,22 @@ class Cat:
     def _tell(self, text: str, place: tuple[str, str] | None = None, listen: bool = False) -> None:
         """Say something in the thread it was asked in, or in the group's
         channel. With `listen`, cat goes on answering in the thread its
-        words begin, with no mention needed: a clearance is given there."""
+        words begin, with no mention needed: a clearance is given there.
+
+        In the channel, the first paragraph is posted at the top level and
+        whatever follows a blank line is posted beneath it, as a reply: what
+        everybody sees is the one thing, and the rest is there for whoever
+        opens it (kltm, 2026-12-23: "it's okay for cat to just say that it's
+        at rest at the top level. Then, if there is anything interesting to
+        say, it can be nested underneath")."""
         channel, root = place or (self.channel, "")
         if not channel:
             return
+        top, _, beneath = (text.strip(), "", "") if root else text.strip().partition("\n\n")
         try:
-            at = self.slack.post(channel, root or None, text)
+            at = self.slack.post(channel, root or None, top)
+            if beneath.strip():
+                self.slack.post(channel, at, beneath.strip())
         except Exception as err:  # noqa: BLE001 -- what was to be said is on the ledger
             self.log.write("not told", error_class=type(err).__name__)
             return

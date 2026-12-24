@@ -360,3 +360,31 @@ def test_only_a_hold_with_no_reason_of_the_new_rules_is_released() -> None:
     store = Store()
     mode_of.keep(store, bound)
     assert mode_of.read(store).hold == "holds-unanswered"
+
+
+def test_where_a_report_was_asked_for_is_kept_until_it_is_told() -> None:
+    """An answer goes where the question was put, so cat's state keeps the
+    thread a person asked for a report in, through a hold somebody else
+    lifts, and no longer than the report."""
+    from datetime import UTC, datetime
+
+    at = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
+
+    def stretch() -> mode_of.State:
+        return mode_of.State(mode="autonomous", since=at, began=at)
+
+    asked = mode_of.call_meeting(stretch(), at=at, by="Ana Lopez", asked_in="slack:C1:1.1")
+    assert asked.asked_in == "slack:C1:1.1"
+    store = Store()
+    mode_of.keep(store, asked)
+    assert mode_of.read(store).asked_in == "slack:C1:1.1"
+    # Somebody else lifts the hold before it is written: the report is still owed, and still to that thread.
+    owed = mode_of.carry_on(mode_of.read(store), at=at, by="Ben Okafor", said="Carry on.")
+    assert (owed.mode, owed.owed_to, owed.asked_in) == ("autonomous", "Ana Lopez", "slack:C1:1.1")
+    assert mode_of.report_written(owed, number=7).asked_in == ""
+    # The caller's own word waves it off, and nothing is kept.
+    waved = mode_of.carry_on(mode_of.call_meeting(stretch(), at=at, by="Ana Lopez", asked_in="slack:C1:1.1"),
+                             at=at, by="Ana Lopez")
+    assert (waved.owed_to, waved.asked_in) == ("", "")
+    # A report cat calls for itself was asked for nowhere.
+    assert mode_of.call_meeting(stretch(), at=at, reason="a-period", asked_in="slack:C1:1.1").asked_in == ""

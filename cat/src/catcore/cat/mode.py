@@ -88,6 +88,11 @@ class State:
     #: away the summary the person who called the meeting asked for (kltm,
     #: 2026-12-20: "kltm will still be able to get his report").
     owed_to: str = ""
+    #: The thread a person asked for a report in, by its key. The report is
+    #: told there, by the turn that was asked: an answer goes where the
+    #: question was put (kltm, 2026-12-23). Kept while the report is to
+    #: come, the owed one included. Empty where cat called for it itself.
+    asked_in: str = ""
     #: Cycles in a row that started and wrote nothing. What a cycle judged of
     #: the work is the model's and stays in its summary; that it did nothing
     #: is a fact, and enough of them in a row is a stretch with nothing to
@@ -178,7 +183,7 @@ def read(store: Store) -> State:
         reason=str(data.get("reason") or ""),
         reports=[number for number in (data.get("reports") or []) if isinstance(number, int)],
         idle=int(data.get("idle") or 0),
-        owed_to=str(data.get("owed_to") or ""),
+        owed_to=str(data.get("owed_to") or ""), asked_in=str(data.get("asked_in") or ""),
         wait=bool(data.get("wait")), resting=bool(data.get("resting")),
         hold=str(data.get("hold") or ""), why=str(data.get("why") or ""),
     )
@@ -197,6 +202,7 @@ def keep(store: Store, state: State) -> None:
         "reports": state.reports,
         "idle": state.idle,
         "owed_to": state.owed_to,
+        "asked_in": state.asked_in,
         "wait": state.wait,
         "resting": state.resting,
         "hold": state.hold,
@@ -221,7 +227,7 @@ def set_mode(state: State, mode: str, *, at: datetime, by: str = "", said: str =
 
 
 def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", wait: bool = False,
-                 why: str = "") -> State:
+                 why: str = "", asked_in: str = "") -> State:
     """A report is called for. A person's call carries no reason and is a
     meeting: cat starts nothing more by itself, finishes what is out, and
     writes the report. cat's own names a reason from the fixed list, and
@@ -232,6 +238,7 @@ def call_meeting(state: State, *, at: datetime, by: str = "", reason: str = "", 
     state.mode, state.since, state.by, state.reason = "meeting", at, by, reason
     state.wait = bool(wait) and not by
     state.why = "" if by else why
+    state.asked_in = asked_in if by else ""
     return state
 
 
@@ -326,13 +333,15 @@ def carry_on(state: State, *, at: datetime, by: str = "", said: str = "") -> Sta
     if not state.under_way:
         return state
     if state.mode == "autonomous":
-        return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=state.owed_to)
+        return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=state.owed_to,
+                     asked_in=state.asked_in if state.owed_to else "")
     # A report is pending only in a meeting: `reported` is what moves a
     # stretch on to awaiting-clearance, and it has the issue by then.
     pending = state.mode == "meeting"
     waived = not state.by or _same(by, state.by)
     owed = "" if waived or not pending else state.by
-    return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=owed)
+    return State(mode="autonomous", since=at, by=by, began=at, direction=said, owed_to=owed,
+                 asked_in=state.asked_in if owed else "")
 
 
 def _same(one: str, other: str) -> bool:
@@ -347,7 +356,7 @@ def report_written(state: State, *, number: int | None = None) -> State:
     this report did not end one."""
     if number is not None:
         state.reports = [*state.reports, number]
-    state.owed_to = ""
+    state.owed_to, state.asked_in = "", ""
     return state
 
 

@@ -1529,8 +1529,17 @@ def call_meeting(ctx: Context) -> dict[str, Any]:
         # Already stopping, or stopped with the report written: the person is
         # told where things stand, and asking again is not an error.
         return _of_the_mode(ctx, state, was)
-    return _of_the_mode(ctx, ctx.keep_mode(mode_of.call_meeting(
-        state, at=ctx.now(), by=person["person"])), was)
+    told = _of_the_mode(ctx, ctx.keep_mode(mode_of.call_meeting(
+        state, at=ctx.now(), by=person["person"], asked_in=ctx.thread.key)), was)
+    if told["mode"] == "meeting":
+        # Facts for the turn that was asked: the report is another pass's
+        # work, and the telling of it comes back here.
+        told["the_report"] = {
+            "is_written": "when the runs of yours that are out are back, by a pass of your own that works from "
+                          "the records and has not seen this conversation",
+            "you_are_told_of_it": "in this thread, when it is written; what there is to say of it is said here "
+                                  "then, by you"}
+    return told
 
 
 def clear_meeting(ctx: Context, direction: str = "") -> dict[str, Any]:

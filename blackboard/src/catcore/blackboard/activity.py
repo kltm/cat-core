@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
-from catcore.contracts import markers, states
+from catcore.contracts import markers, model, states
 from catcore.contracts.identity import find_identity_data
 
 from . import lines as lines_of
@@ -31,6 +31,10 @@ TITLE, SENTENCE = 140, 280
 NOT_SHOWN = "(not shown)"
 _SUMMARY = re.compile(r"The run's own summary:\s*\n((?:[ \t]*>.*(?:\n|$))+)")
 _SENTENCE = re.compile(r"(?<=[.!?])\s")
+#: The quotation a report opens with, under its heading: cat's own first lines.
+_OPENS = re.compile(r"\A\s*#[^\n]*\n\s*\n((?:[ \t]*>[^\n]*(?:\n|$))+)")
+#: How much of a report's opening is shown in the list of reports.
+OPENING = 700
 
 
 def _value(given: Any) -> Any:
@@ -145,15 +149,38 @@ def runs(view: View) -> list[dict[str, Any]]:
     return [run for run in found.values() if run["started"]]
 
 
+def opening(body: str) -> str:
+    """The lines a report opens with, as cat wrote them. Empty where it has none."""
+    found = _OPENS.search(markers.without(body or ""))
+    if found is None:
+        return ""
+    text = "\n".join(line.strip().lstrip(">").strip() for line in found.group(1).splitlines()).strip()
+    return text if len(text) <= OPENING else text[: OPENING - 1].rstrip() + "…"
+
+
+def report(view: View, written: model.Report) -> dict[str, Any]:
+    """A report of cat's, as the page lists it: when it was written, what
+    called for it, and how it opens. Its words are cat's own, on the ledger
+    already; they are not shown where the record holds an item under
+    containment."""
+    return {"number": view.number, "title": title(view), "written": _at(written.opened_at),
+            "what": _value(written.report_kind), "why": _value(written.meeting_reason) or None,
+            "cycles": written.cycles, "open": bool(view.issue.open),
+            "opens": NOT_SHOWN if view.contained else opening(view.issue.body)}
+
+
 def of(views: Mapping[int, View], *, cat: str = "") -> dict[str, Any]:
-    """The ledger's activity: its records, its runs, and its traffic."""
+    """The ledger's activity: its records, its runs, its traffic, and cat's reports."""
     lines = {number: line.root for line in lines_of.lines(views) for number in line.members}
-    records, ran, traffic = [], [], []
+    records, ran, traffic, reports = [], [], [], []
     for number in sorted(views):
         view = views[number]
         what = kind(view, cat)
         if not what:
             continue
+        written = report_of(view.issue, cat) if what == "report" else None
+        if written is not None:
+            reports.append(report(view, written))
         heat = view.marks.get("heat")
         decision = view.marks.get("decision")
         touched = max([_at(reply.event.time) for _, reply in view.replies] or [view.issue.created_at or ""])
@@ -170,4 +197,5 @@ def of(views: Mapping[int, View], *, cat: str = "") -> dict[str, Any]:
                      "who": who(reply.event.asked_by), "enacted": bool(reply.enacted)}
                     for _, reply in view.replies]
     return {"records": records, "runs": sorted(ran, key=lambda run: run["started"]),
-            "traffic": sorted(traffic, key=lambda one: one["at"])}
+            "traffic": sorted(traffic, key=lambda one: one["at"]),
+            "reports": sorted(reports, key=lambda one: one["written"], reverse=True)}

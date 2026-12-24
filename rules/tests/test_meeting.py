@@ -528,6 +528,60 @@ def test_a_turn_that_fails_while_telling_the_group_posts_no_line_of_codes() -> N
     assert line["attributes"]["said"] == "nothing" and str(line["attributes"]["stopped"]).startswith("model:")
 
 
+def test_a_report_asked_for_in_a_thread_is_told_there_by_the_turn_that_was_asked() -> None:
+    """Asked in a thread for a report, cat answered at length there, and
+    the report was then told again in the group's channel by a pass that
+    had seen none of that conversation: cat's state kept who had asked and
+    not where (kltm, 2026-12-23: "The response to something that's asked
+    for should always be in the same thread as the query--just like a human
+    would expect")."""
+    world, _ = began(calls("decide", summary="Nothing to start."))
+    first = "I will stop starting work, and the report comes here."
+    world.model.steps += [calls("call_meeting"), first]
+    asked = world.says(ANA, f"<@{world.slack.own_id()}> stop starting things and give us a report.")
+    state = mode_of.read(world.cat.store)
+    assert (state.mode, state.asked_in) == ("meeting", asked.key)
+    # The turn that was asked is told the report is another pass's work and that its telling comes back here.
+    given = [json.loads(one.text) for one in world.cat.store.thread(asked.key).history if one.kind == "result"][-1]
+    assert "in this thread" in given["the_report"]["you_are_told_of_it"]
+
+    posts = len(world.slack.posts)
+    here = "The report is written: the pathway rests on one source so far. I am holding until one of you says to go on."
+    world.model.steps += [REPORT, here]
+    world.ledger.later(60)
+    world.cycles()
+    assert mode(world) == "awaiting-clearance" and len(reports(world)) == 1 and not world.model.steps
+    assert world.slack.posts[posts:] == [(CHANNEL, asked.ts, here)], "told once, where it was asked, and not in the channel"
+    # It was that thread's own turn: the person's words and cat's own earlier answer were in front of it, with the facts.
+    seen = json.dumps([one.text for one in world.model.stepped[-1][1]])
+    assert "give us a report" in seen and first in seen
+    assert "the_report_asked_for_in_this_thread_is_written" in seen and f"/issues/{reports(world)[-1]}" in seen
+    assert "you are holding" in seen and "it had not seen this conversation" in seen
+
+    # The answer to it is given in the same thread, and nothing is kept of where once the stretch moves on.
+    world.model.steps += [calls("clear_meeting", direction="Go on."), "Going on.",
+                          calls("decide", summary="Began again.")]
+    world.says(ANA, "go on", thread=asked.ts)
+    assert mode(world) == "autonomous" and mode_of.read(world.cat.store).asked_in == ""
+
+
+def test_what_cat_posts_in_the_channel_is_one_paragraph_on_top_and_the_rest_beneath() -> None:
+    """kltm, 2026-12-23: "it's okay for cat to just say that it's at rest
+    at the top level. Then, if there is anything interesting to say, it can
+    be nested underneath." The layout is the channel's; whether there is
+    anything to put beneath is cat's."""
+    world, posts = _about_to_rest("I am at rest: nothing for me to take up.\n\n"
+                                  "The torpor line waits on a choice of assay.\n\nSay the word and I start on it.")
+    top, beneath = world.slack.posts[posts:]
+    assert top == (CHANNEL, None, "I am at rest: nothing for me to take up.")
+    assert beneath[0] == CHANNEL and beneath[1], "a reply to the line above it"
+    assert beneath[2] == "The torpor line waits on a choice of assay.\n\nSay the word and I start on it."
+    assert "beneath it, as a reply" in world.model.stepped[-1][0], "and cat is told that this is how it is posted"
+    # One paragraph is one post.
+    other, before = _about_to_rest("I am at rest.")
+    assert other.slack.posts[before:] == [(CHANNEL, None, "I am at rest.")]
+
+
 def test_a_hold_an_earlier_release_made_is_released_by_this_one() -> None:
     """`v1.0.0-rc13` changed what holds cat and left standing a hold the old
     rule had made five hours before. The person who then spoke to cat was

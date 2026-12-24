@@ -15,6 +15,11 @@ one up can be improved from it. Nothing here is specific to a group.
 
 ## Seeing what cat has been doing
 
+The page has two views: **Activity**, described below, and **Reports**, a
+list of each report cat has written that the ledger shows from the last
+ninety days, newest first, with the lines it opens with and a search over
+them.
+
 Where an installation's settings say `dashboard: true` under `cat`, cat's
 service writes a page and its data into `/var/lib/cat-cat/dashboard/` on the
 host (`index.html`, `activity.json`) at each look at its clock, which is
