@@ -567,6 +567,14 @@ the blackboard's replay of a product's tests).
   organization (reading only), then `tests/what_changed.py TAG_A TAG_B`.
   Gather fixes into one release. One run through the whole system at a
   stage's end, not for each fix.
+- **`operations/release.sh TAG PREVIOUS_TAG` takes a pushed tag to one
+  installation** (`operations/README.md`, "Taking a release to an
+  installation"): the tag's image and tests, the settings, the update, each
+  service whose code differs from what the host runs, and the check. It
+  runs the commands `cat-install update` prints, read from its output, and
+  `install/tests/test_release_script.py` holds the two to each other. Until
+  2026-12-23 this was a script kept in a scratch directory, lost once and
+  recovered from a session's transcript.
 - **The branch `machines` is what an installation's cloud trusts.** Its
   one file that matters is `.github/workflows/machines.yml`. It is moved
   only on the operator's word, and only when that workflow changes; a

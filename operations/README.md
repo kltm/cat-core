@@ -77,6 +77,26 @@ GitHub Pages cannot do this for a private page below its Enterprise plan.
 host says whether the service is up. `cat-install check` does not look at
 it yet.
 
+## Taking a release to an installation
+
+`operations/release.sh TAG PREVIOUS_TAG` does the whole of it for one
+installation, named in the environment (`CAT_OPERATIONS`, `CAT_HOST`,
+`CAT_HOST_KEY`, `CAT_CREDENTIALS`, `CAT_CAT_CREDENTIALS`; the script's head
+says what each is): it waits for the tag's image and for the tests of its
+commit, points the installation's settings at the tag and its image, runs
+`cat-install update`, installs on the host each service whose code differs
+from what the host runs, waits for each to say it is up, and runs
+`cat-install check`. Each service it installs is stopped and started; one
+whose code is the same is left running, and `check` then reports the older
+release for it. It does not start while the host's own package upgrade
+runs. `--dry-run` goes as far as the image and the tests and changes
+nothing; `--both` installs both services whatever changed.
+
+Before it: the whole suite, the adapter probe, and the tag pushed
+(`CLAUDE.md`, "Before a release"). After it: read on the host what the
+release was for, since the script shows that the services are up and not
+that the change does what it should.
+
 ## What cat keeps of what is said
 
 cat reads everything said in the channels it is in, whether or not it is
