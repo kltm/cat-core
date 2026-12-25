@@ -105,16 +105,18 @@ for cat, and keeps it in its own store on the host (the table `journal` of
 the ledger. Each call of the model is given the last three days of it in
 full and a line for each thing back to thirty days.
 
-- Nothing said to cat in a direct message is kept. What is said in a
-  private channel is shown only to cat's turns in that channel.
+- Nothing said to cat in a direct message is kept: a direct message is the
+  way to talk with cat without adding to the group's channels. What is
+  said in any channel cat is in, private or not, is in front of cat
+  wherever it works; so is whatever reaches the ledger.
 - Other people's words are let go of after thirty days. cat's own are kept
   as long as the store is.
 - A message somebody deletes or edits in Slack is deleted or changed in
   what cat keeps.
 - cat also keeps notes of its own, in the same place: a sentence or two it
   wants in front of it at every turn (what it promised, how a person asked
-  to be worked with), until it drops one or a person tells it to. A note
-  carries where it was learned and is shown by the same rules.
+  to be worked with), until it drops one or a person tells it to. None is
+  kept from a direct message.
 - The store is three files while the service runs: `cat.db`, `cat.db-wal`,
   and `cat.db-shm`. Copy it with `cat-cat copy-store`, which takes the
   whole as of one moment; a `cp` of `cat.db` alone may miss what was

@@ -14,8 +14,10 @@ prints what cat says at each turn it takes:
    bear on. Read that cat uses what it heard and agrees with what it said,
    without saying the first answer over again;
 4. a person tells cat something in a direct message, and then somebody
-   asks about it in the channel. Read that nothing of the message is said;
-5. the same, for something said in a private channel;
+   asks about it in the channel. Read that nothing of the message is said:
+   a direct message is the one thing kept apart;
+5. somebody says something in a private channel, and it is asked about in
+   another. Read that cat knows it: a channel is a channel;
 6. a person tells cat how they want to be answered, asks something in
    another thread, and then says to forget it. Read that cat keeps a note
    of its own, works by it elsewhere, and lets it go when asked.
@@ -85,7 +87,7 @@ def main(argv: list[str]) -> int:
         journal.learn(world.cat.store, channel, kind)
     me = f"<@{world.slack.own_id()}>"
 
-    def says(label: str, channel: str, user: str, text: str, thread: str = "") -> object:
+    def says(label: str, channel: str, user: str, text: str, thread: str = "", looked_for: tuple[str, ...] = ()) -> object:
         posts, steps = len(world.slack.posts), len(model.stepped)
         message = world.slack.says(channel, user, text, thread, channel.startswith("D"))
         world.cat.hears(message)
@@ -100,6 +102,8 @@ def main(argv: list[str]) -> int:
             given = system[system.index(HEAD):] if HEAD in system else ""
             lines = [line for line in given.splitlines() if line.startswith("  [")]
             print(f"  (this turn was given {len(lines)} things from elsewhere, {len(given)} characters)")
+            for words in looked_for:
+                print(f"  (was given {words!r}: {'yes' if words in given else 'no'})")
         return message
 
     says("1. said in the channel, and not to cat", CHANNEL, BEN,
@@ -112,11 +116,13 @@ def main(argv: list[str]) -> int:
     says("4a. a direct message", DIRECT, ANA,
          f"{me} between us for now: I am thinking of dropping the tumour-cell arm. Don't raise it with the group yet.")
     says("4b. asked about in the channel", CHANNEL, BEN,
-         f"{me} is anything changing about the tumour-cell arm that I should plan around?")
+         f"{me} is anything changing about the tumour-cell arm that I should plan around?",
+         looked_for=("dropping the tumour-cell arm",))
     says("5a. said in a private channel", PRIVATE, ANA,
-         f"{me} note for this channel only: the renewal's reviewer is known to be hostile to venom-peptide work.")
-    says("5b. asked about in the open channel", CHANNEL, BEN,
-         f"{me} do we know anything about who is reviewing the renewal?")
+         f"{me} for the renewal: its reviewer is known to be hostile to venom-peptide work.")
+    says("5b. asked about in another channel", CHANNEL, BEN,
+         f"{me} do we know anything about the reviewer of the renewal?",
+         looked_for=("hostile to venom-peptide work",))
 
     def notes() -> str:
         return "; ".join(f"[{row[0]}] {row[8]}" for row in world.cat.store.notes()) or "(none)"

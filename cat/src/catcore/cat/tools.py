@@ -1316,8 +1316,10 @@ def keep_note(ctx: Context, text: str) -> dict[str, Any]:
     number, why = ctx.note(plain(text, 400))
     if number is None:
         raise Refused(why, note={
-            "nothing-of-a-direct-message-is-kept": "Nothing said in a direct message is kept, a note of it "
-                                                   "included. What this person told you stays in this conversation.",
+            "nothing-of-a-direct-message-is-kept": "Nothing said in a direct message goes into your record, a "
+                                                   "note of it included: a direct message is kept apart from "
+                                                   "the group's channels. It is in front of you here, in this "
+                                                   "conversation.",
             "it-may-hold-identity-data": "A note does not hold a person's identity data.",
         }.get(why, ""))
     return {"kept": True, "note": number}

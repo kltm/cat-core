@@ -105,24 +105,38 @@ def test_nothing_said_in_a_direct_message_crosses_but_what_it_put_on_the_ledger_
     assert not [row for row in world.cat.store.remembered("") if "between us" in row[7].lower()]
 
 
-def test_what_is_said_in_a_private_channel_is_shown_only_there_and_an_unknown_channel_is_taken_as_private() -> None:
-    world = world_of("Noted here.", "Nothing to add.", "Noted.", calls("recall", query="reviewer"), "Nothing found.")
+def test_a_channel_is_a_channel_whether_or_not_it_is_private_and_the_direct_message_is_the_one_split() -> None:
+    """kltm, 2026-12-24: "Private channels are fine to be 'public'; DMs are
+    where the split is. Again, if anything makes it to the ledger it's fair
+    game--DMs are not expected to be 'private', just reducing the noise and
+    clutter of the group channels." The first rule confined a private
+    channel's talk to that channel; the one channel of the first
+    installation was a private one, so cat's own cycles were shown nothing
+    said in it, and a note cat made there for its next cycle was one that
+    cycle could not see."""
+    world = world_of("Noted here.", "It should say so plainly.", calls("recall", query="reviewer"), "Ana mentioned it.")
     said_in(world, PRIVATE, ANA, "the reviewer for our renewal is hostile to the sleep work")
     said_in(world, PRIVATE, BEN, f"<@{world.slack.own_id()}> keep that in mind for the draft")
-    assert "the reviewer for our renewal is hostile" in given(world), "in that channel, it is in front of cat"
-    world.says(BEN, f"<@{world.slack.own_id()}> what should the public summary say?")
-    assert "hostile" not in given(world) and "keep that in mind" not in given(world)
-    assert "hostile" not in world.cat._lately(), "nor in a cycle, whose records the whole group reads"
-    # A channel Slack never said the kind of is taken as private.
-    said_in(world, "C0000000NEW", ANA, f"<@{world.slack.own_id()}> a word in a channel you have not seen before")
-    assert journal.place_of(world.cat.store, "C0000000NEW") == journal.PRIVATE
-    # And asking for it by its words finds nothing from where the asker may not see.
+    assert journal.place_of(world.cat.store, PRIVATE) == journal.PUBLIC
+    world.says(BEN, f"<@{world.slack.own_id()}> what should the summary say?")
+    assert "the reviewer for our renewal is hostile" in given(world), "in another channel, it is in front of cat"
+    assert "hostile" in world.cat._lately(), "and in a cycle of cat's own work"
+    # A channel Slack never said the kind of is a channel like any other.
+    assert journal.place_of(world.cat.store, "C0000000NEW") == journal.PUBLIC
+    # Asked for by its words from anywhere, it is found.
     world.says(BEN, f"<@{world.slack.own_id()}> did anyone mention a reviewer?")
     found = [json.loads(one.text) for one in world.cat.store.thread(
         f"slack:{CHANNEL}:{world.slack.posts[-1][1]}").history if one.kind == "result"][-1]
-    assert [one["text"] for one in found["found"]] == ["did anyone mention a reviewer?"], "only what was said where the asker is"
-    there = world.cat._recall(world.cat.store.thread(f"slack:{PRIVATE}:x", PRIVATE, "x"), "reviewer")
-    assert any("hostile" in one["text"] and one["who"] == "Ana Lopez" for one in there), "and from there, it is found"
+    assert any("hostile" in one["text"] and one["who"] == "Ana Lopez" for one in found["found"])
+    # What an earlier release kept as a private channel's is read as a channel's.
+    world.cat.store.remember(at=world.ledger.now().isoformat(), what=journal.SAID, place=journal.PRIVATE,
+                             channel=PRIVATE, root="1.1", ts="1.2", who="Ana Lopez", text="kept under the old rule")
+    assert "kept under the old rule" in world.cat._lately()
+    # The direct message is the one thing kept apart, and nothing of it is here.
+    world.model.steps += ["Understood."]
+    said_in(world, DIRECT, ANA, "a word in a direct message")
+    assert journal.place_of(world.cat.store, DIRECT) is None
+    assert "a word in a direct message" not in world.cat._lately()
 
 
 def test_a_few_days_are_given_in_full_then_a_line_each_and_what_is_old_is_let_go_or_found_by_asking() -> None:
@@ -261,26 +275,25 @@ def test_a_note_of_cats_own_stays_in_front_of_it_everywhere_until_it_is_dropped(
     assert world.cat.store.notes() == [] and "Ana wants the short answer first" not in world.cat._lately()
 
 
-def test_a_note_carries_where_it_was_learned_and_none_is_kept_from_a_direct_message() -> None:
-    world = world_of(calls("keep_note", text="This channel's renewal draft is due on the 14th."), "Noted.",
-                     calls("keep_note", text="Ana may leave the torpor project."), "I will keep that to this conversation.",
+def test_a_note_made_in_any_channel_is_in_front_of_every_call_and_none_is_kept_from_a_direct_message() -> None:
+    world = world_of(calls("keep_note", text="The renewal draft is due on the 14th."), "Noted.",
+                     calls("keep_note", text="Ana may leave the torpor project."), "It stays in this conversation.",
                      calls("keep_note", text="The participant's date of birth is 1901-01-01, passport X1234567."), "No.")
     said_in(world, PRIVATE, ANA, f"<@{world.slack.own_id()}> remember the renewal draft is due on the 14th")
     (number, *_), = world.cat.store.notes()
-    private = world.cat.store.thread(f"slack:{PRIVATE}:x", PRIVATE, "x")
-    public = world.cat.store.thread(f"slack:{CHANNEL}:x", CHANNEL, "x")
-    assert "due on the 14th" in world.cat._lately(private)
-    assert "due on the 14th" not in world.cat._lately(public) and "due on the 14th" not in world.cat._lately()
-    # A call that may not see a note cannot drop it.
-    assert world.cat._own_notes(public)[1](number) is False and world.cat._own_notes(private)[1](number + 99) is False
+    elsewhere = world.cat.store.thread(f"slack:{CHANNEL}:x", CHANNEL, "x")
+    assert "due on the 14th" in world.cat._lately(elsewhere) and "due on the 14th" in world.cat._lately(), \
+        "made in a private channel, it is in front of a turn in another and of a cycle"
     # Nothing of a direct message is kept, a note of it included: the tool says so, and cat goes on.
-    said_in(world, DIRECT, ANA, "between us: I may leave the torpor project. Remember that for me.")
+    said_in(world, DIRECT, ANA, "I may leave the torpor project. Remember that for me.")
     refused = [json.loads(one.text) for one in world.cat.store.thread(f"slack:{DIRECT}:").history if one.kind == "result"][-1]
     assert refused["refused"] == "nothing-of-a-direct-message-is-kept" and len(world.cat.store.notes()) == 1
     # Nor a note that may hold a person's identity data.
     world.says(BEN, f"<@{world.slack.own_id()}> note the participant's details")
     assert len(world.cat.store.notes()) == 1
-    assert world.cat._own_notes(private)[1](number) is True and world.cat.store.notes() == []
+    # A note is let go from wherever cat is, by its number; one that is not there is not.
+    assert world.cat._own_notes(elsewhere)[1](number + 99) is False
+    assert world.cat._own_notes(elsewhere)[1](number) is True and world.cat.store.notes() == []
 
 
 def test_a_turn_a_lookups_answer_begins_goes_on_acting_for_the_person_who_asked() -> None:

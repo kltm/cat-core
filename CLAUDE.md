@@ -344,12 +344,16 @@ section for a part before changing that part.
   (`journal.keep`), and any new kind of call is given it (`Cat._lately`).**
   cat is told that two calls at once do not see each other, which is
   expected and resolves at the next turn. **What may cross between places
-  is code's, as a safeguard** (`journal.may_see`, `journal.place_of`):
-  nothing said in a direct message is kept at all, though what cat wrote on
-  the ledger from one is ("a dm does not cross, but results of a dm do if
-  they end up in the ledger"); what is said in a private channel is shown
-  only to a call in that channel; a channel whose kind Slack never said is
-  taken as private. A message a person deletes or changes in Slack is
+  is code's, and the one split is the direct message** (`journal.place_of`,
+  `journal.may_see`): nothing said in a direct message is kept, though what
+  cat wrote on the ledger from one is ("a dm does not cross, but results of
+  a dm do if they end up in the ledger"). That is not secrecy: "DMs are not
+  expected to be 'private', just reducing the noise and clutter of the
+  group channels." **A channel is a channel whether or not Slack calls it
+  private** (kltm, 2026-12-24: "Private channels are fine to be 'public';
+  DMs are where the split is"). The first rule, the agent's, confined a
+  private channel's talk to that channel; the first installation's one
+  channel was a private one, so its cycles were shown nothing said in it. A message a person deletes or changes in Slack is
   deleted or changed here; a person's words that match the identity guard
   are kept as that they spoke and not as what they said; other people's
   words are let go of after thirty days. The group's hazard directive is
@@ -361,8 +365,8 @@ section for a part before changing that part.
   file and not some other memory device", and no reason for a file stood):
   a note carries where it was learned, so the crossing rule holds for it
   unchanged, two calls at once cannot write over each other, and one note
-  can be let go. A note is in front of every call that may see it until it
-  is dropped; none is kept from a direct message.
+  can be let go. A note is in front of every call until it is dropped; none
+  is kept from a direct message.
 - **cat's store is SQLite kept as a write-ahead log, and that is enough
   for one cat on one host** (kltm asked whether SQLite is right and whether
   it allows writes from several threads, 2026-12-23). Any number of threads

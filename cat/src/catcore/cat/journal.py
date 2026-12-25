@@ -15,12 +15,18 @@ period seems fine for now"). What is older is found by asking (`found`).
 Code writes it because nothing in it is a judgement: it is what was said,
 where, and when. What cat makes of it is cat's.
 
-**What may cross between places is decided here, in code.** What is said to
-cat in a direct message is never kept in this record at all (kltm: "a dm
-does not cross, but results of a dm do if they end up in the ledger"): what
-cat wrote on the ledger from one is kept as what it did there. What is said
-in a private channel is shown only to a call in that same channel. A
-channel whose kind was never learned is taken to be private.
+**What may cross between places is decided here, in code, and the one
+split is the direct message.** What is said to cat in a direct message is
+never kept in this record (kltm: "a dm does not cross, but results of a dm
+do if they end up in the ledger"): what cat wrote on the ledger from one is
+kept as what it did there. That is not secrecy: "DMs are not expected to be
+'private', just reducing the noise and clutter of the group channels." A
+channel is a channel, whether or not Slack calls it private, and what is
+said in one is in front of every call ("Private channels are fine to be
+'public'; DMs are where the split is", 2026-12-24). The first rule here
+confined a private channel's talk to that channel, and the one channel of
+the first installation was a private one, so cat's own cycles were shown
+nothing said in it.
 """
 from __future__ import annotations
 
@@ -49,7 +55,8 @@ CAT_NOTED = "cat-noted"
 #: How long a note may be, and how many are put in front of a call.
 NOTE, NOTES = 400, 40
 OTHERS = (SAID,)
-#: Where: a channel anybody in the workspace may read, one only its members may, or the ledger.
+#: Where: a channel, or the ledger. `PRIVATE` is what a release before 2026-12-24 kept a private
+#: channel's talk under; it is read as a channel's, and nothing is written under it now.
 PUBLIC, PRIVATE, LEDGER = "channel", "private", "ledger"
 #: The fact a channel's kind is kept under, as Slack said it when a message came from there.
 KIND = "channel-kind:"
@@ -74,12 +81,13 @@ class Noted:
 
 
 def place_of(store: Store, channel: str) -> str | None:
-    """Where a channel's talk may be shown, from what Slack said the
-    channel is. None for a direct message: nothing of one is kept."""
+    """Where what is said in a channel is kept: as a channel's, whatever
+    kind of channel Slack says it is. None for a direct message: nothing of
+    one is kept."""
     kind = store.fact(KIND + channel) or ""
     if kind == "im" or channel.startswith("D"):
         return None
-    return PUBLIC if kind == "channel" else PRIVATE
+    return PUBLIC
 
 
 def learn(store: Store, channel: str, kind: str) -> None:
@@ -94,8 +102,7 @@ def key_of(channel: str, ts: str) -> str:
 
 def keep(store: Store, *, at: datetime, what: str, channel: str = "", root: str = "", ts: str = "", who: str = "",
          text: str = "", about: Iterable[int] = (), place: str | None = None) -> bool:
-    """Keep one thing. Something in a channel is kept under where that
-    channel's talk may be shown, and nothing is kept of a direct message.
+    """Keep one thing. Nothing is kept of a direct message.
     A person's words that may hold identity data are kept as that they
     spoke, and not as what they said."""
     where = place or place_of(store, channel)
@@ -110,12 +117,9 @@ def keep(store: Store, *, at: datetime, what: str, channel: str = "", root: str 
 
 
 def note(store: Store, *, at: datetime, text: str, channel: str = "", root: str = "") -> tuple[int | None, str]:
-    """Keep a note of cat's own, under where it was learned: (its number,
-    ""), or (None, why not). One made in a thread is shown where that
-    channel's talk may be; one made in a cycle of cat's own, which reads
-    only what the whole group may, is shown everywhere. None is kept from
-    a direct message, as nothing of one is, and none that may hold a
-    person's identity data."""
+    """Keep a note of cat's own, with where it was learned: (its number,
+    ""), or (None, why not). None is kept from a direct message, as nothing
+    of one is, and none that may hold a person's identity data."""
     words = " ".join((text or "").split())[:NOTE]
     if not words:
         return None, "nothing-to-note"
@@ -157,10 +161,13 @@ def _noted(row: tuple[Any, ...]) -> Noted:
 
 
 def may_see(one: Noted, channel: str | None) -> bool:
-    """Whether a call may be shown a thing: `channel` is the channel the
-    call is in, and None for a call that is in none (a cycle of cat's own
-    work, whose words and records are the whole group's to read)."""
-    return one.place in (PUBLIC, LEDGER) or (one.place == PRIVATE and channel is not None and one.channel == channel)
+    """Whether a call may be shown a thing that is kept. Every call may:
+    what is kept is a channel's or the ledger's, and the one thing that
+    does not cross, a direct message, is never kept (`place_of`). This is
+    where a narrower rule would go; `channel` is the channel the asking
+    call is in, and None for a call in none."""
+    del channel
+    return one.place in (PUBLIC, PRIVATE, LEDGER)
 
 
 def _line(text: str, most: int) -> str:
