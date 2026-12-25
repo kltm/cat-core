@@ -62,7 +62,8 @@ install_part() {
     '$0 == head { take = 2; next } take > 0 { sub(/^  /, ""); print; take-- }' "$plan")
   if [ -z "$commands" ]; then echo "$what: the host already runs this release"; return 0; fi
   if [ "$SHOW" = 1 ]; then echo "$what: would run"; printf '%s\n' "$commands"; return 0; fi
-  while IFS= read -r line; do bash -c "$line"; done <<<"$commands"
+  # What the host's install prints is long; its last lines say how it ended, and a failure stops this script there.
+  while IFS= read -r line; do bash -c "$line" 2>&1 | tail -3; done <<<"$commands"
   installed="$installed [$what]"
   echo "$what: installed"
 }
