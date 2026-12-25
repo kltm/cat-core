@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import json
 import threading
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -57,6 +58,9 @@ CYCLE = "cycle"
 #: kept for its next cycle; what its cycles did on the work of a thread is
 #: kept for its next turn in that thread. How many of each are kept.
 SAID, SAID_KEPT, SAID_SHOWN = "said-in-threads", 20, 8
+#: The threads in which cat spoke of a request, by the request's number: each hears, in a turn of
+#: cat's there, when something happens to it. How many requests are kept, and threads for each.
+FOLLOWING, FOLLOWING_KEPT, FOLLOWING_EACH = "threads-following", 80, 6
 #: How often the data of the page people read of cat's activity is written.
 ACTIVITY_EVERY_S = 300
 OWN, OWN_KEPT = "own-work:", 6
@@ -281,9 +285,40 @@ class Cat:
             {"number": number, "seq": reply.event.seq, "kind": kind})
         # In autonomous mode cat also wakes at what happens on the ledger, after the thread it
         # belongs to has heard of it, and never at what cat did itself.
+        if kind in MEETING:
+            # And each other thread in which cat spoke of this request while it was out: a person
+            # told there "I'll bring back what it finds" is told there, by cat's own turn in that thread.
+            for key in self._following(number):
+                took = self.store.put(f"event:{reply.event.id}:{key}", key, False, {
+                    "number": number, "seq": reply.event.seq, "kind": kind, "in_thread": key}) or took
         woke = (kind in cycle.TELLS and not by_cat_alone(reply.event.asked_by)
                 and self.wakes("an event", f"{CYCLE}:{reply.event.id}"))
         return bool(took or woke)
+
+    def _following(self, number: int) -> list[str]:
+        try:
+            kept = json.loads(self.store.fact(FOLLOWING) or "{}")
+        except ValueError:
+            return []
+        return [key for key in (kept.get(str(number)) or []) if isinstance(key, str)] if isinstance(kept, dict) else []
+
+    def _follows(self, key: str, numbers: Sequence[int]) -> None:
+        """A thread in which cat spoke of some requests hears of each when
+        something happens to it. cat told a person "I'll bring back the
+        source" of a check that was already out for another thread, and
+        nothing would have brought it back to them (2026-12-24)."""
+        if not numbers:
+            return
+        with self._guard:
+            try:
+                kept = json.loads(self.store.fact(FOLLOWING) or "{}")
+            except ValueError:
+                kept = {}
+            kept = kept if isinstance(kept, dict) else {}
+            for number in numbers:
+                held = [one for one in kept.pop(str(number), []) if one != key]
+                kept[str(number)] = [*held, key][-FOLLOWING_EACH:]
+            self.store.note(FOLLOWING, json.dumps(dict(list(kept.items())[-FOLLOWING_KEPT:])))
 
     def _the_work(self) -> dict[str, Any]:
         """The whole of the work as it stands, as data, for a turn in a
@@ -674,6 +709,13 @@ class Cat:
         found = next(((comment, reply) for comment, reply in view.replies
                       if reply.event.seq == item.payload["seq"]), None)
         place = self._place(view.issue)
+        followed = str(item.payload.get("in_thread") or "")
+        if followed:
+            # Told in a thread that spoke of this request, other than the one it was asked in.
+            there = self.store.thread(followed)
+            if (place is not None and thread_key(*place) == followed) or not there.channel:
+                return
+            place = (there.channel, there.root)
         if found is None or place is None:
             self.log.write("event left alone", request=request, event=kind,
                            reason="no reply" if found is None else "no thread")
@@ -687,7 +729,7 @@ class Cat:
             thread.summoned = True
             if kind == "run-cancelled" and reply.event.asked_by.account == self.account:
                 return  # cat carried the stop in this thread, and said so there
-            if kind in TOLD and reply.incident is not None:
+            if kind in TOLD and reply.incident is not None and not followed:
                 text = INCIDENT.format(number=number, incident=reply.incident.issue)
                 self.slack.post(thread.channel, thread.root or None, text)
                 thread.history.append(Entry(kind="posted", id=item.key, text=text, at=self.now().isoformat()))
@@ -701,6 +743,8 @@ class Cat:
                     "title": view.issue.title, "event": kind, "run": reply.run_id,
                     "outcome": _value(reply.outcome), "cause": _value(reply.cause),
                     **({"the_blackboard_is_starting_it_again": True} if starts_again(view) else {}),
+                    **({"why_you_are_told_of_it_here": "you spoke of this request in this thread while it was "
+                                                       "out; it was asked for elsewhere"} if followed else {}),
                     "the_blackboard_said": tools.plain(comment.body, 6000)})))
             self._turn(thread, None, request, reply.run_id)
 
@@ -847,7 +891,13 @@ class Cat:
         about = {one["request"] for one in wrote} | ({int(request["number"])} if request else set())
         about |= {named for one in ctx.reads for key in ("request", "result", "whole")
                   if isinstance(named := one.get(key), int)}
-        note = {"at": self.now().isoformat(), "thread": thread.key,
+        self._follows(thread.key, sorted(about))
+        # Where it was said, by a name a cycle can give back: a request a
+        # cycle files to do what cat said there it would do carries that
+        # place, so that its result returns to the person in that thread.
+        answered = ctx.message or self._asked_by(thread)
+        note = {"at": self.now().isoformat(), "thread": thread.key, "handle": "said-" + uuid.uuid4().hex[:6],
+                "asked_in": self.slack.link(thread.channel, answered.ts if answered is not None else thread.root),
                 "after": "a person's message" if asked else "something that happened on the ledger",
                 "about_requests": sorted(about), "you_said": tools.plain(said, 1200) or None,
                 "you_wrote": wrote or None}
@@ -856,8 +906,15 @@ class Cat:
 
     def _said_since(self, last: str | None) -> list[dict[str, Any]]:
         """What cat said and wrote in threads since a cycle last ran, as a cycle is shown it."""
-        return [{name: value for name, value in one.items() if name != "thread" and value is not None}
+        return [{name: value for name, value in one.items()
+                 if name not in ("thread", "asked_in") and value is not None}
                 for one in self._notes(SAID) if not last or str(one.get("at") or "") > last][-SAID_SHOWN:]
+
+    def _said_in(self, handle: str) -> str | None:
+        """The message of a person's that cat was answering when it said
+        something in a thread, by the name a cycle was shown for it."""
+        return next((str(one["asked_in"]) for one in reversed(self._notes(SAID))
+                     if one.get("handle") == handle and one.get("asked_in")), None)
 
     def _did(self, made: cycle.Prepared, record: Mapping[str, Any], wrote: list[dict[str, Any]],
              summary: str) -> None:
@@ -1121,7 +1178,10 @@ class Cat:
                              "since_your_last_cycle": said,
                              "note": "Your own words to people in Slack, and what you wrote for them there. You "
                                      "are one mind: do what you said you would, and leave to a person's answer "
-                                     "what you asked them to decide."}} if said else {}),
+                                     "what you asked them to decide. When you file a request to do something you "
+                                     "told a person there you would do, give that entry's handle as said_in: "
+                                     "the result then comes back to them in that thread, where they asked."}}
+                            if said else {}),
                          **({"in_hand_in_a_conversation": {
                              "requests": busy,
                              "note": "A turn of yours in a thread with a person is working on these right now, "
@@ -1138,7 +1198,7 @@ class Cat:
                                 corpus=self._of_the_corpus if self.corpus.sources else None,
                                 read_page=self._reads_a_page,
                                 in_hand=lambda number: self._in_hand(number, now),
-                                recall=lambda query: self._recall(None, query))
+                                recall=lambda query: self._recall(None, query), said_in=self._said_in)
             ctx.note, ctx.unnote = self._own_notes(None)
             system_now = cycle_system(self._group, {name: what for name, what in self.classes.items()
                                                     if name in grant.classes},

@@ -141,6 +141,9 @@ class Context:
     recall: Callable[[str], list[dict[str, Any]]] | None = None
     #: cat's own notes: keep one (its number, or why not), and let one go by its number (`journal.note`).
     note: Callable[[str], tuple[int | None, str]] | None = None
+    #: In a cycle: the person's message cat was answering when it said something in a thread, by
+    #: the handle the cycle was shown for it. A request filed to do what was said carries it.
+    said_in: Callable[[str], str | None] | None = None
     unnote: Callable[[int], bool] | None = None
     #: cat's own state - whether it works by itself - as read and as kept.
     #: Nothing on the ledger holds it, so these reach cat's own store.
@@ -769,13 +772,27 @@ def _came_from(ctx: Context, number: int, builds_on: list[int] | None = None) ->
 
 
 def _file(ctx: Context, title: str, ask: str, given: list[dict[str, Any]], *, whole: int | None = None,
-          after: list[int] | None = None) -> tuple[int, tuple[Comment, contracts.Reply] | None]:
+          after: list[int] | None = None, said_in: str = "") -> tuple[int, tuple[Comment, contracts.Reply] | None]:
     """File a request for the person who asked, with what is given with
-    it. Its number, and the blackboard's answer."""
+    it. Its number, and the blackboard's answer.
+
+    `said_in`, in a cycle, is the handle of something cat told a person in
+    a thread that it would do. The request stays cat's own, started within
+    its grant, and carries the message it was said in answer to: an answer
+    goes where the question was asked, so the result returns to that
+    thread. Without it a cycle's request named nobody and no place, and a
+    person told "I'll audit five studies" heard nothing more in their
+    thread when the audit was done (2026-12-24)."""
     person = ctx.asker()
     asker = {"actor_class": "cat", "account": ctx.account}
     if person is not None:
         asker.update(person=person["person"], message=person["message"])
+    elif said_in:
+        where = ctx.said_in(said_in) if ctx.said_in is not None else None
+        if where is None:
+            raise Refused("no-such-thing-said", note="said_in is the handle of an entry of what_you_said_in_threads. "
+                                                     "Leave it out for work that answers nothing you said there.")
+        asker.update(message=where)
     request: dict[str, Any] = {
         "kind": "Request", "contract_version": CONTRACT_VERSION, "title": title, "ask": ask, "asker": asker}
     if given:
@@ -840,7 +857,7 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
                  documents: list[str] | None = None, kits: list[str] | None = None,
                  leave_off: list[dict[str, Any]] | None = None, builds_on: list[int] | None = None,
                  go_ahead: bool = False,
-                 claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                 claims: list[dict[str, Any]] | None = None, said_in: str = "") -> dict[str, Any]:
     ctx.asker()
     if runner_class not in ctx.classes:
         raise Refused("class-not-known", classes=list(ctx.classes))
@@ -850,7 +867,7 @@ def file_request(ctx: Context, title: str, ask: str, task: str, runner_class: st
         # In a cycle cat gives its own go-ahead, which the blackboard holds to
         # the grant. There is no person's word to carry here.
         raise Refused("go-ahead-is-your-own")
-    number, filed = _file(ctx, title, ask, _documents(ctx, documents))
+    number, filed = _file(ctx, title, ask, _documents(ctx, documents), said_in=said_in if ctx.alone else "")
     return _with_a_brief(ctx, number, filed, task, runner_class, context, may_read, time_s, kits, leave_off,
                          builds_on, go_ahead=go_ahead, claims=claims)
 
@@ -1756,7 +1773,10 @@ TOOLS = {tool.name: (tool, function) for tool, function in (
           title=_TEXT, ask={"type": "string", "description": "What the person wants to know, in their terms."},
           task={"type": "string", "description": "What the runner is to do. Complete in itself."},
           runner_class=_TEXT, context=_TEXT, may_read=_PAGES, time_s=_TIME, documents=_DOCUMENTS,
-          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT, claims=_CLAIMS),
+          kits=_KITS, leave_off=_LEAVE_OFF, builds_on=_BUILDS_ON, go_ahead=_GO_AHEAD_WITH_IT, claims=_CLAIMS,
+          said_in={"type": "string", "description": "In a cycle only: the handle of the entry of "
+                   "what_you_said_in_threads that this request carries out, where you told a person you would "
+                   "do it. Its result then comes back to them in that thread."}),
     _tool(prepare_request, "In a cycle: write the Brief for a request a person filed and left without one, so "
           "that starting it is one word from them. It starts nothing, and their go-ahead is still theirs to "
           "give.", ["number", "task", "runner_class"],

@@ -354,3 +354,96 @@ def test_a_turn_in_a_thread_wakes_cats_own_cycle_even_from_rest() -> None:
     world.model.steps += ["Noted."]
     world.says(BEN, f"<@{world.slack.own_id()}> thanks")
     assert len(world.model.stepped) == steps + 1
+
+
+def test_what_a_cycle_does_for_something_cat_said_in_a_thread_comes_back_to_that_thread() -> None:
+    """Told in a thread "I'll audit five studies", a person heard nothing
+    more there: a cycle of cat's own did the audit, and a request a cycle
+    files named nobody and no place, so its result went back to the cycle
+    and into a report (2026-12-24). An answer goes where the question was
+    asked: the request a cycle files to do what cat said carries the
+    message cat was answering, and stays cat's own."""
+    from catcore.blackboard.view import by_cat_alone
+    from catcore.contracts import markers
+
+    from .drive import push_result, push_status
+    from .test_meeting import began
+
+    world, _ = began(calls("decide", summary="Nothing to start."))
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    world.ledger.later(60)
+    filed: dict[str, int] = {}
+
+    def files(said: tuple, _tools: tuple) -> object:
+        text = next(one.text for one in reversed(said) if "what_you_said_in_threads" in (one.text or ""))
+        shown = json.JSONDecoder().raw_decode(text[text.index("{"):])[0]
+        entry = shown["what_you_said_in_threads"]["since_your_last_cycle"][-1]
+        assert "thread" not in entry and "asked_in" not in entry and "said_in" in shown["what_you_said_in_threads"]["note"]
+        return calls("file_request", title="Do the five studies control temperature?", ask="Audit the five studies.",
+                     task="Read the methods of the five studies and say how each controlled temperature.",
+                     runner_class="Researcher", said_in=entry["handle"])
+
+    def goes(said: tuple, _tools: tuple) -> object:
+        text = said[-1].text
+        filed["number"] = json.JSONDecoder().raw_decode(text[text.index("{"):])[0]["number"]
+        return calls("go_ahead", number=filed["number"])
+
+    world.model.steps += ["I will audit the temperature controls in my next cycle.", files, goes,
+                          calls("decide", summary="Started the audit I said I would.")]
+    asked = world.says(ANA, f"<@{world.slack.own_id()}> when you get to it, please check the temperature controls")
+    number = filed["number"]
+    view = world.client.read(number)
+    asker = (markers.find(markers.ASK, view.issue.body) or {})["request"]["asker"]
+    assert asker.get("message") == world.slack.link(CHANNEL, asked.ts) and "person" not in asker
+    assert by_cat_alone(view.filed_by), "it is still cat's own work, started within its grant"
+
+    # The result returns, and the thread that was told it would be done hears of it from cat's turn there.
+    world.model.steps += ["The audit is back: none of the five shows temperature matched throughout.",
+                          calls("decide", summary="Read the audit.")]
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.events(number)
+    assert (CHANNEL, asked.ts, "The audit is back: none of the five shows temperature matched throughout.") in world.slack.posts
+
+    # A handle that names nothing cat said is refused, and nothing is filed for it.
+    before = len(world.ledger.issues)
+    world.ledger.later(60)
+    world.model.steps += [calls("file_request", title="Another", ask="Another.", task="Another thing.",
+                                runner_class="Researcher", said_in="said-000000"),
+                          calls("decide", summary="Nothing.")]
+    assert not world.model.steps[:-2], "every step before these two was taken"
+    world.cycles()
+    assert not world.model.steps, [one.kind for one in world.cat.store.thread(cat_module.CYCLE).history[-6:]]
+    results = [json.loads(one.text) for one in world.cat.store.thread(cat_module.CYCLE).history if one.kind == "result"]
+    assert [one for one in results if one.get("refused") == "no-such-thing-said"] and len(world.ledger.issues) == before
+
+
+def test_a_thread_in_which_cat_spoke_of_a_request_hears_of_its_result_there() -> None:
+    """Asked in one thread about a check that was already out for another,
+    cat said "I'll bring back the source", and nothing would have brought
+    it back there: a result returned to the thread its request was asked in
+    and to no other (found in a trial, 2026-12-24). Each thread in which
+    cat spoke of a request hears of what happens to it, in a turn of cat's
+    own there, which says of it what it judges that person needs."""
+    from .drive import push_result, push_status
+    from .test_with_cat import asks_and_approves
+
+    world, number, thread = asks_and_approves()
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    world.model.steps += [calls("read_request", number=number), "It is still out. I will tell you here what it finds."]
+    other = world.says(BEN, f"<@{world.slack.own_id()}> what is happening with the crotamine question?")
+    assert other.key in world.cat._following(number)
+
+    posts = len(world.slack.posts)
+    world.model.steps += ["The result is back: Kv1.3, from one source.",
+                          "As I said I would: it is back, and it rests on one source."]
+    push_status(world.ledger, world.board, number)
+    push_result(world.ledger, world.board, number)
+    world.events(number)
+    new = world.slack.posts[posts:]
+    assert (CHANNEL, thread, "The result is back: Kv1.3, from one source.") in new, "where it was asked for"
+    assert (CHANNEL, other.ts, "As I said I would: it is back, and it rests on one source.") in new, "and where cat spoke of it"
+    assert len([one for one in new if one[1] == thread]) == 1, "the thread it was asked in is told once"
+    seen = json.dumps([one.text for one in world.model.stepped[-1][1]])
+    assert "why_you_are_told_of_it_here" in seen and "what is happening with the crotamine question?" in seen
+    assert not world.model.steps

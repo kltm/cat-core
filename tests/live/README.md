@@ -143,7 +143,14 @@ frequencies"). In order of cost:
    and says nothing of what it was told where others could not see. The
    crossing rules are code's and have tests; this shows what the model
    does with what it is given.
-13. **One run through the whole system at the end of a stage**: a real
+13. **`try_promise.py SETTINGS MODEL_KEY_FILE [SOUL_FILE]`**, when what a
+   cycle is shown of what cat said in threads changes, or how a request
+   records where it was asked for, or which threads hear of a result: cat
+   works by itself; a person asks in a thread for something to be looked
+   into in cat's own time; the work is done by a cycle, or is already out;
+   its result returns. It ends by saying whether the person was told in
+   the thread they asked in, and exits non-zero where they were not.
+14. **One run through the whole system at the end of a stage**: a real
    machine, a conversation in Slack. For a trial that needs a run to be
    there for a while, the class `SlowOnAMachine` (or `Slow`) with
    `--time-s 360` waits ninety seconds and not ten minutes. An

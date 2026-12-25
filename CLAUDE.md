@@ -392,6 +392,20 @@ section for a part before changing that part.
   wakes cat's own cycle** where cat works by itself, resting or not, and
   the cycle is shown what cat said there. When a path lets cat say "I will"
   to a person, check what carries it out if nothing else happens.
+- **And what it finds comes back to the thread it was promised in**
+  (`v1.0.0-rc34`). Told "I'll audit five studies", a person heard nothing
+  more in their thread: a cycle did the audit, a request a cycle files
+  named nobody and no place, and the result went to the cycle and into a
+  report (kltm, 2026-12-24: "if cat is doing nothing, why did it say…").
+  Two ways back, both of which bring the event to the thread so that cat's
+  own turn there speaks. **A request a cycle files to do what cat said in a
+  thread carries that thread** (`said_in`, the handle of the entry of
+  `what_you_said_in_threads`; it stays cat's own request, within its
+  grant). **A thread in which cat spoke of a request hears what happens to
+  it** (`Cat._follows`, `Cat._following`): asked about a check that was
+  already out for another thread, cat said "I'll bring back the source",
+  which a trial showed nothing would have done. That turn may judge there
+  is nothing to say; code brings the event, and cat decides.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle
