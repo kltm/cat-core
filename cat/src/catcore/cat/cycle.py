@@ -222,6 +222,9 @@ WOKE = {
                 "not outstanding. Take it up now.",
     "an event": "Something happened on the ledger: it is in since_your_last_cycle.",
     "a person": "A person told you to work by yourself, or to carry on.",
+    "a turn in a thread": "You have just taken a turn in a thread with a person. What you said and wrote there is "
+                          "in what_you_said_in_threads. Where you told them you would take something up by "
+                          "yourself, this is the cycle that takes it up.",
     "operations": "The installation's operator woke you. An operator is a person of the group's, acting on the "
                   "host, and what they say here is a person's word on what is next.",
 }

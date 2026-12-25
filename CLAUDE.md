@@ -374,6 +374,20 @@ section for a part before changing that part.
   while the service runs (`cat.db`, `cat.db-wal`, `cat.db-shm`): it is
   copied with `cat-cat copy-store`, never with `cp` of the one file.** It
   stops being right when more than one process or host writes to it.
+- **What cat tells a person it will do, something has to make happen**
+  (`v1.0.0-rc32`). Asked to go ahead with whatever a lookup found
+  promising, cat found it, was refused the filing as `no-person-asked`
+  because the lookup's answer and not a person's message had begun that
+  turn, told the person "I've kept it for my next autonomous cycle", and had
+  no cycle for nineteen hours: it was resting, the clock does not wake a
+  resting cat, and a conversation writes nothing on the ledger that would
+  (2026-12-23; found by kltm looking for it on the activity page). Two
+  rules from it. **A turn that a lookup's answer begins goes on acting for
+  the person it answers** (`Cat._asked_by`): a person's go-ahead is for the
+  work and does not end with the turn it was said in. **A turn in a thread
+  wakes cat's own cycle** where cat works by itself, resting or not, and
+  the cycle is shown what cat said there. When a path lets cat say "I will"
+  to a person, check what carries it out if nothing else happens.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

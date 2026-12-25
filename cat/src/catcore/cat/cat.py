@@ -757,10 +757,13 @@ class Cat:
         return None
 
     def _turn(self, thread: Thread, message: Message | None, request: dict[str, Any] | None,
-              run_id: str | None = None) -> None:
+              run_id: str | None = None, answers: Message | None = None) -> None:
+        """One turn in a thread. `message` is the person's message that
+        began it, where one did; `answers` is the person's message it goes
+        on answering where something else began it (`_asked_by`)."""
         ctx = tools.Context(client=self.client, slack=self.slack, thread=thread, account=self.account,
                             ledger=self.ledger, classes=tuple(self.classes), answered=self.answered, now=self.now,
-                            message=message, on_write=lambda made: self._asked(made, thread.key),
+                            message=message or answers, on_write=lambda made: self._asked(made, thread.key),
                             search=self.search, notebook=self.notebook,
                             drive=self.drive, drive_folder=self.drive_folder,
                             kit_repositories=self.kit_repositories,
@@ -808,6 +811,13 @@ class Cat:
                        read=ctx.reads, wrote=ctx.writes,
                        context={name: one.version for name, one in documents.items()})
         self._remembers(thread, request, ctx, out.text, asked=message is not None)
+        # cat's own cycles take up what it said here that it would. Events
+        # on the ledger wake a cycle; a conversation is none, and a cat that
+        # was resting told a person "I've kept it for my next autonomous
+        # cycle" and then had no cycle for nineteen hours (2026-12-23).
+        if ((out.text or ctx.writes) and self._state().mode == "autonomous"
+                and journal.place_of(self.store, thread.channel) is not None):
+            self.wakes("a turn in a thread")
 
     # ------------------------------------------------------------------
     # One mind: what a thread and a cycle each know of the other
@@ -996,7 +1006,26 @@ class Cat:
             if not any(one.id == item.key for one in thread.history):
                 thread.history.append(Entry(kind="kitten", id=item.key, at=self.now().isoformat(), text=json.dumps(
                     _found(item.payload["kitten"], item.payload.get("status", ""), item.payload.get("answer", "")))))
-            self._turn(thread, None, None)
+            # The lookup was a part of answering a person, and this turn goes on answering them.
+            self._turn(thread, None, None, answers=self._asked_by(thread))
+
+    def _asked_by(self, thread: Thread) -> Message | None:
+        """The person's message that a turn in this thread goes on
+        answering, where something else started the turn: the newest thing
+        a person said there.
+
+        A lookup's answer comes back as a turn nobody's message began. cat
+        looked something up for a person who had said "please go ahead",
+        found what to do, and was refused the filing of it as
+        `no-person-asked`, twice (2026-12-23). A person's go-ahead is for
+        the work and does not end with the turn it was said in."""
+        for one in reversed(thread.history):
+            if one.kind == "person" and one.who and one.id.startswith("slack:"):
+                ts = one.id.rsplit(":", 1)[1]
+                return Message(channel=thread.channel, ts=ts, user=one.who, text=one.text,
+                               thread="" if ts == thread.root else thread.root,
+                               direct=journal.place_of(self.store, thread.channel) is None)
+        return None
 
     # ------------------------------------------------------------------
     # A cycle of autonomous mode

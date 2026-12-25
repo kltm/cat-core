@@ -18,6 +18,7 @@ from datetime import timedelta
 
 from catcore.cat import arrivals, journal
 from catcore.cat import cat as cat_module
+from catcore.cat import mode as mode_of
 from catcore.contracts.identity import find_identity_data
 
 from .test_cycle import autonomous
@@ -280,3 +281,63 @@ def test_a_note_carries_where_it_was_learned_and_none_is_kept_from_a_direct_mess
     world.says(BEN, f"<@{world.slack.own_id()}> note the participant's details")
     assert len(world.cat.store.notes()) == 1
     assert world.cat._own_notes(private)[1](number) is True and world.cat.store.notes() == []
+
+
+def test_a_turn_a_lookups_answer_begins_goes_on_acting_for_the_person_who_asked() -> None:
+    """cat looked something up for a person who had said "please go ahead",
+    found what to do, and was refused the filing of it as `no-person-asked`,
+    twice, because no message of a person's had begun that turn
+    (2026-12-23). A person's go-ahead is for the work, and does not end
+    with the turn it was said in."""
+    world = world_of("I am looking into it.",
+                     calls("file_request", title="Do the five studies control temperature?", ask="Audit the five studies.",
+                           task="Read the methods of the five studies and say how each controlled temperature.",
+                           runner_class="Researcher"),
+                     "The audit is filed.")
+    asked = world.says(ANA, f"<@{world.slack.own_id()}> if something looks promising, please go ahead and deepen")
+    world.cat.store.put("kitten:t1:success", asked.key, False,
+                        {"kitten": "t1", "status": "success", "answer": "There is a gap in the temperature controls."})
+    while world.cat.works():
+        pass
+    assert world.slack.posts[-1] == (CHANNEL, asked.ts, "The audit is filed.")
+    filed = [json.loads(one.text) for one in world.cat.store.thread(asked.key).history if one.kind == "result"][-1]
+    assert "refused" not in filed and filed["number"] in world.ledger.issues
+    body = world.ledger.issue(filed["number"]).body
+    assert "Ana Lopez" in body and world.slack.link(CHANNEL, asked.ts) in body, "filed for her, with her own message"
+    line = next(one for one in reversed(world.log.lines) if one.get("body") == "turn")
+    assert line["attributes"]["started_by"] == "an event", "though no message of hers began this turn"
+
+
+def test_a_turn_in_a_thread_wakes_cats_own_cycle_even_from_rest() -> None:
+    """Told "please go ahead", cat answered "I've kept it for my next
+    autonomous cycle" and had none for nineteen hours: it was resting, the
+    clock does not wake a resting cat, and a conversation writes nothing on
+    the ledger that would (2026-12-23)."""
+    from .test_cycle import shown
+    from .test_meeting import began
+
+    world, _ = began(calls("decide", summary="Nothing to start."))
+    journal.learn(world.cat.store, CHANNEL, "channel")
+    state = mode_of.read(world.cat.store)
+    state.resting = True
+    mode_of.keep(world.cat.store, state)
+    world.ledger.later(7200)
+    before = len(world.model.stepped)
+    world.cat.wakes("the clock")
+    while world.cat.works():
+        pass
+    assert len(world.model.stepped) == before, "the clock alone does not wake a resting cat"
+
+    world.model.steps += ["I will take the audit up in my next cycle.", calls("decide", summary="Took up the audit.")]
+    world.says(ANA, f"<@{world.slack.own_id()}> please look at the temperature controls")
+    assert not world.model.steps, "the turn in the thread, and then the cycle it woke"
+    woke = shown(world)
+    assert woke["this_cycle_woke_on"]["what"] == "a turn in a thread"
+    said = woke["what_you_said_in_threads"]["since_your_last_cycle"]
+    assert [one.get("you_said") for one in said] == ["I will take the audit up in my next cycle."]
+    # Where cat does not work by itself there is no cycle to wake, and none is.
+    world.stops_by_itself()
+    steps = len(world.model.stepped)
+    world.model.steps += ["Noted."]
+    world.says(BEN, f"<@{world.slack.own_id()}> thanks")
+    assert len(world.model.stepped) == steps + 1

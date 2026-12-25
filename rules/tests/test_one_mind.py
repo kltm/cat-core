@@ -94,7 +94,9 @@ def test_a_cycle_is_shown_what_cat_said_in_a_thread_and_the_thread_what_the_cycl
     assert kept["why_you_took_it_up"].startswith("Its result names pathways")
 
     asked = len(world.model.stepped)
-    world.model.steps += ["I followed it up by myself: request #2 is running."]
+    world.ledger.later(60)
+    world.model.steps += ["I followed it up by myself: request #2 is running.",
+                          calls("decide", summary="Nothing more to start.")]
     world.says(ANA, "where does this stand?", thread=thread)
     system, given, _ = world.model.stepped[asked]
     own = [one.text for one in given if "What you did by yourself" in one.text]
@@ -107,10 +109,8 @@ def test_a_cycle_is_shown_what_cat_said_in_a_thread_and_the_thread_what_the_cycl
     assert system.index("Right now\n") < system.index("What you have lately said, done, and read elsewhere")
     assert json.loads(world.cat.store.fact(key) or "[]") == [], "and it is put there once"
 
-    # The next cycle is shown what cat then said, and nothing older.
-    world.ledger.later(60)
-    world.model.steps += [calls("decide", summary="Nothing more to start.")]
-    world.cycles()
+    # A turn in a thread wakes a cycle of cat's own, which is shown what cat then said, and nothing older.
+    assert not world.model.steps and shown(world)["this_cycle_woke_on"]["what"] == "a turn in a thread"
     again = shown(world)["what_you_said_in_threads"]["since_your_last_cycle"]
     assert [one.get("you_said") for one in again] == ["I followed it up by myself: request #2 is running."]
 
