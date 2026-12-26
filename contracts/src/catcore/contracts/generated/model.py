@@ -140,7 +140,7 @@ class Outcome(str, Enum):
 
 class FailureCause(str, Enum):
     """
-    Why a run is `failed`. One fixed list. The first eleven a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
+    Why a run is `failed`. One fixed list. The first twelve a runner can report about itself, each with a process exit code; the rest only the blackboard can find.
     """
     no_output = "no-output"
     """
@@ -173,6 +173,10 @@ class FailureCause(str, Enum):
     outside_job_failed = "outside-job-failed"
     """
     The outside service's job ended without a result.
+    """
+    outside_job_still_out = "outside-job-still-out"
+    """
+    The outside service had not finished the job when the run's time was up. Nothing failed: the job is still at the service, and a run that is started again asks after it and returns what it made.
     """
     tests_not_passed = "tests-not-passed"
     """

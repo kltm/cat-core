@@ -293,12 +293,19 @@ def test_a_job_that_outlasts_the_runs_time_is_left_running_and_collected_by_the_
     # The run's time is 3,600 seconds; the run gives the job up 300 seconds before that.
     at = Service(states=["running"])
     ledger, board, number, run, _, jobs = launched(at, step=200)
-    assert run.go() == 17
+    assert run.go() == 22
     # The job is not told to stop, and its id is kept: only a person's stop ends it.
     assert not at.told_to_stop and jobs == ["j-1"]
-    assert any(entry["body"] == "outside-job-over-time" for entry in run.log)
+    gave_up = next(entry for entry in run.log if entry["body"] == "outside-job-over-time")
+    assert gave_up["attributes"]["status"] == "running", "where the job stood when the run gave up is on the record"
+    assert any(entry["body"] == "outside-job-standing" for entry in run.log)
     after = view(ledger, number)
     assert (after.state, after.run_id, after.automatic) == ("launching", "r-0001-02", True)
+    # What people are told is true: nothing failed at the service, and the job is still there.
+    ended = next(reply for _, reply in reversed(after.replies) if reply.cause is not None)
+    assert ended.cause == "outside-job-still-out"
+    told = next(comment.body for comment, reply in reversed(after.replies) if reply.cause is not None)
+    assert "Nothing failed" in told and "ended without a result" not in told
     # The blackboard gives the run that follows the job the first one left, as that run's own status said.
     earlier = yaml.safe_load(ledger.read(board.repository(number), "brief/r-0001-02/earlier.yaml"))
     assert earlier["runs"][0]["outside_job"] == {"service": "openscientist", "id": "j-1"}
@@ -310,6 +317,66 @@ def test_a_job_that_outlasts_the_runs_time_is_left_running_and_collected_by_the_
     assert any(entry["body"] == "outside-job-picked-up" for entry in again.log)
     result = yaml.safe_load(ledger.read(board.repository(number), "runs/r-0001-02/result.yaml"))
     assert result["outside_job"] == {"service": "openscientist", "id": "j-1"}
+
+
+def test_a_job_still_at_the_service_is_asked_after_again_and_again_by_the_blackboard_itself() -> None:
+    """A service's queue held one job for more than an hour and fifty
+    minutes. Two runs waited fifty-five minutes each and gave up, the
+    blackboard stopped there, and people were told "the outside service's
+    job ended without a result", which it had not: the job finished later
+    and was collected in four seconds by a run a person had to ask for
+    (2026-12-25). Asking after a job costs nothing at the service, and
+    nobody can do more by hand than say "ask again"."""
+    from catcore.blackboard.view import starts_again
+    from catcore.contracts import causes
+
+    at = Service(states=["queued"])
+    ledger, board, number, run, _, _ = launched(at, step=200)
+    assert run.go() == 22
+    most = causes.LAUNCHES["outside-job-still-out"]
+    assert most >= 8
+    for n in range(2, most + 1):
+        after = view(ledger, number)
+        assert (after.state, after.run_id, after.automatic) == ("launching", f"r-0001-{n:02d}", True), n
+        again, _ = the_run(ledger, board, number, at, f"r-0001-{n:02d}", step=200)
+        if n < most:
+            assert again.go() == 22
+            assert starts_again(view(ledger, number)) or view(ledger, number).state == "launching"
+    # The service finishes the job while the last of them waits, and that run returns its report.
+    at.jobs[0][:] = ["queued", "running", "completed"]
+    assert again.go() == 0 and view(ledger, number).state == "done"
+    assert at.taken_jobs == 1, "one job was asked for, however many runs waited for it"
+
+    # And where it never does, the blackboard stops at that many, and says what is so.
+    slow = Service(states=["queued"])
+    ledger, board, number, run, _, _ = launched(slow, step=200)
+    run.go()
+    for n in range(2, most + 1):
+        the_run(ledger, board, number, slow, f"r-0001-{n:02d}", step=200)[0].go()
+    last = view(ledger, number)
+    assert last.state == "failed" and last.launches == most and not starts_again(last)
+    assert slow.taken_jobs == 1 and not slow.told_to_stop
+
+
+def test_a_class_at_an_outside_service_keeps_its_own_time_where_a_brief_names_a_shorter_one() -> None:
+    """Nothing of this system's stops a job at the service when a run's time
+    is up, so a shorter time bounds no work. cat gave such a run one hour
+    where its class would have had the installation's six (2026-12-25)."""
+    from catcore.contracts import model
+    from catcore.rules.resources import time_of
+
+    shipped = parse((Path(__file__).resolve().parents[2] / "skeleton" / "runner-templates" / "classes"
+                     / "OpenScientist.yaml").read_text(), "RunnerClassDefinition")
+    assert shipped.default_limits is not None and shipped.default_limits.time_s == 18000
+    assert time_of(model.Limits(time_s=3600), shipped, 21600) == 18000, "the class's own, not the Brief's shorter one"
+    assert time_of(model.Limits(), shipped, 21600) == 18000
+    assert time_of(model.Limits(time_s=20000), shipped, 21600) == 20000, "a longer one is the Brief's to ask"
+    # A class that does its own work is held to the time its Brief names.
+    own = parse(RESEARCHER, "RunnerClassDefinition") if isinstance(RESEARCHER, str) else RESEARCHER
+    assert own.service is None and time_of(model.Limits(time_s=600), own, 21600) == 600
+    # And a class at a service that names no time of its own takes the Brief's.
+    bare = shipped.model_copy(update={"default_limits": None})
+    assert time_of(model.Limits(time_s=3600), bare, 21600) == 3600 and time_of(model.Limits(), bare, 21600) == 21600
 
 
 def test_a_service_that_stops_answering_is_given_up_and_its_job_is_left_for_the_run_that_follows() -> None:

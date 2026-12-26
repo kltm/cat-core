@@ -61,7 +61,7 @@ enums:
 
   FailureCause:
     description: >-
-      Why a run is `failed`. One fixed list. The first eleven a runner can
+      Why a run is `failed`. One fixed list. The first twelve a runner can
       report about itself, each with a process exit code; the rest only the
       blackboard can find.
     permissible_values:
@@ -81,6 +81,11 @@ enums:
         description: The agent used all the steps it is allowed without finishing.
       outside-job-failed:
         description: The outside service's job ended without a result.
+      outside-job-still-out:
+        description: >-
+          The outside service had not finished the job when the run's time
+          was up. Nothing failed: the job is still at the service, and a
+          run that is started again asks after it and returns what it made.
       tests-not-passed:
         description: >-
           The product a run built does not pass its tests. The run's

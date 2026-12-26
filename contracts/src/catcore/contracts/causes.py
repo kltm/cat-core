@@ -18,6 +18,8 @@ SENTENCES: dict[str, str] = {
     "setup": "The agent could not be started (a missing package or setting).",
     "step-limit": "The agent used all the steps it is allowed without finishing.",
     "outside-job-failed": "The outside service's job ended without a result.",
+    "outside-job-still-out": "The outside service had not finished the job when this run's time was up. Nothing "
+                             "failed: the job is still there, and a run started again asks after it.",
     "tests-not-passed": "The product does not pass its tests; the run's failure report says which.",
     "tests-unsound": "A test of the product is itself wrong: no product that does what was asked could pass it.",
     "no-pages-read": "None of the pages the Brief named could be read, and the run had nothing else to read. "
@@ -46,6 +48,7 @@ EXIT_CODES: dict[str, int] = {
     "unknown": 19,
     "tests-unsound": 20,
     "no-pages-read": 21,
+    "outside-job-still-out": 22,
 }
 EXIT_MIN, EXIT_MAX = 10, 29
 
@@ -62,7 +65,7 @@ RUNNER_REPORTABLE: frozenset[str] = frozenset(EXIT_CODES)
 # A run whose tests were unsound writes its tests afresh when it is started again.
 RETRYABLE: frozenset[str] = frozenset(
     {"model-timeout", "rate-limit", "service-error", "no-output", "did-not-start",
-     "outside-job-failed", "unknown", "not-recorded", "tests-unsound"}
+     "outside-job-failed", "outside-job-still-out", "unknown", "not-recorded", "tests-unsound"}
 )
 
 # How many runs in all the blackboard will make of one request, counting the
@@ -77,7 +80,14 @@ RETRYABLE: frozenset[str] = frozenset(
 # called because a run would not start twice, which spent a person's
 # attention on a machine that never booted and stopped the research each
 # time (2026-12-20).
-LAUNCHES: dict[str, int] = {"did-not-start": 3, "not-recorded": 3}
+#
+# A job that is still out at an outside service is the plainest case of it:
+# nothing has failed, asking after the job again costs nothing there, and
+# the only thing a person could do is say "ask again". A service's queue
+# held one job for more than an hour and fifty minutes, two runs gave up
+# on it, and it was reported to people as the service's failure
+# (2026-12-25). Eight runs of a class's own time is most of two days.
+LAUNCHES: dict[str, int] = {"did-not-start": 3, "not-recorded": 3, "outside-job-still-out": 8}
 LAUNCHES_DEFAULT = 2
 
 # The causes a run that builds something reports with its product as it stands and its tests:

@@ -406,6 +406,24 @@ section for a part before changing that part.
   already out for another thread, cat said "I'll bring back the source",
   which a trial showed nothing would have done. That turn may judge there
   is nothing to say; code brings the event, and cat decides.
+- **A run that stops waiting for an outside service has not been failed by
+  it, and is not reported as if it had** (`v1.0.0-rc35`). The first real
+  OpenScientist request waited in that service's queue for more than an
+  hour and fifty minutes; two runs gave up at fifty-five minutes each, the
+  blackboard stopped there, and people were told "the outside service's job
+  ended without a result". The job finished later, and a run a person asked
+  for collected it in four seconds (kltm, 2026-12-25: "openscientist is
+  meant to be a major runner"). Three causes, each put right: the cause is
+  now `outside-job-still-out`, which says nothing failed and which the
+  blackboard starts again by itself up to eight launches, since asking after
+  a job costs nothing there; the shipped class has a time of its own, five
+  hours, where it had none; and a class at an outside service keeps its own
+  time where a Brief names a shorter one (`resources.time_of`), because
+  nothing of ours stops the job and a shorter time only makes a run give
+  up (cat had given the run one hour). The run's log now says where the
+  job stood at the service each time that changed. **When an outside
+  service "does not work", read the run's own log for where its job stood
+  before believing the cause on the ledger.**
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

@@ -305,6 +305,7 @@ def work(brief: model.Brief, *, name: str, call: Call, sleep: Callable[[float], 
 
     lost = polls = 0
     state: dict[str, Any] = {}
+    standing_now = ""
     while True:
         code, raw = call("GET", f"/jobs/{job_id}/status", None)
         polls += 1
@@ -312,14 +313,22 @@ def work(brief: model.Brief, *, name: str, call: Call, sleep: Callable[[float], 
             lost, state = 0, _json(raw)
             if state.get("status") in ENDED:
                 break
+            # Where the job stands at the service, each time that changes: waiting in its queue
+            # and being worked on are different things to somebody reading why a run took long.
+            standing = str(state.get("status") or "")[:20]
+            if standing != standing_now:
+                standing_now = standing
+                noted("outside-job-standing", job=job_id, status=standing, polls=polls)
         else:
             lost += 1
             if lost >= POLLS_LOST:
                 noted("outside-job-lost", status=code)
                 raise EngineFailure("outside-job-failed")
         if over():
-            noted("outside-job-over-time")
-            raise EngineFailure("outside-job-failed")
+            # The run's own time is up, and the job is still at the service. That is not the
+            # service's failure, and is not said as one: the run that follows asks after the job.
+            noted("outside-job-over-time", job=job_id, status=standing_now or None, polls=polls)
+            raise EngineFailure("outside-job-still-out")
         beat()
         sleep(POLL_S)
     iterations = state.get("current_iteration")

@@ -42,6 +42,23 @@ from .view import View
 if TYPE_CHECKING:
     from .blackboard import Blackboard
 
+def time_of(limits: model.Limits, definition: model.RunnerClassDefinition, longest_s: int) -> int:
+    """How long a run may take, in seconds: the time its Brief names, else
+    its class's own, else the installation's longest.
+
+    A class that works at an outside service keeps its own time where a
+    Brief names a shorter one. Nothing of this system's stops a job at the
+    service when a run's time is up, so a shorter time bounds no work: it
+    only makes the run give up on a job that goes on. A Brief gave such a
+    run one hour, the service's queue alone was longer, and two runs gave
+    up on a job that then finished (2026-12-25)."""
+    own = definition.default_limits.time_s if definition.default_limits else None
+    time_s = limits.time_s or own or longest_s
+    if definition.service is not None and own:
+        time_s = max(time_s, own)
+    return int(time_s)
+
+
 class Resourced:
     """The part of the blackboard that holds cat to what RESOURCES grants."""
 
@@ -90,8 +107,7 @@ class Resourced:
             return no("resources.class-not-granted")
         definition = self.classes[brief.runner_class]
         limits = brief.limits or definition.default_limits or model.Limits()
-        time_s = min(limits.time_s or (definition.default_limits.time_s if definition.default_limits else None)
-                     or self.settings.limits.run_time_s, self.settings.limits.run_time_s)
+        time_s = min(time_of(limits, definition, self.settings.limits.run_time_s), self.settings.limits.run_time_s)
         if grant.run_time_s is not None and time_s > grant.run_time_s:
             return no("resources.run-time")
         since = self.window_since(grant.window_s)

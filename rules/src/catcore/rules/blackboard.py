@@ -55,7 +55,7 @@ from .parts import Parts
 from .plain import Plain
 from .repair import Repairs
 from .repositories import ASKED, Repositories
-from .resources import Resourced
+from .resources import Resourced, time_of
 from .results import Results
 from .settled import Settled
 from .trail import Held, NotKept, Trail, unsaid
@@ -1383,8 +1383,7 @@ class Blackboard(Repairs, Containment, Results, Plain, Given, Parts, Kitting, Re
         earlier_path, earlier_text = f"brief/{run_id}/earlier.yaml", dump(earlier) if earlier is not None else ""
         limits = brief.limits or definition.default_limits or model.Limits()
         # A Brief that names no time has its class's: a class knows how long its work takes.
-        time_s = (limits.time_s or (definition.default_limits.time_s if definition.default_limits else None)
-                  or self.settings.limits.run_time_s)
+        time_s = time_of(limits, definition, self.settings.limits.run_time_s)
         kit_files, kits = self._render(run_id, self._kits(brief)[1])
         envelope = model.LaunchEnvelope(
             kind="LaunchEnvelope",
