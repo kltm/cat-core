@@ -424,6 +424,68 @@ section for a part before changing that part.
   job stood at the service each time that changed. **When an outside
   service "does not work", read the run's own log for where its job stood
   before believing the cause on the ledger.**
+- **A run that reads its pages and returns nothing was failed by something
+  around the work, and its log has to say what** (`v1.0.0-rc36`). Two
+  requests for a Researcher gave one result in four runs: `did-not-start`,
+  `no-output` twice, and one answer whose work had been stopped by a
+  refusal from the model service (C-BRAIN, requests 170 and 172,
+  2026-12-25; kltm: "We need to have runners working well and as
+  intuitively expected in order for this system to work"). The logs of the
+  failed runs held two lines, `started` and `failed`. Six causes, each
+  found by asking the thing itself, and each put right:
+  - **The caller's `max_tokens` is the room for the answer, and the room to
+    reason is beside it.** The composing call asked for 6000 and was given
+    6000 for both. Replayed four times on the pages the surviving run kept,
+    two calls came back empty with all of it spent on reasoning; with room,
+    six of six answered, reasoning for 2000 to 4100 tokens and writing 2800
+    to 3700. The model layer adds `ROOM_TO_THINK` to what a caller asks
+    for, makes a cut-short call again with twice the room, and never asks a
+    deployment for more than it has said it writes (`azure._with_room`).
+    This is `rc4`'s finding again, one size up: a floor fixed only the
+    callers beneath it.
+  - **A log that keeps an error's class alone cannot be acted on.** Each
+    step of the work is written to the run's log as it is taken, so a run
+    that fails afterwards keeps them; a failure says where it happened; and
+    what the model service said goes beside the cause (`model.said_of`:
+    status, the service's code, the parameter, the start of the message,
+    with any address left out). It goes in logs only: a Result and anything
+    shown to a person or a model carry the cause alone.
+  - **The agent's file tool must never give the model a file.** The
+    framework answers a `read_file` of a PDF or a spreadsheet with the file
+    itself; the runs' deployment takes text and pictures as a tool's result
+    and refuses the rest (`Invalid value: 'file'`), and since every step
+    sends the whole conversation again, the work ends there. That refusal
+    has the class of the error that stopped r-0172-02; the run's own
+    message was never recorded, so that it was this one is inferred. The
+    workshop's backend says such a file is not text (`builder._backend`).
+  - **A source is as often a PDF as a page, and a run could read none.**
+    A browser with no window takes a PDF as a download; that was read as
+    "not reached", and the plain request then refused the file as too large
+    or decoded its bytes as text. `engines.fetch` now takes the download and
+    reads a PDF or a spreadsheet by what its bytes are. **A site's notice
+    that it is checking the client is the site refusing, not a page**: six
+    of 22 "pages read" by one run were the same 131 characters. The same
+    text under a second address is one page, for the work and for the call
+    that composes the answer (`read_all`), and the agent is told so.
+    **An address this system hands out has to be one it can read back**: a
+    search of articles gives each the address of its record at Europe PMC,
+    whose site refuses a browser with no window, so such an address is read
+    through the interface the search uses (`finders.article`).
+  - **A machine whose start did not install the container tool installs it
+    itself.** cloud-init runs its package step before its scripts, so a
+    machine without the tool is one where that step failed, and the five
+    minutes the script waited brought nothing (two machines of 23 since
+    `rc10`). `docker-not-installed` is the name for when its own tries fail.
+  - **A run waits on the model service where a person's turn would give
+    up** (`engines.RUN_RETRIES`). One run's work takes in about
+    300,000 tokens a minute, 1.7 to 3.9 million in all; with a second run
+    beside it the work of one ended at the service's limit of tokens a
+    minute after two retries.
+  **Before believing a cause on the ledger, ask the thing itself:**
+  `tests/live/replay_compose.py` composes again from the pages a run kept,
+  `try_working.py` with the request's own Brief does its work again with
+  each step printed, and `try_fetch.py` reads an address as a run does. And
+  try more than once: three tries at one Brief ended three ways.
 - **cat is one mind: one memory and one stance, in its threads and in its
   cycles** (`v1.0.0-rc23`; kltm, 2026-12-22: "cat should have unitary mind,
   no?"). What cat says in a thread is shown to its next cycle

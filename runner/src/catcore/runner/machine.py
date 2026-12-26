@@ -61,7 +61,7 @@ def run_of(machine: str, owner_id: str) -> str | None:
 #: What the script says of itself when it could not start the run, written
 #: where a look inside reads it. Fixed names, never the machine's own text:
 #: a machine can print anything, and only a name from here is carried.
-WHYS = ("cloud-addresses-not-closed", "image-not-pulled", "docker-not-ready")
+WHYS = ("cloud-addresses-not-closed", "image-not-pulled", "docker-not-ready", "docker-not-installed")
 
 _SCRIPT = """\
 #!/usr/bin/env bash
@@ -84,12 +84,32 @@ trap 'rm -f /opt/cat/env; [ -s /opt/cat/why ] && sleep 3600; shutdown -h +1' EXI
 # The one thing left open there is the name service, which containers are given as theirs. A
 # connection is refused, not left unanswered, so that the run can tell closed from slow.
 # The container tool has to be up before any of this: the DOCKER-USER chain
-# the rules hang off is dockerd's own, made when it starts, and on a fresh
-# machine the package is still installing while this script runs from
-# cloud-init's runcmd. Waiting for it inside the rules' own eight tries of
-# ten seconds was not enough - r-0142-01 gave up after eighty seconds and
-# its run never started (2026-12-21) - so it is waited for here, on its own
-# budget, and said plainly when it does not come.
+# the rules hang off is dockerd's own, made when it starts. Waiting for it
+# inside the rules' own eight tries of ten seconds was not enough - r-0142-01
+# gave up after eighty seconds and its run never started (2026-12-21) - so
+# it is waited for here, on its own budget, and said plainly when it does
+# not come.
+#
+# And it has to be installed. The machine's start installs the package
+# before it runs this script: the package step is the first of cloud-init's
+# last stage and its scripts are near the end of it. So where the tool is
+# not here, that step failed (the package index was not reached, or another
+# package job held the lock) and no wait brings it: two machines waited the
+# whole five minutes for a tool that was never coming (r-0170-01,
+# 2026-12-25, and one on 2026-12-22). It is installed here, a few times
+# over, and the two ways of not having it are told apart.
+for attempt in 1 2 3 4 5 6; do
+  command -v docker >/dev/null 2>&1 && break
+  [ "$attempt" = 1 ] || sleep 20
+  echo "the container tool is not installed: installing it (attempt $attempt)"
+  apt-get -o DPkg::Lock::Timeout=180 update
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y docker.io
+done
+if ! command -v docker >/dev/null 2>&1; then
+  echo "the container tool could not be installed: the run is not started"
+  why docker-not-installed
+  exit 1
+fi
 ready=no
 for attempt in $(seq 1 60); do
   [ "$attempt" = 1 ] || sleep 5

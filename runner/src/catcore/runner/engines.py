@@ -24,6 +24,8 @@ before it works, so that a run can be ended from outside.
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 import subprocess
@@ -41,20 +43,34 @@ from catcore.contracts import model
 from catcore.model import Model, ModelError, ask_json
 
 MAX_PAGE_BYTES = 2_000_000
+#: The most a file that is a document (a PDF, a spreadsheet) may hold. Its
+#: text is bounded as a page's is, once it is taken out.
+MAX_FILE_BYTES = 40_000_000
 #: How much of one page a model is shown.
 MAX_PAGE_CHARS = 60_000
 MAX_PAGES = 5
 #: How many times the reader asks the model before it stops mending quotations.
 READER_ATTEMPTS = 3
+#: How many times a run asks the model service again when it says to wait or
+#: does not answer. A run has hours and nobody waiting on its next step, so
+#: it waits where a person's turn would give up: the client waits as long as
+#: the service says to, up to two minutes a time, and otherwise from half a
+#: second up to eight. With two, a run's work ended 65 seconds in on the
+#: service's limit of tokens a minute, which a second run at the same time
+#: had used (tried with the first installation's deployment, 2026-12-25: one
+#: run's work took in about 300,000 tokens a minute).
+RUN_RETRIES = 8
 
 
 class EngineFailure(Exception):
     """The engine could not do the work. `cause` is one of the causes a
-    runner can report about itself."""
+    runner can report about itself. `detail` is what was said of it where
+    it happened, for the run's log and nothing else."""
 
-    def __init__(self, cause: str) -> None:
+    def __init__(self, cause: str, detail: dict[str, Any] | None = None) -> None:
         super().__init__(cause)
         self.cause = cause
+        self.detail: dict[str, Any] = dict(detail or {})
 
 
 #: How a page given with the request is referred to: by this, then its name.
@@ -170,29 +186,55 @@ def text_of(html: str) -> str:
 #: environment does not, so a page is read by running that one.
 IMAGE_PYTHON = "/usr/local/bin/python"
 
-#: Read one page as a browser does, and print what it got as JSON. Run under
-#: `IMAGE_PYTHON`, which is where the browser is.
+#: Read one address as a browser does, and print what it got as JSON: the
+#: page's text, or the file the browser was given in place of a page. Run
+#: under `IMAGE_PYTHON`, which is where the browser is.
+#:
+#: An address that is a file and not a page (a PDF, a spreadsheet) is a
+#: download to a browser with no window, and the navigation ends with an
+#: error. Until the download was taken, such an address was "not reached" by
+#: the browser, and the plain request that followed decoded the file's bytes
+#: as text or refused it as too large: a run could read no PDF at all
+#: (five addresses tried in the image, 2026-12-25).
 _READ_PAGE = r"""
-import json, sys
+import base64, json, os, sys
 from playwright.sync_api import sync_playwright
-reference, most = sys.argv[1], int(sys.argv[2])
+reference, most, most_file = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 with sync_playwright() as p:
     browser = p.chromium.launch()
     try:
-        page = browser.new_page()
-        reply = page.goto(reference, timeout=45000, wait_until="load")
+        page = browser.new_context(accept_downloads=True).new_page()
+        given = []
+        page.on("download", lambda one: given.append(one))
+        status = 0
         try:
-            page.wait_for_load_state("networkidle", timeout=8000)
+            reply = page.goto(reference, timeout=45000, wait_until="load")
+            status = reply.status if reply is not None else 0
         except Exception:
-            pass
-        status = reply.status if reply is not None else 0
-        text = ""
-        if status and status < 400:
+            page.wait_for_timeout(2000)
+            if not given:
+                raise
+        if not given:
             try:
-                text = page.inner_text("body")
+                page.wait_for_load_state("networkidle", timeout=8000)
             except Exception:
-                text = ""
-        print(json.dumps({"status": status, "text": text[:most]}))
+                pass
+        if given:
+            path = given[0].path()
+            if os.path.getsize(path) > most_file:
+                print(json.dumps({"status": 200, "too_large": True}))
+            else:
+                with open(path, "rb") as file:
+                    print(json.dumps({"status": 200, "name": given[0].suggested_filename,
+                                      "file": base64.b64encode(file.read()).decode()}))
+        else:
+            text = ""
+            if status and status < 400:
+                try:
+                    text = page.inner_text("body")
+                except Exception:
+                    text = ""
+            print(json.dumps({"status": status, "text": text[:most]}))
     finally:
         browser.close()
 """
@@ -208,6 +250,8 @@ WHY_NOT_READ = {
     "unreachable": "The site could not be reached.",
     "not-a-page": "That is not an http or https address.",
     "too-large": "The page holds more than this run reads.",
+    "not-text": "What is at that address is not text this run can read: a picture, a scanned document with no "
+                "text of its own, or a kind of file it does not open.",
 }
 
 
@@ -230,14 +274,86 @@ def _why_of(status: int) -> str:
     return "refused" if 400 <= status < 500 else "unreachable"
 
 
+#: What a site shows an automated client in place of the page asked for,
+#: while it decides whether to let it through. A browser with no window does
+#: not get through these, and what it is left holding is the notice, with a
+#: status that says all is well.
+_A_CHECK = re.compile(
+    r"checking your browser|performing security verification|verify(?:ing)? (?:that )?you are (?:a )?human|"
+    r"enable javascript and cookies to continue|just a moment\.\.\.|unusual traffic from your|are you a robot",
+    re.IGNORECASE)
+
+
+def a_check(text: str) -> bool:
+    """Whether what was read is a site's notice that it is checking the
+    client, and not the page. Six of the 22 pages one run kept were the same
+    131 characters of such a notice, each listed in its Result as a page it
+    had read (C-BRAIN, r-0172-02, 2026-12-25). Short only: an article that
+    quotes one of these phrases is an article."""
+    return len(text) < 1500 and _A_CHECK.search(text) is not None
+
+
+def _pdf_text(raw: bytes) -> str:
+    """The text of a PDF, a page after a page. A line end inside a
+    paragraph is the page's layout and not the text's, and is read as a
+    space, so that a sentence can be quoted as a sentence."""
+    from pypdf import PdfReader
+
+    try:
+        pages = [page.extract_text() or "" for page in PdfReader(io.BytesIO(raw)).pages]
+    except Exception:  # noqa: BLE001 -- not a PDF this library reads
+        return ""
+    return "\n\n".join(one for one in (re.sub(r"\s*\n\s*", " ", page).strip() for page in pages) if one)
+
+
+def _sheet_text(raw: bytes) -> str:
+    """The cells of a spreadsheet, as lines of values with tabs between:
+    each sheet under its name, with the values its formulas last gave."""
+    from openpyxl import load_workbook
+
+    try:
+        book = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        parts = []
+        for sheet in book.worksheets:
+            rows = ("\t".join("" if cell is None else str(cell) for cell in row).rstrip()
+                    for row in sheet.iter_rows(values_only=True))
+            parts.append(f"Sheet: {sheet.title}\n" + "\n".join(row for row in rows if row))
+        return "\n\n".join(parts)
+    except Exception:  # noqa: BLE001 -- not a spreadsheet this library reads
+        return ""
+
+
+def text_of_file(reference: str, raw: bytes) -> str:
+    """The text of what an address gave, by what the bytes are and not by
+    what the address or the site calls them: a PDF, a spreadsheet, a page,
+    or plain text. What is none of these is said to be not text, and never
+    decoded as though it were."""
+    if len(raw) > MAX_FILE_BYTES:
+        raise PageNotRead(reference, "too-large")
+    if raw[:5] == b"%PDF-":
+        text = _pdf_text(raw)
+    elif raw[:4] == b"PK\x03\x04":
+        text = _sheet_text(raw)
+    elif b"\x00" in raw[:4096]:
+        text = ""
+    elif len(raw) > MAX_PAGE_BYTES:
+        raise PageNotRead(reference, "too-large")
+    else:
+        text = text_of(raw.decode("utf-8", errors="replace"))
+    if not text.strip():
+        raise PageNotRead(reference, "not-text")
+    return text[:MAX_PAGE_BYTES]
+
+
 def _by_browser(reference: str) -> str | None:
-    """A page as a browser reads it, with its scripts run. None where this
+    """An address as a browser reads it, with its scripts run: the page's
+    text, or the text of the file the browser was given. None where this
     environment has no browser, so that a plain request is tried instead."""
     if not Path(IMAGE_PYTHON).exists():
         return None
     try:
-        done = subprocess.run([IMAGE_PYTHON, "-c", _READ_PAGE, reference, str(MAX_PAGE_BYTES)],
-                              capture_output=True, text=True, timeout=120, check=False)
+        done = subprocess.run([IMAGE_PYTHON, "-c", _READ_PAGE, reference, str(MAX_PAGE_BYTES), str(MAX_FILE_BYTES)],
+                              capture_output=True, text=True, timeout=180, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0 or not done.stdout.strip():
@@ -249,49 +365,74 @@ def _by_browser(reference: str) -> str | None:
     status = int(got.get("status") or 0)
     if status >= 400:
         raise PageNotRead(reference, _why_of(status))
+    if got.get("too_large"):
+        raise PageNotRead(reference, "too-large")
+    if isinstance(got.get("file"), str):
+        try:
+            return text_of_file(reference, base64.b64decode(got["file"]))
+        except ValueError:
+            return None
     text = str(got.get("text") or "")
     # A page that rendered to nothing is no page: a plain request may do better.
     return text if text.strip() else None
 
 
 def _plainly(reference: str) -> str:
-    """A page as a plain request reads it, without scripts."""
+    """An address as a plain request reads it, without scripts."""
     request = Request(reference, headers={"User-Agent": "cat-core-runner"})
     try:
-        with urlopen(request, timeout=30) as reply:
-            raw = reply.read(MAX_PAGE_BYTES + 1)
+        with urlopen(request, timeout=60) as reply:
+            raw = reply.read(MAX_FILE_BYTES + 1)
     except HTTPError as err:
         raise PageNotRead(reference, _why_of(err.code)) from None
     except OSError:
         raise PageNotRead(reference, "unreachable") from None
-    if len(raw) > MAX_PAGE_BYTES:
-        raise PageNotRead(reference, "too-large")
-    return text_of(raw.decode("utf-8", errors="replace"))
+    return text_of_file(reference, raw)
 
 
 def fetch(reference: str) -> Page:
-    """Read a public page: its text, and when it was read. A browser reads
-    it where there is one, so that a page built by its scripts is read as a
-    person sees it; otherwise a plain request does."""
+    """Read a public address: its text, and when it was read. A browser
+    reads it where there is one, so that a page built by its scripts is read
+    as a person sees it; otherwise a plain request does. A site's notice
+    that it is checking the client is not the page, and is not kept as one."""
     if not reference.startswith(("https://", "http://")):
         raise PageNotRead(reference, "not-a-page")
+    from . import finders  # it is made of this module's parts
+
+    record = finders.article(reference)
+    if record is not None:
+        return record
     text = _by_browser(reference)
     if text is None:
         text = _plainly(reference)
+    if a_check(text):
+        raise PageNotRead(reference, "refused")
     return Page(reference=reference, text=text, read_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
-def read_all(references: list[str], read_page: Fetch) -> tuple[list[Page], list[dict[str, str]]]:
+def read_all(references: list[str], read_page: Fetch,
+             beside: list[Page] | None = None) -> tuple[list[Page], list[dict[str, str]]]:
     """The pages that could be read, and of each that could not, why. One
-    page a site will not serve does not end work that has others."""
+    page a site will not serve does not end work that has others.
+
+    A page whose text is the text of one already held (`beside`, or read
+    before it here) is that page under another address, and is not kept a
+    second time: a Brief named an article and the same article with a query
+    added, and the call that composed the answer was shown its 91,600
+    characters twice (C-BRAIN, request 172, 2026-12-25)."""
     pages: list[Page] = []
     could_not: list[dict[str, str]] = []
+    held = {page.text for page in beside or []}
     for reference in references:
         try:
-            pages.append(read_page(reference))
+            page = read_page(reference)
         except PageNotRead as err:
             could_not.append({"what": f"Read {err.reference}.",
                               "why": WHY_NOT_READ.get(err.why, WHY_NOT_READ["unreachable"])})
+            continue
+        if page.text not in held:
+            held.add(page.text)
+            pages.append(page)
     return pages, could_not
 
 
@@ -444,7 +585,8 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
     # A page the working phase already read is not read again: the same
     # address fetched twice would be two pages a quotation could name.
     already = {page.reference for page in (found or [])}
-    read, unreadable = read_all([one for one in references if one not in already], read_page)
+    read, unreadable = read_all([one for one in references if one not in already], read_page,
+                                beside=[*(given or []), *(found or [])])
     pages = [*(given or []), *read, *(found or [])]
     if references and not pages:
         # The Brief named pages, every one was refused or missing, and there
@@ -489,7 +631,7 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
                 break
             request["these_quotes_are_not_in_their_page_exactly"] = missing[:20]
     except ModelError as err:
-        raise EngineFailure(err.cause if err.cause != "no-output" else "no-output") from None
+        raise EngineFailure(err.cause, {"at": "composing", **err.detail}) from None
 
     work = Work(summary=cut(answer.get("summary"), 2000), attempts=attempts,
                 model_calls=counted.calls, tokens_in=counted.tokens_in, tokens_out=counted.tokens_out)
@@ -534,7 +676,7 @@ def reader(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
             "why": "No passage offered for them is in its page exactly, so they are reported as ideas.",
         })
     if not work.statements and not work.could_not:
-        raise EngineFailure("no-output")
+        raise EngineFailure("no-output", {"at": "composing", "why": "answer-says-nothing"})
     return work
 
 
@@ -557,7 +699,7 @@ def lightweight(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model
                         json.dumps({"question": brief.task, "context": brief.context}, ensure_ascii=False),
                         max_tokens=600)
     except ModelError as err:
-        raise EngineFailure(err.cause) from None
+        raise EngineFailure(err.cause, {"at": "planning-searches", **err.detail}) from None
     found, searches = find(plan if isinstance(plan, dict) else {})
     work = reader(brief, read_page, run_dir, counted, failed_checks, earlier, given, kits,  # type: ignore[arg-type]
                   found=found, shortly=True)

@@ -158,7 +158,7 @@ def _asked(counted: _Counted, system: str, request: dict[str, Any], pages: list[
                 break
             request["these_quotes_are_not_in_their_page_exactly"] = missing[:20]
     except ModelError as err:
-        raise EngineFailure(err.cause) from None
+        raise EngineFailure(err.cause, {"at": "composing", **err.detail}) from None
     return answer, attempts
 
 
@@ -214,7 +214,7 @@ def explorer(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model, f
                             json.dumps({"question": brief.task, "context": brief.context}, ensure_ascii=False),
                             max_tokens=600)
         except ModelError as err:
-            raise EngineFailure(err.cause) from None
+            raise EngineFailure(err.cause, err.detail) from None
         found, searches = find(plan if isinstance(plan, dict) else {})
     else:
         found = list(worked)
@@ -224,7 +224,7 @@ def explorer(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model, f
     # directly, so one refused address raised out of the engine entirely,
     # past the harness, which catches only an engine's own failure.
     named, unreadable = read_all([one for one in list((brief.limits.may_read if brief.limits else None) or [])[:5]
-                                  if one not in already], read_page)
+                                  if one not in already], read_page, beside=[*(given or []), *found])
     pages = [*(given or []), *named, *found]
     request = {"question": brief.task, "context": brief.context, **_request(brief, pages, kits)}
     if did:
@@ -340,7 +340,7 @@ def antagonist(brief: model.Brief, read_page: Fetch, run_dir: str, asked: Model,
         plan = ask_json(counted, AGAINST_SYSTEM, json.dumps(
             {"claims": [one["text"] for one in claims], "task": brief.task}, ensure_ascii=False), max_tokens=600)
     except ModelError as err:
-        raise EngineFailure(err.cause) from None
+        raise EngineFailure(err.cause, err.detail) from None
     found, searches = find(plan if isinstance(plan, dict) else {})
     # A claim's own source, read again here, is never replaced by a copy the
     # working phase read: which page is the source is what the verdict turns on.

@@ -31,10 +31,10 @@ from catcore.contracts import (
     TESTS_FILE,
     model,
 )
-from catcore.model import Model, ModelError, ask_json
+from catcore.model import Model, ModelError, ask_json, said_of
 
 from . import acceptance
-from .engines import EngineFailure, Guide, Page, Work, cut
+from .engines import RUN_RETRIES, EngineFailure, Guide, Page, Work, cut
 from .workshop import Workshop
 
 #: How many times the builder is set to work again on tests that still fail.
@@ -144,7 +144,16 @@ def chat_model(*, provider: str, endpoint: str, deployment: str, api_version: st
         raise EngineFailure("setup") from None
     # No temperature is named: the reasoning models take only their own.
     return AzureChatOpenAI(api_key=key, azure_endpoint=endpoint.rstrip("/"), azure_deployment=deployment,
-                           api_version=api_version, timeout=240, max_retries=2)
+                           api_version=api_version, timeout=240, max_retries=RUN_RETRIES)
+
+
+#: What the agent is told when it asks its file tool for a file that is not text.
+NOT_TEXT = ("That file is not text, so it cannot be shown here. For a PDF or a spreadsheet at an address, give the "
+            "address to `read_page` where you have that tool: it keeps the text as a file you can read. For a "
+            "file you made or were given, take its text or its numbers out with a command, and read what the "
+            "command wrote.")
+#: Files the model service takes as a tool's result beside text: pictures, by the end of their names.
+_PICTURES = (".png", ".jpeg", ".jpg", ".webp", ".gif")
 
 
 def _backend(workshop: Workshop) -> Any:
@@ -152,8 +161,15 @@ def _backend(workshop: Workshop) -> Any:
         ExecuteResponse,
         FileDownloadResponse,
         FileUploadResponse,
+        ReadResult,
     )
     from deepagents.backends.sandbox import BaseSandbox
+
+    try:
+        from deepagents.backends.utils import _get_file_type as kind_by_name
+    except ImportError:  # the framework's own reading of a name, where it still has one
+        def kind_by_name(path: str) -> str:
+            return "file" if path.lower().endswith((".pdf", ".ppt", ".pptx")) else "text"
 
     class WorkshopBackend(BaseSandbox):
         """The agent's files and shell: each a command in the workshop."""
@@ -161,6 +177,28 @@ def _backend(workshop: Workshop) -> Any:
         @property
         def id(self) -> str:
             return "workshop"
+
+        def read(self, file_path: str, offset: int = 0, limit: int = 2000) -> ReadResult:
+            """A file's text. A file that is not text is said to be so.
+
+            The framework's tool gives such a file back as the file itself,
+            for a model that takes files. The model service the runs ask
+            takes text and pictures as a tool's result and refuses anything
+            else, and since each step sends the whole conversation again, it
+            then refuses every step after: the work ends there, whatever it
+            had left to do. Asked of the first installation's deployment
+            (2026-12-25), a PDF and a spreadsheet were each refused with
+            `Invalid value: 'file'`, of the class of error that ended the
+            work of its run r-0172-02, on a Brief that sent it after an
+            article's supplementary PDFs."""
+            if not file_path.lower().endswith(_PICTURES) and kind_by_name(file_path) != "text":
+                return ReadResult(error=NOT_TEXT)
+            got = super().read(file_path, offset, limit)
+            data = got.file_data
+            if (data is not None and data.get("encoding") == "base64"
+                    and not file_path.lower().endswith(_PICTURES)):
+                return ReadResult(error=NOT_TEXT)
+            return got
 
         def execute(self, command: str, *, timeout: int | None = None) -> ExecuteResponse:
             limit = COMMAND_S if not timeout else min(int(timeout), MAX_COMMAND_S)
@@ -377,7 +415,7 @@ def build(brief: model.Brief, *, chat: Any, workshop: Workshop, written: accepta
                 built.stopped = "steps"
             else:
                 failure = _cause(err)
-                notes.append({"step": "builder-stopped", "error_class": type(err).__name__, "round": round_})
+                notes.append({"step": "builder-stopped", **said_of(err), "round": round_})
         workshop.end_all()
         # As the tests will be run again: with nothing installed but what the product names.
         built.tried = acceptance.run(workshop, written, beat=alive, clean=True, budget_s=tests_s)

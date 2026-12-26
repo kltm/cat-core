@@ -25,7 +25,7 @@ from typing import Any
 from catcore.contracts import model as contracts
 
 from . import Answer, Call, ModelError, Said, Step, Tool
-from .azure import ROOM_TO_THINK, AzureOpenAIModel, _cause
+from .azure import AzureOpenAIModel
 
 
 class ResponsesModel(AzureOpenAIModel):
@@ -44,13 +44,14 @@ class ResponsesModel(AzureOpenAIModel):
             api_key=key, azure_endpoint=settings.endpoint.rstrip("/"), azure_deployment=settings.deployment,
             api_version=settings.api_version, timeout=timeout_s, max_retries=retries, use_responses_api=True)
 
-    def _asks(self, chat: Any, messages: list[Any], max_tokens: int) -> Any:
-        import openai
-
-        try:
-            return chat.invoke(messages, max_tokens=max(max_tokens, ROOM_TO_THINK))
-        except openai.OpenAIError as err:
-            raise ModelError(_cause(err)) from None
+    def _asks(self, chat: Any, messages: list[Any], max_tokens: int) -> tuple[Any, int, int, int, bool]:
+        """One call: the reply, what it and any cut-short calls before it
+        took in, gave out, and had kept, and whether it was cut short."""
+        reply, earlier, cut_short = self._with_room(
+            lambda room: chat.invoke(messages, max_tokens=room), max_tokens, _cut_short)
+        spent = [_spent(one) for one in (*earlier, reply)]
+        return (reply, sum(one[0] for one in spent), sum(one[1] for one in spent),
+                sum(one[2] for one in spent), cut_short)
 
     def ask(self, system: str, user: str, *, json: bool = False, max_tokens: int = 4000,
             pictures: Sequence[bytes] = ()) -> Answer:
@@ -63,10 +64,10 @@ class ResponsesModel(AzureOpenAIModel):
                        "image_url": {"url": "data:image/png;base64," + base64.b64encode(one).decode()}}
                       for one in pictures)]
         chat = self.chat.bind(response_format={"type": "json_object"}) if json else self.chat
-        reply = self._asks(chat, [SystemMessage(system), HumanMessage(said)], max_tokens)
-        tokens_in, tokens_out, cached = _spent(reply)
+        reply, tokens_in, tokens_out, cached, cut_short = self._asks(
+            chat, [SystemMessage(system), HumanMessage(said)], max_tokens)
         return Answer(text=_text(reply), model=_named(reply) or self._deployment,
-                      tokens_in=tokens_in, tokens_out=tokens_out, tokens_cached=cached)
+                      tokens_in=tokens_in, tokens_out=tokens_out, tokens_cached=cached, cut_short=cut_short)
 
     def step(self, system: str, said: Sequence[Said], tools: Sequence[Tool], *, max_tokens: int = 4000) -> Step:
         from langchain_core.messages import SystemMessage
@@ -76,7 +77,7 @@ class ResponsesModel(AzureOpenAIModel):
             {"type": "function",
              "function": {"name": tool.name, "description": tool.description, "parameters": tool.parameters}}
             for tool in tools]) if tools else self.chat
-        reply = self._asks(chat, messages, max_tokens)
+        reply, tokens_in, tokens_out, cached, cut_short = self._asks(chat, messages, max_tokens)
         calls = [Call(id=str(call.get("id") or ""), name=str(call.get("name") or ""),
                       arguments=call["args"] if isinstance(call.get("args"), dict) else {})
                  for call in (getattr(reply, "tool_calls", None) or [])]
@@ -84,10 +85,9 @@ class ResponsesModel(AzureOpenAIModel):
         # no arguments: the tool then says what it lacks.
         calls += [Call(id=str(call.get("id") or ""), name=str(call.get("name") or ""), arguments={})
                   for call in (getattr(reply, "invalid_tool_calls", None) or [])]
-        tokens_in, tokens_out, cached = _spent(reply)
         return Step(text=_text(reply), calls=tuple(one for one in calls if one.id and one.name),
                     model=_named(reply) or self._deployment,
-                    tokens_in=tokens_in, tokens_out=tokens_out, tokens_cached=cached)
+                    tokens_in=tokens_in, tokens_out=tokens_out, tokens_cached=cached, cut_short=cut_short)
 
 
 def _message(one: Said) -> Any:
@@ -122,6 +122,15 @@ def _spent(reply: Any) -> tuple[int, int, int]:
     details = usage.get("input_token_details") or {}
     return (int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0),
             int(details.get("cache_read") or 0))
+
+
+def _cut_short(reply: Any) -> bool:
+    """Whether the model used all the room it had and was stopped there, as
+    the client reports it for either request form."""
+    meta = getattr(reply, "response_metadata", None) or {}
+    details = meta.get("incomplete_details")
+    reason = details.get("reason") if isinstance(details, dict) else None
+    return meta.get("finish_reason") == "length" or reason == "max_output_tokens"
 
 
 def _named(reply: Any) -> str:

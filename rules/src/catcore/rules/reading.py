@@ -179,8 +179,9 @@ def unwrap(given: Any) -> tuple[model.Interpretation, bool]:
 #: reached this check could be enacted at all** (C-BRAIN, 2026-12-16: 116
 #: failures across eight records before it was found). Measured there, the
 #: same call returns `{"holds": false}` with 444 tokens spent.
-#: The model layer floors every call at `azure.ROOM_TO_THINK`, so this is
-#: belt and braces: it says at the call site what the reading needs.
+#: The model layer gives every call `azure.ROOM_TO_THINK` beside what it
+#: asks for, so this is belt and braces: it says at the call site what the
+#: reading needs.
 DIRECTIVE_TOKENS = 4000
 
 

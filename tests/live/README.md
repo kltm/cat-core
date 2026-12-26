@@ -77,6 +77,28 @@ frequencies"). In order of cost:
    to do. The last is the one thing this phase could break: a receipt is a
    receipt because its quotation is found in a page the harness fetched and
    kept, so a page the agent got any other way must not reach a finding.
+   **It is also how a request that went wrong on an installation is tried
+   again as it was**: with `-v BRIEF.yaml:/run/brief.yaml:ro` the Brief is
+   the request's own, from `brief/RUN_ID/brief.yaml` in its repository, and
+   each step is printed as it is taken, so that what stopped the work is on
+   the screen with what the model service said of it. A model's work
+   differs from run to run: of three tries at one Brief, one ended by
+   itself, one on the service's limit of tokens a minute, and one on its
+   limit of steps (2026-12-25). One try that goes well shows little.
+   Two smaller ones beside it, for the two halves of a run that fails
+   after reading its pages:
+   - **`try_fetch.py ADDRESS ...`, in the runner image**, when how a page
+     is read changes (`engines.fetch` and what it calls, `finders.article`):
+     each address read as a run reads it, and how much came back or why not.
+     Give it one of each kind a run is sent after: an article's page, a PDF,
+     a spreadsheet, a record at Europe PMC, a site that refuses automated
+     clients. What a site answers depends on where it is asked from.
+   - **`replay_compose.py SETTINGS MODEL_KEY_FILE REQUEST_CLONE RUN_ID [TIMES]`**,
+     when the composing call, what it is shown, or the room a call is given
+     changes: the answer composed again from the pages a finished run kept,
+     several times, fetching nothing. It tells a failure to compose from a
+     failure of the work, and since the model's answers differ, one call
+     that succeeds is not evidence that the call is sound.
 7. **`try_cycle.py SETTINGS MODEL_KEY_FILE [CYCLES]`**, when the cycle of
    autonomous mode, its instructions, or what it is shown changes: cycles
    with the installation's real model on a ledger, a blackboard, and a

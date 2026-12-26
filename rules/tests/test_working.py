@@ -275,3 +275,98 @@ def test_with_no_machine_the_run_answers_from_its_pages_as_it_did_before(tmp_pat
         assert [one["reference"] for one in trial.result["read"]] == [URL]
         assert "what_this_run_did" not in trial.shown()
         assert not [one for one in trial.result.get("artifacts") or [] if one.get("kind") == "data"]
+
+
+def _log(trial: Trial) -> list[tuple[str, dict[str, Any]]]:
+    """The run's log as it was pushed: each step, and what it said."""
+    path = trial.envelope["paths"]["result"].rsplit("/", 1)[0] + "/logs/run.jsonl"
+    raw = trial.ledger.read(trial.name, path)
+    assert raw is not None
+    return [(one["body"], one.get("attributes") or {}) for one in map(json.loads, raw.decode().splitlines())]
+
+
+def test_a_run_that_fails_after_its_work_keeps_the_steps_of_the_work_and_says_where_it_failed(tmp_path: Path) -> None:
+    """Two runs on C-BRAIN read their pages for six minutes and ended
+    `no-output`, and their logs held two lines: `started` and `failed`
+    (requests 170 and 172, 2026-12-25). The steps of the work were kept
+    until the work returned and written only with a Result, so a run that
+    failed while composing its answer lost every one of them, and the
+    failure said nothing of where it happened. Each step is written as it
+    is taken, and the failure says where and why."""
+    from catcore.contracts import causes
+
+    trial = Trial(tmp_path, [reads(OTHER)], pages=[], answers=("not json", "nor this"))
+    assert trial.go() == causes.EXIT_CODES["no-output"]
+    log = _log(trial)
+    steps = [step for step, _ in log]
+    assert steps.index("started") < steps.index("page-read") < steps.index("worked") < steps.index("failed")
+    assert dict(log)["page-read"] == {"reference": OTHER, "characters": len(PAGE)}
+    assert dict(log)["failed"] == {"cause": "no-output", "at": "composing", "why": "answer-not-json"}
+    # The Result carries the cause and nothing of what was said beside it.
+    assert trial.result["failure"]["cause"] == "no-output" and "why" not in trial.result["failure"]
+
+    # A run that succeeds has each step once: they are not written a second time with its Result.
+    fine = Trial(tmp_path / "fine", [reads(OTHER)], pages=[])
+    assert fine.go() == 0
+    assert [step for step, _ in _log(fine)].count("page-read") == 1
+
+
+class Refused(Agent):
+    """An agent whose model service refuses a request partway through."""
+
+    def stream(self, state: dict, config: dict, stream_mode: str):  # type: ignore[no-untyped-def]
+        import httpx
+        import openai
+
+        for act in self.turns:
+            self.answered.append(act(self.tools))
+        yield {"messages": state["messages"]}
+        said = "Invalid 'messages[7].content': see https://example.invalid/errors for the forms a message takes."
+        raise openai.BadRequestError(
+            said, response=httpx.Response(400, request=httpx.Request("POST", "https://x")),
+            body={"message": said, "code": "invalid_value", "param": "messages[7].content"})
+
+
+def test_what_stopped_the_work_is_in_the_log_as_the_service_said_it(tmp_path: Path) -> None:
+    """Every run of two requests had its work stopped by a refusal from the
+    model service, and the log said `OpenAIInvalidRequestError` and no more:
+    which of the things a 400 can mean it was, nothing recorded (C-BRAIN,
+    2026-12-25). The service's own code, the parameter it names, and the
+    start of its message are kept, with any address left out. The answer is
+    still composed from what had been read."""
+    trial = Trial(tmp_path, [], pages=[])
+    trial.run.agent = Refused([reads(OTHER)(trial.shop)])
+    assert trial.go() == 0
+    stopped = dict(_log(trial))["working-stopped"]
+    assert stopped == {"error_class": "BadRequestError", "status": 400, "code": "invalid_value",
+                       "param": "messages[7].content",
+                       "message": "Invalid 'messages[7].content': see <address> for the forms a message takes."}
+    assert dict(_log(trial))["worked"]["stopped"] == "stopped"
+    assert [one["reference"] for one in trial.result["read"]] == [OTHER]
+
+
+def test_another_address_for_the_same_text_is_not_kept_as_another_page(tmp_path: Path) -> None:
+    """One run kept an article twice, once under its address and once under
+    that address with `?report=printable` added, and four notices from one
+    site under four more: each was listed in its Result as a page read and
+    each was shown again to the call that composed the answer (C-BRAIN,
+    r-0172-02, 2026-12-25). The same text is one page, and the agent is told
+    so, since asking for it under a third address gives the same again."""
+    trial = Trial(tmp_path, [reads(OTHER), reads(OTHER + "?report=printable")], pages=[])
+    assert trial.go() == 0
+    assert [one["reference"] for one in trial.result["read"]] == [OTHER]
+    assert "Read and kept at `pages/page-1.txt`" in trial.agent.answered[0]
+    assert "the same text as a page this run already keeps, at `pages/page-1.txt`" in trial.agent.answered[1]
+    assert [step for step, _ in _log(trial)].count("page-read") == 1
+
+
+def test_a_page_the_brief_names_under_a_second_address_is_shown_to_the_composing_call_once(tmp_path: Path) -> None:
+    """A Brief named an article and the same article with a query added.
+    The work kept it once; the call that composed the answer then read the
+    second address for itself, because the address was not one the work had
+    read, and was shown the article's 91,600 characters twice (C-BRAIN,
+    request 172, tried again 2026-12-25)."""
+    trial = Trial(tmp_path, [reads(URL)], pages=[URL, URL + "?report=printable"])
+    assert trial.go() == 0
+    assert [one["reference"] for one in trial.result["read"]] == [URL]
+    assert [one["reference"] for one in trial.shown()["pages"]] == [URL]

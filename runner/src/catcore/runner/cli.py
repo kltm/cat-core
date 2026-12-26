@@ -47,6 +47,8 @@ def _model():
     from catcore.contracts import model as contracts
     from catcore.model import ModelError, make
 
+    from .engines import RUN_RETRIES
+
     try:
         settings = contracts.ModelSettings(
             provider=os.environ["CAT_MODEL_PROVIDER"],
@@ -55,7 +57,7 @@ def _model():
             api_version=os.environ.get("CAT_MODEL_API_VERSION", ""),
             key_secret="GIVEN_TO_THE_JOB",
         )
-        return make(settings, os.environ["CAT_MODEL_KEY"])
+        return make(settings, os.environ["CAT_MODEL_KEY"], retries=RUN_RETRIES)
     except (ValueError, ModelError):
         return None
 

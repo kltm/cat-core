@@ -71,6 +71,8 @@ class Outcome:
     tokens_cached: int = 0
     #: `steps`, `seconds`, `question`, or `model:<cause>`, when the turn did not end by itself.
     stopped: str | None = None
+    #: What the model service said when it stopped the turn, for the log and nothing else.
+    model_said: dict[str, Any] = field(default_factory=dict)
     #: How long the turn took, in seconds. Kept because "fast and tactile"
     #: cannot be held to without a number: the turn record carried steps and
     #: tokens and never this (kltm, 2026-12-20).
@@ -258,6 +260,7 @@ def run(thread: Thread, system: str, model: Model, ctx: tools.Context, limits: L
         return out
     except ModelError as err:
         out.stopped = f"model:{err.cause}"
+        out.model_said = dict(err.detail)
         out.text = model_down(err.cause)
         return out
     finally:

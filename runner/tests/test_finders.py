@@ -184,3 +184,63 @@ def test_no_place_crowds_out_another() -> None:
              else "articles" for page in pages]
     assert (kinds.count("articles"), kinds.count("encyclopedia"), kinds.count("web")) == (
         finders.MOST_FROM["articles"], 1, 1)
+
+
+def test_an_address_a_search_here_gives_can_be_read_back_through_the_same_interface() -> None:
+    """A search of articles gives each one the address of its record at
+    Europe PMC, and that site answers a browser with no window with its
+    check. A Brief written from one run's findings named such an address
+    for the next run to read, and the next run was refused it (C-BRAIN,
+    request 170, 2026-12-25). The record is read through the interface the
+    search itself uses, with the article's whole text where the place holds
+    it openly."""
+    asked: list[str] = []
+    record = {"hitCount": 1, "resultList": {"result": [{
+        "id": "36371436", "source": "MED", "pmcid": "PMC9653397", "pubYear": "2022",
+        "title": "Hypothermia evoked by stimulation of medial preoptic nucleus protects the brain.",
+        "authorString": "Zhang S, Zhang X, Zhong H.", "journalInfo": {"journal": {"title": "Nature communications"}},
+        "abstractText": "Therapeutic hypothermia at 32-34 C is neuroprotective."}]}}
+    whole = (b"<article><front><article-title>Hypothermia evoked by stimulation</article-title></front>"
+             b"<body><p>Maintaining the core body temperature at normothermia during DBS abolishes "
+             b"DBS-mediated brain protection.</p></body></article>")
+
+    def place(address: str) -> tuple[int, bytes]:
+        asked.append(address)
+        if address.startswith(finders.ARTICLES):
+            return 200, json.dumps(record).encode()
+        return (200, whole) if address == finders.FULL_TEXT.format(pmcid="PMC9653397") else (500, b"")
+
+    address = "https://europepmc.org/article/MED/36371436"
+    page = finders.article(address, place, lambda: NOW)
+    assert page is not None and page.reference == address and page.read_at == NOW
+    assert page.text.startswith("Hypothermia evoked by stimulation of medial preoptic nucleus protects the brain.\n"
+                                "Zhang S, Zhang X, Zhong H\nNature communications (2022)\n\n"
+                                "Therapeutic hypothermia at 32-34 C is neuroprotective.")
+    assert "Maintaining the core body temperature at normothermia during DBS abolishes" in page.text
+    assert parse_qs(urlsplit(asked[0]).query)["query"] == ["EXT_ID:36371436 AND SRC:MED"]
+    # The other forms of the same place's addresses, by the article's own number there.
+    for other in ("https://europepmc.org/articles/PMC9653397", "https://europepmc.org/article/PMC/9653397",
+                  "https://europepmc.org/abstract/pmc/PMC9653397?fromSearch=singleResult"):
+        asked.clear()
+        assert finders.article(other, place, lambda: NOW) is not None
+        assert parse_qs(urlsplit(asked[0]).query)["query"] == ["PMCID:PMC9653397"]
+
+    # A record whose whole text the place does not give is its abstract; one with nothing is not a page.
+    def closed(address: str) -> tuple[int, bytes]:
+        return (200, json.dumps(record).encode()) if address.startswith(finders.ARTICLES) else (500, b"")
+
+    assert finders.article(address, closed, lambda: NOW, lambda _: None).text.endswith(  # type: ignore[union-attr]
+        "is neuroprotective.")
+    # An error for the whole text is asked about once more.
+    replies = [(500, b""), (200, whole)]
+    page = finders.article(address, lambda one: closed(one) if one.startswith(finders.ARTICLES) else replies.pop(0),
+                           lambda: NOW, lambda _: None)
+    assert page is not None and "abolishes" in page.text and not replies
+    assert finders.article(address, lambda _: (200, b'{"hitCount": 0, "resultList": {"result": []}}'), lambda: NOW,
+                           lambda _: None) is None
+    # Any other address is not this place's, and nothing is asked for it.
+    asked.clear()
+    for other in ("https://pmc.ncbi.nlm.nih.gov/articles/PMC9653397/", "https://europepmc.org/search?query=torpor",
+                  "https://europepmc.org/article/MED/36371436/../x"):
+        assert finders.article(other, place) is None
+    assert asked == []

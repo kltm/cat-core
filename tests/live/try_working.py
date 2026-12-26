@@ -19,6 +19,15 @@ a table is tried: the agent finds it in `given/` and computes on it.
 
 With `-e CAT_SEARCH_KEY=...`, the run may also search the open web.
 
+With `-v BRIEF.yaml:/run/brief.yaml:ro`, the Brief is that file and TASK is
+not read (give `-`): it is how a request that went wrong on an installation
+is tried again as it was, with the pages it named. A request's Brief is in
+its repository, at `brief/RUN_ID/brief.yaml`.
+
+Each step of the work is printed as it is taken, with the seconds since the
+start: what stopped a phase is then on the screen with what the model
+service said of it.
+
 It asks the model (which costs what a short run costs), and changes nothing
 anywhere but OUT_DIR, where it leaves the pages it read, the data it kept,
 and the Result. The key is read from its file and printed nowhere.
@@ -51,7 +60,7 @@ RUN_DIR = f"runs/{RUN}"
 def main(task: str, minutes: float, which: str = "reader", out: Path = Path("/out")) -> int:
     settings = parse(Path("/run/settings.yaml").read_text(), "Settings").model
     key = Path("/run/model-key").read_text().strip()
-    asked = make(settings, key)
+    asked = make(settings, key, retries=engines.RUN_RETRIES)
     chat = builder.chat_model(provider=str(settings.provider), endpoint=settings.endpoint,
                              deployment=settings.deployment, api_version=settings.api_version, key=key)
     brief = contracts.Brief(
@@ -60,6 +69,8 @@ def main(task: str, minutes: float, which: str = "reader", out: Path = Path("/ou
         runner_class="Researcher" if which == "reader" else "Explorer", latitude="narrow",
         limits=contracts.Limits(time_s=int(minutes * 60)),
         written_by=contracts.Actor(actor_class="cat", account="example-cat[bot]"))
+    if Path("/run/brief.yaml").is_file():
+        brief = parse(Path("/run/brief.yaml").read_text(), "Brief")
 
     search_key = os.environ.get("CAT_SEARCH_KEY", "").strip()
     find = (functools.partial(finders.find, post=finders.poster(search_key)) if search_key else finders.find)
@@ -76,24 +87,34 @@ def main(task: str, minutes: float, which: str = "reader", out: Path = Path("/ou
 
     shop = Workshop()
     began = time.monotonic()
+    notes: list[dict] = []
+
+    def noted(step: str, **said: object) -> None:
+        notes.append({"step": step, **said})
+        print(f"{time.monotonic() - began:6.0f}s {step} {json.dumps(said, ensure_ascii=False)[:600]}", flush=True)
+
     found = investigate.investigate(
         brief, chat=chat, workshop=shop, read_page=engines.fetch, find=find,
         over=lambda: time.monotonic() - began > 0.5 * minutes * 60,
-        given=given, web=bool(search_key), asked=asked)
+        given=given, web=bool(search_key), asked=asked, noted=noted)
     print(f"\n=== the working phase, in {time.monotonic() - began:.0f}s ===", flush=True)
     print(f"stopped={found.stopped!r} pages_read={len(found.pages)} data_kept={len(found.artifacts)} "
           f"model_calls={found.model_calls} tokens_in={found.tokens_in} tokens_out={found.tokens_out}", flush=True)
-    print("what it noted:", json.dumps(found.notes), flush=True)
+    print(f"steps noted: {len(notes)}", flush=True)
     print("pages:", [one.reference for one in found.pages], flush=True)
     print("data kept:", json.dumps(found.artifacts), flush=True)
     print("\n--- its own account of what it did ---\n" + (found.account or "(it said nothing)"), flush=True)
 
     composed = time.monotonic()
     pages, did = list(found.pages), investigate.did(found)
-    if which == "explorer":
-        work = inquiry.explorer(brief, engines.fetch, RUN_DIR, asked, find, given, worked=pages, did=did)
-    else:
-        work = engines.reader(brief, engines.fetch, RUN_DIR, asked, given=given, found=pages, did=did)
+    try:
+        if which == "explorer":
+            work = inquiry.explorer(brief, engines.fetch, RUN_DIR, asked, find, given, worked=pages, did=did)
+        else:
+            work = engines.reader(brief, engines.fetch, RUN_DIR, asked, given=given, found=pages, did=did)
+    except engines.EngineFailure as failure:
+        print(f"\n=== the answer could not be composed: {failure.cause} {failure.detail}", flush=True)
+        return 1
     found.merge_into(work)
     print(f"\n=== the answer, composed in {time.monotonic() - composed:.0f}s ===", flush=True)
     print("summary:", work.summary, flush=True)

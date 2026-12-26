@@ -10,7 +10,10 @@ is a setting; what is specific to a provider stays in its own module here.
 
 A failure is a `ModelError` whose `cause` is one of the fixed causes a run
 can report about itself (`catcore.contracts.causes`): the provider's own
-error text is never passed on.
+error text is never passed on to a person or to a model. What the provider
+said is kept beside the cause as `detail`, for a log and nothing else
+(`said_of`), since a cause of `unknown` with nothing beside it cannot be
+acted on by whoever reads the log.
 
 A caller that gives the model tools takes one step of a conversation at a
 time (`step`): what was said so far goes in, and what comes back is text, or
@@ -20,6 +23,7 @@ and takes the next step.
 from __future__ import annotations
 
 import json as json_module
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -36,15 +40,48 @@ class Answer:
     tokens_out: int = 0
     #: How much of `tokens_in` the service had kept from an earlier call.
     tokens_cached: int = 0
+    #: The model used all the room it could be given and was stopped there:
+    #: `text` is what it had written by then, which may be nothing.
+    cut_short: bool = False
 
 
 class ModelError(Exception):
     """The model could not be asked. `cause` is one of: model-timeout,
-    rate-limit, service-error, quota, setup, unknown."""
+    rate-limit, service-error, quota, setup, no-output, unknown. `detail`
+    is what the provider said of it, for a log: never shown to a person or
+    given to a model."""
 
-    def __init__(self, cause: str) -> None:
+    def __init__(self, cause: str, detail: dict[str, Any] | None = None) -> None:
         super().__init__(cause)
         self.cause = cause
+        self.detail: dict[str, Any] = dict(detail or {})
+
+
+_ADDRESS = re.compile(r"https?://\S+")
+
+
+def said_of(err: BaseException) -> dict[str, Any]:
+    """What an error says of itself, for a log: its class, and where it is
+    a model service's refusal, the status, the service's own code for it,
+    the parameter it names, and the start of its message.
+
+    A log that keeps the class alone cannot be acted on. Every run of one
+    request stopped its work on `OpenAIInvalidRequestError` and nothing
+    anywhere said which of the dozen things a 400 can mean it was (C-BRAIN,
+    requests 170 and 172, 2026-12-25). The message is bounded, and an
+    address in it is left out: it names the installation's own endpoint."""
+    if isinstance(err, ModelError):
+        return {"error_class": "ModelError", "cause": err.cause, **err.detail}
+    shown: dict[str, Any] = {"error_class": type(err).__name__}
+    for name, key in (("status_code", "status"), ("code", "code"), ("param", "param"), ("type", "type")):
+        value = getattr(err, name, None)
+        if isinstance(value, str | int) and not isinstance(value, bool) and str(value):
+            shown[key] = value if isinstance(value, int) else value[:80]
+    message = getattr(err, "message", None)
+    message = message if isinstance(message, str) else str(err)
+    if message:
+        shown["message"] = _ADDRESS.sub("<address>", " ".join(message.split()))[:400]
+    return shown
 
 
 @dataclass(frozen=True)
@@ -89,6 +126,8 @@ class Step:
     tokens_out: int = 0
     #: How much of `tokens_in` the service had kept from an earlier call.
     tokens_cached: int = 0
+    #: The model used all the room it could be given and was stopped there.
+    cut_short: bool = False
 
 
 class Model(Protocol):
@@ -160,16 +199,20 @@ def make(settings: contracts.ModelSettings, key: str, *, timeout_s: float = 420,
 
 
 def ask_json(model: Model, system: str, user: str, *, max_tokens: int = 4000, attempts: int = 2) -> dict[str, Any]:
-    """Ask for a JSON object, and ask again when what comes back is not one."""
+    """Ask for a JSON object, and ask again when what comes back is not one.
+    `max_tokens` is the room for the answer; the model's own reasoning is
+    given room beside it by the provider's module."""
+    cut_short = False
     for _ in range(attempts):
         answer = model.ask(system, user, json=True, max_tokens=max_tokens)
+        cut_short = bool(getattr(answer, "cut_short", False))
         try:
             data = json_module.loads(answer.text)
         except ValueError:
             continue
         if isinstance(data, dict):
             return data
-    raise ModelError("no-output")
+    raise ModelError("no-output", {"why": "answer-cut-short" if cut_short else "answer-not-json"})
 
 
 @dataclass

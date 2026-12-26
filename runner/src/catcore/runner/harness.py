@@ -119,7 +119,7 @@ class Run:
             engine.working = self._working(envelope, given, guides)
             work = engine.work(brief, self.read_page, run_dir)
         except engines.EngineFailure as failure:
-            return self._failed(envelope, run_dir, failure.cause)
+            return self._failed(envelope, run_dir, failure.cause, failure.detail)
 
         commit = self._push(envelope, run_dir, work, attempts=1)
         if commit is None:
@@ -133,7 +133,7 @@ class Run:
             try:
                 work = engine.answer(brief, self.read_page, run_dir, failed)
             except engines.EngineFailure as failure:
-                return self._failed(envelope, run_dir, failure.cause)
+                return self._failed(envelope, run_dir, failure.cause, failure.detail)
             commit = self._push(envelope, run_dir, work, attempts=2)
             verdict = self._wait(envelope, commit) if commit else None
 
@@ -192,9 +192,9 @@ class Run:
             if not written.tests:
                 raise acceptance.NoTests("no-output")
         except engines.EngineFailure as failure:
-            return self._failed(envelope, run_dir, failure.cause)
+            return self._failed(envelope, run_dir, failure.cause, failure.detail)
         except acceptance.NoTests as failure:
-            return self._failed(envelope, run_dir, failure.cause)
+            return self._failed(envelope, run_dir, failure.cause, failure.detail)
 
         def push_tests() -> str | None:
             # Before the building: what is built is checked against this copy and no other.
@@ -220,7 +220,7 @@ class Run:
                                   over=lambda: used() > 0.5 * limit, given=given, kits=guides, earlier=earlier,
                                   agent=self.agent, tests_s=tests_s, asked=self.asked)
         except engines.EngineFailure as failure:
-            return self._failed(envelope, run_dir, failure.cause)
+            return self._failed(envelope, run_dir, failure.cause, failure.detail)
         work = builder.as_work(built, written, brief, self.asked, run_dir)
         commit = self._push(envelope, run_dir, work, attempts=1)
         if commit is None:
@@ -255,7 +255,7 @@ class Run:
                                       sent_back=[*failed, *reasons], fresh=False, agent=self.agent, tests_s=tests_s,
                                       asked=self.asked)
             except engines.EngineFailure as failure:
-                return self._failed(envelope, run_dir, failure.cause)
+                return self._failed(envelope, run_dir, failure.cause, failure.detail)
             work = builder.as_work(built, written, brief, self.asked, run_dir)
             if added:
                 work.files.update({path.removeprefix(f"{run_dir}/"): content for path, content in work.listed.items()})
@@ -300,9 +300,9 @@ class Run:
                     brief, chat=chat, workshop=workshop, read_page=self.read_page, find=self.find,
                     over=lambda: self.clock() - self.began > 0.5 * limit, beat=self._status,
                     given=given, kits=guides, earlier=self._earlier(envelope), web=self.searches_the_web,
-                    agent=self.agent, asked=self.asked)
+                    agent=self.agent, asked=self.asked, noted=self._note)
             except engines.EngineFailure as failure:
-                self._note("worked-not", cause=failure.cause)
+                self._note("worked-not", **{**failure.detail, "cause": failure.cause})
                 return None
 
         return working
@@ -509,11 +509,14 @@ class Run:
         self._note("pushed", commit=commit)
         return commit
 
-    def _failed(self, envelope: model.LaunchEnvelope, run_dir: str, cause: str) -> int:
-        """The engine could not do the work: say so, with the cause."""
+    def _failed(self, envelope: model.LaunchEnvelope, run_dir: str, cause: str,
+                detail: dict[str, Any] | None = None) -> int:
+        """The engine could not do the work: say so, with the cause. What
+        was said of it where it happened goes in the log beside the cause,
+        and nowhere else: the Result carries the cause alone."""
         code = causes.EXIT_CODES.get(cause, causes.EXIT_CODES["unknown"])
         cause = cause if cause in causes.EXIT_CODES else "unknown"
-        self._note("failed", cause=cause)
+        self._note("failed", **{**(detail or {}), "cause": cause})
         result = self._result(envelope, failure={"cause": cause, "exit_code": code,
                                                  "failed_after_s": int(self.clock() - self.began)})
         self.repository.commit(self._files(envelope, run_dir, result, {}), f"Run {self.run_id} could not finish")

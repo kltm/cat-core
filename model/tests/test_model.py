@@ -139,7 +139,7 @@ def test_a_model_is_asked_by_the_request_its_settings_name() -> None:
 
 
 def test_the_responses_request_gives_a_caller_what_the_other_does() -> None:
-    from catcore.model import Call, Said, Tool
+    from catcore.model import Call, Said, Tool, azure
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
     usage = {"input_tokens": 900, "output_tokens": 30, "total_tokens": 930, "input_token_details": {"cache_read": 700}}
@@ -163,9 +163,9 @@ def test_the_responses_request_gives_a_caller_what_the_other_does() -> None:
     assert (first.tokens_in, first.tokens_out, first.tokens_cached) == (900, 30, 700)
     asked, given = model.chat.asked[0]
     assert [type(one) for one in asked] == [SystemMessage, HumanMessage]
-    # The least a call is given holds here too: a small ceiling returns
-    # nothing from a model that reasons first.
-    assert given == {"max_tokens": 4000}
+    # Room to reason is beside the room for the answer here too: a small
+    # ceiling returns nothing from a model that reasons first.
+    assert given == {"max_tokens": 200 + azure.ROOM_TO_THINK}
     assert model.chat.bound[0] == ("tools", [{"type": "function", "function": {
         "name": "read_request", "description": "Read one request.", "parameters": {"type": "object"}}}])
 
@@ -198,3 +198,143 @@ def test_the_responses_request_answers_one_question_and_fails_as_the_other_does(
     with pytest.raises(ModelError) as caught:
         model.ask("s", "u")
     assert caught.value.cause == "rate-limit" and "slow down" not in str(caught.value)
+
+
+class _Completions:
+    """A stand-in for the chat-completions client: it keeps the room each
+    call was given and gives back what it was handed."""
+
+    def __init__(self, replies: list) -> None:
+        self.replies, self.rooms = replies, []
+        self.chat = self
+        self.completions = self
+
+    def create(self, **request: object):
+        self.rooms.append(request["max_completion_tokens"])
+        made = self.replies.pop(0)
+        if isinstance(made, Exception):
+            raise made
+        return made
+
+
+def _reply(text: str, finish: str = "stop", tokens_in: int = 100, tokens_out: int = 50):
+    from types import SimpleNamespace as Of
+
+    return Of(choices=[Of(finish_reason=finish, message=Of(content=text, tool_calls=None))], model="a-model",
+              usage=Of(prompt_tokens=tokens_in, completion_tokens=tokens_out))
+
+
+def _refusal(message: str, status: int = 400, **body: object):
+    import httpx
+    import openai
+
+    return openai.BadRequestError(message, response=httpx.Response(status, request=httpx.Request("POST", "https://x")),
+                                  body={"message": message, **body})
+
+
+def test_a_call_has_room_to_reason_beside_its_answer_and_is_made_again_with_more_when_cut_short() -> None:
+    """A reasoning deployment spends its budget on reasoning first, and an
+    answer appears only if room is left. The call that composes a
+    Researcher's answer asked for 6000 and was given 6000: replayed on the
+    pages of C-BRAIN's request 172, two calls of four came back empty with
+    all of it spent on reasoning, and two runs of three ended `no-output`
+    (2026-12-25). The caller's figure is the answer's room; the room to
+    reason is beside it, and a cut-short call is made again with twice the
+    room, since the same room is the same throw of the dice."""
+    from catcore.model import azure
+
+    model = make(SETTINGS.model, "not-a-real-key")
+    model._client = _Completions([_reply("", "length", 900, 22000), _reply('{"ok": true}', "stop", 900, 7000)])
+    answer = model.ask("s", "u", json=True, max_tokens=6000)
+    assert model._client.rooms == [6000 + azure.ROOM_TO_THINK, 2 * (6000 + azure.ROOM_TO_THINK)]
+    assert answer.text == '{"ok": true}' and not answer.cut_short
+    assert (answer.tokens_in, answer.tokens_out) == (1800, 29000), "a call that was cut short was paid for too"
+    assert azure.ROOM_TO_THINK >= 8000, "measured there: up to 4097 tokens of reasoning, and 6000 was not enough"
+
+    # Cut short every time: what there is comes back, said to be cut short, after a bounded number of calls.
+    model._client = _Completions([_reply("", "length") for _ in range(azure.ROOMS)])
+    answer = model.ask("s", "u", max_tokens=100)
+    assert answer.cut_short and answer.text == "" and len(model._client.rooms) == azure.ROOMS
+    # And the JSON helper says why it gave up, for the log.
+    model._client = _Completions([_reply('{"a": ', "length") for _ in range(2 * azure.ROOMS)])
+    with pytest.raises(ModelError) as caught:
+        ask_json(model, "s", "u")
+    assert caught.value.cause == "no-output" and caught.value.detail == {"why": "answer-cut-short"}
+    with pytest.raises(ModelError) as caught:
+        ask_json(Scripted(answers=["nope", "nope"]), "s", "u")
+    assert caught.value.detail == {"why": "answer-not-json"}
+
+    # A step with tools is given room the same way.
+    from catcore.model import Said
+
+    model._client = _Completions([_reply("", "length"), _reply("done")])
+    step = model.step("s", [Said(role="person", text="u")], [], max_tokens=4000)
+    assert step.text == "done" and not step.cut_short and len(model._client.rooms) == 2
+
+
+def test_a_deployment_is_never_asked_for_more_than_it_says_it_writes() -> None:
+    """Both of the first installation's deployments write at most 128000
+    tokens in a call and refuse a request for more by saying so (asked,
+    2026-12-25); an older deployment gives far less. What a deployment says
+    is kept, and it is not asked for more again."""
+    from catcore.model import azure
+
+    said = ("max_tokens is too large: 28000. This model supports at most 16384 completion tokens, "
+            "whereas you provided 28000.")
+    model = make(SETTINGS.model, "not-a-real-key")
+    model._client = _Completions([_refusal(said, param="max_tokens", code="invalid_value"), _reply("ok")])
+    assert model.ask("s", "u", max_tokens=12_000).text == "ok"
+    assert model._client.rooms == [12_000 + azure.ROOM_TO_THINK, 16384] and model._most == 16384
+    # Cut short at the most it gives: it is not asked again, since there is no more room to give.
+    model._client = _Completions([_reply("half an ans", "length")])
+    answer = model.ask("s", "u", max_tokens=12_000)
+    assert answer.cut_short and answer.text == "half an ans" and model._client.rooms == [16384]
+    # A refusal that says the same thing twice is a failure, not a loop.
+    model = make(SETTINGS.model, "not-a-real-key")
+    model._client = _Completions([_refusal(said), _refusal(said)])
+    with pytest.raises(ModelError) as caught:
+        model.ask("s", "u")
+    assert caught.value.cause == "unknown" and len(model._client.rooms) == 2
+
+
+def test_what_the_service_said_is_kept_for_a_log_and_is_not_in_the_failure_a_caller_shows() -> None:
+    """A cause of `unknown` with nothing beside it cannot be acted on. Every
+    run of two requests stopped its work on a refusal from the model service
+    and the log held the error's class alone (C-BRAIN, requests 170 and 172,
+    2026-12-25). What the service said is kept as the failure's `detail`;
+    the failure as a caller shows it is still the cause and nothing else."""
+    from catcore.model import said_of
+
+    refused = _refusal("The response was filtered: see https://example.invalid/policies?id=1 for why.",
+                       code="content_filter", param="prompt", type="invalid_request_error")
+    model = make(SETTINGS.model, "not-a-real-key")
+    model._client = _Completions([refused])
+    with pytest.raises(ModelError) as caught:
+        model.ask("s", "u")
+    failure = caught.value
+    assert str(failure) == "unknown" and failure.cause == "unknown"
+    assert failure.detail == {"error_class": "BadRequestError", "status": 400, "code": "content_filter",
+                              "param": "prompt", "type": "invalid_request_error",
+                              "message": "The response was filtered: see <address> for why."}
+    assert said_of(failure) == {"error_class": "ModelError", "cause": "unknown", **failure.detail}
+    # Any other error says its class and the start of what it says, bounded.
+    shown = said_of(ValueError("x" * 2000))
+    assert shown["error_class"] == "ValueError" and len(shown["message"]) == 400
+
+
+def test_the_responses_request_is_given_room_the_same_way() -> None:
+    from catcore.model import azure
+    from langchain_core.messages import AIMessage
+
+    def reply(text: str, cut: bool) -> AIMessage:
+        return AIMessage(content=text, usage_metadata={"input_tokens": 20, "output_tokens": 40, "total_tokens": 60},
+                         response_metadata={"status": "incomplete", "finish_reason": "incomplete",
+                                            "incomplete_details": {"reason": "max_output_tokens"}} if cut else {})
+
+    model = _responses([reply("", True), reply("an answer", False)])
+    answer = model.ask("s", "u", max_tokens=2000)
+    assert answer.text == "an answer" and not answer.cut_short and (answer.tokens_in, answer.tokens_out) == (40, 80)
+    assert [given["max_tokens"] for _, given in model.chat.asked] == [2000 + azure.ROOM_TO_THINK,
+                                                                      2 * (2000 + azure.ROOM_TO_THINK)]
+    model = _responses([reply("", True) for _ in range(azure.ROOMS)])
+    assert model.step("s", [], []).cut_short

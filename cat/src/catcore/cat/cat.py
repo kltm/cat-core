@@ -850,6 +850,7 @@ class Cat:
         self.log.write("turn", request=request, run_id=run_id,
                        started_by="a person" if message is not None else "an event",
                        said="something" if out.text else "nothing", reason=out.silent, stopped=out.stopped,
+                       model_said=out.model_said or None,
                        steps=out.steps, seconds=out.seconds, asides=out.asides,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads, wrote=ctx.writes,
@@ -1240,6 +1241,7 @@ class Cat:
                     self.log.write("choice not recorded", line=lead.get("line"),
                                    error_class=type(err).__name__)
             self.log.write("cycle", cycle=made.cycle, started_by=woke_on, stopped=out.stopped, steps=out.steps,
+                           model_said=out.model_said or None,
                            seconds=out.seconds, picture=reading or None,
                            tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                            read=ctx.reads, wrote=ctx.writes,
@@ -1535,7 +1537,7 @@ class Cat:
             else:
                 self._says({"you_wrote_a_report": wrote}, place, listen=kind == "meeting")
         self.log.write("report", report=kind, recorded=number is not None, at=number, after=after or None,
-                       stopped=out.stopped, steps=out.steps, seconds=out.seconds,
+                       stopped=out.stopped, model_said=out.model_said or None, steps=out.steps, seconds=out.seconds,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads,
                        wrote_its_own=bool(ctx.reported))
@@ -1609,7 +1611,7 @@ class Cat:
             self._tell(words, place, listen=listen)
         self.store.save(thread)
         self.log.write("said", about=about, said="something" if words else "nothing", reason=out.silent,
-                       stopped=out.stopped, steps=out.steps, seconds=out.seconds,
+                       stopped=out.stopped, model_said=out.model_said or None, steps=out.steps, seconds=out.seconds,
                        tokens_in=out.tokens_in, tokens_out=out.tokens_out, tokens_cached=out.tokens_cached,
                        read=ctx.reads)
 

@@ -91,7 +91,7 @@ class Plain:
         except ModelError as err:
             tried = self._read_failures[source.node_id] = self._read_failures.get(source.node_id, 0) + 1
             self.note("reading-failed", request={"repository": self.ledger_name, "number": view.number},
-                      cause=err.cause, attempt=tried)
+                      cause=err.cause, attempt=tried, model_said=err.detail or None)
             if tried < READ_ATTEMPTS:
                 self._waiting = True  # the timer comes back to it
                 return
@@ -163,5 +163,5 @@ class Plain:
         except ModelError as err:
             self._waiting = True
             self.note("directive-not-read", request={"repository": self.ledger_name, "number": view.number},
-                      cause=err.cause)
+                      cause=err.cause, model_said=err.detail or None)
             return None

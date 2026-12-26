@@ -28,7 +28,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from .engines import Page, text_of
+from .engines import MAX_PAGE_BYTES, Page, text_of
 
 #: An address -> the reply's HTTP status and bytes. Status 0: the place was not reached.
 Get = Callable[[str], tuple[int, bytes]]
@@ -36,6 +36,13 @@ Get = Callable[[str], tuple[int, bytes]]
 Post = Callable[[str, dict[str, Any]], tuple[int, bytes]]
 
 ARTICLES = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+#: The whole text of an article the same place holds openly, by the article's number there.
+FULL_TEXT = "https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
+#: The addresses of one record at that place: the form a search here gives
+#: (`article_address`), and the forms people give for the same record.
+_A_RECORD = re.compile(r"https?://(?:www\.)?europepmc\.org/(?:article|abstract)/([A-Za-z]{2,6})/([A-Za-z0-9.]{1,40})/?"
+                       r"(?:[?#]\S*)?")
+_AN_OPEN_ARTICLE = re.compile(r"https?://(?:www\.)?europepmc\.org/articles?/(PMC[0-9]{1,12})/?(?:[?#]\S*)?")
 ENCYCLOPEDIA = "https://en.wikipedia.org/w/api.php"
 WEB = "https://api.tavily.com/search"
 CLIENT = "cat-core-runner/0.1 (https://github.com/kltm/cat-core)"
@@ -157,18 +164,67 @@ def articles(keywords: Any, ask: Asking | None = None, now: Callable[[], str] = 
         if not isinstance(one, dict):
             continue
         source, number = str(one.get("source") or ""), str(one.get("id") or "")
-        abstract = text_of(str(one.get("abstractText") or ""))
-        if not re.fullmatch(r"[A-Z]{2,6}", source) or not re.fullmatch(r"[A-Za-z0-9.]{1,40}", number) or not abstract:
+        text = _record_text(one)
+        if not re.fullmatch(r"[A-Z]{2,6}", source) or not re.fullmatch(r"[A-Za-z0-9.]{1,40}", number) or not text:
             continue
-        info = one.get("journalInfo") if isinstance(one.get("journalInfo"), dict) else {}
-        journal = info["journal"].get("title") if isinstance(info.get("journal"), dict) else None
-        year = f"({one['pubYear']})" if one.get("pubYear") else ""
-        heading = [text_of(str(one.get("title") or "")), str(one.get("authorString") or "").rstrip("."),
-                   " ".join(part for part in (str(journal or ""), year) if part)]
-        text = "\n".join([*(line for line in heading if line), "", abstract])
         pages.append(Page(reference=f"https://europepmc.org/article/{source}/{number}",
                           text=text[:MAX_FOUND_CHARS], read_at=now()))
     return pages
+
+
+def _record_text(one: dict[str, Any]) -> str:
+    """One record as text: its title, who wrote it, where it appeared, and
+    its abstract. Nothing where it has no abstract."""
+    abstract = text_of(str(one.get("abstractText") or ""))
+    if not abstract:
+        return ""
+    info = one.get("journalInfo") if isinstance(one.get("journalInfo"), dict) else {}
+    journal = info["journal"].get("title") if isinstance(info.get("journal"), dict) else None
+    year = f"({one['pubYear']})" if one.get("pubYear") else ""
+    heading = [text_of(str(one.get("title") or "")), str(one.get("authorString") or "").rstrip("."),
+               " ".join(part for part in (str(journal or ""), year) if part)]
+    return "\n".join([*(line for line in heading if line), "", abstract])
+
+
+def article(reference: str, fetch: Get = get, now: Callable[[], str] = _stamp,
+            sleep: Callable[[float], None] = time.sleep) -> Page | None:
+    """The record an address at the articles' place names, read through the
+    place's own interface for programs: what a search here gives of it, and
+    after that the article's whole text where the place holds it openly.
+    None when the address is not one of its records, or the place gave
+    nothing for it: the address is then read as any other is.
+
+    A search here gives each article the address of its record at that
+    place, and that site refuses a browser with no window. So an address
+    this system handed out could not be read back by it: a Brief written
+    from one run's findings named such an address for the next run to read,
+    which was refused it (C-BRAIN, request 170, 2026-12-25; the site's page
+    was asked from the image the same day and answered with its check)."""
+    record, open_one = _A_RECORD.fullmatch(reference), _AN_OPEN_ARTICLE.fullmatch(reference)
+    if record is not None and record.group(1).upper() != "PMC":
+        query = f"EXT_ID:{record.group(2)} AND SRC:{record.group(1).upper()}"
+    elif record is not None or open_one is not None:
+        number = record.group(2) if record is not None else open_one.group(1)  # type: ignore[union-attr]
+        query = "PMCID:" + (number if number.upper().startswith("PMC") else f"PMC{number}").upper()
+    else:
+        return None
+    found = Asking(fetch, sleep)(ARTICLES + "?" + urlencode({"query": query, "format": "json", "resultType": "core",
+                                                              "pageSize": 1}))
+    listed = (found.get("resultList") or {}).get("result") if found and isinstance(found.get("resultList"), dict) else None
+    one = listed[0] if isinstance(listed, list) and listed and isinstance(listed[0], dict) else {}
+    text = _record_text(one)
+    held = str(one.get("pmcid") or "")
+    if re.fullmatch(r"PMC[0-9]{1,12}", held):
+        status, raw = fetch(FULL_TEXT.format(pmcid=held))
+        if status != 200:
+            # The place answers with an error (500) for an article it does not hold openly, and
+            # now and then for one it does (asked 2026-12-25): asked once more, as a search is.
+            sleep(AGAIN_AFTER_S)
+            status, raw = fetch(FULL_TEXT.format(pmcid=held))
+        whole = text_of(raw.decode("utf-8", errors="replace")) if status == 200 else ""
+        if whole:
+            text = "\n\n".join(part for part in (text, whole) if part)
+    return Page(reference=reference, text=text[:MAX_PAGE_BYTES], read_at=now()) if text else None
 
 
 def encyclopedia(phrase: Any, ask: Asking | None = None, now: Callable[[], str] = _stamp) -> list[Page] | None:

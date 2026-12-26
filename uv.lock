@@ -265,6 +265,8 @@ source = { editable = "runner" }
 dependencies = [
     { name = "cat-core-contracts" },
     { name = "cat-core-model" },
+    { name = "openpyxl" },
+    { name = "pypdf" },
 ]
 
 [package.optional-dependencies]
@@ -279,6 +281,8 @@ requires-dist = [
     { name = "cat-core-model", editable = "model" },
     { name = "deepagents", marker = "extra == 'builder'", specifier = "==0.6.8" },
     { name = "langchain-openai", marker = "extra == 'builder'", specifier = "==1.8.5" },
+    { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pypdf", specifier = ">=5" },
 ]
 provides-extras = ["builder"]
 

@@ -309,3 +309,33 @@ def test_a_page_is_looked_at_for_the_builder_and_a_picture_of_it_is_kept_with_wh
     assert "result.picture-not-as-named" in validate(result, kind="Result", context=Context(read_file=kept.get)).names()
     elsewhere = {**result, "picture": {"path": "runs/r-0046-01/product/index.png", "sha256": work.picture["sha256"]}}
     assert "result.picture-out-of-place" in validate(elsewhere, kind="Result").names()
+
+
+def test_a_file_that_is_not_text_is_said_to_be_so_and_is_never_given_to_the_model_as_a_file(shop: Workshop) -> None:
+    """The framework's file tool gives back a file that is not text as the
+    file itself, for a model that takes files. The model service the runs
+    ask takes text and pictures as a tool's result and refuses anything
+    else; and since every step sends the whole conversation again, it then
+    refuses every step after, so the work ends there. Asked of the first
+    installation's deployment on 2026-12-25, a PDF and a spreadsheet were
+    each refused (`Invalid value: 'file'`), with the class of error that
+    ended the work of its run r-0172-02, on a Brief that sent it after an
+    article's supplementary PDFs. The agent is told the file is not text,
+    and how to get at what it holds."""
+    from deepagents.backends.sandbox import BaseSandbox
+
+    assert shop.open()
+    backend = builder._backend(shop)
+    shop.put({"paper.pdf": b"%PDF-1.4\n\xff\xfe binary \x00", "table.xlsx": b"PK\x03\x04\x00\xff\xfe",
+              "named.pdf": b"only text, named as a PDF", "notes.txt": b"plain words\n",
+              "figure.png": b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"}, shop.product)
+    for name in ("paper.pdf", "table.xlsx", "named.pdf"):
+        got = backend.read(str(shop.product / name))
+        assert got.error == builder.NOT_TEXT and got.file_data is None, name
+    assert "plain words" in str(backend.read(str(shop.product / "notes.txt")).file_data)
+    # A picture is taken by the service as a tool's result (asked the same day), and is given as it was.
+    picture = backend.read(str(shop.product / "figure.png"))
+    assert picture.error is None and picture.file_data["encoding"] == "base64"  # type: ignore[index]
+    # What is guarded against is the framework's own answer for such a file: the file itself.
+    plain = BaseSandbox.read(backend.default, str(shop.product / "table.xlsx"))
+    assert plain.error is None and plain.file_data["encoding"] == "base64"  # type: ignore[index]

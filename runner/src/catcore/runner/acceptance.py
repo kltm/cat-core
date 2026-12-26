@@ -221,9 +221,10 @@ def hear(asked: Model, brief: model.Brief, written: Written, test_id: str, objec
 class NoTests(Exception):
     """The tests could not be written. `cause` is one of the causes a run can report."""
 
-    def __init__(self, cause: str) -> None:
+    def __init__(self, cause: str, detail: dict[str, Any] | None = None) -> None:
         super().__init__(cause)
         self.cause = cause
+        self.detail: dict[str, Any] = dict(detail or {})
 
 
 def _sha(content: bytes) -> str:
@@ -289,7 +290,7 @@ def write(brief: model.Brief, asked: Model, *, run_id: str, brief_ref: dict[str,
     try:
         answer = ask_json(asked, system, json.dumps(shown, ensure_ascii=False), max_tokens=12_000)
     except ModelError as err:
-        raise NoTests(err.cause) from None
+        raise NoTests(err.cause, {"at": "writing-tests", **err.detail}) from None
     tests: list[dict[str, Any]] = list(so_far.tests) if so_far is not None else []
     files: dict[str, bytes] = dict(so_far.files) if so_far is not None else {}
     returns = {r.name for r in brief.required_returns or []}

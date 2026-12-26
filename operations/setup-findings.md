@@ -666,3 +666,30 @@ own tests where one is available.
   remembered window: this was carried for twelve days as a fixed half hour
   with nothing saying why, and read to the operator as a rule nobody had
   made.
+
+## Runs that read their pages and returned nothing (2026-12-25)
+
+Two requests for a Researcher gave one result in four runs. What had been
+assumed, and what was found by asking each thing itself (`CLAUDE.md` has
+what was done about each, under `v1.0.0-rc36`):
+
+| Assumed | What held |
+|---|---|
+| The floor under every call (`rc4`) had settled how much room a model has | It settled the callers beneath the floor. The composing call asked for more than the floor and was given exactly that, for reasoning and answer together: two calls of four came back empty. |
+| A failed run's log says why it failed | It held `started` and `failed`. The steps of the work were written only with a Result, and an error was kept by its class alone. |
+| What stopped the work of a run can be found afterwards | The run's machine is deleted and the message was never written down. It was found by reading the agent framework's file tool, which gives a file that is not text back as the file, and asking the deployment whether it takes one: it does not. |
+| When the machine's script runs, the container tool is still installing (the script's own comment) | cloud-init's package step is the first of its last stage and its scripts are near the end, read from `/etc/cloud/cloud.cfg` on a host of the same release. A machine without the tool is one where that step failed, and waiting brings nothing. |
+| An answer with status 200 is the page | Six of one run's 22 pages were a site's notice that it was checking the client. |
+| An address a search here gives is one a run can read | The search gives the record's address at Europe PMC, and that site refuses a browser with no window. |
+| A run reads PDFs | It read none: a download was "not reached", and the bytes were then refused as too large or decoded as text. |
+| One try that goes well shows the thing works | Three tries at one Brief ended three ways: by itself, on the service's limit of tokens a minute, and on the limit of steps. |
+
+- **What a site answers depends on where it is asked from.** The addresses
+  were tried from a workstation, in the runner's image. An installation's
+  machines are in a cloud, and a site may refuse there what it serves here.
+- **One run's work takes in about 300,000 tokens a minute**, and 1.7 to 3.9
+  million in all, because each step sends the whole conversation again and
+  the conversation holds what was read. Two at once met the deployment's
+  limit of tokens a minute. A run now waits on that limit; how many runs a
+  deployment carries at once is its capacity at the provider, which is the
+  operator's to set, and the group's grant says how many cat may start.

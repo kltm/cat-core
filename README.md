@@ -10,7 +10,7 @@ A group runs the system from a `cat-operations` repository in its own
 organization, which names one release of this repository. Nothing here is
 specific to a group.
 
-**State: `v1.0.0-rc34`.** Everything the design names is built and runs on
+**State: `v1.0.0-rc36`.** Everything the design names is built and runs on
 the first installation: the contracts and their validator, the blackboard
 service and the state table it enacts, six runner classes across three
 runtimes, cat in Slack with its own store and its own notebook, autonomous
@@ -20,8 +20,11 @@ Since `rc1`: cat keeps light kittens of its own for a lookup; heat is a
 judgement written as a mark; cat is one mind in its threads and its cycles;
 an operator on the host can see and clear whatever holds cat; a group can
 have a read-only page of what cat has been doing, served to its people
-behind their sign-in; and how cat speaks is its SOUL's, a document a group
-writes, with one shipped for a group that has none.
+behind their sign-in; how cat speaks is its SOUL's, a document a group
+writes, with one shipped for a group that has none; and a run reads a PDF
+or a spreadsheet as it reads a page, waits on an outside service's queue
+and on the model service's limits, and leaves a log that says what stopped
+it when something did.
 
 What the `rc` carries: the live pass has not been read through on a
 released build, and three things are deliberately outside this release —

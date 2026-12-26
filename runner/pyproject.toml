@@ -7,6 +7,9 @@ license = "BSD-3-Clause"
 dependencies = [
     "cat-core-contracts",
     "cat-core-model",
+    # A source is as often a PDF or a spreadsheet as it is a page.
+    "pypdf>=5",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]

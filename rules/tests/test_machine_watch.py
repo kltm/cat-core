@@ -32,8 +32,13 @@ def test_a_machine_that_says_why_is_gone_however_healthy_it_looks() -> None:
 
 
 def test_the_script_waits_for_the_container_tool_before_it_closes_the_addresses() -> None:
-    """The DOCKER-USER chain is dockerd\'s, made when it starts; the script
-    runs while the package is still installing."""
+    """The DOCKER-USER chain is dockerd\'s, made when it starts.
+
+    And the tool is installed by the script where the machine\'s own start did
+    not install it. cloud-init\'s package step comes before its scripts, so a
+    machine without the tool is one whose package step failed, and waiting
+    brings nothing: `r-0170-01` waited five minutes and its run never started
+    (C-BRAIN, 2026-12-25; `docker-not-ready` twice in 23 machines)."""
     made = machine.start_data(run_id="r-0012-01", repository="example-org/r-0012",
                               image="ghcr.io/example-owner/cat-core-runner@sha256:" + "d" * 64,
                               token="a-token", passed={})
@@ -42,6 +47,13 @@ def test_the_script_waits_for_the_container_tool_before_it_closes_the_addresses(
     assert script.index("docker info") < script.index("CAT-CLOSED")
     assert "iptables -N DOCKER-USER" in script
     assert "docker-not-ready" in machine.WHYS
+    installs = script.index("apt-get -o DPkg::Lock::Timeout=180 install -y docker.io")
+    assert script.index("command -v docker") < installs < script.index("docker info")
+    assert "why docker-not-installed" in script and "docker-not-installed" in machine.WHYS
+    # The script is a shell script still: what Python's formatting left is what bash reads.
+    import subprocess
+
+    assert subprocess.run(["bash", "-n"], input=script.encode(), check=False).returncode == 0
 
 
 def test_a_refused_request_reaches_cat_as_work_it_never_got() -> None:
