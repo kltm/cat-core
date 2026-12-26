@@ -10,7 +10,7 @@ A group runs the system from a `cat-operations` repository in its own
 organization, which names one release of this repository. Nothing here is
 specific to a group.
 
-**State: `v1.0.0-rc27`.** Everything the design names is built and runs on
+**State: `v1.0.0-rc34`.** Everything the design names is built and runs on
 the first installation: the contracts and their validator, the blackboard
 service and the state table it enacts, six runner classes across three
 runtimes, cat in Slack with its own store and its own notebook, autonomous

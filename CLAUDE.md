@@ -592,6 +592,13 @@ suite before a release, and whenever the change could touch building**
 (`runner/.../builder.py`, `acceptance.py`, `workshop.py`, the harness, or
 the blackboard's replay of a product's tests).
 
+**Before adding a method to `Cat`, or a constant to `cat.py`, search for
+its name.** The file is one class of some sixteen hundred lines, and a
+second definition of a name replaces the first without a word from the
+linter: `_notes` (2026-12-23) and `FOLLOWS` (2026-12-24) were each defined
+twice, and each was found only because a test happened to use the one that
+had been replaced.
+
 ## Before a release
 
 - **Check in parts first.** `tests/live/README.md`, "What to run when":
